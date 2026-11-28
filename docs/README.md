@@ -7,8 +7,8 @@ The product and technical documents live as Claude Docs in the **Pulsebay Cowork
 
 ## Release 1a — pull requests
 
-1. **Foundation** (this PR): staff sign-in (email code + authenticator), roles, invites, team screen, audit log, the portal's front door.
-2. Settings and reference data: tariffs, services, lead sources, reasons.
+1. **Foundation** (merged): staff sign-in (email code + authenticator), roles, invites, team screen, audit log, the portal's front door.
+2. **Settings and reference data** (this PR): tariffs, services, locations, operating entities and billing models, landlords, lead lists, follow-up rules and holidays.
 3. Leads: capture, pipeline, follow-ups, duplicate check.
 4. Proposals: from the tariff, approval below tariff, PDF, sending by email.
 5. Action list and timed rules: the daily "what's due" list and the scheduler.
