@@ -109,12 +109,17 @@ select _as('sankar@pulsebay.in', 'fresh');
 select _t(invite_staff('nivetha@pulsebay.in', 'Nivetha', 'staff') is not null, 'super admin invites Nivetha');
 select _t(check_invite_for_account((select id from staff_invites where email = 'nivetha@pulsebay.in')) = 'nivetha@pulsebay.in', 'super admin may create the account for an open invite');
 select _fails($$select check_invite_for_account((select id from staff_invites where email = 'ramya@pulsebay.in'))$$, 'a used invite cannot create another account');
-select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'sankar@pulsebay.in'))$$, 'a super admin cannot reset their own authenticator');
-select _t(check_authenticator_reset((select user_id from staff_users where email = 'rajak@pulsebay.in')) = 'rajak@pulsebay.in', 'one super admin can reset the other''s authenticator');
-select _t((select count(*) = 1 from audit_events where action = 'authenticator_reset'), 'authenticator reset is logged');
+select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'sankar@pulsebay.in'), 'Test')$$, 'a super admin cannot reset their own authenticator');
+select _t(check_authenticator_reset((select user_id from staff_users where email = 'rajak@pulsebay.in'), 'New phone') = 'rajak@pulsebay.in', 'one super admin can reset the other''s authenticator');
+select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'rajak@pulsebay.in'), ' ')$$, 'an authenticator reset needs a reason');
+select _t((select count(*) = 1 from audit_events where action = 'authenticator_reset' and reason = 'New phone'), 'authenticator reset is logged with the reason given');
 select _as('ramya@pulsebay.in', 'fresh');
-select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'delphine@pulsebay.in'))$$, 'staff cannot reset authenticators');
+select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'delphine@pulsebay.in'), 'Test')$$, 'staff cannot reset authenticators');
 select _fails($$select apply_invite_for_existing('nivetha@pulsebay.in')$$, 'only the server can apply an invite to an existing login');
 reset role;
 insert into auth.users (email) values ('nivetha@pulsebay.in');
 select _t((select role = 'staff' from staff_users where email = 'nivetha@pulsebay.in'), 'Nivetha''s invite applied');
+select _t((select count(*) = 1 from audit_events a join staff_users s on s.user_id = a.actor
+            where a.entity = 'staff_users' and a.action = 'insert' and a.entity_id = (select user_id::text from staff_users where email = 'nivetha@pulsebay.in')
+              and s.email = 'sankar@pulsebay.in' and a.reason = 'Account created from invite'),
+          'account created from an invite is logged against the super admin who invited them');

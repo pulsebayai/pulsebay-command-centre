@@ -221,7 +221,7 @@ function EditSheet({ person, current, locations, onClose }: { person: Person; cu
     onSuccess: () => done(disabled ? "Access turned back on" : "Access turned off"),
   });
   const reset = useMutation({
-    mutationFn: async () => { await fresh(); await admin({ action: "reset_authenticator", user_id: person.user_id }); },
+    mutationFn: async () => { await fresh(); await admin({ action: "reset_authenticator", user_id: person.user_id, reason }); },
     onSuccess: () => done("Authenticator removed. They'll set up a new one at their next sign-in."),
   });
   const err = quiet(save.error ?? status.error ?? reset.error);
@@ -245,11 +245,11 @@ function EditSheet({ person, current, locations, onClose }: { person: Person; cu
           <Button variant={disabled ? "go" : "outline"} className="w-full" busy={status.isPending} disabled={needReason} onClick={() => status.mutate()}>
             <Power className="size-4" /> {disabled ? "Turn access back on" : "Turn off access"}
           </Button>
-          <Button variant="ghost" className="w-full" busy={reset.isPending}
+          <Button variant="ghost" className="w-full" busy={reset.isPending} disabled={needReason}
             onClick={() => { if (confirm(`Remove ${person.full_name || person.email}'s authenticator? They'll set up a new one next time they sign in.`)) reset.mutate(); }}>
             <KeyRound className="size-4" /> Reset authenticator (lost or new phone)
           </Button>
-          {needReason && <p className="text-xs text-ink-3 text-center">Enter a reason above to turn access off or on.</p>}
+          {needReason && <p className="text-xs text-ink-3 text-center">Enter a reason above to turn access off or on, or to reset the authenticator.</p>}
         </div>
       </div>
     </Sheet>

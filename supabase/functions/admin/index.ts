@@ -1,7 +1,7 @@
 // Pulsebay Command Centre — admin
 // Account actions that need Supabase's service key, which never reaches the browser:
 //   {"action":"create_account","invite_id":"…"}  create the login for an invite (public sign-ups are off)
-//   {"action":"reset_authenticator","user_id":"…"} remove someone's authenticator so they set it up again
+//   {"action":"reset_authenticator","user_id":"…","reason":"…"} remove someone's authenticator so they set it up again
 //
 // Every call is first checked in the database with the caller's own session (super admin, authenticator
 // code entered in the last 10 minutes), so this function adds no permissions of its own.
@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === "reset_authenticator") {
-      const { data: email, error } = await asCaller.rpc("check_authenticator_reset", { p_user: body.user_id });
+      const { data: email, error } = await asCaller.rpc("check_authenticator_reset", { p_user: body.user_id, p_reason: body.reason ?? "" });
       if (error) return reply(403, { error: error.message });
       const factors = await service.auth.admin.mfa.listFactors({ userId: body.user_id });
       if (factors.error) throw factors.error;
