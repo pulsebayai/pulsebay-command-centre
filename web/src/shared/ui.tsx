@@ -1,5 +1,5 @@
 import type React from "react";
-import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Loader2, X, AlertCircle, CheckCircle2 } from "lucide-react";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -104,16 +104,34 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: ReactNo
   );
 }
 
+// Page scrolling is locked while any sheet is open. Sheets can open on top of each other
+// (for example "Confirm it's you" over a form), so they share one count and the page
+// unlocks only when the last one closes.
+let openSheets = 0;
+let savedOverflow = "";
+function lockScroll() {
+  if (openSheets++ === 0) { savedOverflow = document.body.style.overflow; document.body.style.overflow = "hidden"; }
+}
+function unlockScroll() {
+  openSheets = Math.max(0, openSheets - 1);
+  if (openSheets === 0) document.body.style.overflow = savedOverflow === "hidden" ? "" : savedOverflow;
+}
+
 /** Bottom sheet on phones, centred dialog on larger screens */
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    lockScroll();
+    return unlockScroll;
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [open, onClose]);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" role="dialog" aria-modal aria-label={title}>
