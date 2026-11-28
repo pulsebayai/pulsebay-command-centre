@@ -1,0 +1,7 @@
+# Supabase CLI settings used for `supabase functions deploy` and local runs.
+# The hosted projects' Auth settings are set in the dashboard — see README, step 2.
+project_id = "pulsebay-command-centre"
+
+[functions.admin]
+# Called from the app with the signed-in super admin's session
+verify_jwt = true

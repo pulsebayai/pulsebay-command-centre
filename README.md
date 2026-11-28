@@ -1,0 +1,160 @@
+# Pulsebay Command Centre
+
+Pulsebay's internal system for the whole customer journey: leads → proposals → onboarding and KYC → agreements and deposits → subscriptions and dues → move-out. Staff use it at `cc.pulsebay.in`. Clients use the onboarding portal at `onboard.pulsebay.in`, which is the same app showing a different front door.
+
+It is separate from Pulsebay Hub (`support.pulsebay.in`). It has its own database and its own sign-in. Later it will read a little from Hub (rooms, tickets) and send Hub the list of active companies, through two Hub edge functions.
+
+- **Web app:** React + Vite + Tailwind + TanStack Query. Hosted on Vercel.
+- **Backend:** Supabase (Postgres with row-level security, email-code sign-in plus authenticator app, edge functions, scheduled jobs).
+- **Files (from release 1b):** Amazon S3 in Mumbai, encrypted with Pulsebay's own key, malware-scanned, with a locked backup copy.
+- **Email:** Amazon SES (Mumbai), sending from `hi@mail.pulsebay.in`. This is the same sending domain Hub uses.
+
+The PRD (v1.2) and the technical design are Claude Docs in the *Pulsebay Coworking* project. `docs/` explains where to find them.
+
+```
+web/                              React app (Vercel's root directory)
+  src/staff/                      Staff app: sign-in, authenticator, team, and later leads, proposals…
+  src/portal/                     Client onboarding portal (placeholder until 1b)
+  src/shared/                     UI kit, Supabase helpers, logo
+supabase/migrations/              Database: tables, security rules, actions (run in order)
+supabase/seed.sql                 Starting data: settings, locations, the two super admins
+supabase/functions/admin/         Edge function for account actions that need the service key
+supabase/auth-email-template.html The "your sign-in code" email
+tests/                            Local database tests (Postgres 16)
+```
+
+---
+
+## Environments
+
+| | Dev | Staging | Production |
+|---|---|---|---|
+| Supabase project | `pulsebay-cc-dev` | `pulsebay-cc-staging` | `pulsebay-cc` |
+| Supabase account | free account (Gmail) | free account (Gmail) | Pro account `ai@pulsebay.in` |
+| Web | `npm run dev` on a laptop | Vercel preview deployments | `cc.pulsebay.in`, `onboard.pulsebay.in` |
+| Data | made-up only | made-up only | real customers |
+| Hub link | fake Hub | fake Hub | real Hub, turned on after a one-company test |
+
+**Never put real customer details, KYC or agreements in dev or staging.** The app shows a coloured strip on both as a reminder.
+
+Free Supabase projects pause after about a week with no use. To wake one, open it in the dashboard and click **Restore**.
+
+---
+
+## Setup
+
+Do steps 1–3 once for each of the three Supabase projects, starting with dev. Step 4 is once in total.
+
+### 1. Create the Supabase project
+
+1. Sign in to the right account (see the table above) → **New project**, in the **Mumbai (ap-south-1)** region. Use a long database password and keep it in the password manager.
+2. **Database:** with the Supabase CLI installed:
+   ```bash
+   supabase link --project-ref <project-ref>
+   supabase db push          # runs every file in supabase/migrations/ in order
+   ```
+   You can also paste each migration file into the SQL editor and run them in order.
+3. **Starting data:** run `supabase/seed.sql` in the SQL editor. It sets the two super admins (`sankar@pulsebay.in`, `rajak@pulsebay.in`), the app addresses and the five locations. On dev and staging, change `app_url` to the address you'll use.
+
+### 2. Authentication settings (dashboard)
+
+1. **Authentication → Sign In / Providers → Email**
+   - Email: on.
+   - **Allow new users to sign up: off.** Accounts are made only by a super admin's invite (through the `admin` function) or by you in step 3.
+   - Email OTP expiry: `600` seconds. Email OTP length: `6`.
+2. **Authentication → Multi-Factor:** make sure **TOTP (authenticator app)** is enabled. The database refuses every staff read unless the session has passed the authenticator step.
+3. **Authentication → Emails → Templates → Magic Link:** paste `supabase/auth-email-template.html` and use the subject written at the top of that file. The email then shows the 6-digit code instead of a link.
+4. **Authentication → Emails → SMTP settings:** turn on custom SMTP.
+
+   | Setting | Value |
+   |---|---|
+   | Host | `email-smtp.ap-south-1.amazonaws.com` |
+   | Port | `587` |
+   | Username / Password | SES SMTP credentials (see step 4) |
+   | Sender email | `hi@mail.pulsebay.in` |
+   | Sender name | `Pulsebay Command Centre` |
+
+5. **Authentication → URL configuration:** set Site URL to the app address (`https://cc.pulsebay.in` in production).
+6. **Production only:** under **Authentication → Rate limits**, keep the email limit low (for example 30 an hour). Under **Settings → Add-ons**, turn on **Point-in-time recovery** if the budget allows. Otherwise, daily backups on Pro are the minimum.
+
+### 3. Edge function and first sign-in
+
+```bash
+supabase functions deploy admin --project-ref <project-ref>
+```
+
+The function gets `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` automatically. It needs no other secrets.
+
+Then create the two super admin logins. Public sign-ups are off, so do it by hand:
+
+1. **Authentication → Users → Add user → Create new user**: email `sankar@pulsebay.in`, any long random password (it is never used), and tick **Auto confirm user**.
+2. Repeat for `rajak@pulsebay.in`.
+3. Each of you opens the app, signs in with the emailed code, and sets up an authenticator app (Google Authenticator, Microsoft Authenticator or a password manager). Keep the authenticator's backup or a second device. If one of you loses your phone, the other resets it from **Team**. If both of you lose your phones, someone has to delete the factor in the Supabase dashboard.
+
+Everyone else is invited from **Team** in the app.
+
+### 4. Vercel, DNS and SES (once)
+
+**SES.** The `mail.pulsebay.in` identity already exists for Hub. In IAM, create a separate user `pulsebay-cc-mailer` for Command Centre so each app can be cut off on its own:
+- SMTP credentials for the sign-in emails: **SES → SMTP settings → Create SMTP credentials**. Use these in step 2.4 for each project.
+- An access key for the email queue (used from release 1a, PR 4): attach only this policy:
+  ```json
+  { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": ["ses:SendEmail", "ses:SendRawEmail"], "Resource": "*",
+    "Condition": { "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" } } }] }
+  ```
+
+**Vercel.** Create one project from this repo with **Root directory `web`** and the **Vite** framework preset. Under **Settings → Environment Variables**, add:
+
+| Variable | Production | Preview |
+|---|---|---|
+| `VITE_SUPABASE_URL` | production project URL | staging project URL |
+| `VITE_SUPABASE_ANON_KEY` | production anon key | staging anon key |
+| `VITE_APP_ENV` | `production` | `staging` |
+
+Add the domains `cc.pulsebay.in` and `onboard.pulsebay.in` to the project. Both go to production.
+
+**DNS** (wherever `pulsebay.in` is managed): add a CNAME for `cc` and another for `onboard`, both pointing to `cname.vercel-dns.com`. This doesn't touch the Google Workspace or `mail.pulsebay.in` records.
+
+### Local development
+
+```bash
+cd web
+cp .env.example .env.local     # put the dev project's URL and anon key in it
+npm install
+npm run dev                    # http://localhost:5173  (the portal is at /portal)
+```
+
+---
+
+## How access works
+
+- **Sign-in has two steps:** a code by email, then a code from the person's authenticator app. Until the second step is done, the database returns nothing (a restrictive `aal2` rule on every table).
+- **Sensitive actions** (inviting people, changing roles, turning access off, resetting an authenticator, and later approvals and KYC files) need the authenticator code to have been entered in the last 10 minutes. The app asks for it again when needed. The database checks this as well.
+- **Idle timeout:** 60 minutes with no activity in any tab signs the person out.
+- **Roles:** super admin (Sankar, Raja; set in `seed.sql`, not changeable in the app), Pulsebay staff (every location; KYC files only if marked as a KYC verifier), landlord (their locations' dues and status only; never KYC).
+- **Writes** go only through database functions that check permissions. Browsers can't insert, update or delete tables directly.
+- **Audit log:** every change to people, invites and settings is recorded with who made it, when, the before and after values, and the reason. The log can't be edited or deleted, even by an admin.
+
+---
+
+## Testing locally
+
+The database tests run on a local Postgres 16 with a small stand-in for Supabase's `auth` schema (`tests/shim.sql`, the same approach as Hub).
+
+```bash
+# one time: a throwaway Postgres 16 on /tmp:5433 with trust auth
+initdb -D /tmp/pg16 -A trust -U postgres && pg_ctl -D /tmp/pg16 -o "-p 5433 -k /tmp" -l /tmp/pg16.log start
+
+tests/run.sh      # fresh database → every migration → every check → every migration again
+```
+
+The run ends with `ok  every migration ran a second time without error`. Any `FAIL` line stops the release.
+
+---
+
+## Releasing a change
+
+1. Migrations are **additive** and safe to run twice. Never edit a migration that has run in production. Add a new one.
+2. Apply to **dev**, then **staging** (`supabase db push`), and try the change there with test data.
+3. Merge to `main`. Vercel deploys production. Then run `supabase db push` against production.
+4. If the change touches the `admin` function, deploy it to each project.
