@@ -3,7 +3,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 ./tests/reset.sh >/dev/null
-for f in tests/foundation.sql tests/settings.sql; do
+for f in tests/foundation.sql tests/settings.sql tests/leads.sql; do
   psql -h /tmp -p 5433 -U postgres -d cctest -v ON_ERROR_STOP=1 -f $f 2>&1 | sed "s/^psql:[^ ]* NOTICE:  //" | grep -v "^ *$"
 done
 # Every migration must be safe to run twice
