@@ -152,6 +152,18 @@ The run ends with `ok  every migration ran a second time without error`. Any `FA
 
 ---
 
+## Release notes
+
+### Release 1a, PR 2: settings and reference data (`20261128000003_settings_reference.sql`)
+Adds **Settings** (Pulsebay staff can view it; only super admins can change it): tariffs, locations, operating entities and billing, lead lists, follow-up rules and holidays, and landlords.
+
+1. Take a backup (production only), then run the migration in the SQL editor. It fills in the starting data from `PulsebayTariff.pdf` and PRD 6.8, and it's safe to run twice.
+2. In the app, under **Settings**:
+   - **Entities & billing:** fill in each entity's GSTIN, PAN, address and bank account, then **Confirm** it once legal and finance have checked them. A location can only be switched to a confirmed entity.
+   - **Tariffs:** set prices for the **registration desk** and the **virtual office**. The tariff sheet has none.
+   - **Follow-ups & holidays:** add the year's public holidays.
+   - **Landlords:** add each landlord and their locations.
+
 ## Releasing a change
 
 1. Migrations are **additive** and safe to run twice. Never edit a migration that has run in production. Add a new one.

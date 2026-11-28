@@ -6,6 +6,7 @@ import { Avatar, Badge, Button, Card, Empty, ErrorNote, Field, Input, PageTitle,
 import { useMe, type Role } from "../auth/AuthContext";
 import { useFresh } from "../auth/Reverify";
 import { ROLE_LABEL } from "../Layout";
+import { LocationPicker } from "../../shared/LocationPicker";
 
 type Location = { id: string; code: string; name: string; active: boolean };
 type Person = { user_id: string; email: string; full_name: string; role: Role; kyc_verifier: boolean; status: "active" | "disabled"; created_at: string };
@@ -115,23 +116,6 @@ export default function TeamPage() {
       <InviteSheet open={inviting} onClose={() => setInviting(false)} locations={locations} />
       {editing && <EditSheet person={editing} current={locationsOf(editing.user_id)} locations={locations} onClose={() => setEditing(null)} />}
     </>
-  );
-}
-
-function LocationPicker({ locations, value, onChange }: { locations: Location[]; value: string[]; onChange: (v: string[]) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {locations.filter((l) => l.active).map((l) => {
-        const on = value.includes(l.id);
-        return (
-          <button type="button" key={l.id} aria-pressed={on}
-            onClick={() => onChange(on ? value.filter((x) => x !== l.id) : [...value, l.id])}
-            className={on ? "h-9 px-3.5 rounded-full text-sm font-medium border bg-ink text-white border-ink" : "h-9 px-3.5 rounded-full text-sm font-medium border bg-white text-ink-2 border-line"}>
-            {l.name}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

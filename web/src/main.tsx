@@ -21,6 +21,7 @@ import { Layout } from "./staff/Layout";
 import { HomePage } from "./staff/pages/Home";
 
 const Team = lazy(() => import("./staff/pages/Team"));
+const Settings = lazy(() => import("./staff/settings/SettingsPage"));
 const Portal = lazy(() => import("./portal/Portal"));
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: true } } });
@@ -62,6 +63,8 @@ function StaffGate() {
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="team" element={<Team />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="settings/:tab" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
