@@ -194,7 +194,7 @@ Adds **Settings** (Pulsebay staff can view it; only super admins can change it):
    - **Follow-ups & holidays:** add the year's public holidays.
    - **Landlords:** add each landlord and their locations.
 
-### Release 1a, PR 3: leads (`20261128000004_leads.sql`, `20261128000005_website_prices.sql`)
+### Release 1a, PR 3: leads (`20261128000004_leads.sql`, `20261128000005_website_prices.sql`, `20261201000006_stop_virtual_office.sql`)
 Adds **Leads** and **Enquiries** for Pulsebay staff and super admins. Landlords don't see them.
 - **Leads.**
   - One owner each and a required next follow-up date.
@@ -208,6 +208,7 @@ Adds **Leads** and **Enquiries** for Pulsebay staff and super admins. Landlords 
   - registration desk ₹4,000 a month with a ₹18,000 deposit;
   - meeting rooms named by the number of people attending.
 - **White Town** becomes a proprietorship.
+- **The virtual office is no longer offered.** It's kept for history, but hidden from new leads, enquiries and proposals.
 
 To release: run `supabase db push --remote`. The function hasn't changed.
 
