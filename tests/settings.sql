@@ -14,7 +14,9 @@ set role authenticated;
 
 -- ── Starting data ─────────────────────────────────────────────────────────
 select _as('ramya@pulsebay.in', 'aal2');
-select _t((select count(*) = 15 from current_tariffs), 'the 15 prices from the tariff sheet are current');
+select _t((select count(*) = 16 from current_tariffs), 'the 15 prices from the tariff sheet and the registration desk price are current');
+select _t((select name = 'Meeting room, 5–8 people' from services where code = 'meeting_room_8'), 'meeting rooms are named by people attending, as on pulsebay.in');
+select _t((select kind = 'proprietorship' from operating_entities where code = 'WTC'), 'White Town is a proprietorship');
 select _t((select price_paise = 400000 and deposit_months = 1 from tariff_on('dedicated_workstation', (select id from locations where code = 'HQ'), 'month')),
           'a dedicated workstation is ₹4,000 a month with a 1-month deposit');
 select _t((select price_paise = 500000 and min_quantity = 5 and min_commitment_months = 12 from tariff_on('custom_space', null, 'month')),
@@ -80,9 +82,14 @@ select _t((select count(*) = 2 from tariffs where service_code = 'closed_cabin')
 select _fails($$select cancel_scheduled_tariff((select id from tariffs where service_code = 'closed_cabin' and effective_to is null), 'x')$$,
               'a price already in use can''t be cancelled');
 
--- A registration desk can carry a fixed deposit
-select _t(set_tariff('registration_desk', null, 'month', 300000, 'fixed', null, 1800000, 1, 11, 1, '', 18, today_ist(), 'First price') is not null,
-          'registration desk price with a fixed ₹18,000 deposit');
+-- A price can carry a fixed deposit (the registration desk's comes from pulsebay.in: ₹4,000 a month, ₹18,000 deposit)
+select _t((select price_paise = 400000 and deposit_kind = 'fixed' and deposit_paise = 1800000 from tariff_on('registration_desk', null, 'month')),
+          'the registration desk is ₹4,000 a month with a fixed ₹18,000 deposit');
+select _t(set_tariff('registration_desk', null, 'month', 450000, 'fixed', null, 2000000, 1, 0, 1, '', 18, today_ist() + 10, 'Revision') is not null,
+          'a new price can be scheduled with a fixed deposit');
+select _t((select not active from services where code = 'virtual_office'), 'the virtual office is no longer offered');
+select _fails($$select set_tariff('virtual_office', null, 'month', 150000, 'none', null, null, 1, 0, 1, '', 18, today_ist(), 'Price')$$,
+              'a service that is no longer offered can''t get a new price');
 
 reset role;
 select _fails($$update tariffs set price_paise = 1 where service_code = 'closed_cabin' and effective_to is null$$, 'even the database owner can''t rewrite a saved price');

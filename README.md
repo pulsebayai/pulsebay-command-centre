@@ -115,6 +115,36 @@ Add the domains `cc.pulsebay.in` and `onboard.pulsebay.in` to the project. Both 
 
 **DNS** (wherever `pulsebay.in` is managed): add a CNAME for `cc` and another for `onboard`, both pointing to `cname.vercel-dns.com`. This doesn't touch the Google Workspace or `mail.pulsebay.in` records.
 
+### Updating Supabase from Terminal (Supabase CLI)
+
+Once you've set it up, the database and the `admin` function can be updated from the project folder, so you don't need to copy and paste into the SQL editor.
+
+**One-time set-up on your Mac:**
+```bash
+brew install supabase/tap/supabase            # install the Supabase command-line tool
+supabase login                                # sign in with the account that owns the project
+cd ~/Documents/pulsebay-command-centre        # go to the project folder
+supabase link --project-ref <project-ref>     # dev: jaqwsprupfztbsondmpc
+```
+If a project's migrations were first run by pasting them into the SQL editor, record them once, so they aren't run again:
+```bash
+supabase migration repair --status applied <timestamp> <timestamp> --remote
+```
+
+**Each update:**
+```bash
+cd ~/Documents/pulsebay-command-centre        # go to the project folder
+git checkout <branch>                         # main, or the pull request's branch to try it first
+git pull                                      # download the latest changes
+supabase migration list --remote              # see which migrations the project hasn't had yet
+supabase db push --remote                     # run them; check the project name in the prompt before saying yes
+supabase functions deploy admin --use-api     # only when the release notes say the function changed
+```
+
+Always add `--remote` to the database commands. Without it, the tool looks for a local copy of Supabase, which needs Docker.
+
+**Before pushing to staging or production,** run `supabase link --project-ref <ref>` for that project. Then check the project name in the `db push` prompt. Production is under the `ai@pulsebay.in` account, so sign in with `supabase login` as that account first.
+
 ### Local development
 
 ```bash
@@ -163,6 +193,24 @@ Adds **Settings** (Pulsebay staff can view it; only super admins can change it):
    - **Tariffs:** set prices for the **registration desk** and the **virtual office**. The tariff sheet has none.
    - **Follow-ups & holidays:** add the year's public holidays.
    - **Landlords:** add each landlord and their locations.
+
+### Release 1a, PR 3: leads (`20261128000004_leads.sql`, `20261128000005_website_prices.sql`, `20261201000006_stop_virtual_office.sql`)
+Adds **Leads** and **Enquiries** for Pulsebay staff and super admins. Landlords don't see them.
+- **Leads.**
+  - One owner each and a required next follow-up date.
+  - Stages: New → Requirement understood → Proposal sent → In discussion → Won or Lost.
+  - Contact attempts with outcomes. The WhatsApp and email buttons log an attempt.
+  - A duplicate check by mobile, email and company.
+  - Lost reasons, with check-back dates.
+  - A **close or extend** flag after 4 unanswered attempts or 30 days of silence. The lead is never closed automatically.
+- **Short-term enquiries:** a separate register for day passes and meeting rooms, which can be turned into a lead.
+- **Prices now follow pulsebay.in:**
+  - registration desk ₹4,000 a month with a ₹18,000 deposit;
+  - meeting rooms named by the number of people attending.
+- **White Town** becomes a proprietorship.
+- **The virtual office is no longer offered.** It's kept for history, but hidden from new leads, enquiries and proposals.
+
+To release: run `supabase db push --remote`. The function hasn't changed.
 
 ## Releasing a change
 

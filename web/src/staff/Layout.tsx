@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Home, LogOut, Settings, Users } from "lucide-react";
+import { CalendarRange, Home, LogOut, Settings, Target, Users } from "lucide-react";
 import { Avatar, cx } from "../shared/ui";
 import { Logo } from "../shared/Logo";
 import { useAuth, useMe } from "./auth/AuthContext";
@@ -11,7 +11,11 @@ export function Layout() {
   const me = useMe();
   const { signOut } = useAuth();
   const items = [{ to: "/", label: "Home", icon: Home, end: true }];
-  if (!me.isLandlord) items.push({ to: "/settings", label: "Settings", icon: Settings, end: false });
+  if (!me.isLandlord) {
+    items.push({ to: "/leads", label: "Leads", icon: Target, end: false });
+    items.push({ to: "/enquiries", label: "Enquiries", icon: CalendarRange, end: false });
+    items.push({ to: "/settings", label: "Settings", icon: Settings, end: false });
+  }
   if (me.isSuper) items.push({ to: "/team", label: "Team", icon: Users, end: false });
 
   return (
