@@ -93,7 +93,7 @@ None.
   - Tests first: the 4b test, unchanged (red since 4b) — seen turning green by: `cd web && npm run test:hooks` and `npm run test:db` (≥ 191 passed in `web/test-results/db/junit.xml`). **Flag:** the tester writes both the test (4b) and the code (4c). They are separate commits, and the control is the verifier's red→green check plus the reviewer. Not the same commit.
 
 ### S5 Bug reproductions (workspace; no builder)
-- [ ] **5 · tester · `test:`.** Write `web/src/shared/ui.test.tsx` per FR-7 and "How the cases are written". Every case runs plain and in `<StrictMode>`, with one assertion per `it`.
+- [x] **5 · tester · `test:`.** Write `web/src/shared/ui.test.tsx` per FR-7 and "How the cases are written". Every case runs plain and in `<StrictMode>`, with one assertion per `it`.
   - Verifier: run the spec's worktree block verbatim from the repo root, with `HEAD` = this commit. Against `29343fa`, it exits 1: "outer first" and "both in one act()" fail with `expected 'hidden' to be ''`, and the option-row cases fail. Against `146f3b3`, it exits 1: only the two option-row cases fail. "Field + Input stays a `<label>`" passes on all three. Today `npm test` passes. Paste the failing names and messages into the session log.
   - If "label click calls no onChange" passes on `146f3b3`, the test is invalid and goes back to the tester.
   - Tests first: `web/src/shared/ui.test.tsx` — today's `ui.tsx` already holds both fixes, so the test is green on `HEAD` by design. Its test-first proof is against the pre-fix code: "outer first" and "both in one act()" must fail against `29343fa` (`expected 'hidden' to be ''`), and "label click calls no onChange" plus "role=group + aria-labelledby" must fail against `146f3b3`. — seen failing by: the spec's `git worktree add --detach /tmp/repro HEAD` block, run verbatim (vitest exit 1 on each old version). Green today by `cd web && npm test`.
@@ -332,6 +332,8 @@ None.
 
 ## Deviations from plan
 - **3b proof wording (builder, 2026-12-02; approved by the orchestrator on the tester's and verifier's 3a findings).** S3's "`npx playwright test -c e2e/playwright.config.ts --list` must list the five projects" can't hold yet: `--list` shows tests, not projects, and with no spec files it prints "Error: No tests found" and exits 1 until S7c/S9. Proof used instead: `npx playwright test -c e2e/playwright.config.ts --list --pass-with-no-tests` exits 0 with no config error; `npm run typecheck` (which runs `tsc -p e2e/tsconfig.json`) exits 0; and from `web/`, `node --experimental-strip-types -e "import('./e2e/playwright.config.ts').then(m=>console.log(m.default.projects.map(p=>p.name+'<'+(p.dependencies||[]).join(','))))"` prints `guards<`, `fixtures<`, `auth<fixtures`, `e2e<auth`, `smoke<`. The plain `--list` showing the five projects is first possible from S7c/S9.
+
+- **Existing DB checks edited (owner request, 2026-12-02 session 3).** Sankar confirmed Ramya, Delphine and Nivetha are real people and asked for made-up names. Commit `001bb51` swaps them for Meera, Celine and Kavitha in `tests/{foundation,settings,leads}.sql` and `tests/tools/fixtures/run-sh/{pass,fail,short}.txt`, and changes the phone on `settings.sql:178` from `9360408452` to `9000000001`. No assertion, check count or other text changed (verifier: reverse-substitution diff empty). So the Test strategy's "No existing check in `tests/*.sql` is edited" and AC-4's evidence "`git diff main...HEAD -- 'tests/*.sql'` is empty" become: "the only `tests/*.sql` diff is the name and phone swap in `001bb51`". Not changed, by Sankar's decision: the location contacts in migration `20261128000003` and the `LeadDetail.tsx` placeholder; Kumar and Vignesh landlord test users stay.
 
 ## Session log
 ### 2026-12-02
@@ -618,3 +620,13 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Certain] Vitest globals are off, so the file calls Testing Library's `cleanup()` in `afterEach` and resets `body.style.overflow` before and after each case; without the cleanup, `ui.tsx`'s module-level sheet count would leak between cases.
   - [Likely] for the verifier running the spec block in zsh: write `"${c}:web/…"` if looping over commits, because zsh reads `$c:w` as a modifier and empties the file. The verbatim block uses literal SHAs and is unaffected.
 - Next: verifier — run the spec's worktree block with `HEAD` = `69ecb73` and record the failing names and messages.
+
+#### verifier · step 5 red/green check + name-swap scope check · 2026-12-02
+- Read: CLAUDE.md; architecture.md; plan.md (S5, session 3 tester handoffs); spec.md (FR-7, AC-4, AC-6, Test strategy); commits 001bb51 (parent 094bfc8), 69ecb73, 55e314d.
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope.** 001bb51: test paths only; names swapped back and diffed against 094bfc8 → empty except `settings.sql:178` phone. Old-name grep over `tests/` empty. 69ecb73: `web/src/shared/ui.test.tsx` only. 55e314d: plan.md only. AC-12 command printed nothing.
+  - **Tests first (spec worktree block, verbatim).** HEAD 14/14. `29343fa` exit 1, 10 failed / 4 passed: "outer first", "inner first", "both in one act()" → `expected 'hidden' to be '' // Object.is equality`; "label click calls no onChange" → `expected "vi.fn()" to not be called at all, but actually been called 1 times`; "role=group named by aria-labelledby" → `expected null not to be null`; each plain and StrictMode. `146f3b3` exit 1, 4 failed / 10 passed: only the two option-row cases. "Field + Input stays a <label>" passes on all three. Worktree removed.
+  - **Loop.** lint 0, `tsc -b` 0, typecheck 0, `npm test` 14/14 (interim red cleared), test:hooks 193/193, build 0, `node --test tests/tools` 102/102. `tests/run.sh` / `test:db`: not run locally (no Postgres on this Mac; runs in GitHub Actions from S6). test:e2e: accepted interim red until S7c.
+- State: PASS
+- Assumptions / open issues: [Certain] "inner first" failing on 29343fa is extra, not a mismatch. [Certain] AC-4 deviation recorded under Deviations (owner-approved). [Likely] `pass.txt`/`fail.txt` still match a fresh run.sh; the first S6 `db` job proves it.
+- Next: builder — step 6a (`ci.yml` web and db jobs), then orchestrator opens the 00a PR as a draft.
