@@ -489,3 +489,11 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] the interim reds are exactly the accepted ones in plan.md. [Certain] `npm run lint` picks up `.oxlintrc.json` without `-c`. [Likely] `vitest.config.ts` is linted but not type-checked (`tsc -b` covers `src` only), as the spec intends. [Uncertain] the five projects show in plain `--list` only from S7c/S9, as logged under Deviations. Process note: the builder ticked 3b itself; the orchestrator confirms the tick after this PASS.
 - Next: tester — 4a.
+
+#### tester · step 4a · 2026-12-02
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md; sdlc/product/architecture.md; plan.md (S4 4a–4c with Tests first, accepted interim reds, latest handoffs); spec.md (FR-2, AC-4, API / interfaces, Test strategy row 4, Fixtures and hygiene); tests/run.sh, tests/reset.sh, tests/foundation.sql (`_t`/`_fails`).
+- Produced: `tests/run.sh` (`-h "${PGHOST:-/tmp}" -p "${PGPORT:-5433}"` on both psql lines; `## <file>` echoed before each SQL file when `TESTS_FILE_MARKERS=1`), `tests/reset.sh` (same host/port defaults in `P`) · commit: see `git log -1 -- tests/reset.sh`.
+- Proof (Postgres 16 on `/tmp:5433`): `before.txt` captured before the edit (191 `ok`, exit 0) · `tests/run.sh > after.txt` exit 0, `diff before.txt after.txt` empty · `TESTS_FILE_MARKERS=1 tests/run.sh | grep '^## '` → `## tests/foundation.sql`, `## tests/settings.sql`, `## tests/leads.sql`, exit 0, and with those 3 lines removed the output equals `before.txt` · `PGHOST=/tmp PGPORT=5433 tests/run.sh` exit 0, same output as `before.txt` · extra: `PGPORT=5499 tests/run.sh` exit 2 with `connection to server on socket "/tmp/.s.PGSQL.5499" failed`, so the variable is really read · `git diff main...HEAD -- 'tests/*.sql'` and `git diff -- 'tests/*.sql'` empty. Captures kept in the session scratchpad, not the repo.
+- State: done
+- Assumptions / open issues: [Certain] markers are off unless the value is exactly `1`; the default output is byte-identical to before. [Certain] `reset.sh` keeps `P` unquoted (word-split as before), so a `PGHOST` with spaces is unsupported, as it was. [Likely] the plan's `/tmp/before.txt` paths were replaced by the session scratchpad; same commands.
+- Next: tester — 4b (no verifier red for 4a: characterization edit, proved by the diff above).
