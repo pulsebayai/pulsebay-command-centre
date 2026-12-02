@@ -58,14 +58,14 @@ None.
   - Tests first: the 1a files, unchanged — red until this commit; green after. — seen passing by: `node --test tests/hooks/*.test.mjs` plus the `git ls-files -s` and `git status` checks above.
 
 ### S2 Agents, REVIEW.md, release kit, README (workspace)
-- [ ] **2a · tester · `test:`.** Extend `repo-config.test.mjs` with the rest of AC-10 and AC-11 as written in the spec's Test strategy rows 10 and 11: the seven agents, REVIEW.md's three passes, the releases README headings plus "30 days", and the README release wording, with "Vercel deploys production" gone.
+- [x] **2a · tester · `test:`.** Extend `repo-config.test.mjs` with the rest of AC-10 and AC-11 as written in the spec's Test strategy rows 10 and 11: the seven agents, REVIEW.md's three passes, the releases README headings plus "30 days", and the README release wording, with "Vercel deploys production" gone.
   - Verifier, red: the new subtests fail (files missing; old README wording). The S1 subtests still pass.
   - Tests first: new subtests in `tests/hooks/repo-config.test.mjs` (Test strategy rows 10 and 11) — must fail because the seven agent files, `REVIEW.md` and `sdlc/releases/README.md` are missing, and README still says "Vercel deploys production" without the new statements. The S1 subtests stay green. — seen failing by: `node --test tests/hooks/*.test.mjs`.
-- [ ] **2b · builder · `build:`.** Write the seven `.claude/agents/sdlc-*.md`. Use the skill's texts, with this repo's commands and the FR-12 role table write scopes. The tester's file names `playwright.config.ts`, `db-junit.mjs`, `hooks/` and `tools/`; the verifier's names its local commands and `gh run view` for e2e. Proof: the agent subtests pass.
+- [x] **2b · builder · `build:`.** Write the seven `.claude/agents/sdlc-*.md`. Use the skill's texts, with this repo's commands and the FR-12 role table write scopes. The tester's file names `playwright.config.ts`, `db-junit.mjs`, `hooks/` and `tools/`; the verifier's names its local commands and `gh run view` for e2e. Proof: the agent subtests pass.
   - Tests first: the 2a agent subtests (red since 2a) — seen turning green by: `node --test tests/hooks/*.test.mjs`. Only the REVIEW, releases and README subtests stay red.
-- [ ] **2c · builder · `build:`.** Write `REVIEW.md` (FR-12 checks, Important/Nit) and `sdlc/releases/README.md` (FR-13: Stage 5b procedure, record template, the evidence line, "No release is possible until staging exists (00b)."). Proof: their subtests pass.
+- [x] **2c · builder · `build:`.** Write `REVIEW.md` (FR-12 checks, Important/Nit) and `sdlc/releases/README.md` (FR-13: Stage 5b procedure, record template, the evidence line, "No release is possible until staging exists (00b)."). Proof: their subtests pass.
   - Tests first: the 2a REVIEW.md and releases-README subtests (red since 2a) — seen turning green by: `node --test tests/hooks/*.test.mjs`.
-- [ ] **2d · builder · `build:`.** In `README.md`, replace "Releasing a change" with FR-13 points 1–5. Proof: `node --test tests/hooks/*.test.mjs` is fully green. The reviewer reads the wording at Stage 5.
+- [x] **2d · builder · `build:`.** In `README.md`, replace "Releasing a change" with FR-13 points 1–5. Proof: `node --test tests/hooks/*.test.mjs` is fully green. The reviewer reads the wording at Stage 5.
   - Tests first: the 2a README subtests (red since 2a) — seen turning green by: `node --test tests/hooks/*.test.mjs` (fully green).
 
 ### S3 Verification commands (workspace)
@@ -421,3 +421,25 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Open: confirm with `/hooks` at the next session start that the PreToolUse hook is loaded.
 - Next: tester — step 2a.
+
+#### tester · step 2a · 2026-12-02
+- Produced: `tests/hooks/repo-config.test.mjs` +39 subtests (agents ×7 × 4 checks + folder, REVIEW.md ×2, releases README ×4, README ×4) · commit `321246d`.
+- State: done. Checked the other way in a throwaway folder: spec-compliant fakes pass, 8 deliberate faults each caught.
+- Assumptions / open issues: [Likely] beyond the spec's literal list: agents need `description` and `tools:`; verifier/reviewer have no Write/Edit; reviewer mentions REVIEW.md; every `supabase db push` in the README section carries `--remote`. [Uncertain] REVIEW.md pass words must start a heading, list item or bold label.
+- Next: verifier — red check.
+
+#### verifier · step 2 red check · 2026-12-02
+- Run by the orchestrator, read-only. 91 tests: 52 pass, 39 fail (missing files; old README wording). Production-gate file alone: 50 pass. Diff of `321246d`: only `repo-config.test.mjs`, one changed line outside the appended block (the `node:fs` import).
+- State: PASS (valid red) · Next: builder — 2b–2d.
+
+#### builder · steps 2b–2d · 2026-12-02
+- Produced: seven `.claude/agents/sdlc-*.md` · `452a8ea` (81/91); `REVIEW.md`, `sdlc/releases/README.md` · `b83d995` (87/91); README "Releasing a change" · `4b7b8e6` (91/91).
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] agents use `tests/run.sh` and `node --test tests/hooks/*.test.mjs` until the npm scripts land in S3. [Likely] frontmatter loads as written; confirm with `/agents` next session. [Uncertain] reviewer has Bash (for `git diff`/`gh pr view`); read-only rests on its prompt and the diff-scope check. Releases README adds two lines the spec doesn't name (R1a foundation-gate pre-check; Sankar's backup, `supabase db push --remote` and `admin` deploy before `vercel promote`); the six required steps stay in order. For the reviewer: README Setup 1.2 still shows `supabase db push` without `--remote` (outside 2d's section).
+- Next: verifier — green check.
+
+#### verifier · step 2 green check · 2026-12-02
+- Run by the orchestrator, read-only. `node --test tests/hooks/*.test.mjs` → 91 pass, 0 fail. Diff `321246d..4b7b8e6`: exactly the 10 allowed files; no test paths, `.claude/hooks/**` or `.claude/settings.json` changed since `8e5c031`.
+- State: PASS
+- Open: confirm `/hooks` and `/agents` at the next session start. Reviewer nit (README Setup 1.2 `--remote`) carried to Stage 5.
+- Next: tester — step 3a.
