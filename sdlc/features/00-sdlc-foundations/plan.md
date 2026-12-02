@@ -443,3 +443,10 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Open: confirm `/hooks` and `/agents` at the next session start. Reviewer nit (README Setup 1.2 `--remote`) carried to Stage 5.
 - Next: tester — step 3a.
+
+#### orchestrator · session end · 2026-12-02
+- Done: S1 (production-gate hook, settings.json) and S2 (seven role agents, REVIEW.md, release kit README, README release section). 91/91 hook and repo-config tests green.
+- In progress: —
+- Blocked / failing: none. PR 5 (Stage 0) still awaits Sankar's merge.
+- Next step: new session (loads the hook and agents) → check `/hooks` and `/agents` → tester, step 3a.
+- Decisions made (cross-cutting → flag for architecture.md): none. Minor process deviation: the orchestrator ran the verifier's red and green checks itself (read-only) instead of dispatching `sdlc-verifier`. From step 3 the real `sdlc-verifier` agent exists and is used.
