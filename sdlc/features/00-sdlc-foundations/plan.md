@@ -745,3 +745,21 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Certain] The spec also imports `./users` (the FR-5 table, written in 7c with guard.ts/reset.ts), so the reset email case can override one email. The red is still module-not-found; the first missing module reported is `./guard`.
   - [Likely] In 7c the child run's red→green depends on `fixtures.setup.ts` existing and calling the reset; until then `--project=fixtures` would say "No tests found" (exit 1, no guard message), so the message assertion is what keeps it honest.
 - Next: verifier — confirm red for the expected reason
+
+#### verifier · step 7b red check · 2026-12-02
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md; plan.md (S7 7b–7d, accepted interim reds, tester 7b handoff); spec.md (FR-5, Test strategy row 8); `web/e2e/fixtures/guard.spec.ts`; `playwright.config.ts`; `ci.yml`; commit `d7c21bd` (parent `d28c379`).
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope:** `test:`, `guard.spec.ts` (+157) and plan.md (append-only). No source. AC-12 check prints nothing.
+  - **Coverage:** every row-8 pure and reset case present; extras (unparsable URL, CI=false, 3 email variants, stub self-test) fine. Child run uses the `.invalid` host and `127.0.0.1:9` and needs "E2E guard refused", so it can't pass vacuously.
+  - **Red:** `--project=guards` exit 1, `Cannot find module '…/web/e2e/fixtures/guard'`, then "No tests found". Correct reason.
+  - **Loop:** lint 0 · `tsc -b` 0 · typecheck exit 1, only TS2307 for `./guard`, `./reset`, `./users` · `npm test` 14/14 · test:hooks 193/193 · tests/tools 102/102. test:db not run locally (no Postgres).
+- State: FAIL (test design; the red itself is valid)
+- Assumptions / open issues:
+  - [Certain] **Blocking:** "refuses the dev host without CI" passes `ci: undefined`, but the header's interface says `ci` defaults to `process.env.CI`. An explicit `undefined` takes the default, so under GitHub Actions (`CI=true`) the guard would allow the dev host and the test would fail. Checked with `CI=true node -e …` → `"true"`.
+  - [Likely] the child run inherits CI=true; provable only in 7c. [Uncertain] `run-scope.teardown.ts` (10c) also runs in the child and must stay network-free.
+- Next: tester — fix the "without CI" case (see orchestrator decision below), then verifier re-checks red.
+
+#### orchestrator · decisions on 7b · 2026-12-02
+- Builder-retry rule applied to the tester: attempt 1 of 3.
+- **Accepted interim red:** `npm run typecheck` (TS2307 for `./guard`, `./reset`, `./users` only) from 7b until 7c. 7b is not pushed alone; it goes up with 7c so CI's `web` job never runs on it.
+- Fix direction for the tester: keep the `process.env.CI` default in the interface and make the "without CI" cases set the environment explicitly (delete `process.env.CI` / set it to `false`, restored after), plus pass `ci` explicitly in every other case — so each case means the same under local and CI runs.
