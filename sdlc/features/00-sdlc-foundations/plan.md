@@ -661,3 +661,17 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Uncertain] Runner warns that checkout/setup-node/upload-artifact @v4 target the deprecated Node 20 (forced to Node 24). Warning only; architect may bump later.
   - [Likely] `pass.txt`/`fail.txt` byte-for-byte against a fresh run.sh is not proved by this run (only 191/191 pass); left to the AC-4 check.
 - Next: builder — step 6b (`changes` job, `code` gate, `all-green`).
+
+#### builder · step 6b · 2026-12-02
+- Read: CLAUDE.md; sdlc/product/architecture.md; plan.md (S6 6b, S7a, S12, Risks, session 3 log incl. builder 6a and verifier 6a); spec.md FR-9 and AC-2/AC-3; `.github/workflows/ci.yml` (6a).
+- Produced: `.github/workflows/ci.yml` · commit: see `git log -1 -- .github/workflows/ci.yml`.
+  - `changes` (5 min): checkout → `dorny/paths-filter@v3` (id `filter`), `predicate-quantifier: every`, filter `code: ['**','!sdlc/**','!docs/**','!**/*.md']`; job output `code`.
+  - `web` and `db`: `needs: changes`, `if: ${{ needs.changes.outputs.code == 'true' }}`; otherwise unchanged from 6a.
+  - `all-green` (5 min): `if: always()`, `needs: [changes, web, db]`. One shell step: fails unless `needs.changes.result == success` and either `code == true` with every suite `success`, or `code == false` with every suite `skipped`. Any other mix (failed, cancelled, one skipped with code=true, missing output) fails, naming the job. Suites are a `SUITES` list (`web=… db=…`) so S7a adds `e2e` to `needs` and one line to `SUITES`.
+- Proof (local): `ruby -ryaml` `YAML.safe_load` parses; jobs `changes, web, db, all-green` with the needs/if above. The all-green script, extracted from the parsed YAML and run with bash: exit 0 for (success,true,success,success) and (success,false,skipped,skipped); exit 1 for a failed suite, a cancelled suite, both skipped with code=true, one run with code=false, changes failed, changes cancelled, empty code. `cd web`: lint 0 · `npx tsc -b` 0 · `npm test` 14/14. [CI] proof pending the orchestrator's push.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Likely] **Permissions (spec silent at job level; needs architect/orchestrator ack).** FR-9 sets workflow `permissions: contents: read`. On `pull_request`, paths-filter lists PR files via the API (`pulls.listFiles`), which needs `pull-requests: read`; without it the job fails with "Resource not accessible by integration" (paths-filter README). So `changes` alone has job-level `permissions: { contents: read, pull-requests: read }`; the workflow level and every other job stay `contents: read`. Alternative if the architect prefers no extra scope: `token: ''` makes paths-filter diff with git against the base branch (it fetches the base), keeping `contents: read` only.
+  - [Certain] `changes` runs `actions/checkout@v4` because on push to `main` paths-filter diffs with git against `github.event.before`.
+  - [Certain] all-green follows FR-9's stricter rule (all succeeded, or all skipped), not just "nothing failed or cancelled".
+- Next: orchestrator — push; verifier — [CI] check: `changes` `code=true`, `web`, `db`, `all-green` success.

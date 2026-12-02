@@ -16,8 +16,38 @@ permissions:
   contents: read
 
 jobs:
+  # Docs-only skip: a change touching only sdlc/**, docs/** or *.md gives code=false and
+  # the suites are skipped. predicate-quantifier "every" means a file counts as code only
+  # if it matches '**' and none of the exclusions.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # On pull_request, paths-filter lists the PR's files through the GitHub API, which
+    # needs pull-requests: read. Job-level only; every other job keeps contents: read.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!sdlc/**'
+              - '!docs/**'
+              - '!**/*.md'
+
   web:
     name: web
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -74,6 +104,8 @@ jobs:
 
   db:
     name: db
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -114,3 +146,42 @@ jobs:
           name: results-db
           path: web/test-results/db
           retention-days: 30
+
+  # The one check a PR merges on. Passes only if changes succeeded and either every suite
+  # succeeded (code=true) or every suite was skipped (code=false). Anything else, including
+  # a failed, cancelled or partly skipped suite, fails it. S7a adds e2e to needs and SUITES.
+  all-green:
+    name: all-green
+    if: always()
+    needs: [changes, web, db]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          SUITES: >-
+            web=${{ needs.web.result }}
+            db=${{ needs.db.result }}
+        run: |
+          echo "changes=$CHANGES code=$CODE $SUITES"
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error::changes did not succeed ($CHANGES)."
+            exit 1
+          fi
+          case "$CODE" in
+            true) want=success ;;
+            false) want=skipped ;;
+            *) echo "::error::changes gave no code output ('$CODE')."; exit 1 ;;
+          esac
+          bad=0
+          for pair in $SUITES; do
+            if [ "${pair#*=}" != "$want" ]; then
+              echo "::error::${pair%%=*} is ${pair#*=}; expected $want (code=$CODE)."
+              bad=1
+            fi
+          done
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          if [ "$CODE" = "false" ]; then echo "Docs-only change: suites skipped."; fi
+          echo "All green."
