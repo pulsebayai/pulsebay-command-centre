@@ -72,7 +72,7 @@ None.
 - [ ] **3a · tester · `test:`.** Write `web/e2e/tsconfig.json` (includes `**/*.ts` under `web/e2e`, Node types, `noEmit`) and `web/e2e/playwright.config.ts`: the full FR-5 "Config" and "Serving" bullets, projects `guards`, `fixtures` → `auth` → `e2e`, `smoke`, the reporters and the timeouts from the Test strategy's flake controls.
   - Verifier, red: `cd web && npm run lint` → "Missing script".
   - Tests first: none for the scripts themselves (they are the suite). The red is the AC-1 "before FR-1" control: `cd web && npm run lint` → "Missing script", logged with its exit code. The tester's `playwright.config.ts` and `e2e/tsconfig.json` are proved in 3b by `npm run typecheck` (`tsc -p e2e/tsconfig.json`) and by `npx playwright test -c e2e/playwright.config.ts --list`, which must list the five projects with no config error.
-- [ ] **3b · builder · `build:`.**
+- [x] **3b · builder · `build:`.**
   - Run `cd web && npm i -D -E oxlint@1.96.0 vitest@5.1.2 jsdom@31.0.1 @testing-library/react@16.3.3 @testing-library/dom@10.4.2 @playwright/test@1.65.2 otpauth@9.6.0 @types/node@22.20.7`.
   - Add the seven FR-1 scripts exactly as written, and leave `build` as it is.
   - Add `web/.oxlintrc.json` (FR-3, verbatim), `web/vitest.config.ts` (FR-4) and the `.gitignore` lines.
@@ -331,6 +331,7 @@ None.
 **Orchestrator-only throughout:** every `git push` (feature, stub and proof branches), merging `origin/main` into the feature branch (10d), opening the draft 00a PR, the stub PR (S6c), the proof PR and closing it, and ticking the plan. **Merging into `main` is Sankar's alone:** the stub PR (S6c) and the 00a PR. He also adds the secrets and dispatches the dev run (S13).
 
 ## Deviations from plan
+- **3b proof wording (builder, 2026-12-02; approved by the orchestrator on the tester's and verifier's 3a findings).** S3's "`npx playwright test -c e2e/playwright.config.ts --list` must list the five projects" can't hold yet: `--list` shows tests, not projects, and with no spec files it prints "Error: No tests found" and exits 1 until S7c/S9. Proof used instead: `npx playwright test -c e2e/playwright.config.ts --list --pass-with-no-tests` exits 0 with no config error; `npm run typecheck` (which runs `tsc -p e2e/tsconfig.json`) exits 0; and from `web/`, `node --experimental-strip-types -e "import('./e2e/playwright.config.ts').then(m=>console.log(m.default.projects.map(p=>p.name+'<'+(p.dependencies||[]).join(','))))"` prints `guards<`, `fixtures<`, `auth<fixtures`, `e2e<auth`, `smoke<`. The plain `--list` showing the five projects is first possible from S7c/S9.
 
 ## Session log
 ### 2026-12-02
@@ -472,3 +473,12 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS (valid red)
 - Assumptions / open issues: [Certain] the config matches FR-5 Config and Serving and the flake-control timeouts; output paths are built from web/ and match the results-e2e upload paths. [Certain] `--list` can't show projects with no tests ("No tests found", exit 1); the 3b proof becomes `--list --pass-with-no-tests` + `npm run typecheck` + a `node --experimental-strip-types` one-liner printing the 5 project names and their dependencies (builder logs it under Deviations). [Likely] `E2E_TARGET` isn't enforced in the config; the guard failing `fixtures` is the protection (architect to confirm at Stage 5 review). [Certain] `--project=guards` still starts vite preview when `E2E_BASE_URL` is unset; harmless. Tester warning for 7b: the child run must pass `--reporter=line --output=<temp dir>`.
 - Next: builder — 3b.
+
+#### builder · step 3b · 2026-12-02
+- Read: `.claude/agents/sdlc-builder.md`; CLAUDE.md; sdlc/product/architecture.md; plan.md (S3, Files that change, accepted interim reds, tester 3a and verifier 3a handoffs); spec.md (FR-1, FR-3, FR-4, Existing code affected, Backward compatibility, API / interfaces); web/package.json, web/vite.config.ts, web/e2e/playwright.config.ts, web/e2e/tsconfig.json (read-only), .gitignore, README.md "Testing locally".
+- Produced: `web/package.json` (seven FR-1 scripts verbatim, `build` unchanged; the eight devDependencies at exact versions), `web/package-lock.json` (86 entries added; no existing package changed version or was removed), `web/.oxlintrc.json` (FR-3 verbatim), `web/vitest.config.ts` (FR-4: `mergeConfig` of `./vite.config` with the `test` block), `.gitignore` (+ `web/test-results/`, `web/playwright-report/`, `web/e2e/.auth/`), README "Testing locally" (the npm scripts added after the `tests/run.sh` lines, which stay) · commit: see `git log -1 -- web/vitest.config.ts`.
+- Proof (from `web/`, Node 22.23.5): `npm run lint` exit 0, 0 diagnostics (`--format=json`: 33 files, 101 rules) · `npm run typecheck` exit 0 · `npm run build` exit 0 · `npm run test:hooks` exit 0, 91/91 pass · `npx playwright test -c e2e/playwright.config.ts --list --pass-with-no-tests` exit 0, "Total: 0 tests in 0 files", no config error · the strip-types one-liner printed `[ 'guards<', 'fixtures<', 'auth<fixtures', 'e2e<auth', 'smoke<' ]`, exit 0 · `npx tsc -b` exit 0.
+- Interim reds (accepted, as listed under Steps): `npm test` exit 1, "No test files found, exiting with code 1" (until S5) · `npm run test:db` exit 1, "Cannot find module '…/tests/db-junit.mjs'" (until 4c) · `npm run test:e2e` exit 1, "Error: No tests found" (until S7c).
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] `npm i` resolved every pinned version from the registry; `playwright install` was not run (Playwright 1.65.2 found the pre-installed Chromium). [Certain] `web/test-results/` (unit and hooks JUnit files from these runs) is ignored by git. [Likely] `vitest.config.ts` is linted by oxlint but not type-checked (`tsc -b` includes only `src`, as the spec intends). [Uncertain] oxlint prints nothing at all when clean in a non-TTY shell; the 0-problem count was read from `--format=json`.
+- Next: verifier — full step check.

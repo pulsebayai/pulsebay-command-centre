@@ -180,6 +180,22 @@ tests/run.sh      # fresh database → every migration → every check → every
 
 The run ends with `ok  every migration ran a second time without error`. Any `FAIL` line stops the release.
 
+The same checks, and the rest of the suite, run as npm scripts from `web/` (after `npm ci`):
+
+```bash
+cd web
+npm run lint         # oxlint: 0 problems
+npm run typecheck    # tsc for the app and for the e2e tests: 0 errors
+npm test             # unit tests (Vitest)
+npm run test:hooks   # production-gate hook and repo config tests (node:test)
+npm run test:db      # tests/run.sh on Postgres 16 at /tmp:5433, with a JUnit file
+npm run build        # production build
+npm run test:e2e     # browser journeys (Playwright); runs in GitHub Actions, which has Docker
+npm run test:smoke   # read-only smoke checks (Playwright)
+```
+
+Results land in `web/test-results/` and `web/playwright-report/`, which git ignores.
+
 ---
 
 ## Release notes
