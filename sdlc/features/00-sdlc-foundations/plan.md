@@ -727,3 +727,21 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 
 #### orchestrator · process note · 2026-12-02 (session 3)
 - The `sdlc-*` agent types dropped out of this session after 6c. From 7a, roles run as general-purpose agents given their `.claude/agents/sdlc-*.md` file as the role prompt (as in session 2). Write scopes and checks unchanged.
+
+#### tester · step 7b · 2026-12-02
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md; sdlc/product/architecture.md; plan.md (Files that change, accepted interim reds, S7 7b–7d, tester 3a annotation, verifier 3a and 7a handoffs); spec.md (FR-5 Guard, Reset, Config, fixture users and lane rule; API / interfaces; Test strategy row 8 and "Which tests run where"); `web/e2e/playwright.config.ts`, `web/e2e/tsconfig.json`, `web/package.json`.
+- Produced: `web/e2e/fixtures/guard.spec.ts` (project `guards`, 18 tests) · commit: see `git log -1 -- web/e2e/fixtures/guard.spec.ts`.
+  - **Interface fixed for 7c** (header comment): `guard({ supabaseUrl, emails, ci })` throws with "E2E guard refused"; `ci` defaults to `process.env.CI`. `resetFixtures({ supabaseUrl, serviceRoleKey, ci, users })` calls the guard first; `users` defaults to `fixtureUsers` (`users.ts`: `super`, `staff`, `landlord`, `invitee`, each with `email`). Extensionless imports (`./guard`); checked with a throwaway probe that Playwright resolves them once the file exists (probe deleted, not committed).
+  - **Pure, refused hosts (7):** `abcdefghijklmnopqrst.supabase.co` with CI=true; dev host with CI unset; dev host with CI=false; `jaqwsprupfztbsondmpc.supabase.co.evil.example`; `evil.example/jaqwsprupfztbsondmpc`; `jaqwsprupfztbsondmpc.supabase.co@evil.example`; an unparsable URL (extra to row 8).
+  - **Pure, refused emails (3):** `@example.com`, `@notexample.test`, `@example.test.evil.example`, each added to the four fixture emails on `127.0.0.1`.
+  - **Pure, allowed (3):** `127.0.0.1`, `localhost`, exact dev host with CI=true.
+  - **Reset (3):** a stub self-test (the recording `globalThis.fetch` records 1 call, so the 0-call checks aren't vacuous); non-allowed host → rejects with the guard message, 0 fetch calls; non-`.test` staff email on `127.0.0.1` → rejects, 0 fetch calls. The real fetch is restored after each test.
+  - **Child run (1):** `node …/@playwright/test/cli.js test -c e2e/playwright.config.ts --project=fixtures --reporter=line --output=<temp dir>` with `E2E_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co.invalid`, `E2E_BASE_URL=http://127.0.0.1:9` (no `webServer`), dummy keys, `E2E_TARGET=local` → no spawn error, exit ≠ 0, output contains "E2E guard refused". 120 s timeout.
+  - **Red:** `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards` → exit 1: `Error: Cannot find module '…/web/e2e/fixtures/guard' imported from …/web/e2e/fixtures/guard.spec.ts`, then `Error: No tests found`. No browser needed or installed.
+  - **Loop:** `npm run lint` exit 0 · `npx tsc -b` exit 0 · `npm run typecheck` exit 1, only `TS2307: Cannot find module` for `./guard`, `./reset`, `./users` (guard.spec.ts lines 26–28).
+- State: done
+- Assumptions / open issues:
+  - [Certain] `npm run typecheck` is red from this commit until 7c, because `e2e/tsconfig.json` includes `**/*.ts`. It isn't in the plan's accepted interim reds (the "tester's red commit → builder's green commit" clause doesn't fit: the green commit here is the tester's 7c, and typecheck isn't the suite under test). Orchestrator to log it as an accepted interim red or decide otherwise. If 7b is pushed before 7c, CI's `web` job fails on typecheck too.
+  - [Certain] The spec also imports `./users` (the FR-5 table, written in 7c with guard.ts/reset.ts), so the reset email case can override one email. The red is still module-not-found; the first missing module reported is `./guard`.
+  - [Likely] In 7c the child run's red→green depends on `fixtures.setup.ts` existing and calling the reset; until then `--project=fixtures` would say "No tests found" (exit 1, no guard message), so the message assertion is what keeps it honest.
+- Next: verifier — confirm red for the expected reason
