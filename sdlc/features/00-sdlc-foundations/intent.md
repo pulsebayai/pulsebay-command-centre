@@ -1,5 +1,5 @@
 # Intent: SDLC foundations (00a) — checks on every pull request
-Author: Sankar (drafted by sdlc-planner) · Status: draft · Date: 2026-12-02
+Author: Sankar (drafted by sdlc-planner) · Status: approved · Date: 2026-12-02
 Roadmap item: 00-sdlc-foundations · Release: R1a · Moves product metric: none directly (protects M1–M4 by catching regressions)
 
 ## Problem
@@ -59,6 +59,4 @@ A change can't reach `main` without the whole suite running on it. Sankar sees t
 - **Decided (2026-12-02): Vercel.** One project in Sankar's existing Vercel Pro account. Preview deployments are staging and point at the staging Supabase project. Production serves cc.pulsebay.in and onboard.pulsebay.in and is promoted only after the release gate. The staging Supabase project goes in the free Gmail account that holds dev, which fills its limit of 2 active projects. The nightly runs keep both projects from pausing.
 
 ## Open questions
-1. **The dev service key in 00a?** A full regression run against dev has to sign in made-up fixture users, and that needs the dev service key to reset them and fetch their sign-in codes. Sankar approved the dev and staging keys, but they were planned for 00b.
-   (a) **Add the dev service key (plus the dev URL and anon key) as GitHub secrets in 00a (recommended).** The one manual dev run is then the full suite, so the regression kit is proved in the first feature as the process requires. The key is limited to the regression workflow and dev's made-up data.
-   (b) Add no key in 00a. The dev run covers signed-out and smoke checks only, and the full signed-in dev run moves to 00b. That means less to set up now, but metric 4 is weaker.
+None for 00a. Decided 2026-12-02 by Sankar: the dev service key, dev URL and anon key are stored as GitHub Actions secrets in 00a, used only by the regression workflow against dev's made-up data. The prod key is never stored.
