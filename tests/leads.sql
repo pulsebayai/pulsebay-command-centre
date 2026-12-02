@@ -5,7 +5,7 @@
 \o /dev/null
 
 set role authenticated;
-select _as('ramya@pulsebay.in', 'aal2');
+select _as('meera@pulsebay.in', 'aal2');
 
 -- ── Creating a lead ───────────────────────────────────────────────────────
 select _fails($$select create_lead('{"source":"website","next_followup":"2099-01-01"}')$$, 'a lead needs at least a name, mobile, email or aggregator reference');
@@ -21,7 +21,7 @@ select _t(create_lead(jsonb_build_object('contact_name', 'Arun Kumar', 'company'
           'seats', 4, 'location_ids', jsonb_build_array((select id from locations where code = 'ECR')),
           'next_followup', today_ist() + 1)) is not null, 'staff add a lead with contact, requirement and follow-up');
 select _t((select ref ~ '^LD-\d{5}$' and owner_id = auth.uid() and stage = 'new' and whatsapp = '+91 98400 11111' and email = 'arun@zeta.in'
-             from leads where contact_name = 'Arun Kumar'), 'it gets an LD- reference, Ramya as owner, stage New, WhatsApp copied from mobile');
+             from leads where contact_name = 'Arun Kumar'), 'it gets an LD- reference, Meera as owner, stage New, WhatsApp copied from mobile');
 select _t((select count(*) = 1 from business_events where type = 'LEAD_CREATED'), 'LEAD_CREATED is recorded');
 
 -- ── Duplicate check ───────────────────────────────────────────────────────
@@ -53,14 +53,14 @@ select _t((select unanswered_attempts = 0 and not close_or_extend from lead_over
 reset role;
 update leads set created_at = now() - interval '40 days' where contact_name = 'Priya (Zeta HR)';
 set role authenticated;
-select _as('ramya@pulsebay.in', 'aal2');
+select _as('meera@pulsebay.in', 'aal2');
 select _t((select close_or_extend and silent_days >= 30 from lead_overview where contact_name = 'Priya (Zeta HR)'), 'AC-04: 30 days of silence also flag it');
 select _fails($$update lead_activities set note = 'changed'$$, 'the browser can''t edit activity');
 reset role;
 select _fails($$update lead_activities set note = 'changed'$$, 'even the database owner can''t rewrite activity history');
 select _fails($$delete from lead_activities$$, 'activity history can''t be deleted');
 set role authenticated;
-select _as('ramya@pulsebay.in', 'aal2');
+select _as('meera@pulsebay.in', 'aal2');
 
 -- ── Stages, owner, lost and won ───────────────────────────────────────────
 select set_lead_stage((select id from t_lead), 'requirement_understood', 'Cabin for 4, ECR');
@@ -68,12 +68,12 @@ select _t((select stage = 'requirement_understood' from leads where id = (select
 select _fails($$select set_lead_stage((select id from t_lead), 'proposal_sent', '')$$, '"Proposal sent" is only set by sending a proposal');
 select _fails($$select set_lead_stage((select id from t_lead), 'won', '')$$, 'Won has its own action');
 select _fails($$select set_lead_owner((select id from t_lead), (select user_id from staff_users where email = 'kumar@landlord.in'), '')$$, 'a landlord can''t own a lead');
-select set_lead_owner((select id from t_lead), (select user_id from staff_users where email = 'nivetha@pulsebay.in'), 'ECR lead');
-select _t((select owner_id = (select user_id from staff_users where email = 'nivetha@pulsebay.in') from leads where id = (select id from t_lead)), 'the owner can be changed');
+select set_lead_owner((select id from t_lead), (select user_id from staff_users where email = 'kavitha@pulsebay.in'), 'ECR lead');
+select _t((select owner_id = (select user_id from staff_users where email = 'kavitha@pulsebay.in') from leads where id = (select id from t_lead)), 'the owner can be changed');
 reset role;
 select _t((select count(*) = 1 from audit_events where entity = 'leads' and reason = 'ECR lead'), 'the owner change is in the audit log');
 set role authenticated;
-select _as('ramya@pulsebay.in', 'aal2');
+select _as('meera@pulsebay.in', 'aal2');
 
 select _fails($$select close_lead_lost((select id from t_lead), 'chose_another_space', '', null)$$, 'losing to another space needs its name');
 select _fails($$select close_lead_lost((select id from t_lead), 'made_up_reason', '', null)$$, 'the lost reason must be from the list');
@@ -96,13 +96,13 @@ select _as('kumar@landlord.in', 'aal2');
 select _t((select count(*) = 0 from leads) and (select count(*) = 0 from lead_overview) and (select count(*) = 0 from find_duplicate_leads('9840011111', '', '')),
           'a landlord sees no leads, not even through the duplicate check');
 select _fails($$select create_lead(jsonb_build_object('contact_name','X','source','website','next_followup', today_ist()))$$, 'a landlord can''t add a lead');
-select _as('ramya@pulsebay.in', 'aal1');
+select _as('meera@pulsebay.in', 'aal1');
 select _t((select count(*) = 0 from leads), 'nothing is visible before the authenticator step');
 select _as('sankar@pulsebay.in', 'aal2');
 select _t((select count(*) = 2 from leads), 'super admins see every lead');
 
 -- ── Short-term enquiries ──────────────────────────────────────────────────
-select _as('delphine@pulsebay.in', 'aal2');
+select _as('celine@pulsebay.in', 'aal2');
 select _fails($$select save_enquiry(null, '{"service_code":"meeting_room_8"}')$$, 'an enquiry needs a name, mobile or email');
 select _t(save_enquiry(null, jsonb_build_object('name', 'Meena', 'mobile', '9840033333', 'service_code', 'meeting_room_8', 'on_date', today_ist() + 3,
           'location_id', (select id from locations where code = 'HQ'), 'headcount', 6, 'source', 'phone')) is not null, 'staff record a meeting-room enquiry');

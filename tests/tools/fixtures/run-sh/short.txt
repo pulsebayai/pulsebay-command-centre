@@ -16,21 +16,21 @@ ok  a landlord cannot be a KYC verifier  [refused: Only Pulsebay staff can be KY
 ok  cannot invite someone who already has an account  [refused: This person already has an account.]
 ok  three open invites
 ok  invites become accounts on first sign-in
-ok  Ramya is a KYC verifier
+ok  Meera is a KYC verifier
 ok  landlord got the ECR location
 ok  staff see the whole team
 ok  staff see every location
 ok  staff cannot see invites
 ok  staff cannot read the audit log
-ok  Delphine is not a KYC verifier
+ok  Celine is not a KYC verifier
 ok  staff cannot invite  [refused: Only a super admin can invite people.]
-ok  Ramya is a KYC verifier
+ok  Meera is a KYC verifier
 ok  landlord sees only their location
 ok  landlord sees only their own account
 ok  landlord location check
 ok  a stranger is not known
 ok  a stranger sees nothing even with two-step
-ok  super admin makes Delphine a KYC verifier
+ok  super admin makes Celine a KYC verifier
 ok  a change needs a reason  [refused: Give a reason for the change.]
 ok  a super admin cannot be demoted from the app  [refused: Super admins are changed by the owners, not from the app.]
 ok  you cannot disable yourself  [refused: You can't change your own access.]
@@ -42,7 +42,7 @@ ok  the browser cannot write tables directly  [refused: permission denied for ta
 ok  a disabled account loses access at once
 ok  even the database owner cannot delete audit rows through normal SQL  [refused: The audit log can't be changed or deleted]
 ok  no business events yet
-ok  super admin invites Nivetha
+ok  super admin invites Kavitha
 ok  super admin may create the account for an open invite
 ok  a used invite cannot create another account  [refused: This invite was already used or withdrawn.]
 ok  a super admin cannot reset their own authenticator  [refused: Ask the other super admin to reset your authenticator.]
@@ -51,7 +51,7 @@ ok  an authenticator reset needs a reason  [refused: Give a reason for the reset
 ok  authenticator reset is logged with the reason given
 ok  staff cannot reset authenticators  [refused: Only a super admin can do this.]
 ok  only the server can apply an invite to an existing login  [refused: permission denied for function apply_invite_for_existing]
-ok  Nivetha's invite applied
+ok  Kavitha's invite applied
 ok  account created from an invite is logged against the super admin who invited them
 ## tests/settings.sql
 ok  meeting rooms are named by people attending, as on pulsebay.in
@@ -143,7 +143,7 @@ ok  the source must be from the list  [refused: Pick where the lead came from.]
 ok  a short mobile number is refused  [refused: The mobile number should have 10 digits (or include the country code).]
 ok  an expansion lead names the existing client  [refused: For an expansion, say which existing client it is.]
 ok  staff add a lead with contact, requirement and follow-up
-ok  it gets an LD- reference, Ramya as owner, stage New, WhatsApp copied from mobile
+ok  it gets an LD- reference, Meera as owner, stage New, WhatsApp copied from mobile
 ok  LEAD_CREATED is recorded
 ok  the same mobile in another format is a match
 ok  the email matches regardless of capitals
