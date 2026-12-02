@@ -104,7 +104,7 @@ None.
   - Orchestrator: push, then open the **00a PR as a draft** (`gh pr create --draft --base main`; CI runs only on pull requests). This needs Sankar's OK at the plan gate.
   - Proof [CI]: `web` and `db` succeed. `results-db` has ≥ 191 passed. The artifact's `expires_at` is about 30 days out (`gh api repos/pulsebayai/pulsebay-command-centre/actions/runs/<id>/artifacts`).
   - Tests first: none — CI config, proved by [CI] run: `web` and `db` green. `gh run download <id> -n results-db` holds `junit.xml` with ≥ 191 passed (count `<testcase` without `<failure`/`<error`/`<skipped`). Artifact `expires_at` about 30 days out. The suites it runs were each seen failing in S1–S5.
-- [ ] **6b · builder · `build:`.** Add `changes` (`dorny/paths-filter@v3`, `predicate-quantifier: every`, the FR-9 filter) and gate `web`/`db` on `code == 'true'`. Add `all-green` (`always()`). For now it needs `changes`, `web` and `db`; S7a adds `e2e`.
+- [x] **6b · builder · `build:`.** Add `changes` (`dorny/paths-filter@v3`, `predicate-quantifier: every`, the FR-9 filter) and gate `web`/`db` on `code == 'true'`. Add `all-green` (`always()`). For now it needs `changes`, `web` and `db`; S7a adds `e2e`.
   - Proof [CI]: `changes` reports `code=true`, and `web`, `db` and `all-green` succeed.
   - Tests first: none — proved by [CI] run: `changes` `code=true`, `all-green` green. Its two other branches are proved later: the red branch by 7c's run (failed `e2e` → failed `all-green`), the docs-only branch by run A in S12.
 - [ ] **6c · builder, then orchestrator, then Sankar · dispatch stub on `main` (B1).** GitHub only dispatches a workflow whose file is on the default branch; with `--ref`, it then runs that ref's version of the file at that ref's head. So `main` gets a stub, and AC-8 runs the branch's real file before merge.
@@ -677,3 +677,13 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Certain] `changes` runs `actions/checkout@v4` because on push to `main` paths-filter diffs with git against `github.event.before`.
   - [Certain] all-green follows FR-9's stricter rule (all succeeded, or all skipped), not just "nothing failed or cancelled".
 - Next: orchestrator — push; verifier — [CI] check: `changes` `code=true`, `web`, `db`, `all-green` success.
+
+#### verifier · step 6b green check · 2026-12-02
+- Read: CLAUDE.md; architecture.md; plan.md (S6 6b, Files that change, AC-12, Deviations "changes job gets pull-requests: read", builder 6b handoff); spec.md FR-9; commits fbc28fe (parent ff19503) and a2aff8a; CI run 46907635698 (pull_request, PR #6, head fbc28fe).
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope.** fbc28fe `build:`: `ci.yml` (+71) and plan.md handoff only; no test path. `web`/`db` gain only `needs: changes` and the `code == 'true'` gate. a2aff8a `chore(sdlc):` plan.md only. AC-12 check printed nothing.
+  - **ci.yml vs FR-9.** `changes`: paths-filter@v3, `predicate-quantifier: every`, FR-9 filter exactly, output `code`. `all-green`: `if: always()`, needs [changes, web, db]; fails on changes≠success, code not true/false, or any suite ≠ success (code=true) / ≠ skipped (code=false). Workflow `contents: read`; only `changes` adds `pull-requests: read` (runner token logs confirm).
+  - **CI.** Run 46907635698 success, all 4 jobs. `changes`: 43 files from the PR API, "Filter code = true" (`.md` and `sdlc/**` correctly excluded). `all-green`: CODE=true, web=success db=success → "All green.". `db` 191 passed, 0 failed. Artifacts expire 2027-01-01 (30 days).
+- State: PASS
+- Assumptions / open issues: [Certain] code=false path proved later by S12 run A; push-to-main path first exercised after merge. [Certain] Architect to fold the `pull-requests: read` deviation into FR-9 next time the spec is touched.
+- Next: builder — step 6c (dispatch stub on `chore/00-regression-dispatch`).
