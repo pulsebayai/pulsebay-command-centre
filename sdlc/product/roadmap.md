@@ -1,12 +1,12 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-01 · Architecture lock: none · Schema lock: none
+Updated: 2026-12-02 · Architecture lock: none · Schema lock: none
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | 01 | foundation | Two-step staff sign-in, roles, invites, Team, audit log | — | — | staff_users, invites, audit; layout, ui kit | yes | — | R1a | shipped |
 | 02 | settings | Tariffs, locations, entities and billing, lead lists, follow-up rules, landlords | M1 | 01 | settings tables; Settings | no | — | R1a | shipped |
 | 03 | leads | Leads, contact attempts, duplicates, close-or-extend, short-term enquiries | M1, M2 | 02 | leads, lead_activities, enquiries; Leads, Home | no | — | R1a | shipped |
-| 00 | sdlc-foundations | Verification commands, lint and unit tests, e2e and smoke in the repo, CI with the full suite, nightly regression on dev, evidence, role agents, REVIEW.md, production-gate hook, staging project, error tracking | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | planned |
+| 00 | sdlc-foundations | Verification commands, lint and unit tests, e2e and smoke in the repo, CI with the full suite, nightly regression on dev, evidence, role agents, REVIEW.md, production-gate hook, staging project, error tracking | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | in-progress |
 | 04 | approvals-queue | One approvals queue for Sankar and Raja: price exceptions and close-or-extend extensions, each with a reason and audit | M1 | 00 | new approvals table; Home; lead page | no | — | R1a | planned |
 | 05 | proposals | Proposal builder from tariffs: versions, validity, availability note, below-tariff approval through 04, copy or download, outcomes; moves the lead to Proposal sent | M3 | 04 | new proposal tables; leads stage; lead page | no | — | R1a | planned |
 | 06 | action-list-scheduler | Timed rules (first contact, proposal days 2/5/10/20, check-backs, escalation), staff action list, SES email outbox (proposal emails, daily digest at 09:00 IST) | M2, M3 | 05 | scheduler, outbox, settings; Home | no (pg_cron, pg_net, SES already in the design) | — | R1a | planned |

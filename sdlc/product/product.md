@@ -1,5 +1,5 @@
 # Product: Pulsebay Command Centre
-Owner: Sankaranand (Sankar) · Mode: existing · Status: draft · Updated: 2026-12-01
+Owner: Sankaranand (Sankar) · Mode: existing · Status: approved · Updated: 2026-12-02
 
 ## Vision
 One internal system that runs every Pulsebay customer from first enquiry to final exit. Every open item has an owner, a next action and a due date, and the home screen is the list of what's due.

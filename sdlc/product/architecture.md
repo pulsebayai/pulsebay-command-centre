@@ -1,5 +1,5 @@
 # Architecture: Pulsebay Command Centre
-Status: draft · Updated: 2026-12-01
+Status: approved · Updated: 2026-12-02
 Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Coworking project; see `docs/README.md`). This file holds the rules every session needs.
 
 ## Stack (as built)
