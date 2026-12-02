@@ -1,0 +1,18 @@
+name: Regression
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to test
+        required: true
+        type: choice
+        options: [dev]
+permissions: {}
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::The regression workflow lands with 00a. Until then, dispatch it with --ref feat/00-sdlc-foundations."
+          exit 1
