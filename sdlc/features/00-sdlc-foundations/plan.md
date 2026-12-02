@@ -107,7 +107,7 @@ None.
 - [x] **6b · builder · `build:`.** Add `changes` (`dorny/paths-filter@v3`, `predicate-quantifier: every`, the FR-9 filter) and gate `web`/`db` on `code == 'true'`. Add `all-green` (`always()`). For now it needs `changes`, `web` and `db`; S7a adds `e2e`.
   - Proof [CI]: `changes` reports `code=true`, and `web`, `db` and `all-green` succeed.
   - Tests first: none — proved by [CI] run: `changes` `code=true`, `all-green` green. Its two other branches are proved later: the red branch by 7c's run (failed `e2e` → failed `all-green`), the docs-only branch by run A in S12.
-- [ ] **6c · builder, then orchestrator, then Sankar · dispatch stub on `main` (B1).** GitHub only dispatches a workflow whose file is on the default branch; with `--ref`, it then runs that ref's version of the file at that ref's head. So `main` gets a stub, and AC-8 runs the branch's real file before merge.
+- [x] **6c · builder, then orchestrator, then Sankar · dispatch stub on `main` (B1).** GitHub only dispatches a workflow whose file is on the default branch; with `--ref`, it then runs that ref's version of the file at that ref's head. So `main` gets a stub, and AC-8 runs the branch's real file before merge.
   - Orchestrator: `git switch -c chore/00-regression-dispatch origin/main`.
   - Builder (`build:`): add only `.github/workflows/regression.yml`, exactly:
     ```yaml
@@ -694,3 +694,8 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: done
 - Assumptions / open issues: [Certain] none.
 - Next: orchestrator — push and open the stub PR (done: PR #7, no CI by design); Sankar merges it.
+
+#### orchestrator · step 6c proof · 2026-12-02
+- Sankar merged PR #7 (merge commit 75298d5, 2026-12-02T15:52:24Z). `gh workflow list` shows **Regression** (active).
+- State: done
+- Next: builder — step 7a (`e2e` job); 10d (merge origin/main into this branch) is now unblocked.
