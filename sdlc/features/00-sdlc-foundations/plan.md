@@ -547,3 +547,25 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS (4a characterization proven; 4b valid red)
 - Assumptions / open issues: [Certain] every Test strategy row 4 assertion is present, plus extras gated so they can't pass early. [Likely] nits: the "no raw `<&\"`" check matches only the literal sequence (the strict parser covers the risk); classname not asserted in `refused`/`escape`. [Uncertain] "finds run.sh next to itself" vs cwd-relative isn't distinguished (reviewer checks 4c); FR-2 doesn't say whether stderr enters the last-50-lines buffer. [Uncertain] Ramya, Delphine, Nivetha are verbatim from `tests/*.sql` check text (staff test personas); Sankar to confirm.
 - Next: tester — 4c (`tests/db-junit.mjs`, 4b test unchanged); then verifier green check.
+
+#### tester · step 4c · 2026-12-02
+- Read: plan.md (4c, verifier 4a–4b entry); spec.md (FR-1 `test:db`, FR-2, Test strategy row 4); `tests/run.sh`, `tests/reset.sh`; `tests/tools/db-junit.test.mjs` (read-only, unchanged since `5a8b1b3`).
+- Produced: `tests/db-junit.mjs` (Node, no dependencies, `MIN_CHECKS = 191`) · commit: see `git log -1 -- tests/db-junit.mjs`. `tests/tools/**` untouched (`git diff 5c30421 -- tests/tools` empty).
+- Proof (Postgres 16 on `/tmp:5433`):
+  - `node --test tests/tools/*.test.mjs` exit 0, 102/102;
+  - `cd web && npm run test:hooks` exit 0, 193/193;
+  - `npm run test:db` exit 0. `web/test-results/db/junit.xml` has 191 testcases, all passed, with 0 failure, 0 error and 0 skipped. Classnames: foundation 54, settings 81, leads 55, migrations 1;
+  - `npm run lint` exit 0 (it covers `web/` only, 33 files, not `tests/`). `web/node_modules/.bin/oxlint --deny-warnings -c web/.oxlintrc.json tests/db-junit.mjs` exit 0 · `npx tsc -b` exit 0.
+- Extra checks on the real `run.sh`, run from `/` so the current folder doesn't matter:
+  - scratch copy with the negative control: exit 3; 190 passed, 1 failed (`FAIL: negative control`), 1 skipped;
+  - `PGPORT=5499`: exit 2; 1 error testcase whose body holds `reset.sh`'s stderr (`psql: error: connection … failed`), plus the skipped testcase;
+  - no `--out`: usage message, exit 2;
+  - a BEL and U+FFFE in a name become U+FFFD; `<&>` are escaped.
+- State: done
+- Assumptions / open issues:
+  - [Certain] `run.sh` is found next to the script (`new URL("./run.sh", import.meta.url)`) and run as `bash <path>` with cwd = repo root and `TESTS_FILE_MARKERS=1`. It never uses the caller's folder (the gap the 4b test can't see, noted for the reviewer). `--out` resolves against the caller's folder, as FR-1's `test:db` needs, and its folders are created.
+  - [Likely] stderr: echoed to stderr and kept in the last-50-lines buffer in arrival order, but never parsed into testcases. Reason: `run.sh` sends each SQL file's output to stdout (`2>&1`), so stdout is the check stream. `reset.sh` and the migration re-run report only on stderr (shown by the `PGPORT=5499` run), and without stderr the "no captured case" error would be empty for exactly the failures FR-2 means it for. The order across the two streams is approximate.
+  - [Likely] classname `migrations` is matched on run.sh's last-line text (`every migration ran a second time without error`), not on position, so a failed run's last `ok` keeps its file. Synthetic testcases (floor, no captured case, skipped) use classname `tests/run.sh`. A failed or error testcase's body starts with the ERROR line, followed by every line up to the next `ok`/`##`/ERROR (CONTEXT, LINE, caret and CONTEXT continuations).
+  - [Likely] a run.sh killed by a signal, or one that can't be started, counts as exit 1, with the reason in the messages.
+  - [Uncertain] none on FR-2 itself. Process: the tester wrote both the 4b test and this code (separate commits), so the control is the verifier's red→green check plus the reviewer.
+- Next: verifier — green check (4b test unchanged, red → green).
