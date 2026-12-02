@@ -99,7 +99,7 @@ None.
   - Tests first: `web/src/shared/ui.test.tsx` — today's `ui.tsx` already holds both fixes, so the test is green on `HEAD` by design. Its test-first proof is against the pre-fix code: "outer first" and "both in one act()" must fail against `29343fa` (`expected 'hidden' to be ''`), and "label click calls no onChange" plus "role=group + aria-labelledby" must fail against `146f3b3`. — seen failing by: the spec's `git worktree add --detach /tmp/repro HEAD` block, run verbatim (vitest exit 1 on each old version). Green today by `cd web && npm test`.
 
 ### S6 PR CI: web and db jobs, then changes and all-green [CI]
-- [ ] **6a · builder · `build:`.** Write `.github/workflows/ci.yml` per FR-9: triggers, concurrency, `permissions: contents: read`, and the `web` and `db` jobs. `web` gives its check steps ids `lint`, `typecheck`, `test`, `hooks`, `build`; each runs with `if: ${{ !cancelled() && steps.install.outcome == 'success' }}` so one failure doesn't hide the others (the job still fails), and the job outputs `lint`, `typecheck` and `build` from `steps.<id>.outcome`. Both upload `results-web` (`web/test-results/{unit,hooks}`) and `results-db` with `if: always()` and `retention-days: 30`.
+- [x] **6a · builder · `build:`.** Write `.github/workflows/ci.yml` per FR-9: triggers, concurrency, `permissions: contents: read`, and the `web` and `db` jobs. `web` gives its check steps ids `lint`, `typecheck`, `test`, `hooks`, `build`; each runs with `if: ${{ !cancelled() && steps.install.outcome == 'success' }}` so one failure doesn't hide the others (the job still fails), and the job outputs `lint`, `typecheck` and `build` from `steps.<id>.outcome`. Both upload `results-web` (`web/test-results/{unit,hooks}`) and `results-db` with `if: always()` and `retention-days: 30`.
   - Local check: `python3 -c "import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))"`.
   - Orchestrator: push, then open the **00a PR as a draft** (`gh pr create --draft --base main`; CI runs only on pull requests). This needs Sankar's OK at the plan gate.
   - Proof [CI]: `web` and `db` succeed. `results-db` has ≥ 191 passed. The artifact's `expires_at` is about 30 days out (`gh api repos/pulsebayai/pulsebay-command-centre/actions/runs/<id>/artifacts`).
@@ -646,3 +646,18 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] `results-web` is uploaded from two paths, so the artifact root is `web/test-results/` and it holds `unit/junit.xml` and `hooks/junit.xml` (relevant to 10b's summary paths).
   - [Uncertain] The apt fallback has no `apt-get update` (FR-9 verbatim); ubuntu-latest ships `psql`, so it should never run. If it does and 404s, that is a spec question for the architect.
 - Next: orchestrator — push and open the 00a PR as a draft; verifier — [CI] check of `web`, `db`, `results-db` ≥ 191 passed and artifact `expires_at` about 30 days out.
+
+#### verifier · step 6a green check [CI] · 2026-12-02
+- Read: CLAUDE.md; architecture.md; plan.md (S6 6a, Files that change, AC-12, builder 6a handoff); spec.md FR-9; commit fbbdd57 (parent b5fce4b); draft PR #6 (head fbbdd57); CI run 46906714602 (pull_request, headSha fbbdd57).
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope.** fbbdd57 `build:`: `.github/workflows/ci.yml` (new, listed in Files that change) and the plan.md builder handoff only; no test paths. AC-12 command printed nothing.
+  - **ci.yml vs FR-9 / 6a.** Triggers `pull_request` + push `main`; concurrency `ci-${{ github.ref }}`, cancel for PRs only; `permissions: contents: read`; no secrets. `web`: step ids lint/typecheck/test/hooks/build, each `if: ${{ !cancelled() && steps.install.outcome == 'success' }}`; outputs lint/typecheck/build from `steps.<id>.outcome`. `db`: postgres:16 service (trust, 5432, pg_isready), FR-9 psql line and db-junit command verbatim. `results-web` / `results-db` with `if: always()`, `retention-days: 30`. All conform.
+  - **[CI] run 46906714602:** success; `web` and `db` success (all steps); `--log-failed` empty. `results-db` junit.xml: 191 testcases, 0 failure/error/skipped; log ends `ok  every migration ran a second time without error`, server PostgreSQL 16.16. First DB run after the 001bb51 name swap: all pass. `results-web`: unit 14/14, hooks 193/193. Artifacts expire 2027-01-01T14:47:50Z / 14:47:55Z (30 days).
+  - **Loop (workspace).** lint 0, typecheck 0, `npm test` 14/14, test:hooks 193/193, build 0. test:db not run locally (no Postgres on this Mac; proved in CI above).
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] Builder's calls conform: direct `node tests/db-junit.mjs` is FR-9 verbatim; `setup-node` in `db` gives Node 22 per FR-1; `@v4` tags (spec pins no SHAs); `results-web` root holds `unit/junit.xml` and `hooks/junit.xml` (10b must use these paths).
+  - [Certain] The apt fallback (no `apt-get update`) did not run (ubuntu-latest has psql 18.7). If it ever 404s, route to the architect.
+  - [Uncertain] Runner warns that checkout/setup-node/upload-artifact @v4 target the deprecated Node 20 (forced to Node 24). Warning only; architect may bump later.
+  - [Likely] `pass.txt`/`fail.txt` byte-for-byte against a fresh run.sh is not proved by this run (only 191/191 pass); left to the AC-4 check.
+- Next: builder — step 6b (`changes` job, `code` gate, `all-green`).
