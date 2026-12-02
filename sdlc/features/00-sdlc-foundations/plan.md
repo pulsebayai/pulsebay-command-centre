@@ -154,7 +154,7 @@ None.
   - 15-minute timeout.
   - Proof [CI]: the stack starts, the function check returns 200 and the build succeeds. `test:e2e` fails only with "No tests found".
   - Tests first: none — proved by [CI] run: stack up, `OPTIONS …/functions/v1/admin` 200, build green, `test:e2e` fails only with "No tests found" (accepted interim red, logged; not AC-2's red run).
-- [ ] **7b · tester · `test:` (workspace).** Write `web/e2e/fixtures/guard.spec.ts` (project `guards`) with every pure and reset case in Test strategy row 8: the stubbed `globalThis.fetch` with 0 calls, and the child `playwright test --project=fixtures` with the `.invalid` host.
+- [x] **7b · tester · `test:` (workspace).** Write `web/e2e/fixtures/guard.spec.ts` (project `guards`) with every pure and reset case in Test strategy row 8: the stubbed `globalThis.fetch` with 0 calls, and the child `playwright test --project=fixtures` with the `.invalid` host.
   - Verifier, red: `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards` fails because `guard.ts`/`reset.ts` are missing.
   - Tests first: `web/e2e/fixtures/guard.spec.ts` (Test strategy row 8: pure cases, reset cases with a recording `globalThis.fetch` stub that must see 0 calls, and the child `playwright test --project=fixtures` with `E2E_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co.invalid` and `E2E_BASE_URL=http://127.0.0.1:9`, so no `webServer` starts) — must fail because `fixtures/guard.ts` and `fixtures/reset.ts` don't exist (module not found). — seen failing by: `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards`.
 - [ ] **7c · tester · `test:`.**
@@ -776,3 +776,15 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: done
 - Assumptions / open issues: [Uncertain] the verifier's note stands: 10c's `run-scope.teardown.ts` also runs in the child and must stay network-free when the guard refuses.
 - Next: verifier — re-check red under CI unset and `CI=true`
+
+#### verifier · step 7b red re-check (after fix attempt 1) · 2026-12-02
+- Read: `.claude/agents/sdlc-verifier.md`; plan.md (verifier 7b red check, orchestrator decisions, tester 7b fix); `web/e2e/fixtures/guard.spec.ts`; `git diff bd85065 bb2de57`.
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope:** `test:`, `guard.spec.ts` (+62/−8) and plan.md (append-only). No source. AC-12 check prints nothing.
+  - **Defect fixed:** no `ci: undefined` left; every case passes `ci` explicitly except 3 default cases (`CI` deleted → refuse, `false` → refuse, `true` → allow), which restore `process.env.CI` in `finally`. Child run sets `CI=true`. No case depends on the runner env.
+  - **Coverage:** row 8 complete, 22 tests.
+  - **Red:** `--project=guards` exit 1 with CI unset and with `CI=true`; only `Cannot find module '…/web/e2e/fixtures/guard'`, then "No tests found".
+  - **Loop:** lint 0 · `tsc -b` 0 · typecheck exit 1, only TS2307 (accepted interim red until 7c) · `npm test` 14/14 · test:hooks 193/193 · tests/tools 102/102. test:db not run locally (no Postgres).
+- State: PASS
+- Assumptions / open issues: [Certain] changing `process.env.CI` in tests is safe only with `workers: 1`/`fullyParallel: false`; keep `guards` serial. [Certain] 7c's guard must read `process.env.CI` at call time. [Uncertain] 10c's `run-scope.teardown.ts` runs in the child and must stay network-free when the guard refuses.
+- Next: tester — step 7c, separate commit from 7b. 7b stays unpushed until 7c.
