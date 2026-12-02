@@ -1,5 +1,5 @@
 # Plan: SDLC foundations (00a) — checks on every pull request
-Spec: ./spec.md · Status: draft
+Spec: ./spec.md · Status: approved (Sankar, 2026-12-02)
 
 ## Files that change
 | Path | New/mod | Why | Owner |
@@ -387,3 +387,10 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Uncertain] Run B: whether oxlint passes on the old `ui.tsx` (tsc does, per the planner). The verifier records which `web` steps fail; only `test` is expected to.
   - Agree with the architect's finding: in CI, `npm run test:smoke` as a command is only exercised through `test:e2e`'s `smoke` project.
 - Next: orchestrator — plan gate
+
+#### orchestrator · plan gate · 2026-12-02
+- Sankar approved plan.md with three OKs: the draft 00a PR at S6a; the S6c dispatch stub PR merged to `main` with no CI run; run C added to the already-approved proof PR.
+- Sankar accepted the gap: `prices`, `leads` and `landlord` journeys are characterization tests with no red run in 00a (covered by the DB checks and review).
+- Spec reading accepted: in CI, `test:smoke` runs as the `smoke` project inside `test:e2e`. FR-11's summary rules (plan 10a) are folded into the spec the next time it is touched.
+- Workspace `gh` and `git push` to origin work (checked 2026-12-02), so S6 isn't blocked.
+- Next: tester — step 1a
