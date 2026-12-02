@@ -1,5 +1,5 @@
 # Intent: SDLC foundations (00a) — checks on every pull request
-Author: Sankar (drafted by sdlc-planner) · Status: approved · Date: 2026-12-02
+Author: Sankar (drafted by sdlc-planner) · Status: approved · Date: 2026-12-02 · Amended 2026-12-02 (dev fixture data; oxlint), re-approved by Sankar
 Roadmap item: 00-sdlc-foundations · Release: R1a · Moves product metric: none directly (protects M1–M4 by catching regressions)
 
 ## Problem
@@ -7,7 +7,7 @@ Nothing checks a change before it reaches `main`. The 191 database checks run on
 
 ## Proposed outcome
 A change can't reach `main` without the whole suite running on it. Sankar sees the result as a green tick and a plain summary on the pull request.
-- **One command per check:** lint (ESLint), typecheck, unit (Vitest), DB (the existing `tests/run.sh`, plus a wrapper that writes a JUnit report), e2e (Playwright) and build.
+- **One command per check:** lint (oxlint; ESLint's TypeScript support doesn't work with TypeScript 7), typecheck, unit (Vitest), DB (the existing `tests/run.sh`, plus a wrapper that writes a JUnit report), e2e (Playwright) and build.
 - **E2E tests** for the 5 must-not-break flows and the 2 bug reproductions. In CI they run against a throwaway Supabase built from the migration files.
 - **A read-only smoke suite**, written now and run against hosted targets in 00b.
 - **PR CI** (`ci.yml`) with the docs-only skip. Results are kept 30 days and each run shows a summary.
@@ -20,7 +20,7 @@ A change can't reach `main` without the whole suite running on it. Sankar sees t
 - **Sankar:** merges pull requests, reads the run summaries, and adds the GitHub secrets.
 - **The Claude role agents.**
 - **Systems:** GitHub Actions (new), `web/package.json` and lint/test config, `tests/**`, new `web/e2e/**`, `.claude/**`, and `supabase/config.toml` (auth settings for the throwaway Supabase only; the hosted projects keep their dashboard settings).
-- **Not affected:** staff, landlords and the hosted dev project's data.
+- **Not affected:** staff and landlords. The hosted dev project gets only fixture data, written by manual `regression.yml` runs: the e2e fixture users and their invites; one e2e super-admin email added to `bootstrap_super_admins` (dev only, never staging or prod); e2e leads, closed as Lost; cancelled far-future price versions; and the audit rows these create. Nothing else on dev is edited or deleted, except resetting the e2e fixtures themselves.
 
 ## Success metrics (checked before 00a closes)
 1. Every code PR runs all six checks in GitHub Actions in 10 minutes or less (median of the last 3 runs) and uploads JUnit and Playwright results kept for 30 days.
@@ -33,7 +33,7 @@ A change can't reach `main` without the whole suite running on it. Sankar sees t
 
 ## Constraints
 - Claude's workspace has no Docker and can't reach Supabase, so the throwaway Supabase and the dev run work only in GitHub Actions. Sankar adds the secrets and restores dev if the free project has paused.
-- Free plans only. The stack stays as it is (Vite, React, TypeScript), and the new tools fit it: ESLint, Vitest and Playwright.
+- Free plans only. The stack stays as it is (Vite, React, TypeScript), and the new tools fit it: oxlint, Vitest and Playwright. ESLint was the first choice, but typescript-eslint refuses TypeScript 7.0.2 (checked 2026-12-02).
 - Fixtures use made-up names and `@example.test` emails only. No Aadhaar, PAN, GSTIN, CIN or bank details. The smoke suite writes nothing.
 - A failing DB check stops `tests/run.sh` at the first failure (`_t` raises an exception; evidence: `tests/foundation.sql` line 6). The JUnit wrapper must report this honestly and must not weaken any check.
 - **Size: about 2 weeks, at the upper edge (inference).** The riskiest part is e2e sign-in with an email code and an authenticator on the throwaway Supabase, together with the 10-minute target. If it slips, the plan should put the role agents, hook and release kit first, because they are small and well understood.

@@ -1,12 +1,12 @@
 # Spec: SDLC foundations (00a) — checks on every pull request
-Intent: ./intent.md · Status: draft
+Intent: ./intent.md · Status: approved (Sankar, 2026-12-02)
 
-> **Owner decisions needed** (recommended option first)
-> 1. **Amend the intent** in two places. (a) "Not affected: the hosted dev project's data" becomes "dev gets fixture rows only (spec FR-5), including a dev-only e2e super admin, `e2e-super@example.test`, added to dev's bootstrap list". (b) "lint (ESLint)" becomes "lint (oxlint)", because typescript-eslint refuses TypeScript 7.0.2 (verified). *Recommended: approve both.* Alternatives: smoke-only on dev; ESLint in a separate package pinned to TypeScript 6.0.3.
-> 2. **Is a Vercel project linked to this repo today?** If one auto-deploys `main` to production, say so: 00b must switch it to manual promotion first. The README wording in FR-13 is true either way.
-> 3. **Dev's Postgres major version**, for `[db] major_version`. It is in the Supabase dashboard → Project Settings → Infrastructure. *If unknown: 17*, the default for new projects and for CLI 3.5.0.
-> 4. **Mailpit fallback.** If `generateLink` codes turn out not to work with `verifyOtp`, local e2e reads the code from Mailpit, and the dev run signs in through a Node-side `verifyOtp` (it skips only the UI code-entry step). *Recommended: OK as a fallback.*
-> 5. **Proof PR `chore/00-docs-skip-proof`.** It is stacked on `feat/00-sdlc-foundations`, and a later commit on it temporarily copies the pre-fix `ui.tsx` over today's. It is never merged and is closed afterwards. *Recommended: OK to push.* It is the only way to prove the docs-only skip and the e2e half of AC-6.
+> **Owner decisions (settled by Sankar, 2026-12-02)**
+> 1. Intent amended: dev gets fixture rows only (FR-5), including the dev-only e2e super admin `e2e-super@example.test`; lint is oxlint (typescript-eslint refuses TypeScript 7.0.2).
+> 2. No Vercel project is connected to this repo today. 00b sets one up with manual production promotion.
+> 3. `[db] major_version = 17`. If dev differs, 00b's nightly parity check will catch it.
+> 4. Mailpit fallback: OK as a fallback only.
+> 5. Proof PR `chore/00-docs-skip-proof`: OK to push. It is never merged and is closed afterwards.
 
 Evidence checked on 2026-12-02 in Claude's workspace:
 - `tests/run.sh` on a fresh Postgres 16 printed 191 `ok` lines (190 SQL checks plus the migrations-twice line) and exited 0.
