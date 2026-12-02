@@ -335,6 +335,8 @@ None.
 
 - **Existing DB checks edited (owner request, 2026-12-02 session 3).** Sankar confirmed Ramya, Delphine and Nivetha are real people and asked for made-up names. Commit `001bb51` swaps them for Meera, Celine and Kavitha in `tests/{foundation,settings,leads}.sql` and `tests/tools/fixtures/run-sh/{pass,fail,short}.txt`, and changes the phone on `settings.sql:178` from `9360408452` to `9000000001`. No assertion, check count or other text changed (verifier: reverse-substitution diff empty). So the Test strategy's "No existing check in `tests/*.sql` is edited" and AC-4's evidence "`git diff main...HEAD -- 'tests/*.sql'` is empty" become: "the only `tests/*.sql` diff is the name and phone swap in `001bb51`". Not changed, by Sankar's decision: the location contacts in migration `20261128000003` and the `LeadDetail.tsx` placeholder; Kumar and Vignesh landlord test users stay.
 
+- **`changes` job gets `pull-requests: read` (6b, owner-approved 2026-12-02 session 3).** FR-9 sets `permissions: contents: read` for the workflow and is silent per job. On pull requests `dorny/paths-filter@v3` lists the PR's files through the API, which needs `pull-requests: read`. The `changes` job alone has `permissions: { contents: read, pull-requests: read }`; every other job keeps `contents: read`. Alternative rejected: `token: ''` (git diff against the base, strictly `contents: read`) — equivalent result, more moving parts. Sankar chose the recommendation. Architect to fold this into FR-9 the next time the spec is touched.
+
 ## Session log
 ### 2026-12-02
 - Done: plan.md drafted (planner).
