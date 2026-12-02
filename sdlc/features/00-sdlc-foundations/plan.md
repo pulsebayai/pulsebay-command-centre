@@ -1,0 +1,389 @@
+# Plan: SDLC foundations (00a) — checks on every pull request
+Spec: ./spec.md · Status: draft
+
+## Files that change
+| Path | New/mod | Why | Owner |
+|---|---|---|---|
+| `.claude/hooks/production-gate.sh`, `production-gate.mjs`, `allowed-supabase-refs` | new | FR-12 hook (R1–R10); `.sh` is 100755 | builder |
+| `.claude/settings.json` | new | FR-12 Opus 5.5 pin + PreToolUse hook | builder |
+| `.claude/agents/sdlc-{planner,architect,designer,tester,builder,verifier,reviewer}.md` | new | FR-12 role agents | builder |
+| `REVIEW.md` | new | FR-12 review passes and checks | builder |
+| `sdlc/releases/README.md` | new | FR-13 procedure + record template | builder |
+| `README.md` | mod | FR-13 "Releasing a change" replaced; "Testing locally" gains npm scripts | builder |
+| `web/package.json`, `web/package-lock.json` | mod | FR-1 scripts; exact devDependencies | builder |
+| `web/.oxlintrc.json`, `web/vitest.config.ts` | new | FR-3, FR-4 | builder |
+| `.gitignore` | mod | `web/test-results/`, `web/playwright-report/`, `web/e2e/.auth/` | builder |
+| `supabase/config.toml` | mod | FR-5 local-stack auth settings, `[db] major_version = 17`, header line | builder |
+| `.github/workflows/ci.yml` | new | FR-9 | builder |
+| `.github/workflows/regression.yml` | mod (the S6c stub arrives from `main`; 10e replaces it) | FR-10 | builder |
+| `scripts/regression-summary.mjs` | new | FR-11 | builder |
+| `tests/run.sh`, `tests/reset.sh` | mod | FR-2 `PGHOST`/`PGPORT`, `TESTS_FILE_MARKERS` | tester |
+| `tests/db-junit.mjs` | new | FR-2 JUnit wrapper | tester |
+| `tests/hooks/production-gate.test.mjs`, `tests/hooks/repo-config.test.mjs` | new | AC-9, AC-10, AC-11 | tester |
+| `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/*` | new | AC-4 parser test + captured `run.sh` output | tester |
+| `tests/tools/regression-summary.test.mjs`, `tests/tools/fixtures/summary/*` | new | AC-2 summary test + sample JUnit/Playwright JSON | tester |
+| `web/src/shared/ui.test.tsx` | new | FR-7 bug reproductions | tester |
+| `web/e2e/tsconfig.json`, `web/e2e/playwright.config.ts` | new | FR-5 config; needed by `typecheck` from S3 | tester |
+| `web/e2e/fixtures/{users,guard,reset}.ts`, `fixtures/guard.spec.ts`, `fixtures/run-scope.teardown.ts`, `web/e2e/fixtures.setup.ts`, `web/e2e/auth.setup.ts`, `web/e2e/helpers/*.ts` | new | FR-5 harness, guard, reset, run scope | tester |
+| `web/e2e/specs/{sign-in,session,team,prices,leads,landlord}.spec.ts` | new | FR-6 journeys | tester |
+| `web/e2e/smoke/smoke.spec.ts` | new | FR-8 | tester |
+| `sdlc/features/00-sdlc-foundations/plan.md` | mod | session log, ticks, evidence | orchestrator (planner wrote it) |
+
+Not on this branch:
+- `chore/00-regression-dispatch` → PR to `main`: only `.github/workflows/regression.yml` as the dispatch stub (S6c, builder; Sankar merges). It reaches this branch when the orchestrator merges `origin/main` before 10e.
+- The proof branch `chore/00-docs-skip-proof` (S12, never merged): `docs/docs-skip-proof.md`, the old `web/src/shared/ui.tsx` (builder) and `web/e2e/specs/zz-untagged-lead.spec.ts` (tester, run C only).
+- The after-merge updates on `main` (see Proof of done).
+Must stay empty all feature long (AC-12 check, run by the verifier at every step):
+```bash
+git diff --name-only main...HEAD | grep -E '^(supabase/(migrations|functions)/|supabase/seed\.sql$|web/public/|web/(index\.html|vercel\.json|vite\.config\.ts|tsconfig\.json)$|web/src/)' | grep -vE '\.test\.tsx?$'
+```
+
+## Migrations
+None.
+
+## Steps
+**How every step runs.** Tester writes the failing test(s) and commits `test:` → verifier confirms they fail for the stated reason → builder implements and commits `build:` → verifier runs the loop below plus the diff-scope check (only the step's files; builder touched no test path; tester touched no source; AC-12 check empty) → orchestrator ticks the box and logs it. Max 3 builder fix attempts, then `Blocked - needs <role>`.
+- **Loop (workspace).** Before S3: `tests/run.sh` and `node --test tests/hooks/*.test.mjs`. From S3: `cd web && npm run lint && npm run typecheck && npm test && npm run test:hooks && npm run test:db && npm run build`, plus `npm run test:smoke` from S9 (preview with dummy `VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=dummy`, `E2E_CHROME_PATH=/usr/bin/google-chrome`, `E2E_TARGET=smoke`). Postgres 16 on `/tmp:5433` per README "Testing locally".
+- **CI proof** (marked **[CI]**; Claude's workspace has no Docker and can't reach `*.supabase.co`). The orchestrator pushes the branch after **each** commit of a [CI] step, the tester's red commit included, so every red run is recorded. ci.yml cancels in-progress PR runs on a new push (FR-9 concurrency), so the orchestrator waits for that run to finish (`gh run watch <id>`) before pushing the next commit; a cancelled red run doesn't count. The verifier reads it: `gh run list -w ci.yml -b feat/00-sdlc-foundations -L 1 --json databaseId,conclusion,headSha`, then `gh run view <id> --json jobs` and `gh run view <id> --log-failed`. Summary text is read from the `ci-summary` artifact (`gh run download <id> -n ci-summary`), because `gh` can't read a job summary page.
+- **Accepted interim reds** (logged when they happen, not failures of the step): `npm test` says "No test files found" from S3 until S5. `test:db` fails ("Cannot find module …/db-junit.mjs") from S3 until 4c. `typecheck` passes from S3 because the tester adds `web/e2e/tsconfig.json` + `playwright.config.ts` in S3a. `test:e2e` says "No tests found" until S7c, and `test:smoke` until S9. CI `all-green` is red from S7a until S7d. Between a tester's red commit and the builder's green commit, that suite is red by design (`test:hooks` after 4b and after 10a).
+- **Order notes.** The intent's order is kept, with one change: the e2e CI job moves from "after smoke" into S7a, because nothing in S7–S9 can be proven without it. The later slot is dropped.
+
+### S1 Production gate and model pin (workspace)
+- [ ] **1a · tester · `test:`.** Write `tests/hooks/production-gate.test.mjs` with every FR-12 block and allow case. It spawns `.claude/hooks/production-gate.sh` with a temporary `CLAUDE_PROJECT_DIR`. R3 uses temporary git repos (`main`; `feat/x` tracking `origin/main`; `feat/x` tracking `origin/feat/x`). R6/R7 write `supabase/.temp/project-ref` there. R10 uses stdin `not json` and a `PATH` without `node`. Also write `tests/hooks/repo-config.test.mjs` with only two checks for now: `.claude/settings.json` deep-equals FR-12, and `production-gate.sh` is `100755` in `git ls-files -s`.
+  - Verifier, red: `node --test tests/hooks/*.test.mjs`. Every case fails because the files are missing (spawn error, or an exit code other than the expected 2/0). Syntax errors don't count.
+  - Tests first: `tests/hooks/production-gate.test.mjs` (every FR-12 block case R1–R10 and every allow case) and `tests/hooks/repo-config.test.mjs` (the settings deep-equal and the 100755 check) — must fail because `.claude/hooks/production-gate.sh` and `.claude/settings.json` don't exist. The spawn helper treats a spawn error or a `null` status as a failure, never as exit 0, so allow cases can't pass by accident. R10's "no node" case runs `/bin/bash` with `PATH` set to a temp dir holding only a `dirname` symlink, so the script reaches `node` and not a missing `dirname`. — seen failing by: `node --test tests/hooks/*.test.mjs` (the verifier also checks the reported test count equals the cases written, because an empty glob exits 0).
+- [ ] **1b · builder · `build:`.** Write `production-gate.sh` (`exec node "$(dirname "$0")/production-gate.mjs"`, exit 2 if `node` is missing), `production-gate.mjs` and `allowed-supabase-refs` (`jaqwsprupfztbsondmpc`). Then `chmod 755` and `git add --chmod=+x`. Write `.claude/settings.json` **last**, only once the hook test is green.
+  - Proof: `node --test tests/hooks/*.test.mjs` all pass. `git ls-files -s .claude/hooks/production-gate.sh` starts `100755`. This prints `0`: `echo '{"tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"'"$PWD"'"}' | .claude/hooks/production-gate.sh; echo $?`.
+  - Note: Claude Code loads hooks at session start, so the gate protects from the next session. The orchestrator restarts the session and confirms with `/hooks`.
+  - Tests first: the 1a files, unchanged — red until this commit; green after. — seen passing by: `node --test tests/hooks/*.test.mjs` plus the `git ls-files -s` and `git status` checks above.
+
+### S2 Agents, REVIEW.md, release kit, README (workspace)
+- [ ] **2a · tester · `test:`.** Extend `repo-config.test.mjs` with the rest of AC-10 and AC-11 as written in the spec's Test strategy rows 10 and 11: the seven agents, REVIEW.md's three passes, the releases README headings plus "30 days", and the README release wording, with "Vercel deploys production" gone.
+  - Verifier, red: the new subtests fail (files missing; old README wording). The S1 subtests still pass.
+  - Tests first: new subtests in `tests/hooks/repo-config.test.mjs` (Test strategy rows 10 and 11) — must fail because the seven agent files, `REVIEW.md` and `sdlc/releases/README.md` are missing, and README still says "Vercel deploys production" without the new statements. The S1 subtests stay green. — seen failing by: `node --test tests/hooks/*.test.mjs`.
+- [ ] **2b · builder · `build:`.** Write the seven `.claude/agents/sdlc-*.md`. Use the skill's texts, with this repo's commands and the FR-12 role table write scopes. The tester's file names `playwright.config.ts`, `db-junit.mjs`, `hooks/` and `tools/`; the verifier's names its local commands and `gh run view` for e2e. Proof: the agent subtests pass.
+  - Tests first: the 2a agent subtests (red since 2a) — seen turning green by: `node --test tests/hooks/*.test.mjs`. Only the REVIEW, releases and README subtests stay red.
+- [ ] **2c · builder · `build:`.** Write `REVIEW.md` (FR-12 checks, Important/Nit) and `sdlc/releases/README.md` (FR-13: Stage 5b procedure, record template, the evidence line, "No release is possible until staging exists (00b)."). Proof: their subtests pass.
+  - Tests first: the 2a REVIEW.md and releases-README subtests (red since 2a) — seen turning green by: `node --test tests/hooks/*.test.mjs`.
+- [ ] **2d · builder · `build:`.** In `README.md`, replace "Releasing a change" with FR-13 points 1–5. Proof: `node --test tests/hooks/*.test.mjs` is fully green. The reviewer reads the wording at Stage 5.
+  - Tests first: the 2a README subtests (red since 2a) — seen turning green by: `node --test tests/hooks/*.test.mjs` (fully green).
+
+### S3 Verification commands (workspace)
+- [ ] **3a · tester · `test:`.** Write `web/e2e/tsconfig.json` (includes `**/*.ts` under `web/e2e`, Node types, `noEmit`) and `web/e2e/playwright.config.ts`: the full FR-5 "Config" and "Serving" bullets, projects `guards`, `fixtures` → `auth` → `e2e`, `smoke`, the reporters and the timeouts from the Test strategy's flake controls.
+  - Verifier, red: `cd web && npm run lint` → "Missing script".
+  - Tests first: none for the scripts themselves (they are the suite). The red is the AC-1 "before FR-1" control: `cd web && npm run lint` → "Missing script", logged with its exit code. The tester's `playwright.config.ts` and `e2e/tsconfig.json` are proved in 3b by `npm run typecheck` (`tsc -p e2e/tsconfig.json`) and by `npx playwright test -c e2e/playwright.config.ts --list`, which must list the five projects with no config error.
+- [ ] **3b · builder · `build:`.**
+  - Run `cd web && npm i -D -E oxlint@1.96.0 vitest@5.1.2 jsdom@31.0.1 @testing-library/react@16.3.3 @testing-library/dom@10.4.2 @playwright/test@1.65.2 otpauth@9.6.0 @types/node@22.20.7`.
+  - Add the seven FR-1 scripts exactly as written, and leave `build` as it is.
+  - Add `web/.oxlintrc.json` (FR-3, verbatim), `web/vitest.config.ts` (FR-4) and the `.gitignore` lines.
+  - Add the npm scripts to README "Testing locally", keeping the `tests/run.sh` lines.
+  - Proof: `npm run lint` (0 problems), `typecheck`, `build` and `test:hooks` each exit 0. `npm test`, `test:db` and `test:e2e` fail only with the interim reds listed above.
+  - Tests first: none new — proved by `npm run lint` (0 problems), `typecheck`, `build` and `test:hooks` exiting 0, with 3a's "Missing script" as the before state. Each script's non-zero path is proved in S11.
+
+### S4 DB runner and JUnit wrapper (workspace; all tester-owned per FR-2)
+- [ ] **4a · tester · `test:`.** In `tests/run.sh` and `tests/reset.sh`, replace `-h /tmp -p 5433` with `${PGHOST:-/tmp}`/`${PGPORT:-5433}`. With `TESTS_FILE_MARKERS=1`, `run.sh` prints `## <file>` before each SQL file. Nothing else changes.
+  - Proof: `tests/run.sh > /tmp/after.txt` matches the same command run before the edit, saved as `/tmp/before.txt` (`diff` is empty: 191 `ok` lines, exit 0). `TESTS_FILE_MARKERS=1 tests/run.sh | grep '^## '` shows the 3 files. `git diff main...HEAD -- 'tests/*.sql'` is empty.
+  - Tests first: none — this is a characterization edit of tester-owned runners. Proved by: `/tmp/before.txt` captured **before** the edit, and `diff /tmp/before.txt /tmp/after.txt` empty (191 `ok`, exit 0). The markers check and an empty `git diff main...HEAD -- 'tests/*.sql'`. Also `PGHOST=/tmp PGPORT=5433 tests/run.sh` gives the same output, proving the variables are read.
+- [ ] **4b · tester · `test:`.** Capture `pass.txt` from a real run, and `fail.txt` from a temp copy with `select _t(false,'negative control');` appended to `leads.sql` (exit 3). Hand-trim `refused`, `error`, `empty` (exit 2), `short` (190 passes, exit 0) and `escape` into `tests/tools/fixtures/run-sh/`, recording each exit code. Replace any non-`@example.test` address in CONTEXT lines (the seed's `@pulsebay.in` addresses included). Write `tests/tools/db-junit.test.mjs` with every assertion in Test strategy row 4.
+  - Verifier, red: it fails because `tests/db-junit.mjs` is missing.
+  - Tests first: `tests/tools/db-junit.test.mjs` with `tests/tools/fixtures/run-sh/{pass,fail,refused,error,empty,short,escape}.txt` plus their recorded exit codes. Capture `pass.txt` and `fail.txt` with `TESTS_FILE_MARKERS=1` (after 4a), because `db-junit.mjs` runs with markers on and the classname assertions depend on the `## <file>` lines. — must fail because `tests/db-junit.mjs` doesn't exist (every case: "Cannot find module" in the temp tree's copy step). — seen failing by: `node --test tests/tools/*.test.mjs` (or `cd web && npm run test:hooks`).
+- [ ] **4c · tester · `test:`.** Write `tests/db-junit.mjs` per FR-2 (`MIN_CHECKS = 191`).
+  - Proof: `cd web && npm run test:hooks` passes. `npm run test:db` exits 0, and `web/test-results/db/junit.xml` has ≥ 191 passed testcases.
+  - The tester writes both the test and the code here (the spec says so). The control is the verifier's red→green check plus the reviewer.
+  - Tests first: the 4b test, unchanged (red since 4b) — seen turning green by: `cd web && npm run test:hooks` and `npm run test:db` (≥ 191 passed in `web/test-results/db/junit.xml`). **Flag:** the tester writes both the test (4b) and the code (4c). They are separate commits, and the control is the verifier's red→green check plus the reviewer. Not the same commit.
+
+### S5 Bug reproductions (workspace; no builder)
+- [ ] **5 · tester · `test:`.** Write `web/src/shared/ui.test.tsx` per FR-7 and "How the cases are written". Every case runs plain and in `<StrictMode>`, with one assertion per `it`.
+  - Verifier: run the spec's worktree block verbatim from the repo root, with `HEAD` = this commit. Against `29343fa`, it exits 1: "outer first" and "both in one act()" fail with `expected 'hidden' to be ''`, and the option-row cases fail. Against `146f3b3`, it exits 1: only the two option-row cases fail. "Field + Input stays a `<label>`" passes on all three. Today `npm test` passes. Paste the failing names and messages into the session log.
+  - If "label click calls no onChange" passes on `146f3b3`, the test is invalid and goes back to the tester.
+  - Tests first: `web/src/shared/ui.test.tsx` — today's `ui.tsx` already holds both fixes, so the test is green on `HEAD` by design. Its test-first proof is against the pre-fix code: "outer first" and "both in one act()" must fail against `29343fa` (`expected 'hidden' to be ''`), and "label click calls no onChange" plus "role=group + aria-labelledby" must fail against `146f3b3`. — seen failing by: the spec's `git worktree add --detach /tmp/repro HEAD` block, run verbatim (vitest exit 1 on each old version). Green today by `cd web && npm test`.
+
+### S6 PR CI: web and db jobs, then changes and all-green [CI]
+- [ ] **6a · builder · `build:`.** Write `.github/workflows/ci.yml` per FR-9: triggers, concurrency, `permissions: contents: read`, and the `web` and `db` jobs. `web` gives its check steps ids `lint`, `typecheck`, `test`, `hooks`, `build`; each runs with `if: ${{ !cancelled() && steps.install.outcome == 'success' }}` so one failure doesn't hide the others (the job still fails), and the job outputs `lint`, `typecheck` and `build` from `steps.<id>.outcome`. Both upload `results-web` (`web/test-results/{unit,hooks}`) and `results-db` with `if: always()` and `retention-days: 30`.
+  - Local check: `python3 -c "import yaml;yaml.safe_load(open('.github/workflows/ci.yml'))"`.
+  - Orchestrator: push, then open the **00a PR as a draft** (`gh pr create --draft --base main`; CI runs only on pull requests). This needs Sankar's OK at the plan gate.
+  - Proof [CI]: `web` and `db` succeed. `results-db` has ≥ 191 passed. The artifact's `expires_at` is about 30 days out (`gh api repos/pulsebayai/pulsebay-command-centre/actions/runs/<id>/artifacts`).
+  - Tests first: none — CI config, proved by [CI] run: `web` and `db` green. `gh run download <id> -n results-db` holds `junit.xml` with ≥ 191 passed (count `<testcase` without `<failure`/`<error`/`<skipped`). Artifact `expires_at` about 30 days out. The suites it runs were each seen failing in S1–S5.
+- [ ] **6b · builder · `build:`.** Add `changes` (`dorny/paths-filter@v3`, `predicate-quantifier: every`, the FR-9 filter) and gate `web`/`db` on `code == 'true'`. Add `all-green` (`always()`). For now it needs `changes`, `web` and `db`; S7a adds `e2e`.
+  - Proof [CI]: `changes` reports `code=true`, and `web`, `db` and `all-green` succeed.
+  - Tests first: none — proved by [CI] run: `changes` `code=true`, `all-green` green. Its two other branches are proved later: the red branch by 7c's run (failed `e2e` → failed `all-green`), the docs-only branch by run A in S12.
+- [ ] **6c · builder, then orchestrator, then Sankar · dispatch stub on `main` (B1).** GitHub only dispatches a workflow whose file is on the default branch; with `--ref`, it then runs that ref's version of the file at that ref's head. So `main` gets a stub, and AC-8 runs the branch's real file before merge.
+  - Orchestrator: `git switch -c chore/00-regression-dispatch origin/main`.
+  - Builder (`build:`): add only `.github/workflows/regression.yml`, exactly:
+    ```yaml
+    name: Regression
+    on:
+      workflow_dispatch:
+        inputs:
+          target:
+            description: Environment to test
+            required: true
+            type: choice
+            options: [dev]
+    permissions: {}
+    jobs:
+      placeholder:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+          - run: |
+              echo "::error::The regression workflow lands with 00a. Until then, dispatch it with --ref feat/00-sdlc-foundations."
+              exit 1
+    ```
+    No checkout, no secrets. Local check: the YAML parses.
+  - Orchestrator: `git push -u origin chore/00-regression-dispatch`, then `gh pr create --base main --title "chore: regression workflow dispatch stub (00a)"`. The body says it holds no code, reads no secrets, and runs no CI (ci.yml isn't on `main` yet). Switch back to `feat/00-sdlc-foundations`.
+  - **Sankar** (owner action; his OK at the plan gate covers merging a PR with no CI run): merge it on GitHub (**Merge pull request**), or in Terminal:
+    ```bash
+    cd ~/Documents/pulsebay-command-centre                          # the project folder
+    git fetch origin                                                 # get the latest from GitHub
+    gh pr list --head chore/00-regression-dispatch                   # shows the stub PR's number
+    gh pr merge <number> --merge --delete-branch                     # merge it into main and delete the branch
+    ```
+  - Proof: `gh workflow list` shows **Regression**. Not needed again until 10e, so the steps below carry on while it waits.
+  - Tests first: none — proved by the YAML parse, then `gh workflow list` showing **Regression** after Sankar merges. The stub runs no tests and reads no secrets.
+
+### S7 Throwaway Supabase, harness, guard, fixtures, auth journeys [CI, except 7b]
+- [ ] **7a · builder · `build:`.** Add the `e2e` job per FR-9, with `config.toml` unchanged:
+  - checkout, `supabase/setup-cli@v1` with `version: 3.5.0`, then `supabase start -x …` (FR-5 list) in the background, before any other step;
+  - `npm ci`, the Playwright cache, `npx playwright install --with-deps chromium`;
+  - wait for the stack, failing with its log after 6 min;
+  - keys from `supabase status -o json` (map the 3.5.0 key names here and record them under Deviations if they differ from the spec);
+  - `OPTIONS $API_URL/functions/v1/admin` → 200, then the build with `VITE_*` and `VITE_APP_ENV=dev`;
+  - `E2E_TARGET=local npm run test:e2e`, uploading `results-e2e` (`test-results/e2e`, `playwright-report`) with `if: always()` and 30 days;
+  - add `e2e` to `all-green`'s needs, under the FR-9 rule;
+  - 15-minute timeout.
+  - Proof [CI]: the stack starts, the function check returns 200 and the build succeeds. `test:e2e` fails only with "No tests found".
+  - Tests first: none — proved by [CI] run: stack up, `OPTIONS …/functions/v1/admin` 200, build green, `test:e2e` fails only with "No tests found" (accepted interim red, logged; not AC-2's red run).
+- [ ] **7b · tester · `test:` (workspace).** Write `web/e2e/fixtures/guard.spec.ts` (project `guards`) with every pure and reset case in Test strategy row 8: the stubbed `globalThis.fetch` with 0 calls, and the child `playwright test --project=fixtures` with the `.invalid` host.
+  - Verifier, red: `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards` fails because `guard.ts`/`reset.ts` are missing.
+  - Tests first: `web/e2e/fixtures/guard.spec.ts` (Test strategy row 8: pure cases, reset cases with a recording `globalThis.fetch` stub that must see 0 calls, and the child `playwright test --project=fixtures` with `E2E_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co.invalid` and `E2E_BASE_URL=http://127.0.0.1:9`, so no `webServer` starts) — must fail because `fixtures/guard.ts` and `fixtures/reset.ts` don't exist (module not found). — seen failing by: `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards`.
+- [ ] **7c · tester · `test:`.**
+  - Write `fixtures/users.ts` (the FR-5 table) and `fixtures/guard.ts` (FR-5 Guard).
+  - Write `fixtures/reset.ts`: FR-5 Reset steps 1–5, calling the guard first; service key in Node only, never through Playwright `request`.
+  - Write `fixtures.setup.ts`: runs the reset, and hashes non-fixture `staff_users` rows and the existing `bootstrap_super_admins` entries before and after, which must be equal.
+  - Write `auth.setup.ts` (TOTP set-up through "Can't scan? Type a key instead"; storageState to `e2e/.auth/<role>.json`).
+  - Write `helpers/` for: OTP via `generateLink` plus the `**/auth/v1/otp*` route, with a hit counter; TOTP with the window rule; the clock; service reads.
+  - Write `specs/sign-in.spec.ts` and `specs/session.spec.ts` (FR-6).
+  - Proof (workspace): `--project=guards` passes.
+  - Verifier, red [CI]: `auth.setup` fails for the expected reason: local TOTP enrolment is off and/or the auth settings are missing. Record this run as AC-2's red run (failed `e2e`, failed `all-green`) and as AC-1's negative control for `test:e2e`.
+  - Tests first: in the workspace, 7b's `guard.spec.ts` turns green (`--project=guards`). In CI, `auth.setup.ts` must fail because TOTP enrolment is off on the unchanged local stack (`[auth.mfa.totp]` defaults), and `sign-in.spec`/`session.spec` don't run (dependency). `guards` and `fixtures` pass. — seen failing by: [CI] `gh run view <id> --log-failed`. The error must be the MFA enrol refusal. Any other failure (a selector, `generateLink`/`verifyOtp`, key names) is a harness bug: it goes back to the tester and doesn't count as the red run. **Flag:** `guard.ts`/`reset.ts` (test-path code) are written by the tester who wrote 7b. Separate commits, red→green checked by the verifier.
+- [ ] **7d · builder · `build:`.** Make the FR-5 `supabase/config.toml` additions exactly as listed, with the header line "Local stack only — never `supabase config push`." Use `[db] major_version = 17`.
+  - Proof [CI]: `guards`, `fixtures`, `auth`, `sign-in.spec` and `session.spec` pass, including the OTP hit-counter assertions (only the unknown-email test reached GoTrue).
+  - Tests first: 7c's `auth.setup.ts`, `sign-in.spec.ts` and `session.spec.ts`, unchanged (red in 7c's run) — seen turning green by: [CI] the `guards`, `fixtures`, `auth` and `e2e` projects pass, the OTP hit-counter asserts pass, and the before/after hash passes.
+- [ ] **7e · checkpoint · orchestrator.** If 7d is not green by the end of **build day 6** (counting from the day S1 starts), stop and ask Sankar to move AC-8 to 00b, as agreed in advance in the spec. That would also amend intent metric 4. Do not start S10 until he answers.
+  - If he agrees, these move to 00b: 10c, 10e, run C in S12 and S13 (the S6c stub stays on `main`; it is harmless and 00b uses it). The rest continues: sign-in work until 7d is green, then S8, S9, 10a–10b, S11, S12 runs A–B and S14. AC-5 still has to pass before 00a closes.
+  - Tests first: none — checkpoint (orchestrator; date check against the session log).
+
+### S8 Remaining must-not-break journeys [CI]
+- [ ] **8 · tester · `test:`.** Write `specs/team.spec.ts` (steps 1–5), `prices.spec.ts`, `leads.spec.ts` and `landlord.spec.ts`, per FR-6 and "Characterization". Use exact strings. Every 0-row REST check asserts HTTP 200 first. Use the `E2E_RUN_ID` tag. No `waitForTimeout`, and the clock only where FR-5 says.
+  - These lock in today's behaviour, so they are expected green. Their non-vacuity proof is run B (S12) for `team.spec` steps 1 and 3, and the HTTP-200 asserts.
+  - Proof [CI]: the whole `e2e` project passes. Any test with a different result across runs is flagged as flaky and goes back to the tester.
+  - Tests first: `web/e2e/specs/{team,prices,leads,landlord}.spec.ts` — characterization of today's behaviour, so they **cannot fail first** on this branch (no builder code follows). Non-vacuity: `team.spec` steps 1 and 3 must fail in run B (S12). Every 0-row REST check asserts HTTP 200 first, and the reviewer checks exact strings. — seen green by: [CI] `e2e` project. **Flag:** `prices`, `leads` and `landlord` get no red run in 00a; a mutation would need a migration or source change. Accepted gap, covered by review and by the DB checks for the same rules.
+
+### S9 Smoke suite (workspace + CI)
+- [ ] **9 · tester · `test:`.** Write `web/e2e/smoke/smoke.spec.ts` per FR-8: the POST/PUT/PATCH/DELETE listener on the Supabase host, the permanent self-test with `page.route(...).fulfill(204)`, and the `/portal` skip only when `E2E_TARGET=prod`.
+  - Verifier, red: before the file exists, `npm run test:smoke` says "No tests found". Log its non-zero exit code (AC-1's negative control for `test:smoke`).
+  - Proof: `npm run test:smoke` passes in the workspace (loop settings), and the `smoke` project passes in CI.
+  - Tests first: `web/e2e/smoke/smoke.spec.ts` — characterization, no builder code. Red before the file exists: `npm run test:smoke` → "No tests found" (exit code logged; AC-1 negative control). The write listener proves itself: the permanent self-test fails if the listener misses its routed `POST`. — seen green by: `npm run test:smoke` in the workspace (dummy `VITE_*`; signed-out pages make no Supabase network call: `getSession` reads storage only and `/portal` calls nothing, checked 2026-12-02), and the `smoke` project in [CI]. Agrees with the architect: in CI, `npm run test:smoke` as a command is only exercised through `test:e2e`.
+
+### S10 Summary script, run scope, regression workflow
+**Summary rules fixed here (architect, 2026-12-02), so 10a and 10b make no design calls.** They use only the FR-11 arguments.
+- `--job <name>=<result>` splits at the **first** `=`. The result is printed verbatim (spaces, parentheses and colons kept) in the job-result rows. A job row never changes a suite row and is never counted as a failure.
+- "Docs-only change: suites skipped" is written when no `--junit` or `--playwright-json` is given and every `--job` result is `skipped`. With no input files there are no "missing — counted as failed" rows.
+- **B2:** the "SQL checks never run against dev" statement is a job row that `regression.yml` passes: `--job "db=not run (SQL checks never run against dev)"`.
+
+- [ ] **10a · tester · `test:` (workspace).** Write `tests/tools/regression-summary.test.mjs` and `tests/tools/fixtures/summary/*` with every assertion in Test strategy row 2, plus the rules above. In particular, `--job "db=not run (SQL checks never run against dev)"` prints a row `db | not run (SQL checks never run against dev)`, and the docs-only call below prints the docs-only line and no "missing" rows.
+  - Verifier, red: it fails because the script is missing.
+  - Tests first: `tests/tools/regression-summary.test.mjs` with `tests/tools/fixtures/summary/*` (row 2 assertions, plus: `--job` split at the first `=` and printed verbatim; a job row never alters a suite row; the B2 row `db | not run (SQL checks never run against dev)`; the docs-only call prints the docs-only line and no "missing" rows; a missing `--junit` file → "missing — counted as failed"; `Flaky` counted from `stats.flaky` with names; exit 0) — must fail because `scripts/regression-summary.mjs` doesn't exist. — seen failing by: `cd web && npm run test:hooks`.
+- [ ] **10b · builder · `build:`.** Write `scripts/regression-summary.mjs` per FR-11 and the rules above. Add the `summary` job to `ci.yml`: `needs: [changes, web, db, e2e]`, `if: always()`, 5-minute timeout, run from the repo root.
+  - When `needs.changes.outputs.code == 'true'`: `actions/download-artifact@v4` into `artifacts/` (one folder per artifact), then `node scripts/regression-summary.mjs --target local --base-url http://127.0.0.1:4173 --out summary/summary.md --junit unit=<results-web unit junit.xml> --junit hooks=<results-web hooks junit.xml> --junit db=<results-db junit.xml> --playwright-json <results-e2e results.json> --job lint=${{ needs.web.outputs.lint || 'not run' }}` (and the same for `typecheck` and `build`). The paths are wherever download-artifact puts those files; record them under Deviations.
+  - When it is `'false'`: no download; `--target local --base-url http://127.0.0.1:4173 --out summary/summary.md --job web=skipped --job db=skipped --job e2e=skipped`.
+  - Upload `summary/summary.md` as `ci-summary` with `if: always()` and `retention-days: 30`.
+  - Proof: `npm run test:hooks` passes. [CI]: `ci-summary`'s `summary.md` has the rows for unit, hooks, db, `fixtures`, `auth`, `e2e`, `guards` and `smoke`, plus the lint/typecheck/build rows.
+  - Tests first: the 10a test, unchanged (red since 10a) — seen turning green by: `cd web && npm run test:hooks`, then [CI] `gh run download <id> -n ci-summary` showing the unit, hooks, db, `guards`, `fixtures`, `auth`, `e2e` and `smoke` rows and the lint/typecheck/build rows.
+- [ ] **10c · tester · `test:` [CI].** Write `fixtures/run-scope.teardown.ts` (`globalTeardown`, per Test strategy row 8 "Run scope") and wire it in `playwright.config.ts`. It is expected green on the local stack. Its non-vacuity proof is run C in S12, on the never-merged proof branch, so this branch never gets a test added and then removed. S13 needs run C first.
+  - Tests first: `web/e2e/fixtures/run-scope.teardown.ts` (+ `globalTeardown` in `playwright.config.ts`) — **cannot fail first on this branch**; it is expected green on the local stack. Its red is run C in S12 (the untagged lead must be named, and `e2e`/`all-green` must fail). Take "run start" from the database (for example, the latest `audit_events` time read before the reset), not the runner clock, so dev clock skew can't hide rows. — seen green by: [CI] `e2e` job; red by run C.
+- [ ] **10d · orchestrator.** Needs S6c merged. Run `git fetch origin && git fetch origin main:main && git merge --no-edit origin/main` on `feat/00-sdlc-foundations`, then push. The stub `regression.yml` is now on this branch, and the AC-12 check still prints nothing. If S6c isn't merged yet, carry on with S11 and S12, and come back.
+  - Tests first: none — orchestrator merge, proved by `git log -1 --format=%s` (merge of `origin/main`), the stub `regression.yml` present, and the AC-12 check printing nothing.
+- [ ] **10e · builder · `build:`.** Replace the stub `.github/workflows/regression.yml` with the FR-10 workflow: `name: Regression`, `workflow_dispatch` only with the same `target` input (choice `[dev]`), `permissions: contents: read`, concurrency `regression-${{ inputs.target }}` with `cancel-in-progress: false`, one job with a 20-minute timeout. Steps:
+  - checkout, Node 22 with the npm cache, `npm ci`, `npx playwright install --with-deps chromium`;
+  - the health `curl` with the paused-project message;
+  - the build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the dev secrets, and `VITE_APP_ENV=dev`;
+  - `CI=true E2E_TARGET=dev … npm run test:e2e`. `DEV_SUPABASE_SERVICE_ROLE_KEY` is set only in this step's `env` (as `E2E_SERVICE_ROLE_KEY`), never at job level, in the build step or in any `VITE_*`;
+  - with `if: always()`: `node scripts/regression-summary.mjs --target dev --base-url http://127.0.0.1:4173 --out web/test-results/summary.md --playwright-json web/test-results/e2e/results.json --job "db=not run (SQL checks never run against dev)"` (B2), then upload `regression-evidence-dev` (`web/test-results/e2e/junit.xml`, `web/test-results/e2e/results.json`, `web/playwright-report/`, `web/test-results/summary.md`) with `retention-days: 30`.
+  - `secrets.*` appear only in this file.
+  - Proof: the YAML parses. `grep -rn 'secrets\.' .github/workflows/ci.yml` prints nothing. `git diff origin/main -- .github/workflows/regression.yml` shows the stub replaced. Dispatch proof is S13.
+  - Tests first: none — workflow config; it can't run before S13. Proved by: the YAML parse, `grep -rn 'secrets\.' .github/workflows/ci.yml` empty, `secrets.DEV_SUPABASE_SERVICE_ROLE_KEY` appearing only in the test step's `env` (`grep -n` shows one line), and the S13 dispatch.
+
+### S11 Negative controls per script (workspace; verifier; no commit except the log)
+- [ ] **11 · verifier.** In a throwaway `/tmp` worktree of `HEAD` with `node_modules` symlinked, inject one fault at a time and record each exit code in the session log (orchestrator commits the log as `chore(sdlc):`):
+  - an oxlint correctness error → `lint`;
+  - a type error → `typecheck`;
+  - `expect(1).toBe(2)` → `test`;
+  - a flipped hook case → `test:hooks`;
+  - `select _t(false,'negative control');` → `test:db`;
+  - a broken import → `build`.
+  - For `test:e2e`, cite 7c's red CI run. For `test:smoke`, cite S9's red run ("No tests found", with its exit code). Then remove the worktree.
+  - Tests first: none — this step **is** AC-1's negative-control proof. Each fault goes in the throwaway worktree only:
+    - lint: a new `src/neg.ts` with `const a = 1; a = 2;`;
+    - typecheck: `const n: number = "x"`;
+    - test: a new `src/neg.test.ts` with `expect(1).toBe(2)`;
+    - test:hooks: one allow case flipped to expect 2;
+    - test:db: `_t(false,…)` appended to `tests/leads.sql`;
+    - build: an import of `./missing` in `src/main.tsx`.
+
+    Each script must exit non-zero, and the verifier logs the exit code and the first error line. The real checkout must stay clean (`git status --short` empty, apart from plan.md).
+
+### S12 Docs-only skip proof PR (orchestrator; [CI])
+- [ ] **12 · orchestrator (branch, pushes, PR), builder and tester (commits).** Run B needs S8 green; run C needs 10c. Wait for each run to finish before the next push (concurrency would cancel it).
+  1. Orchestrator: create `chore/00-docs-skip-proof` from the `feat/00-sdlc-foundations` head.
+  2. Builder, commit 1 (`build:`): add `docs/docs-skip-proof.md` (one line). Orchestrator: push, then `gh pr create --draft --base feat/00-sdlc-foundations`. This gives run A: `changes` `code=false`; `web`/`db`/`e2e` skipped; `all-green` passes; `ci-summary` says "Docs-only change: suites skipped".
+  3. Builder, commit 2 (`build:`): `git show 29343fa:web/src/shared/ui.tsx > web/src/shared/ui.tsx` (checked 2026-12-02: `tsc -b` passes with it). Orchestrator: push. This gives run B: every suite runs; `web` fails on `ui.test.tsx`; `team.spec` steps 1 and 3 fail; every other journey passes.
+  4. Run C (run-scope non-vacuity, 10c). Builder, commit 3 (`build:`): `git checkout feat/00-sdlc-foundations -- web/src/shared/ui.tsx`. Tester, commit 4 (`test:`): add `web/e2e/specs/zz-untagged-lead.spec.ts`, which signs in as staff and creates one lead with company "Untagged Proof Co", a made-up `+91 97…` mobile and no run tag. Orchestrator: push once, after both. Expected: every project passes, the run-scope teardown fails naming that lead, so `e2e` and `all-green` fail.
+  5. Orchestrator: record the three run URLs in the session log and the 00a PR, then `gh pr close <n> --delete-branch` (never merged).
+  - Tests first: no new test on this branch. Its proofs are reds of earlier tests:
+    - run A: the docs-only path;
+    - run B: `ui.test.tsx` and `team.spec` steps 1 and 3 must fail. In `web`, only the `test` step should fail; lint, typecheck and build stay green. The verifier records which steps failed;
+    - run C: tester commit 4 `web/e2e/specs/zz-untagged-lead.spec.ts` must pass itself while the run-scope teardown fails, naming "Untagged Proof Co".
+
+    Seen by: [CI] `gh run view <id> --json jobs`, `--log-failed` and the `ci-summary` download for each run. All three URLs are logged.
+
+### S13 Dev regression run (**owner action**, then verifier) [hosted]
+- [ ] **13 · Sankar, then verifier.** Needs S6c merged, 10e pushed, and run C (S12) recorded. B1: the stub on `main` makes the workflow dispatchable, and `--ref feat/00-sdlc-foundations` runs the branch's own `regression.yml` against the branch head.
+  - **Sankar's steps** (plain English):
+    1. Open the Supabase dashboard and pick **pulsebay-cc-dev**. If it says *Paused*, click **Restore** and wait until it shows as healthy.
+    2. Open **Project Settings → API Keys** and keep the tab open. You need three values: the **Project URL** (`https://jaqwsprupfztbsondmpc.supabase.co`), the **anon public** key and the **service_role secret** key. If the page shows new-style keys, they are under the "Legacy API keys" tab. Never paste these into a chat with Claude.
+    3. In Terminal:
+       ```bash
+       cd ~/Documents/pulsebay-command-centre                 # the project folder
+       git fetch origin                                        # get the latest branches from GitHub
+       git switch feat/00-sdlc-foundations                     # the 00a branch
+       git pull                                                # bring it up to date
+       gh auth status                                          # check you're signed in to GitHub (if not: gh auth login)
+       gh secret set DEV_SUPABASE_URL                          # paste the Project URL when asked, then Enter
+       gh secret set DEV_SUPABASE_ANON_KEY                     # paste the anon public key when asked, then Enter
+       gh secret set DEV_SUPABASE_SERVICE_ROLE_KEY             # paste the service_role secret key when asked, then Enter
+       gh secret list                                          # shows the three names; the values stay hidden
+       gh workflow run regression.yml --ref feat/00-sdlc-foundations -f target=dev   # start the dev regression run
+       gh run watch                                            # follow it; choose the Regression run if asked
+       ```
+       In the browser instead: GitHub → the repo → **Settings → Secrets and variables → Actions → New repository secret**, once per name.
+    4. Tell Claude "dev regression run done".
+  - **Verifier proof (AC-8):**
+    - It is the branch's code: `gh run list -w regression.yml -L 1 --json databaseId,headBranch,headSha,event,conclusion` shows `headBranch` `feat/00-sdlc-foundations`, `event` `workflow_dispatch` and `headSha` equal to `git rev-parse origin/feat/00-sdlc-foundations`. `gh run view <id> --json jobs` lists the real job, not `placeholder`.
+    - The run is green and runs `guards`, `fixtures`, `auth`, `e2e` and `smoke`. The before/after hash and the run-scope teardown passed.
+    - `regression-evidence-dev` has `expires_at` about 30 days out. Its `summary.md` (`gh run download <id> -n regression-evidence-dev`) has env, SHA, target, run URL, IST date, Passed/Failed/Skipped/Flaky per suite, and the row `db | not run (SQL checks never run against dev)` (B2).
+    - Record the run URL.
+  - If the run fails on a hosted rate limit, wait 5 minutes before re-dispatching. Never retry a failing test into green.
+  - If a later commit (Stage 5 fixes) touches `web/e2e/**`, `regression.yml`, `scripts/regression-summary.mjs` or `web/package*.json`, Sankar re-dispatches (only the last command in step 3) and the verifier repeats this proof on the new head.
+  - Tests first: none — owner-dispatched run of the existing suites against dev. Proved by the verifier checks above: `headBranch`/`headSha`, the real job name, the green projects, the before/after hash and run-scope teardown passing, `regression-evidence-dev` with about 30 days left, and the B2 row.
+
+### S14 Timing evidence and AC table (verifier, then orchestrator)
+- [ ] **14.** The verifier takes the last 3 completed, non-cancelled `code=true` runs on the 00a PR: `gh run list -w ci.yml -b feat/00-sdlc-foundations --json databaseId,conclusion,createdAt,updatedAt,event`.
+  - The median `updatedAt − createdAt` must be ≤ 10:00. `gh run view <id> --json jobs` shows that the `web`/`db`/`e2e` start times overlap.
+  - If the median is over 10:00: stop with `Blocked - needs architect: 10-min target missed (levers: workers: 2 after a fixture review (needs a tester change); trim the stack; or accept and log)`. Do not tune silently.
+  - The orchestrator writes the AC → test → result table (Proof of done) into the PR body with the run URLs. The PR stays a draft until the Stage 4 gate, then goes to Stage 5 (reviewer). **Sankar merges.**
+  - Tests first: none — timing and evidence only. Proved by the `gh run list`/`gh run view` median and overlap. The same 3 runs double as the flake check: any test whose result differs across them is flagged to the tester.
+
+## Risks
+**Riskiest steps (self-critique)**
+1. **S7 (e2e sign-in on the throwaway stack).**
+   - What could break: `generateLink`'s `email_otp` may not verify as `type: "email"`. CLI 3.5.0's `status -o json` keys or the TOTP set-up path may differ. The stack start may eat the 10-min budget. Every one of these needs a CI round-trip.
+   - Mitigation: the guard and reset are proven in the workspace first (7b). One CI push per hypothesis. The Mailpit fallback (owner decision 4). The day-6 checkpoint (7e).
+   - Rollback: `config.toml` changes affect only the local stack, so `git revert` of 7d.
+2. **S1 (the hook).**
+   - What could break: a bug that exits 2 on every input blocks all Bash in every session. A bug that exits 0 lets a prod push through.
+   - Mitigation: every FR-12 block **and** allow case is tested, and `settings.json` is written last, after green. The orchestrator confirms with `/hooks` in a fresh session.
+   - Rollback: the hook matches Bash only, so the Edit tool (or Sankar in Terminal) can empty `.claude/settings.json`'s `hooks`. Never by weakening a test case.
+3. **S13 (writes to hosted dev).**
+   - What could break: a guard gap writes to another project; fixture drift touches real dev rows; the rate limit (about 30 verifications per 5 min); dev paused; the S6c stub not merged in time (S13 waits; nothing else does).
+   - Mitigation: an exact-host allow plus `CI=true`, guard tests with 0 fetch calls, the before/after hash, the run-scope teardown, one lane, and the health check message.
+   - Rollback: only fixture rows exist and history is append-only, so there is no purge. Worst case, dev (made-up data) is rebuilt by Sankar.
+
+**Other risks**
+- The 10-min median (S14): images can't be layer-cached on free runners. Levers are in S14.
+- Run B depends on the old `ui.tsx` compiling. Checked green on 2026-12-02; re-check if S1–S11 touch callers (they shouldn't, per AC-12).
+- Interim reds (S3–S7) could be mistaken for regressions. They are listed above and logged as they happen.
+- `node --test` exits 0 when a glob matches nothing (checked in the workspace). A deleted hooks folder would pass silently. The verifier checks the test count in the `test:hooks` output (≥ the cases written).
+- `gh` in Claude's workspace currently fails auth (`GH_TOKEN` invalid, 2026-12-02). Pushes, PRs and CI reads need it fixed before S6.
+
+## Proof of done
+| AC | Evidence | Step |
+|---|---|---|
+| 1 | The scripts exit 0 in the workspace and in CI; negative-control exit codes in the session log; 7c red run | S3, S11, S7c |
+| 2 | Parallel jobs; `all-green` red run (7c); 30-day artifacts; summary rows (`regression-summary.test.mjs`); median ≤ 10:00 | S6, S7, S10b, S14 |
+| 3 | Proof PR runs A and B | S12 |
+| 4 | `results-db` ≥ 191 passed; `db-junit.test.mjs`; `git diff main...HEAD -- 'tests/*.sql'` empty | S4, S6 |
+| 5 | `auth.setup`, `sign-in`, `session`, `team`, `prices`, `leads` and `landlord` specs green in CI | S7d, S8 |
+| 6 | Worktree red output (S5); run B (`team.spec` steps 1 and 3 red); green today | S5, S12 |
+| 7 | `smoke.spec` green locally and in CI (plus the dev run); the self-test flags the write | S9, S13 |
+| 8 | `guard.spec`, before/after hash, run-scope teardown (run C red); dispatch run URL on the branch head; `regression-evidence-dev` | S6c, S7b–c, S10c–e, S12, S13 |
+| 9 | `production-gate.test.mjs` | S1 |
+| 10, 11 | `repo-config.test.mjs`; the reviewer reads the README | S1, S2 |
+| 12 | The AC-12 check prints nothing at every step and before the PR | all |
+| — | The full suite is green on the PR's last code commit; the 191 DB checks are unchanged; no user-facing change | S14 |
+
+**After merge, on `main`** (orchestrator, with Sankar's OK, per the spec's "Proposed architecture changes"):
+- **architecture.md:** the stack line; policy item 1 sentence; the test-paths sentence; the four known-debt changes; the five decision-log rows dated 2026-12-02.
+- **CLAUDE.md "Verification commands":** `npm run typecheck`; add `test:hooks`; `test:db` with ≥ 191 passed; e2e marked CI-only; remove the "(added in 00…)" notes.
+- **roadmap.md:** 00 becomes `shipped` (00a), and add the 00b row (or mark it next).
+
+**Orchestrator-only throughout:** every `git push` (feature, stub and proof branches), merging `origin/main` into the feature branch (10d), opening the draft 00a PR, the stub PR (S6c), the proof PR and closing it, and ticking the plan. **Merging into `main` is Sankar's alone:** the stub PR (S6c) and the 00a PR. He also adds the secrets and dispatches the dev run (S13).
+
+## Deviations from plan
+
+## Session log
+### 2026-12-02
+- Done: plan.md drafted (planner).
+- In progress: —
+- Blocked / failing: B1 and B2 below (need architect).
+- Next step: architect reviews the plan; tester annotates the steps; then the Stage 3a gate.
+- Decisions made (cross-cutting → flag for architecture.md): none new. The step order moves the e2e CI job into S7a (planning only).
+
+Resolved by architect, 2026-12-02 (see the architect handoff):
+- B1 → option (a) with a **stub**: S6c puts a secret-free `regression.yml` stub on `main`, 10d brings it into this branch, 10e replaces it, and S13 dispatches with `--ref feat/00-sdlc-foundations`. The verifier checks `headBranch`/`headSha` and the job names, so AC-8 runs the branch's code before the merge.
+- B2 → option (a): `regression.yml` passes `--job "db=not run (SQL checks never run against dev)"`. This needs no FR-11 interface change; the summary rules above 10a fix the parsing and the docs-only trigger.
+
+#### planner · plan · 2026-12-02
+- Read: CLAUDE.md; sdlc/product/{product,architecture,roadmap}.md; .claude/skills/ai-native-sdlc/SKILL.md; intent.md; spec.md; web/package.json, web/tsconfig.json, web/vite.config.ts, web/vercel.json, .gitignore, supabase/config.toml, tests/run.sh, tests/reset.sh, tests/foundation.sql (head), README.md (Testing locally, Releasing a change), docs/README.md, web/src/shared/ui.tsx exports; git log for 29343fa/146f3b3/58ef958/f0ef533.
+- Produced: sdlc/features/00-sdlc-foundations/plan.md
+- State: done
+- Assumptions / open issues:
+  - [Certain] `29343fa` = `58ef958^` and `146f3b3` = `f0ef533^`; both old `ui.tsx` versions pass `tsc -b` with today's code. `node --test` handles `{hooks,tools}` braces and a missing folder (exit 0). PyYAML is available. No Supabase CLI or Docker daemon is in the workspace, and `*.supabase.co` is refused. `tests/run.sh` hard-codes `/tmp:5433` today.
+  - [Likely] Vitest 5 exits 1 with no test files (interim red S3–S5). The hook takes effect only in a new session.
+  - [Uncertain] The CLI 3.5.0 `status -o json` key names; whether `generateLink`'s `email_otp` verifies as `type: "email"`; which dashboard key names Sankar sees (legacy vs new). The workspace `gh` token is invalid. Opening the 00a PR as a draft at S6 needs Sankar's OK at the gate.
+- Next: architect — review plan.md for architecture/spec compliance and answer B1 and B2; then tester — annotate each step with the tests to write first.
+
+#### architect · plan review · 2026-12-02
+- Read: CLAUDE.md; sdlc/product/{product,architecture,roadmap}.md; .claude/skills/ai-native-sdlc/SKILL.md (core rules, role orchestration, first feature + regression kit, Stage 3); intent.md; spec.md; plan.md (planner draft); tests/run.sh, tests/reset.sh, web/tsconfig.json, README "Releasing a change"; the branch's upstream and `origin/main`'s tree (no `.github/` yet); GitHub docs "Manually running a workflow".
+- Produced: plan.md (B1/B2 resolved; review edits): new S6c (dispatch stub PR to `main`) and 10d (merge `origin/main`); old 10d is now 10e and is fully specified; summary rules above 10a; summary job arguments in 10b; run-scope non-vacuity moved from a verifier-made throwaway commit to run C on the S12 proof PR; S12 commits given to builder/tester; S13 proves the run is the branch's code; wait-for-run rule before each push; `ci-summary` artifact as the readable summary evidence; `test:smoke` negative control from S9; interim reds completed; day-6 fallback says what moves. Not committed.
+- State: done
+- Assumptions / open issues:
+  - [Certain] The feature branch tracks `origin/feat/00-sdlc-foundations`, so a bare `git push` passes R3. `run.sh` already passes `-U postgres`, so the `db` job needs no `PGUSER`. `origin/main` has no `.github/`, so the S6c stub PR runs no CI.
+  - [Likely] With the stub on `main`, `gh workflow run --ref <branch>` runs the branch's file at the branch head (GitHub docs only confirm the default-branch requirement and `--ref`). S13's `headSha` and job-name checks prove it either way.
+  - [Uncertain] Where `download-artifact@v4` puts the files inside each artifact (10b records it). Whether Sankar merges S6c before 10e; S11 and S12 can run while it waits.
+  - Owner items for the gate: OK to merge the S6c stub PR with no CI run; OK to add run C (commits 3–4) to the approved proof PR; opening the draft 00a PR at S6a; `gh` auth in the workspace must be fixed before S6.
+  - Spec findings (no spec edit made): FR-11 doesn't say what triggers the docs-only line or how `--job` parses (the plan fixes this without an interface change; fold it into FR-11 at the next spec touch). AC-1 says `test:smoke` is proven in CI, but FR-9 runs smoke only as a project inside `test:e2e`; accept that reading or add a `test:smoke` step to the `e2e` job.
+- Next: tester — annotate each step with the test(s) to write first (10a now includes the B2 row and the docs-only rule; S12 commit 4 is a tester commit).
+
+#### tester · plan annotation (Stage 3a) · 2026-12-02
+- Read: plan.md (planner draft + architect review: S6c stub, 10a summary rules incl. B2 and docs-only, 10d/10e, S12 runs A–C, S13 branch-code proof, wait-for-run rule, ci-summary evidence, interim reds); spec.md (whole, incl. my Test strategy); web/src/portal/Portal.tsx and the auth context (signed-out Supabase calls).
+- Produced: a `Tests first:` line on all 31 steps of plan.md and this entry. Nothing else edited; not committed.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **Tests that cannot fail first on this branch:**
+    - S5 `ui.test.tsx`: the fixes are already in, so its red is the worktree run against `29343fa`/`146f3b3`;
+    - S8 `team`/`prices`/`leads`/`landlord` (characterization): only `team` steps 1 and 3 get a red (run B); `prices`, `leads` and `landlord` get none in 00a, an accepted gap covered by review and the DB checks;
+    - S9 smoke (characterization): self-proving through the write-listener self-test;
+    - 10c run-scope teardown: its red is run C on the proof branch.
+  - [Certain] **Test and code by the same role, in separate commits (never the same commit):** 4b→4c (`db-junit`) and 7b→7c (`guard.ts`/`reset.ts`), because both sit in test paths. The control is the verifier's red→green check plus the reviewer. No step writes a test in the same commit as the code it proves.
+  - [Certain] **Corrections made in the annotations:**
+    - 4b captures must be taken with `TESTS_FILE_MARKERS=1`, because `db-junit` runs with markers and the classname assertions need the `## <file>` lines;
+    - R10's "no node" case needs `PATH` to hold `dirname`, or the script fails before reaching `node`;
+    - 7b's child run needs `E2E_BASE_URL` set, so no `webServer` starts;
+    - 10c takes "run start" from the database, not the runner clock;
+    - the 1a spawn helper must treat a spawn error as a failure, so allow cases can't pass by accident.
+  - [Likely] 7c's red is valid only if the failure is the TOTP-enrolment refusal (local TOTP is off by default, per the spec's evidence). Any other cause is a harness bug that goes back to the tester and is not AC-2's red run. A `globalTeardown` that throws makes Playwright exit non-zero, and run C confirms it.
+  - [Uncertain] Run B: whether oxlint passes on the old `ui.tsx` (tsc does, per the planner). The verifier records which `web` steps fail; only `test` is expected to.
+  - Agree with the architect's finding: in CI, `npm run test:smoke` as a command is only exercised through `test:e2e`'s `smoke` project.
+- Next: orchestrator — plan gate
