@@ -1,0 +1,94 @@
+// E2E harness config: spec 00-sdlc-foundations, FR-5 "Config" and "Serving",
+// timeouts from the Test strategy's flake controls. Tester-owned.
+//
+// Projects:
+//   guards                     guard.ts / reset.ts refusals; Node only, no browser, no dependencies
+//   fixtures -> auth -> e2e    reset (Node, service key) -> authenticator set-up -> journeys (specs/**)
+//   smoke                      read-only checks; no dependencies, no service key
+//
+// E2E_TARGET (local | dev) is read by the fixtures and specs, not here. Every
+// project is always defined so `--project=<name>` works on any target; the
+// guard refuses any Supabase host other than the local stack or dev with CI=true.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig, devices } from "@playwright/test";
+
+const e2eDir = path.dirname(fileURLToPath(import.meta.url));
+const webDir = path.resolve(e2eDir, "..");
+const fromWeb = (p: string) => path.resolve(webDir, p);
+
+const PREVIEW_URL = "http://127.0.0.1:4173";
+const baseURL = process.env.E2E_BASE_URL || PREVIEW_URL;
+const chromePath = process.env.E2E_CHROME_PATH;
+
+const chromium = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 1280, height: 800 },
+  ...(chromePath ? { launchOptions: { executablePath: chromePath } } : {}),
+};
+
+const SETUP_TIMEOUT = 90_000;
+
+export default defineConfig({
+  testDir: e2eDir,
+  outputDir: fromWeb("test-results/e2e/artifacts"),
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  forbidOnly: !!process.env.CI,
+  timeout: 60_000,
+  globalTimeout: 12 * 60_000,
+  expect: { timeout: 10_000 },
+  reporter: [
+    ["list"],
+    ["junit", { outputFile: fromWeb("test-results/e2e/junit.xml") }],
+    ["json", { outputFile: fromWeb("test-results/e2e/results.json") }],
+    ["html", { outputFolder: fromWeb("playwright-report"), open: "never" }],
+  ],
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    actionTimeout: 15_000,
+    navigationTimeout: 15_000,
+  },
+  projects: [
+    {
+      name: "guards",
+      testMatch: /[\\/]e2e[\\/]fixtures[\\/]guard\.spec\.ts$/,
+    },
+    {
+      name: "fixtures",
+      testMatch: /[\\/]e2e[\\/]fixtures\.setup\.ts$/,
+      timeout: SETUP_TIMEOUT,
+    },
+    {
+      name: "auth",
+      testMatch: /[\\/]e2e[\\/]auth\.setup\.ts$/,
+      dependencies: ["fixtures"],
+      timeout: SETUP_TIMEOUT,
+      use: chromium,
+    },
+    {
+      name: "e2e",
+      testMatch: /[\\/]e2e[\\/]specs[\\/].+\.spec\.ts$/,
+      dependencies: ["auth"],
+      use: chromium,
+    },
+    {
+      name: "smoke",
+      testMatch: /[\\/]e2e[\\/]smoke[\\/].+\.spec\.ts$/,
+      use: chromium,
+    },
+  ],
+  // Serving: with E2E_BASE_URL unset, preview the already-built app (CI builds
+  // it first with VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY and VITE_APP_ENV=dev).
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : {
+        command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+        cwd: webDir,
+        url: PREVIEW_URL,
+        reuseExistingServer: !process.env.CI,
+        timeout: 60_000,
+      },
+});
