@@ -630,3 +630,19 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] "inner first" failing on 29343fa is extra, not a mismatch. [Certain] AC-4 deviation recorded under Deviations (owner-approved). [Likely] `pass.txt`/`fail.txt` still match a fresh run.sh; the first S6 `db` job proves it.
 - Next: builder — step 6a (`ci.yml` web and db jobs), then orchestrator opens the 00a PR as a draft.
+
+#### builder · step 6a · 2026-12-02
+- Read: `.claude/agents/sdlc-builder.md` (role brief as given); CLAUDE.md; sdlc/product/architecture.md; plan.md (S6 6a/6b, Files that change, session 3 handoffs); spec.md (FR-1, FR-2, FR-9, Test strategy rows 2 and 4, artifacts list); `web/package.json`, `tests/run.sh`, `tests/reset.sh`, `tests/db-junit.mjs` (read-only).
+- Produced: `.github/workflows/ci.yml` (new) · commit: see `git log -1 -- .github/workflows/ci.yml`.
+  - Triggers `pull_request` and push to `main`; concurrency `ci-${{ github.ref }}`, `cancel-in-progress` only when `github.event_name == 'pull_request'`; `permissions: contents: read`; no secrets.
+  - `web` (10 min, `working-directory: web`): checkout → setup-node 22.x (`check-latest`, npm cache on `web/package-lock.json`) → `install` (`npm ci`) → `lint`, `typecheck`, `test`, `hooks` (`test:hooks`), `build`, each `if: ${{ !cancelled() && steps.install.outcome == 'success' }}` → upload `results-web` (`web/test-results/unit`, `web/test-results/hooks`), `if: always()`, 30 days. Outputs `lint`, `typecheck`, `build` = `steps.<id>.outcome`.
+  - `db` (10 min): `postgres:16` service (`POSTGRES_HOST_AUTH_METHOD: trust`, 5432:5432, `pg_isready -U postgres` health) → checkout → setup-node 22.x → `psql --version || sudo apt-get install -y postgresql-client` (FR-9 verbatim) → `PGHOST=localhost PGPORT=5432 node tests/db-junit.mjs --out web/test-results/db/junit.xml` from the repo root → upload `results-db` (`web/test-results/db`), `if: always()`, 30 days.
+  - No `changes` job, no `code` gate, no `all-green` (6b).
+- Proof (local): PyYAML is not installed and no YAML parser is in `web/node_modules`, so the parse used macOS's built-in Ruby (`ruby -ryaml`, `YAML.safe_load`): parses, jobs `[web, db]`, web step ids `install, lint, typecheck, test, hooks, build`. `cd web`: `npm run lint` exit 0 · `npx tsc -b` exit 0 · `npm test` 14/14 · `npm run test:hooks` 193/193. [CI] proof pending the orchestrator's push and draft PR.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] The `db` job runs the FR-9 command line (`node tests/db-junit.mjs` from the root) rather than `npm run test:db`: same script and same output file, and it avoids an `npm ci` in `db`.
+  - [Likely] `actions/setup-node@v4` in `db` is added though FR-9's db row doesn't list it, so `db-junit.mjs` runs on Node 22 as FR-1 says CI uses, not on the runner's preinstalled Node. Action tags are major versions (`checkout@v4`, `setup-node@v4`, `upload-artifact@v4`), matching the spec's `download-artifact@v4`; the spec pins no SHAs.
+  - [Likely] `results-web` is uploaded from two paths, so the artifact root is `web/test-results/` and it holds `unit/junit.xml` and `hooks/junit.xml` (relevant to 10b's summary paths).
+  - [Uncertain] The apt fallback has no `apt-get update` (FR-9 verbatim); ubuntu-latest ships `psql`, so it should never run. If it does and 404s, that is a spec question for the architect.
+- Next: orchestrator — push and open the 00a PR as a draft; verifier — [CI] check of `web`, `db`, `results-db` ≥ 191 passed and artifact `expires_at` about 30 days out.

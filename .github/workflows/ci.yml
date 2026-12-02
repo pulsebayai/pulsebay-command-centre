@@ -1,0 +1,116 @@
+# PR CI (FR-9). The full suite runs on every pull request and on every push to main.
+# No secrets: the DB checks use a Postgres 16 service container built from tests/shim.sql
+# plus the migrations, and nothing here talks to a hosted Supabase project.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    outputs:
+      lint: ${{ steps.lint.outcome }}
+      typecheck: ${{ steps.typecheck.outcome }}
+      build: ${{ steps.build.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - id: install
+        run: npm ci
+
+      # Each check runs even if an earlier one failed, so one failure doesn't hide
+      # the others. The job still fails if any of them failed.
+      - id: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - id: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+
+      - id: test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+
+      - id: hooks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:hooks
+
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+
+      - name: Upload results-web
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-web
+          path: |
+            web/test-results/unit
+            web/test-results/hooks
+          retention-days: 30
+
+  db:
+    name: db
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+
+      - name: psql client
+        run: psql --version || sudo apt-get install -y postgresql-client
+
+      # tests/run.sh via the FR-2 JUnit wrapper: shim + every migration + seed on a fresh
+      # database, every check, then every migration a second time.
+      - name: DB checks
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+        run: node tests/db-junit.mjs --out web/test-results/db/junit.xml
+
+      - name: Upload results-db
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-db
+          path: web/test-results/db
+          retention-days: 30
