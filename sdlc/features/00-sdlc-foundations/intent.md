@@ -56,7 +56,7 @@ A change can't reach `main` without the whole suite running on it. Sankar sees t
 - The staging Supabase project.
 - The nightly schedule with the three hosted checks: migration parity; speed with 2,000 leads (customers arrive in R1b); and hosted-only settings, including RLS with real tokens. These use the dev and staging service keys the owner approved.
 - The prod-smoke target, nightly failure emails, and Sentry (free plan, dev and staging now, prod later, personal data stripped).
-- **Open for 00b: Vercel.** (a) Vercel Preview for staging, with production deploys switched off until R1a. (b) No Vercel for dev and staging: an app built in GitHub Actions or on a laptop, pointed at each Supabase project, with Vercel used for production only. Option (b) costs less now, but staging then never tests the real hosting, rewrites or security headers before prod.
+- **Decided (2026-12-02): Vercel.** One project in Sankar's existing Vercel Pro account. Preview deployments are staging and point at the staging Supabase project. Production serves cc.pulsebay.in and onboard.pulsebay.in and is promoted only after the release gate. The staging Supabase project goes in the free Gmail account that holds dev, which fills its limit of 2 active projects. The nightly runs keep both projects from pausing.
 
 ## Open questions
 1. **The dev service key in 00a?** A full regression run against dev has to sign in made-up fixture users, and that needs the dev service key to reset them and fetch their sign-in codes. Sankar approved the dev and staging keys, but they were planned for 00b.
