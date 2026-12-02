@@ -87,7 +87,7 @@ None.
 - [x] **4b · tester · `test:`.** Capture `pass.txt` from a real run, and `fail.txt` from a temp copy with `select _t(false,'negative control');` appended to `leads.sql` (exit 3). Hand-trim `refused`, `error`, `empty` (exit 2), `short` (190 passes, exit 0) and `escape` into `tests/tools/fixtures/run-sh/`, recording each exit code. Replace any non-`@example.test` address in CONTEXT lines (the seed's `@pulsebay.in` addresses included). Write `tests/tools/db-junit.test.mjs` with every assertion in Test strategy row 4.
   - Verifier, red: it fails because `tests/db-junit.mjs` is missing.
   - Tests first: `tests/tools/db-junit.test.mjs` with `tests/tools/fixtures/run-sh/{pass,fail,refused,error,empty,short,escape}.txt` plus their recorded exit codes. Capture `pass.txt` and `fail.txt` with `TESTS_FILE_MARKERS=1` (after 4a), because `db-junit.mjs` runs with markers on and the classname assertions depend on the `## <file>` lines. — must fail because `tests/db-junit.mjs` doesn't exist (every case: "Cannot find module" in the temp tree's copy step). — seen failing by: `node --test tests/tools/*.test.mjs` (or `cd web && npm run test:hooks`).
-- [ ] **4c · tester · `test:`.** Write `tests/db-junit.mjs` per FR-2 (`MIN_CHECKS = 191`).
+- [x] **4c · tester · `test:`.** Write `tests/db-junit.mjs` per FR-2 (`MIN_CHECKS = 191`).
   - Proof: `cd web && npm run test:hooks` passes. `npm run test:db` exits 0, and `web/test-results/db/junit.xml` has ≥ 191 passed testcases.
   - The tester writes both the test and the code here (the spec says so). The control is the verifier's red→green check plus the reviewer.
   - Tests first: the 4b test, unchanged (red since 4b) — seen turning green by: `cd web && npm run test:hooks` and `npm run test:db` (≥ 191 passed in `web/test-results/db/junit.xml`). **Flag:** the tester writes both the test (4b) and the code (4c). They are separate commits, and the control is the verifier's red→green check plus the reviewer. Not the same commit.
@@ -569,3 +569,22 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] a run.sh killed by a signal, or one that can't be started, counts as exit 1, with the reason in the messages.
   - [Uncertain] none on FR-2 itself. Process: the tester wrote both the 4b test and this code (separate commits), so the control is the verifier's red→green check plus the reviewer.
 - Next: verifier — green check (4b test unchanged, red → green).
+
+#### verifier · step 4c green check · 2026-12-02
+- Read: plan.md (4c, tester 4c handoff); spec.md FR-2; commit `472865d` (parent `5c30421`); `tests/db-junit.mjs`.
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope.** `472865d`: `tests/db-junit.mjs` (new) + plan.md (handoff only), prefix `test:`. `git diff 5c30421 472865d -- tests/tools` empty (the 4b test is unchanged).
+  - **Red → green.** `node --test tests/tools/*.test.mjs` 102/102 (was 0/102 at 5a8b1b3). Hooks 91/91. `cd web && npm run test:hooks` 193/193.
+  - **`npm run test:db`.** Exit 0. `web/test-results/db/junit.xml`: 191 testcases, all passed; 0 failure/error/skipped; classnames foundation 54, settings 81, leads 55, migrations 1; parses as XML.
+  - **Negative controls** (scratch copies outside the repo): failing check → exit 3, 190 passed, 1 failure (`tests/leads.sql`), 1 skipped; one check deleted → exit 1, "only 190 checks passed; MIN_CHECKS = 191"; `PGPORT=5499` → exit 2, 1 error with reset.sh's stderr, 1 skipped; decoy `../tests/run.sh` in the working folder → ignored; a copy beside a decoy `run.sh` → uses the decoy. So `run.sh` is found next to the script.
+  - **Loop.** `lint`, `typecheck`, `tsc -b`, `build` exit 0. `tests/run.sh` 191 ok, identical to the pre-4a output. Interim reds as accepted: `npm test` (until S5), `npm run test:e2e` (until S7c).
+- State: PASS
+- Assumptions / open issues: [Certain] meets FR-2. [Likely] stderr in the last-50-lines buffer, never parsed into testcases, fits FR-2 and is needed (reset.sh reports only on stderr). [Likely] reviewer nits: a failure needs the message to start with `FAIL`; an unanchored `\bERROR:` would open a second testcase if a CONTEXT line contains "ERROR:".
+- Next: tester — step 5.
+
+#### orchestrator · session end · 2026-12-02 (session 2)
+- Done: brought `feat/00-sdlc-foundations` into this session's branch `claude/amazing-feynman-tusozr` (merge commit 3369b35 also merges `origin/main`, i.e. Stage 0 PR 5; the same merge plan step 10d needs later for S6c). Pushes go to both branches (Sankar's OK). S3 (Playwright config, npm verification scripts, oxlint, vitest config, pinned devDependencies) and S4 (PGHOST/PGPORT and file markers in the DB runner, JUnit wrapper with 102 tests) done and verified.
+- In progress: —
+- Blocked / failing: none. Accepted interim reds: `npm test` (until S5) and `npm run test:e2e` (until S7c).
+- Next step: tester — step 5 (`web/src/shared/ui.test.tsx` bug reproductions), then verifier with the spec's worktree block against `29343fa` and `146f3b3`.
+- Decisions made (cross-cutting → flag for architecture.md): none. Plan deviation logged: 3b proof wording (`--list --pass-with-no-tests` plus a project-list one-liner). Process notes: role agents ran as general-purpose agents given their `.claude/agents/*.md` prompt, because this session started before the agent files existed on its branch; the builder ticked 3b itself (confirmed by the orchestrator after the verifier PASS). Owner question: confirm Ramya, Delphine and Nivetha (in DB check messages, copied into `tests/tools/fixtures/run-sh/`) are made-up test personas. Local Postgres needs starting as user `postgres` in this container (`initdb`/`pg_ctl` refuse root).
