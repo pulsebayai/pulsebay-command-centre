@@ -143,7 +143,7 @@ None.
   - Tests first: none — proved by the YAML parse, then `gh workflow list` showing **Regression** after Sankar merges. The stub runs no tests and reads no secrets.
 
 ### S7 Throwaway Supabase, harness, guard, fixtures, auth journeys [CI, except 7b]
-- [ ] **7a · builder · `build:`.** Add the `e2e` job per FR-9, with `config.toml` unchanged:
+- [x] **7a · builder · `build:`.** Add the `e2e` job per FR-9, with `config.toml` unchanged:
   - checkout, `supabase/setup-cli@v1` with `version: 3.5.0`, then `supabase start -x …` (FR-5 list) in the background, before any other step;
   - `npm ci`, the Playwright cache, `npx playwright install --with-deps chromium`;
   - wait for the stack, failing with its log after 6 min;
@@ -714,3 +714,16 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Certain] `E2E_RUN_ID` is not set by the job (plan 7a doesn't list it); `web/e2e` doesn't read it yet. The tester's fixtures can default to `GITHUB_RUN_ID` per FR-5, or a later step adds it.
   - [Certain] No supabase log artifact is uploaded on failure; the wait step prints it to the job log instead.
 - Next: orchestrator — push; verifier — [CI] check: stack up, keys mapped, function 200, build green, `test:e2e` fails only with "No tests found", `results-e2e` uploaded (30 days), all-green red naming e2e.
+
+#### verifier · step 7a green check · 2026-12-02
+- Read: .claude/agents/sdlc-verifier.md; CLAUDE.md; architecture.md; plan.md (S7 7a, Files that change, AC-12, accepted interim reds, builder 7a handoff); spec.md FR-5 and FR-9; commit d312db7 (parent 0697e0a); CI run 46920651939 (pull_request, PR #6, head d312db7).
+- Produced: nothing (read-only; entry written by the orchestrator).
+  - **Scope.** d312db7 `build:`: `ci.yml` (+137/−2) and the plan.md builder handoff only; no test path; `supabase/config.toml` unchanged. AC-12 check printed nothing.
+  - **ci.yml vs FR-5/FR-9/7a.** `e2e`: `code == 'true'` gate, 15 min; setup-cli 3.5.0; `supabase start -x` with FR-5's 8 services, in the background before node/npm ci/Playwright; wait 360 s failing with the start log; keys from `status -o json` (names only on failure, both masked); `OPTIONS …/functions/v1/admin` 200; build with `VITE_*` and `VITE_APP_ENV=dev`; `E2E_TARGET=local npm run test:e2e`; `results-e2e` `if: always()`, 30 days. `all-green` needs e2e. Builder additions fit the spec: function-check retry (still fails on non-200); service key only in the test step env.
+  - **CI.** changes/web/db success. e2e: stack up after ~31 s of waiting; keys `API_URL`/`ANON_KEY`/`SERVICE_ROLE_KEY` present (3.5.0 names match the spec, no Deviation); admin → 200; build passed; test:e2e only "Error: No tests found" (accepted interim red until S7c). all-green: "e2e is failure; expected success (code=true)" (accepted red S7a–S7d). Keys masked; no key strings in the log. Artifacts expire 2027-01-01 (30 days). e2e 2 min 12 s; run ~2.5 min.
+- State: PASS
+- Assumptions / open issues: [Certain] Playwright cache saves only on job success, so Chromium install (~61 s) repeats until S7d. [Likely] migrations and seed applied (start log not printed on success); S7c fixtures are the first direct proof. [Certain] `E2E_RUN_ID` not set yet; for the tester at 7c.
+- Next: tester — step 7b (`web/e2e/fixtures/guard.spec.ts`).
+
+#### orchestrator · process note · 2026-12-02 (session 3)
+- The `sdlc-*` agent types dropped out of this session after 6c. From 7a, roles run as general-purpose agents given their `.claude/agents/sdlc-*.md` file as the role prompt (as in session 2). Write scopes and checks unchanged.
