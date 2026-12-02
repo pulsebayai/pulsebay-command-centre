@@ -813,3 +813,10 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Certain] `E2E_RUN_ID` isn't used yet (no run-tagged data in 7c); S8/10c add it.
   - [Certain] guard.spec.ts unchanged.
 - Next: orchestrator — push; verifier — check `72c8748` turns 7b green (both CI modes) and read the [CI] run: `guards` and `fixtures` pass, `auth.setup` fails only with the MFA enrol refusal (AC-2 red run, AC-1 `test:e2e` negative control).
+
+#### orchestrator · session end · 2026-12-02 (session 3, part 2)
+- Done: tester wrote 7c (72c8748 guard/reset/users/fixtures.setup; 63162d1 auth.setup, sign-in and session specs, helpers; 06142ef handoff). Locally: `--project=guards` 22/22 with CI unset and CI=true; typecheck green again (7b interim red cleared); lint, unit 14/14, hooks 193/193, tools 102/102, build all pass. Pushed to origin.
+- In progress: 7c's CI red run. **No Actions run was created for 06142ef**: GitHub Actions had a major outage (githubstatus.com, 2026-12-02 ~17:00 UTC).
+- Blocked / failing: waiting on GitHub. Verifier 7c checks (workspace red→green on 72c8748; CI red = MFA enrol refusal only) not yet run.
+- Next step (orchestrator, first thing): check `gh api "repos/pulsebayai/pulsebay-command-centre/actions/runs?head_sha=06142ef…"`. If no CI run exists, re-run it **without a docs-only push** (a plan.md-only push would make the latest run skip the suites): `gh workflow run` doesn't apply to pull_request, so push an empty code-scope commit only if needed, or close/reopen draft PR #6 to retrigger. Then verifier — 7c.
+- Decisions made: none. This log entry is committed locally and pushed together with the next code commit.
