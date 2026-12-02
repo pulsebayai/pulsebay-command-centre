@@ -49,10 +49,10 @@ None.
 - **Order notes.** The intent's order is kept, with one change: the e2e CI job moves from "after smoke" into S7a, because nothing in S7–S9 can be proven without it. The later slot is dropped.
 
 ### S1 Production gate and model pin (workspace)
-- [ ] **1a · tester · `test:`.** Write `tests/hooks/production-gate.test.mjs` with every FR-12 block and allow case. It spawns `.claude/hooks/production-gate.sh` with a temporary `CLAUDE_PROJECT_DIR`. R3 uses temporary git repos (`main`; `feat/x` tracking `origin/main`; `feat/x` tracking `origin/feat/x`). R6/R7 write `supabase/.temp/project-ref` there. R10 uses stdin `not json` and a `PATH` without `node`. Also write `tests/hooks/repo-config.test.mjs` with only two checks for now: `.claude/settings.json` deep-equals FR-12, and `production-gate.sh` is `100755` in `git ls-files -s`.
+- [x] **1a · tester · `test:`.** Write `tests/hooks/production-gate.test.mjs` with every FR-12 block and allow case. It spawns `.claude/hooks/production-gate.sh` with a temporary `CLAUDE_PROJECT_DIR`. R3 uses temporary git repos (`main`; `feat/x` tracking `origin/main`; `feat/x` tracking `origin/feat/x`). R6/R7 write `supabase/.temp/project-ref` there. R10 uses stdin `not json` and a `PATH` without `node`. Also write `tests/hooks/repo-config.test.mjs` with only two checks for now: `.claude/settings.json` deep-equals FR-12, and `production-gate.sh` is `100755` in `git ls-files -s`.
   - Verifier, red: `node --test tests/hooks/*.test.mjs`. Every case fails because the files are missing (spawn error, or an exit code other than the expected 2/0). Syntax errors don't count.
   - Tests first: `tests/hooks/production-gate.test.mjs` (every FR-12 block case R1–R10 and every allow case) and `tests/hooks/repo-config.test.mjs` (the settings deep-equal and the 100755 check) — must fail because `.claude/hooks/production-gate.sh` and `.claude/settings.json` don't exist. The spawn helper treats a spawn error or a `null` status as a failure, never as exit 0, so allow cases can't pass by accident. R10's "no node" case runs `/bin/bash` with `PATH` set to a temp dir holding only a `dirname` symlink, so the script reaches `node` and not a missing `dirname`. — seen failing by: `node --test tests/hooks/*.test.mjs` (the verifier also checks the reported test count equals the cases written, because an empty glob exits 0).
-- [ ] **1b · builder · `build:`.** Write `production-gate.sh` (`exec node "$(dirname "$0")/production-gate.mjs"`, exit 2 if `node` is missing), `production-gate.mjs` and `allowed-supabase-refs` (`jaqwsprupfztbsondmpc`). Then `chmod 755` and `git add --chmod=+x`. Write `.claude/settings.json` **last**, only once the hook test is green.
+- [x] **1b · builder · `build:`.** Write `production-gate.sh` (`exec node "$(dirname "$0")/production-gate.mjs"`, exit 2 if `node` is missing), `production-gate.mjs` and `allowed-supabase-refs` (`jaqwsprupfztbsondmpc`). Then `chmod 755` and `git add --chmod=+x`. Write `.claude/settings.json` **last**, only once the hook test is green.
   - Proof: `node --test tests/hooks/*.test.mjs` all pass. `git ls-files -s .claude/hooks/production-gate.sh` starts `100755`. This prints `0`: `echo '{"tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"'"$PWD"'"}' | .claude/hooks/production-gate.sh; echo $?`.
   - Note: Claude Code loads hooks at session start, so the gate protects from the next session. The orchestrator restarts the session and confirms with `/hooks`.
   - Tests first: the 1a files, unchanged — red until this commit; green after. — seen passing by: `node --test tests/hooks/*.test.mjs` plus the `git ls-files -s` and `git status` checks above.
@@ -394,3 +394,30 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - Spec reading accepted: in CI, `test:smoke` runs as the `smoke` project inside `test:e2e`. FR-11's summary rules (plan 10a) are folded into the spec the next time it is touched.
 - Workspace `gh` and `git push` to origin work (checked 2026-12-02), so S6 isn't blocked.
 - Next: tester — step 1a
+
+#### tester · step 1a · 2026-12-02
+- Read: plan.md step 1a + Tests first; spec.md FR-12 (R1–R10, allow cases, settings.json content).
+- Produced: `tests/hooks/production-gate.test.mjs` (38 block + 12 allow cases), `tests/hooks/repo-config.test.mjs` (settings.json deep-equal, script mode 100755) · commit `026e6b9`.
+- State: done
+- Assumptions / open issues: [Certain] spawn errors count as failures, so allow cases can't pass by accident. [Certain] R10 "no node" keeps `dirname` on PATH.
+- Next: verifier — confirm red for the expected reason.
+
+#### verifier · step 1 red check · 2026-12-02
+- Run by the orchestrator, read-only (no separate verifier dispatch for the red check; noted as a minor deviation).
+- `node --test tests/hooks/*.test.mjs` → 52 tests, 0 pass, 52 fail: ENOENT for the hook, exit 127, "not tracked". Expected reason (no hook yet).
+- State: PASS (valid red)
+- Next: builder — step 1b.
+
+#### builder · step 1b · 2026-12-02
+- Read: plan.md step 1b; spec.md FR-12; the 1a tests.
+- Produced: `.claude/hooks/production-gate.sh` (100755), `.claude/hooks/production-gate.mjs` (rule engine; splits compound commands, looks inside subshells, `$()`, backticks, `bash -c`, `eval`; blocks on internal error), `.claude/hooks/allowed-supabase-refs`, `.claude/settings.json` written last · commit `8e5c031`.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] stricter than the spec in places (blocks `--branches`, an undeterminable branch, `push.default=matching`, a GraphQL merge, `vercel --target production`, `secrets unset`, `--workdir`); all stay inside FR-12's intent. [Likely] the gate takes effect only from the next session start.
+- Next: verifier — full step check.
+
+#### verifier · step 1 green check · 2026-12-02
+- Run by the orchestrator, read-only.
+- `node --test tests/hooks/*.test.mjs` → 52 pass, 0 fail. Diff scope of `8e5c031`: the 4 `.claude` files only, no test paths. `git ls-files -s` shows `production-gate.sh` at 100755.
+- State: PASS
+- Open: confirm with `/hooks` at the next session start that the PreToolUse hook is loaded.
+- Next: tester — step 2a.
