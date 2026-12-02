@@ -687,3 +687,10 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] code=false path proved later by S12 run A; push-to-main path first exercised after merge. [Certain] Architect to fold the `pull-requests: read` deviation into FR-9 next time the spec is touched.
 - Next: builder — step 6c (dispatch stub on `chore/00-regression-dispatch`).
+
+#### builder · step 6c · 2026-12-02
+- Read: plan.md 6c (via `git show feat/00-sdlc-foundations:…`), on branch `chore/00-regression-dispatch` (from origin/main).
+- Produced: `.github/workflows/regression.yml` only, commit `fa96458` (`build:`). Diff against the plan's block empty; YAML parses; no checkout, no secrets, `permissions: {}`.
+- State: done
+- Assumptions / open issues: [Certain] none.
+- Next: orchestrator — push and open the stub PR (done: PR #7, no CI by design); Sankar merges it.
