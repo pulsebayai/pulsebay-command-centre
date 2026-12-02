@@ -763,3 +763,16 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - Builder-retry rule applied to the tester: attempt 1 of 3.
 - **Accepted interim red:** `npm run typecheck` (TS2307 for `./guard`, `./reset`, `./users` only) from 7b until 7c. 7b is not pushed alone; it goes up with 7c so CI's `web` job never runs on it.
 - Fix direction for the tester: keep the `process.env.CI` default in the interface and make the "without CI" cases set the environment explicitly (delete `process.env.CI` / set it to `false`, restored after), plus pass `ci` explicitly in every other case — so each case means the same under local and CI runs.
+
+#### tester · step 7b fix (attempt 1 of 3) · 2026-12-02
+- Read: plan.md (verifier 7b red check, orchestrator decisions on 7b); `web/e2e/fixtures/guard.spec.ts`.
+- Produced: `web/e2e/fixtures/guard.spec.ts` (now 22 tests) · commit: see `git log -1 -- web/e2e/fixtures/guard.spec.ts`.
+  - Interface unchanged except that `ci` is now optional on `guard()` (still defaults to `process.env.CI`).
+  - Every case that isn't about the default passes `ci` explicitly. Refused dev-host cases are now CI=`false`, `""` and `1`; email cases use `false`; allowed cases are 127.0.0.1 and localhost with `false`, 127.0.0.1 with `true`, and the dev host with `true`; reset cases use `true` (host) and `false` (email).
+  - New "ci defaults to process.env.CI" group (3): `ci` omitted with `process.env.CI` deleted → refuses dev host; set to `false` → refuses; set to `true` → allows. `withProcessCI()` sets or deletes it and restores the runner's own value in `finally`.
+  - Child `--project=fixtures` run now sets `CI=true` explicitly, so it behaves the same locally and in Actions. That's the stricter case (forbidOnly on), and the guard must still refuse the `.invalid` host.
+  - **Red, CI unset** and **red, `CI=true`**: both exit 1 with only `Error: Cannot find module '…/web/e2e/fixtures/guard' imported from …/guard.spec.ts`, then `Error: No tests found`.
+  - **Loop:** lint 0 · `tsc -b` 0 · `tsc -p e2e/tsconfig.json` exit 1, only TS2307 for `./guard`, `./reset`, `./users` (accepted interim red until 7c).
+- State: done
+- Assumptions / open issues: [Uncertain] the verifier's note stands: 10c's `run-scope.teardown.ts` also runs in the child and must stay network-free when the guard refuses.
+- Next: verifier — re-check red under CI unset and `CI=true`

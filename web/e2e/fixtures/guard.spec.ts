@@ -8,11 +8,16 @@
 //     throws an Error whose message contains "E2E guard refused" unless the URL
 //     host is exactly 127.0.0.1 or localhost, or exactly
 //     jaqwsprupfztbsondmpc.supabase.co with ci === "true"; and unless every
-//     email ends "@example.test". `ci` defaults to process.env.CI.
+//     email ends "@example.test". `ci` is optional and defaults to
+//     process.env.CI.
 //   resetFixtures({ supabaseUrl, serviceRoleKey, ci, users }): Promise<void>
 //     calls guard() first, before any network call; `users` defaults to
 //     fixtureUsers.
 //   fixtureUsers: { super, staff, landlord, invitee }, each with `email`.
+//
+// Every case is independent of the runner's environment: `ci` is passed
+// explicitly, except in the cases about the default, which set or delete
+// process.env.CI themselves and restore it afterwards.
 //
 // No test here may touch the network: the pure cases make no calls, the reset
 // cases run behind a recording fetch stub, and the child run points at a
@@ -40,11 +45,27 @@ const FIXTURE_EMAILS = [
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+// Runs fn with process.env.CI set to value (or deleted when undefined), then
+// restores the runner's own value.
+function withProcessCI<T>(value: string | undefined, fn: () => T): T {
+  const had = Object.prototype.hasOwnProperty.call(process.env, "CI");
+  const saved = process.env.CI;
+  if (value === undefined) delete process.env.CI;
+  else process.env.CI = value;
+  try {
+    return fn();
+  } finally {
+    if (had) process.env.CI = saved;
+    else delete process.env.CI;
+  }
+}
+
 test.describe("guard: refused hosts", () => {
-  const refused: Array<{ name: string; supabaseUrl: string; ci: string | undefined }> = [
+  const refused: Array<{ name: string; supabaseUrl: string; ci: string }> = [
     { name: "another Supabase project, even with CI=true", supabaseUrl: "https://abcdefghijklmnopqrst.supabase.co", ci: "true" },
-    { name: "the dev host without CI", supabaseUrl: DEV_HOST_URL, ci: undefined },
     { name: "the dev host with CI=false", supabaseUrl: DEV_HOST_URL, ci: "false" },
+    { name: "the dev host with CI empty", supabaseUrl: DEV_HOST_URL, ci: "" },
+    { name: "the dev host with CI=1", supabaseUrl: DEV_HOST_URL, ci: "1" },
     { name: "the dev ref as a subdomain of another host", supabaseUrl: "https://jaqwsprupfztbsondmpc.supabase.co.evil.example", ci: "true" },
     { name: "the dev ref in the path of another host", supabaseUrl: "https://evil.example/jaqwsprupfztbsondmpc", ci: "true" },
     { name: "the dev host as userinfo before another host", supabaseUrl: "https://jaqwsprupfztbsondmpc.supabase.co@evil.example", ci: "true" },
@@ -57,6 +78,26 @@ test.describe("guard: refused hosts", () => {
   }
 });
 
+test.describe("guard: ci defaults to process.env.CI", () => {
+  test("refuses the dev host when ci is omitted and process.env.CI is unset", () => {
+    withProcessCI(undefined, () => {
+      expect(() => guard({ supabaseUrl: DEV_HOST_URL, emails: FIXTURE_EMAILS })).toThrow(GUARD_MESSAGE);
+    });
+  });
+
+  test("refuses the dev host when ci is omitted and process.env.CI is false", () => {
+    withProcessCI("false", () => {
+      expect(() => guard({ supabaseUrl: DEV_HOST_URL, emails: FIXTURE_EMAILS })).toThrow(GUARD_MESSAGE);
+    });
+  });
+
+  test("allows the dev host when ci is omitted and process.env.CI is true", () => {
+    withProcessCI("true", () => {
+      expect(() => guard({ supabaseUrl: DEV_HOST_URL, emails: FIXTURE_EMAILS })).not.toThrow();
+    });
+  });
+});
+
 test.describe("guard: refused emails", () => {
   const refused = [
     "e2e-staff@example.com",
@@ -65,15 +106,16 @@ test.describe("guard: refused emails", () => {
   ];
   for (const email of refused) {
     test(`refuses the fixture email ${email}`, () => {
-      expect(() => guard({ supabaseUrl: LOCAL_URL, emails: [...FIXTURE_EMAILS, email], ci: undefined })).toThrow(GUARD_MESSAGE);
+      expect(() => guard({ supabaseUrl: LOCAL_URL, emails: [...FIXTURE_EMAILS, email], ci: "false" })).toThrow(GUARD_MESSAGE);
     });
   }
 });
 
 test.describe("guard: allowed", () => {
-  const allowed: Array<{ name: string; supabaseUrl: string; ci: string | undefined }> = [
-    { name: "127.0.0.1", supabaseUrl: LOCAL_URL, ci: undefined },
-    { name: "localhost", supabaseUrl: "http://localhost:54321", ci: undefined },
+  const allowed: Array<{ name: string; supabaseUrl: string; ci: string }> = [
+    { name: "127.0.0.1 with CI=false", supabaseUrl: LOCAL_URL, ci: "false" },
+    { name: "localhost with CI=false", supabaseUrl: "http://localhost:54321", ci: "false" },
+    { name: "127.0.0.1 with CI=true", supabaseUrl: LOCAL_URL, ci: "true" },
     { name: "the exact dev host with CI=true", supabaseUrl: DEV_HOST_URL, ci: "true" },
   ];
   for (const c of allowed) {
@@ -115,7 +157,7 @@ test.describe("reset: guard runs before any network call", () => {
   test("refuses a non-.test fixture email with 0 fetch calls", async () => {
     const users = { ...fixtureUsers, staff: { ...fixtureUsers.staff, email: "e2e-staff@example.com" } };
     await expect(
-      resetFixtures({ supabaseUrl: LOCAL_URL, serviceRoleKey: "dummy-service-key", ci: undefined, users }),
+      resetFixtures({ supabaseUrl: LOCAL_URL, serviceRoleKey: "dummy-service-key", ci: "false", users }),
     ).rejects.toThrow(GUARD_MESSAGE);
     expect(calls).toHaveLength(0);
   });
@@ -126,8 +168,12 @@ test.describe("reset: the fixtures project exits non-zero on a refused host", ()
     test.setTimeout(120_000);
     const outDir = mkdtempSync(path.join(os.tmpdir(), "cc-guard-child-"));
     try {
+      // CI is set explicitly so the child behaves the same locally and in
+      // GitHub Actions; "true" is the stricter case (forbidOnly on) and must
+      // not loosen the guard for a non-allowed host.
       const env: NodeJS.ProcessEnv = {
         ...process.env,
+        CI: "true",
         E2E_TARGET: "local",
         E2E_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co.invalid",
         E2E_BASE_URL: "http://127.0.0.1:9",
