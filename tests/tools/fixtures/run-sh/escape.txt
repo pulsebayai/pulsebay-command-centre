@@ -1,0 +1,9 @@
+## tests/leads.sql
+ok  the lead keeps the enquiry's contact and source
+ok  an enquiry becomes a lead only once  [refused: This enquiry is already a lead.]
+ok  escape check <&"'> ]]> passes
+ok  escape refusal <&"'>  [refused: division by zero]
+psql:tests/leads.sql:121: ERROR:  FAIL: escape control <&"'> ]]> fails
+CONTEXT:  PL/pgSQL function _t(boolean,text) line 1 at RAISE
+SQL statement "select _t(false, 'escape control <&"''> ]]> fails')"
+PL/pgSQL function inline_code_block line 1 at EXECUTE

@@ -497,3 +497,40 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: done
 - Assumptions / open issues: [Certain] markers are off unless the value is exactly `1`; the default output is byte-identical to before. [Certain] `reset.sh` keeps `P` unquoted (word-split as before), so a `PGHOST` with spaces is unsupported, as it was. [Likely] the plan's `/tmp/before.txt` paths were replaced by the session scratchpad; same commands.
 - Next: tester — 4b (no verifier red for 4a: characterization edit, proved by the diff above).
+
+#### tester · step 4b · 2026-12-02
+- Read: plan.md (4b, 4c, accepted interim reds); spec.md (FR-1 `test:hooks`/`test:db`, FR-2, AC-4, Test strategy row 4, Fixtures and hygiene); `tests/foundation.sql` (`_t`, `_fails`).
+- Produced: `tests/tools/db-junit.test.mjs` (8 suites, 102 tests) and `tests/tools/fixtures/run-sh/{pass,fail,refused,error,empty,short,escape}.txt` + `exit-codes.json` · commit: see `git log -1 -- tests/tools/db-junit.test.mjs`.
+- Fixtures, all captured with `TESTS_FILE_MARKERS=1` (after 4a). Exit codes in `exit-codes.json`:
+  - `pass` 0: a real run, untouched (3 markers + 191 `ok`).
+  - `fail` 3: a real run of a scratch copy (outside the repo) with `select _t(false,'negative control');` appended to `leads.sql`. Untouched: 190 `ok` + `ERROR:  FAIL: negative control` + CONTEXT.
+  - `refused` 3 and `error` 3: real runs of scratch copies (`_fails('select 1', …)`; `select nosuch_column from leads;`), hand-trimmed to the 3 markers, 2 `ok` lines each and the real ERROR with its CONTEXT, or its LINE and caret.
+  - `empty` 2: no output.
+  - `short` 0: `pass` minus one `ok` line (the first `settings.sql` check), so 190 passes.
+  - `escape` 3: a real run of a scratch copy with `<&"'> ]]>` in a pass, a refusal and a FAIL raised through `execute` (so the CONTEXT block repeats the text), trimmed to the `leads.sql` tail.
+  - No CONTEXT line holds an address, and no capture contains `@`, so nothing needed replacing (the seed's `@pulsebay.in` addresses never reach the output).
+- What the test does: each suite copies `tests/db-junit.mjs` into a temp tree whose `run.sh` replays the capture and exits with the recorded code. It runs from `<tmp>/web` with `--out test-results/db/junit.xml`, as `npm run test:db` does, with `TESTS_FILE_MARKERS` removed from the environment.
+- Common checks in every suite:
+  - run.sh saw `TESTS_FILE_MARKERS=1`;
+  - every line is echoed in order;
+  - the file is written, with its folders created;
+  - the XML passes a strict reader (raw `<`/`&` in text or attributes, raw `]]>`, unknown entities, control characters and unbalanced tags are all refused; 9 self-checks of the reader);
+  - the `<testsuite>` `tests`/`failures`/`errors`/`skipped` totals match;
+  - each `ok` line gives one passed testcase with name = text and classname = the `## ` file, or `migrations` for the last line.
+- Row 4 assertions:
+  - `pass`: 191 passed, no others, exit 0.
+  - `fail`: 190 passed; exactly 1 failed testcase, its message containing `FAIL: negative control` and its body the CONTEXT line, classname `tests/leads.sql`; exactly 1 skipped testcase named "checks after the first failure did not run"; 0 errors; exit 3.
+  - `refused`: the same shape, with the should-have-been-refused message.
+  - `error`: 1 error testcase (not a failure), with the message and the LINE line; 1 skipped; exit 3.
+  - `empty`: 1 error testcase, 1 skipped, exit 2.
+  - `short`: 1 floor error naming 190 and 191; no skipped; exit 1.
+  - `escape`: text decodes back exactly, and no raw `<&"` reaches the XML.
+- Red: `node --test tests/tools/*.test.mjs` exit 1: tests 102, pass 0, fail 102, cancelled 0. All 102 fail with `Cannot find module '…/tests/db-junit.mjs' (copy step: tests/db-junit.mjs is missing)`. `cd web && npm run test:hooks` exit 1: 193 tests, 91 pass (all the existing hook and repo-config tests), 102 fail. `node --test tests/hooks/*.test.mjs` 91/91. `git diff main...HEAD -- 'tests/*.sql'` empty.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Not vacuous. In a scratch tree outside the repo, a throwaway reference `db-junit.mjs` (not committed; 4c writes the real one) passes 102/102. 16 faulty variants each fail ≥ 1 test: no escaping, no `"` escaping, a CDATA body, no floor, floor 190, no skipped, markers not set, "last ok line = migrations", every ERROR a failure, always exit 0, last 60 lines, no echo, wrong `errors` total, CONTEXT/LINE-prefixed lines only. One variant passed: finding `run.sh` from the cwd instead of next to the script, because the temp tree's `web/../tests/run.sh` is the same file. That FR-2 detail rests on review.
+  - [Certain] Setup runs lazily inside each test, so a missing script fails every test rather than cancelling them through a failed `before` hook.
+  - [Likely] Beyond the literal fixture list: a ninth case built in the test from `pass.txt` minus its last line, exit 3. It proves "the last 50 lines", because `empty.txt` has no lines to show it. The `escape` body check needs the CONTEXT continuation lines in the body, not only lines starting `CONTEXT:`/`LINE`. Each `<testsuite>` must carry `tests`/`failures`/`errors`/`skipped`.
+  - [Uncertain] FR-2 doesn't say whether `run.sh`'s stderr goes into the last-50-lines buffer. The real `reset.sh`/migration-rerun failures print there. The replay `run.sh` writes only stdout, so the test leaves this to 4c.
+  - [Uncertain] The `pass` check names keep the existing test personas (Ramya, Delphine, Nivetha) and the app's sample GSTIN `34AAACP1234A1Z5`, verbatim from `tests/*.sql` and the migration copy. The GSTIN's check digit is wrong (a valid one would end `A`), so it is a placeholder, not a real firm's. Sankar to confirm the first names are personas.
+- Next: verifier — confirm red for the expected reason (every case "Cannot find module", 91 existing hook tests still green); then tester — 4c.

@@ -1,0 +1,12 @@
+## tests/foundation.sql
+ok  both bootstrap emails become super admins
+ok  anyone else who signs in gets no account
+## tests/settings.sql
+ok  the 15 prices from the tariff sheet and the registration desk price are current
+ok  meeting rooms are named by people attending, as on pulsebay.in
+## tests/leads.sql
+ok  a lead needs at least a name, mobile, email or aggregator reference  [refused: Enter at least a name, mobile, email or aggregator reference.]
+ok  AC-01: a lead can't be saved without a next follow-up date  [refused: Set the next follow-up date.]
+psql:tests/leads.sql:119: ERROR:  column "nosuch_column" does not exist
+LINE 1: select nosuch_column from leads;
+               ^
