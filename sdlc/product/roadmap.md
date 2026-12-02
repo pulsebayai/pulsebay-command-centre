@@ -1,0 +1,32 @@
+# Roadmap: Pulsebay Command Centre
+Updated: 2026-12-02 · Architecture lock: none · Schema lock: none
+
+| # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| 01 | foundation | Two-step staff sign-in, roles, invites, Team, audit log | — | — | staff_users, invites, audit; layout, ui kit | yes | — | R1a | shipped |
+| 02 | settings | Tariffs, locations, entities and billing, lead lists, follow-up rules, landlords | M1 | 01 | settings tables; Settings | no | — | R1a | shipped |
+| 03 | leads | Leads, contact attempts, duplicates, close-or-extend, short-term enquiries | M1, M2 | 02 | leads, lead_activities, enquiries; Leads, Home | no | — | R1a | shipped |
+| 00 | sdlc-foundations | 00a — checks on every pull request: verification commands, lint and unit tests, e2e for every must-not-break flow and smoke in the repo, PR CI with the full suite and evidence, one manual regression run on dev, release kit, role agents, REVIEW.md, production-gate hook | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | in-progress |
+| 00b | hosted-regression | Staging (Supabase free + Vercel Preview in the Pro account), nightly regression on dev with the three hosted checks, prod-smoke target, failure emails, Sentry on dev and staging | — | 00 | CI, Vercel, config | no | — | R1a | planned |
+| 04 | approvals-queue | One approvals queue for Sankar and Raja: price exceptions and close-or-extend extensions, each with a reason and audit | M1 | 00b | new approvals table; Home; lead page | no | — | R1a | planned |
+| 05 | proposals | Proposal builder from tariffs: versions, validity, availability note, below-tariff approval through 04, copy or download, outcomes; moves the lead to Proposal sent | M3 | 04 | new proposal tables; leads stage; lead page | no | — | R1a | planned |
+| 06 | action-list-scheduler | Timed rules (first contact, proposal days 2/5/10/20, check-backs, escalation), staff action list, SES email outbox (proposal emails, daily digest at 09:00 IST) | M2, M3 | 05 | scheduler, outbox, settings; Home | no (pg_cron, pg_net, SES already in the design) | — | R1a | planned |
+| 07 | converted-leads-import | Import the Converted Leads sheet with a dry run and duplicate report; make the sheet read-only | M4 | 03 (00 for the checks) | leads; import screen | no | — | R1a | planned |
+
+Later: R1b customers, onboarding and KYC (S3, portal, Hub link) · R1c subscriptions, agreements and activation · R1d invoices, landlords, Customer 360 and exit · Phase 2 (Zoho sync, PDFs, commission reports).
+
+**Notes on scope**
+- 00 was split on 2026-12-02 because the full foundations list was estimated at 3–4 weeks. 00b runs straight after 00a, alone, before 04.
+- 05 is the largest item. Proposal **emails** are deliberately left to 06's outbox so 05 fits in about 2 weeks. Until then, 05 offers copy text and a printable view.
+- 04 comes before 05 because a below-tariff proposal must not go out without approval (R1a acceptance).
+- 07 touches leads data in bulk. It runs last in R1a so the import uses the final lead model.
+
+## Releases
+Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 04, 05, 06, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03 shipped to dev).
+- R1b — Customers, onboarding and KYC · Status: planned
+- R1c — Subscriptions, agreements and activation · Status: planned
+- R1d — Invoices, landlords, Customer 360 and exit · Status: planned
+
+## Batches
+(Filled in by the Parallel planning checkpoint after 00 ships.)
