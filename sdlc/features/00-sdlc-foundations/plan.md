@@ -840,3 +840,14 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: done (local); [CI] proof pending the orchestrator's push · fix attempts used: 0
 - Assumptions / open issues: [Certain] every key is the spec's exact list; no other setting added. [Likely] CLI 3.5.0 merges these over its built-in defaults, so unlisted auth settings keep their defaults (all keys are standard CLI config names). [Uncertain] whether `enable_signup = false` interacts with `generateLink({ type: "magiclink" })` for existing fixture users; expected fine because those users exist before the link is made. First seen in 7d's CI run.
 - Next: verifier — full step check, including the [CI] run: guards, fixtures, auth and e2e projects pass (OTP hit-counter asserts, before/after hash), all-green green.
+
+#### tester · step 7d harness fix (attempt 1) · 2026-12-03
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md; plan.md (tester 7c, verifier 7c, builder 7d handoffs); spec.md FR-5 (idle while open); `web/e2e/helpers/clock.ts`; playwright-core `coreBundle.js` time-string parser; CI run 47075394765 failure (`session.spec.ts:20 › idle while open: 61 minutes without activity signs out` → `Error: clock.fastForward: Invalid time 61:00`).
+- Produced: `15a6f46` (`test:`), `web/e2e/helpers/clock.ts` only: `goIdle` now calls `page.clock.fastForward("01:01:00")` (hh:mm:ss, exactly 3660 s = 61 min), with a one-line comment on why. Test, assertion and elapsed time unchanged. `makeCodeStale`'s `"11:00"` is valid mm:ss (660 s = 11 min) and is unchanged. A grep of `web/e2e` for `fastForward`/`runFor`/`setSystemTime`/`"N:NN"` strings finds no others. Local: lint 0 · `npx tsc -b` 0 · `--project=guards` 22/22.
+- State: done (local); [CI] proof pending the orchestrator's push
+- Assumptions / open issues:
+  - [Certain] Playwright's parser rejects any colon field >= 60 and accepts at most `hh:mm:ss`, so `"01:01:00"` is the exact equivalent of the intended 61 minutes.
+  - [Certain] spec.md FR-5 ("while open: `page.clock.install()` before `goto`, then `fastForward("61:00")`") has the same typo. Flag for the architect at Stage 5: correct it to `fastForward("01:01:00")`. spec.md not edited by the tester.
+  - [Likely] with the clock string fixed, the idle test reaches the sign-out assertion; the [Uncertain] note in tester 7c (supabase-js refresh tick firing on fast-forward) still applies and is expected harmless.
+  - [Certain] no builder fix attempt was used; this was a harness bug in a test path.
+- Next: orchestrator — push; verifier — re-check 7d's [CI] run: guards, fixtures, auth and e2e projects all pass (31/31), including `session.spec.ts:20`, and all-green green.
