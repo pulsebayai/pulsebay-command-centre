@@ -10,6 +10,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fixtureUsers } from "../fixtures/users";
 import { authFile } from "../helpers/auth-files";
+import { selectName } from "../helpers/field";
 import { pageFmtDate } from "../helpers/page-format";
 import { rest } from "../helpers/rest";
 import { addDays, runCompany, runEmail, runId, runMobile, todayIST } from "../helpers/run-tag";
@@ -44,6 +45,7 @@ const T = {
   stageNew: "New",
 } as const;
 
+const SOURCE_WEBSITE_CODE = "website";
 const LOST_REASON = { code: "plans_changed", label: "Plans changed or not looking now" } as const;
 const contact = "E2E Lead Contact";
 const company = runCompany();
@@ -88,7 +90,10 @@ test("a lead can't be added without a next follow-up; with one it is added", asy
   await sheet.getByLabel(/^Company/).fill(company);
   await sheet.getByLabel(/^Mobile$/).fill(mobile);
   await sheet.getByLabel(/^Email$/).fill(email);
-  await sheet.getByLabel(T.sourceLabel, { exact: true }).selectOption({ label: T.sourceWebsite });
+  // A drop-down's name is its label plus the chosen option (helpers/field.ts).
+  const source = sheet.getByRole("combobox", { name: selectName(T.sourceLabel) });
+  await source.selectOption({ label: T.sourceWebsite });
+  await expect(source).toHaveValue(SOURCE_WEBSITE_CODE);
   const add = sheet.getByRole("button", { name: T.addLead, exact: true });
 
   const next = sheet.getByLabel(/^Next follow-up/);
@@ -187,7 +192,9 @@ test("the lead is then marked Lost", async ({ page }) => {
   await page.getByRole("button", { name: T.lost, exact: true }).click();
   const sheet = dialog(page, T.lostSheet);
   await expect(sheet).toBeVisible();
-  await sheet.getByLabel(T.lostReasonLabel, { exact: true }).selectOption(LOST_REASON.code);
+  const why = sheet.getByRole("combobox", { name: selectName(T.lostReasonLabel) });
+  await why.selectOption(LOST_REASON.code);
+  await expect(why.locator("option:checked")).toHaveText(LOST_REASON.label);
   await sheet.getByRole("button", { name: T.lostSheet, exact: true }).click();
   await expect(page.getByText(T.lostClosed, { exact: true })).toBeVisible();
   await expect(dialog(page, T.lostSheet)).toHaveCount(0);
