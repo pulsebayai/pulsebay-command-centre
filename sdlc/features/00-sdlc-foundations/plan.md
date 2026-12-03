@@ -886,3 +886,14 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Uncertain] The scroll check sets the viewport to 1280×300 after both sheets close, and asserts the page is taller than the viewport before the wheel, so it can't pass vacuously. It assumes the Team page on the local stack (4 people) is taller than 300 px.
   - [Uncertain] `browser.newContext({ baseURL })` for the invitee in step 4 gets no other `use` options (default 1280×720 viewport); nothing in that check depends on the size.
 - Next: orchestrator — push; verifier — [CI] `e2e` project green (23 tests), no flaky, and check exact strings and the HTTP-200-first rule; then S9.
+
+#### tester · step 8 fix (attempt 1) · 2026-12-03
+- Read: `.claude/agents/sdlc-tester.md`; plan.md (tester step 8 handoff); CI run 47079945741 failure (`leads.spec.ts:81`, `locator.selectOption` timeout on `getByLabel('Where did it come from?', { exact: true })`); `web/src/shared/ui.tsx` (`Field`, `Select`, `Pills`, `Sheet`, toasts); `web/src/staff/leads/{LeadForm,LeadDetail,LeadsPage,data}.tsx`; migrations `20261128000003` (lead sources, lost reasons) and `20261128000004` (`find_duplicate_leads`, `create_lead`); all four step 8 specs and helpers.
+- Produced: `e81968c` (`test:`). New `web/e2e/helpers/field.ts` with `selectName(label)` (exact label text at the start, then a space or the end). `specs/leads.spec.ts`: the source and lost-reason drop-downs are now `getByRole("combobox", { name: selectName(...) })`, and each choice is also asserted (`toHaveValue("website")`; checked option "Plans changed or not looking now"). No assertion loosened. Local: lint 0 · `npx tsc -b` 0 · `tsc -p e2e/tsconfig.json` 0 · `--list` 49 tests in 9 files · `--project=guards` 22/22.
+- State: done (local); [CI] proof pending the orchestrator's push
+- Assumptions / open issues:
+  - [Certain] Orchestrator diagnosis confirmed: `Field` wraps a single `<select>` in its `<label>`, so its name is "<label> <chosen option>" (accname embedded-control rule). Not an app defect. Builder fix attempts used: 0 (harness bug in a test path).
+  - [Certain] Scan: these were the only two `<select>`s targeted by an exact label. prices "Applies to" already uses `/^Applies to/`; team and landlord target no select; the owner select in New lead is not touched.
+  - [Likely] The 4 leads tests that did not run match the source: toast strings ("Lead added", "Logged", "Lead closed as lost"), the duplicate list item text, `KIND_LABEL`/`OUTCOME_LABEL`, the "Lost: <label>" line, and "Website"/`plans_changed` having no needed detail. `find_duplicate_leads` matches company exactly, so earlier runs' leads don't block the first test.
+  - [Likely] (unchanged from step 8) the staff-token DELETE/PATCH on `lead_activities` answers 403 with `42501`; first exercised in this run.
+- Next: orchestrator — push; verifier — [CI] `e2e` project green (23 tests), no flaky.
