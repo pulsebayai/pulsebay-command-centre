@@ -281,6 +281,64 @@ jobs:
             web/playwright-report
           retention-days: 30
 
+  # FR-11 summary of this run, as the job summary page and the ci-summary artifact (gh can't
+  # read a summary page). Runs whatever happened to the suites; the script always exits 0 and
+  # reports a missing results file as "missing — counted as failed". Not part of all-green.
+  summary:
+    name: summary
+    if: always()
+    needs: [changes, web, db, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+
+      # No name, so every artifact of this run lands in artifacts/<artifact name>/, each
+      # keeping the paths below its upload root: results-web/{unit,hooks}/junit.xml,
+      # results-db/junit.xml, results-e2e/test-results/e2e/results.json.
+      # continue-on-error: an artifact that was never uploaded shows up in the summary instead.
+      - name: Download results
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Summary
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        env:
+          LINT: ${{ needs.web.outputs.lint || 'not run' }}
+          TYPECHECK: ${{ needs.web.outputs.typecheck || 'not run' }}
+          BUILD: ${{ needs.web.outputs.build || 'not run' }}
+        run: >-
+          node scripts/regression-summary.mjs --target local --base-url http://127.0.0.1:4173
+          --out summary/summary.md
+          --junit unit=artifacts/results-web/unit/junit.xml
+          --junit hooks=artifacts/results-web/hooks/junit.xml
+          --junit db=artifacts/results-db/junit.xml
+          --playwright-json artifacts/results-e2e/test-results/e2e/results.json
+          --job "lint=$LINT" --job "typecheck=$TYPECHECK" --job "build=$BUILD"
+
+      - name: Summary (docs-only)
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        run: >-
+          node scripts/regression-summary.mjs --target local --base-url http://127.0.0.1:4173
+          --out summary/summary.md
+          --job web=skipped --job db=skipped --job e2e=skipped
+
+      - name: Upload ci-summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-summary
+          path: summary/summary.md
+          retention-days: 30
+
   # The one check a PR merges on. Passes only if changes succeeded and either every suite
   # succeeded (code=true) or every suite was skipped (code=false). Anything else, including
   # a failed, cancelled or partly skipped suite, fails it.
