@@ -175,7 +175,7 @@ None.
   - Tests first: none — checkpoint (orchestrator; date check against the session log).
 
 ### S8 Remaining must-not-break journeys [CI]
-- [ ] **8 · tester · `test:`.** Write `specs/team.spec.ts` (steps 1–5), `prices.spec.ts`, `leads.spec.ts` and `landlord.spec.ts`, per FR-6 and "Characterization". Use exact strings. Every 0-row REST check asserts HTTP 200 first. Use the `E2E_RUN_ID` tag. No `waitForTimeout`, and the clock only where FR-5 says.
+- [x] **8 · tester · `test:`.** Write `specs/team.spec.ts` (steps 1–5), `prices.spec.ts`, `leads.spec.ts` and `landlord.spec.ts`, per FR-6 and "Characterization". Use exact strings. Every 0-row REST check asserts HTTP 200 first. Use the `E2E_RUN_ID` tag. No `waitForTimeout`, and the clock only where FR-5 says.
   - These lock in today's behaviour, so they are expected green. Their non-vacuity proof is run B (S12) for `team.spec` steps 1 and 3, and the HTTP-200 asserts.
   - Proof [CI]: the whole `e2e` project passes. Any test with a different result across runs is flagged as flaky and goes back to the tester.
   - Tests first: `web/e2e/specs/{team,prices,leads,landlord}.spec.ts` — characterization of today's behaviour, so they **cannot fail first** on this branch (no builder code follows). Non-vacuity: `team.spec` steps 1 and 3 must fail in run B (S12). Every 0-row REST check asserts HTTP 200 first, and the reviewer checks exact strings. — seen green by: [CI] `e2e` project. **Flag:** `prices`, `leads` and `landlord` get no red run in 00a; a mutation would need a migration or source change. Accepted gap, covered by review and by the DB checks for the same rules.
@@ -917,3 +917,27 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Certain] The no-icon check uses the code as it is today: `done && !current` draws `Check`. With stage `new`, idx is 0, so no step is done; for any later stage, "New" gets a check. For won or lost, `closed` makes every step done except the current one, so checks appear there too.
   - [Likely] `locator("xpath=../..")` from the h1 is the header row `div` (h1 → `div.flex-1` → the row with the `Badge`). This depends on the DOM layout, not on styling. If LeadDetail's header is restructured, the check fails loudly (count 0) and never passes by accident.
 - Next: orchestrator — push; verifier — [CI] `e2e` project green (23 tests), no flaky.
+
+#### verifier · step 8 green check [CI] · 2026-12-03
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md (test paths, regulated data); plan.md (Files that change, AC-12 command, S8, session log: tester step 8, fix attempts 1 and 2, owner-approved tighten); spec.md (FR-6, Characterization, Fixtures and hygiene, Flake controls); commits `e2f77c3`, `ea6a2e3`, `e81968c`, `0b08bd6`, `d81581a`, `b960f0d`, `90420af`, `dc9a6c6`; the four step-8 specs and five new helpers, plus `helpers/totp.ts`, `fixtures/users.ts` and `e2e/playwright.config.ts` (read only); CI runs 47083672716, 47082727828, 47081417505 and 47079945741 (jobs, full logs, the results-e2e/db/web artifacts).
+- Produced: nothing (read-only). Commands and counts:
+  - Scope: 9 new test-path files and plan.md (append-only); AC-12 check empty.
+  - Run 47083672716 (`dc9a6c6`): all 5 jobs success; e2e 49/49 (guards 22, fixtures 1, auth 3, e2e 23), retries 0, flaky 0.
+  - Run 47082727828 (`b960f0d`): identical results, so no test differs across the two runs.
+  - Key scan of both logs and artifacts: 0 hits.
+  - Local: lint 0 diagnostics over 58 files · `npx tsc -b` 0 · e2e tsc 0 · `npm test` 14/14 · build 0 · hooks+tools 193/193 · `--list` 49 in 9 files · guards 22/22.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] The two reds (47079945741 `leads.spec.ts:81` selectOption timeout; 47081417505 `leads.spec.ts:190` strict mode, 2 elements) were test-locator bugs. Builder fix attempts used: 0. No fix weakened an assertion.
+  - [Certain] `session.spec.ts:11` now takes 0.9–1.0 s (was 28.2 s), which fits the tester's explanation.
+  - [Certain] Characterization specs can't go red on this branch. Non-vacuity for team steps 1 and 3 waits on run B (S12). prices, leads and landlord have no red run, an accepted gap.
+  - [Likely] The prefix-regex label locators and the `toContainText` history-row checks in prices.spec are acceptable under the exact-strings rule. Left for the reviewer. Also for the reviewer: `landlord.spec.ts:64` builds `new RegExp(company)` unescaped (safe today: letters, digits, spaces).
+  - [Uncertain] Timing margin: tests that enter two codes are close to the 60 s test timeout (prices 36.6 s / 30.0 s; team step 1 31.0 s; steps 2 and 4 about 29.6 s). Each code may wait up to about 30 s for a new TOTP window. Watch durations in the S12 runs; nothing has been flaky so far.
+  - [Uncertain] `playwright-report/index.html` (embedded data) not decoded in the key scan. The logs, JUnit and `results.json` were clean.
+  - `tests/run.sh` was not run locally (no Postgres, nothing installed). The CI db job is the evidence.
+- Next: verifier — step 9 red check (`npm run test:smoke` → "No tests found", log exit code); then tester — step 9.
+
+#### orchestrator · step 8 · 2026-12-03
+- Ticked 8 (verifier PASS, runs 47082727828 and 47083672716).
+- Owner decision (Sankar, chat, 2026-12-03): tighten `leads.spec.ts` "New" `.first()` now (done in 90420af).
+- Flag for after 00 (designer → new roadmap item on main, not 00's scope): the lead page `StageTrack` (`web/src/staff/leads/LeadDetail.tsx`) marks the current step by colour only — breaks architecture.md "no colour-only meaning". Suggested fix: `aria-current="step"` on the current item plus visually hidden "done" text on finished steps; the test could then use `getByRole("listitem", { current: "step" })` via an owner-approved test change.
