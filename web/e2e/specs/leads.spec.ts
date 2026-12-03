@@ -43,6 +43,10 @@ const T = {
   lostReasonLabel: "Why",
   lostClosed: "Lead closed as lost",
   stageNew: "New",
+  stageReq: "Requirement understood",
+  stageProposal: "Proposal sent",
+  stageDiscussion: "In discussion",
+  stageOpenEnd: "Won / Lost",
   reopen: "Reopen",
   update: "Update",
 } as const;
@@ -119,7 +123,21 @@ test("the saved lead has an LD- reference, owner E2E Staff and the follow-up dat
   expect(ref).toMatch(/^LD-\d{5,}$/);
   await openLead(page);
   await expect(page.getByRole("main").getByText(`${company} · ${ref}`, { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByText(T.stageNew, { exact: true }).first()).toBeVisible();
+  // Current stage (owner-approved 2026-12-03, replaces a blind .first()). The app
+  // marks the stage track's current step by colour only (no aria-current), so two
+  // non-styling checks pin it: (1) the header row (the h1's row) holds exactly one
+  // "New" -- the stage badge, STAGE_LABEL[l.stage]; (2) the stage track (the list
+  // ending "Won / Lost") has the five steps in order and no check icon, and
+  // LeadDetail.tsx StageTrack draws a check on every done step, so zero checks
+  // means nothing is past "New" and the lead is open.
+  const main = page.getByRole("main");
+  const header = main.getByRole("heading", { level: 1, name: contact, exact: true }).locator("xpath=../..");
+  await expect(header.getByText(T.stageNew, { exact: true })).toHaveCount(1);
+  await expect(header.getByText(T.stageNew, { exact: true })).toBeVisible();
+  const track = main.getByRole("list").filter({ has: page.getByText(T.stageOpenEnd, { exact: true }) });
+  await expect(track).toHaveCount(1);
+  await expect(track.getByRole("listitem")).toHaveText([T.stageNew, T.stageReq, T.stageProposal, T.stageDiscussion, T.stageOpenEnd]);
+  await expect(track.locator("svg")).toHaveCount(0);
   await expect(card(page, T.owner).getByText(fixtureUsers.staff.fullName, { exact: true })).toBeVisible();
   await expect(card(page, T.nextFollowup).getByText(await pageFmtDate(page, followup), { exact: true })).toBeVisible();
 
