@@ -897,3 +897,13 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] The 4 leads tests that did not run match the source: toast strings ("Lead added", "Logged", "Lead closed as lost"), the duplicate list item text, `KIND_LABEL`/`OUTCOME_LABEL`, the "Lost: <label>" line, and "Website"/`plans_changed` having no needed detail. `find_duplicate_leads` matches company exactly, so earlier runs' leads don't block the first test.
   - [Likely] (unchanged from step 8) the staff-token DELETE/PATCH on `lead_activities` answers 403 with `42501`; first exercised in this run.
 - Next: orchestrator — push; verifier — [CI] `e2e` project green (23 tests), no flaky.
+
+#### tester · step 8 fix (attempt 2) · 2026-12-03
+- Read: `.claude/agents/sdlc-tester.md`; plan.md (tester step 8 and fix attempt 1 handoffs); CI run 47081417505 failure (`leads.spec.ts:190 › the lead is then marked Lost`, strict mode violation: `getByText('Lost: Plans changed or not looking now', exact)` resolved to 2 elements); `web/src/staff/leads/LeadDetail.tsx` (Lost card, `LostReason`, `Timeline`, `LostSheet`); `web/src/shared/ui.tsx` (`Card` is a `<section>`); migration `20261128000004` (`close_lead_lost`, `lead_note`); all four step 8 specs.
+- Produced: `d81581a` (`test:`), `web/e2e/specs/leads.spec.ts` only. The single page-wide check is replaced by two scoped ones: the Lost status card (the `main` section holding the Reopen button, count 1) shows "Lost: Plans changed or not looking now", and the History card has exactly one list item with that note, labelled "Update". Adds an assertion; nothing loosened, no `.first()`. Local: lint 0 · `npx tsc -b` 0 · `tsc -p e2e/tsconfig.json` 0 · `--list` 49 tests in 9 files · `--project=guards` 22/22.
+- State: done (local); [CI] proof pending the orchestrator's push
+- Assumptions / open issues:
+  - [Certain] Both matches are current behaviour: `LeadDetail.tsx` renders `<p><b>Lost:</b> <LostReason/></p>` in the status card, and `close_lead_lost` calls `lead_note(..., 'Lost: ' || label ...)`, an `update` activity shown in the timeline. Not an app defect. Builder fix attempts used: 0.
+  - [Certain] Scan of leads, team, prices and landlord specs: the other `getByText` calls are toasts, run-tagged values, or scoped to a row, card or dialog; none can repeat as data accumulates within a run (each CI run has a fresh stack).
+  - [Likely] `leads.spec.ts:120` `getByText("New").first()` (from step 8) is a blind `.first()`; it passed, and "New" also appears in the stage track. Not changed here; a scoped locator (the stage track's current step) could replace it in a later tidy-up if Sankar wants.
+- Next: orchestrator — push; verifier — [CI] `e2e` project green (23 tests), no flaky.
