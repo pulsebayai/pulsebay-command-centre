@@ -20,7 +20,8 @@ export async function installClock(page: Page): Promise<void> {
 
 /** Idle while open: 61 minutes pass with no activity. */
 export async function goIdle(page: Page): Promise<void> {
-  await page.clock.fastForward("61:00");
+  // Playwright reads "mm:ss" only with minutes < 60, so 61 minutes is "01:01:00" (hh:mm:ss).
+  await page.clock.fastForward("01:01:00");
 }
 
 /** Fresh-code rule: 11 minutes pass, so the next sensitive action asks "Confirm it's you". */
