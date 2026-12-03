@@ -1,6 +1,29 @@
+# Local stack only — never `supabase config push`.
 # Supabase CLI settings used for `supabase functions deploy` and local runs.
 # The hosted projects' Auth settings are set in the dashboard — see README, step 2.
 project_id = "pulsebay-command-centre"
+
+[db]
+major_version = 17
+
+[auth]
+site_url = "http://127.0.0.1:4173"
+additional_redirect_urls = []
+enable_signup = false
+
+[auth.email]
+otp_length = 6
+otp_expiry = 600
+max_frequency = "1s"
+enable_confirmations = false
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.rate_limit]
+token_verifications = 300
+sign_in_sign_ups = 300
 
 [functions.admin]
 # Called from the app with the signed-in super admin's session
