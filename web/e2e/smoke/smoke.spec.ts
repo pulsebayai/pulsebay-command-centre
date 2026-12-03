@@ -1,0 +1,129 @@
+// Smoke suite: spec 00-sdlc-foundations, FR-8 and Test strategy row 7 (AC-7). Tester-owned.
+//
+// Read-only and safe for any URL, prod included (00b): signed-out pages only, no
+// sign-in, no fixtures, no service key, no Playwright `request` fixture. Every test
+// runs under a listener that fails it on any POST, PUT, PATCH or DELETE sent to the
+// Supabase host; the permanent self-test at the bottom proves the listener works.
+//
+// Self-contained on purpose: it imports nothing from helpers/ or fixtures/, so it
+// never loads code that reads the service key.
+//
+// Supabase host = origin of E2E_SUPABASE_URL (CI e2e job, regression run), else of
+// VITE_SUPABASE_URL (workspace loop: http://127.0.0.1:54321). Origin includes the
+// port, so the local stack (127.0.0.1:54321) is told apart from vite preview
+// (127.0.0.1:4173).
+//
+// Headers: none checked. FR-8 has no header item and spec "Risks" says "No CSP, so
+// smoke checks no headers in 00a"; the vercel.json header check is 00b
+// (E2E_EXPECT_VERCEL_HEADERS). Strings are copied from web/index.html,
+// web/src/staff/auth/SignIn.tsx and web/src/portal/Portal.tsx.
+import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+
+const TEXT = {
+  rootDiv: '<div id="root"></div>',
+  signInHeading: "Sign in",
+  sendCode: "Email me a code",
+  portalHeading: "Welcome to Pulsebay",
+} as const;
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function supabaseOrigin(): string {
+  const raw = process.env.E2E_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  if (!raw) {
+    throw new Error("Smoke needs the Supabase URL the app was built with, to watch it for writes: set E2E_SUPABASE_URL (or VITE_SUPABASE_URL)");
+  }
+  return new URL(raw).origin;
+}
+
+const SUPABASE_ORIGIN = supabaseOrigin();
+
+/** Records every write-method request from any page in the context to the Supabase host. */
+function watchWrites(context: BrowserContext): string[] {
+  const writes: string[] = [];
+  context.on("request", (req) => {
+    let origin: string;
+    try { origin = new URL(req.url()).origin; } catch { return; }
+    if (origin === SUPABASE_ORIGIN && WRITE_METHODS.has(req.method())) {
+      writes.push(`${req.method()} ${req.url()}`);
+    }
+  });
+  return writes;
+}
+
+/** Records console errors and uncaught page errors. */
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (msg) => { if (msg.type() === "error") errors.push(`console: ${msg.text()}`); });
+  page.on("pageerror", (err) => { errors.push(`pageerror: ${err.message}`); });
+  return errors;
+}
+
+// `supabaseWrites` is automatic: every test in this file gets the listener, and
+// the test fails at teardown if anything was recorded.
+const test = base.extend<{ supabaseWrites: string[] }>({
+  supabaseWrites: [
+    async ({ context }, use) => {
+      const writes = watchWrites(context);
+      await use(writes);
+      expect(writes, `smoke is read-only: no POST/PUT/PATCH/DELETE to ${SUPABASE_ORIGIN}`).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+test("1. / returns 200 with the root element", async ({ page }) => {
+  const res = await page.goto("/");
+  expect(res, "navigation response for /").not.toBeNull();
+  expect(res!.status()).toBe(200);
+  expect(await res!.text()).toContain(TEXT.rootDiv);
+});
+
+test("2. signed out, / shows the sign-in heading and \"Email me a code\"", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: TEXT.signInHeading, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
+});
+
+for (const path of ["/", "/leads"]) {
+  test(`3. no console errors or page errors on ${path}`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(path);
+    await expect(page).toHaveURL(new URL(path, page.url()).href);
+    // Signed out, every staff path renders the sign-in form; once it is visible the
+    // app has booted, read the stored session and rendered.
+    await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("4. /portal shows \"Welcome to Pulsebay\"", async ({ page }) => {
+  // FR-8's only skip: a production build serves the portal on onboard.pulsebay.in only,
+  // so /portal on prod is the staff app.
+  test.skip(process.env.E2E_TARGET === "prod", "FR-8: /portal is not served on prod (E2E_TARGET=prod)");
+  await page.goto("/portal");
+  await expect(page.getByRole("heading", { name: TEXT.portalHeading, exact: true })).toBeVisible();
+});
+
+test("self-test: the write listener flags a routed POST to the Supabase host", async ({ page, supabaseWrites }) => {
+  // Permanent (Test strategy row 7). The POST is answered inside the browser by
+  // page.route, so nothing reaches the Supabase host; the path names no real function.
+  const target = `${SUPABASE_ORIGIN}/rest/v1/rpc/smoke_write_listener_self_test`;
+  await page.route(target, (route) =>
+    route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
+  expect(supabaseWrites).toEqual([]);
+
+  // text/plain and no custom headers: a simple request, so no CORS preflight.
+  const status = await page.evaluate(async (url) => {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body: "smoke self-test" });
+    return r.status;
+  }, target);
+  expect(status, "the routed POST was answered by page.route").toBe(204);
+
+  // The listener must have flagged exactly this request. Drain it afterwards so the
+  // fixture's teardown check (the same array) stays the read-only guard for the rest.
+  await expect.poll(() => supabaseWrites.length).toBe(1);
+  expect(supabaseWrites.splice(0)).toEqual([`POST ${target}`]);
+});
