@@ -167,10 +167,10 @@ None.
   - Proof (workspace): `--project=guards` passes.
   - Verifier, red [CI]: `auth.setup` fails for the expected reason: local TOTP enrolment is off and/or the auth settings are missing. Record this run as AC-2's red run (failed `e2e`, failed `all-green`) and as AC-1's negative control for `test:e2e`.
   - Tests first: in the workspace, 7b's `guard.spec.ts` turns green (`--project=guards`). In CI, `auth.setup.ts` must fail because TOTP enrolment is off on the unchanged local stack (`[auth.mfa.totp]` defaults), and `sign-in.spec`/`session.spec` don't run (dependency). `guards` and `fixtures` pass. — seen failing by: [CI] `gh run view <id> --log-failed`. The error must be the MFA enrol refusal. Any other failure (a selector, `generateLink`/`verifyOtp`, key names) is a harness bug: it goes back to the tester and doesn't count as the red run. **Flag:** `guard.ts`/`reset.ts` (test-path code) are written by the tester who wrote 7b. Separate commits, red→green checked by the verifier.
-- [ ] **7d · builder · `build:`.** Make the FR-5 `supabase/config.toml` additions exactly as listed, with the header line "Local stack only — never `supabase config push`." Use `[db] major_version = 17`.
+- [x] **7d · builder · `build:`.** Make the FR-5 `supabase/config.toml` additions exactly as listed, with the header line "Local stack only — never `supabase config push`." Use `[db] major_version = 17`.
   - Proof [CI]: `guards`, `fixtures`, `auth`, `sign-in.spec` and `session.spec` pass, including the OTP hit-counter assertions (only the unknown-email test reached GoTrue).
   - Tests first: 7c's `auth.setup.ts`, `sign-in.spec.ts` and `session.spec.ts`, unchanged (red in 7c's run) — seen turning green by: [CI] the `guards`, `fixtures`, `auth` and `e2e` projects pass, the OTP hit-counter asserts pass, and the before/after hash passes.
-- [ ] **7e · checkpoint · orchestrator.** If 7d is not green by the end of **build day 6** (counting from the day S1 starts), stop and ask Sankar to move AC-8 to 00b, as agreed in advance in the spec. That would also amend intent metric 4. Do not start S10 until he answers.
+- [x] **7e · checkpoint · orchestrator.** If 7d is not green by the end of **build day 6** (counting from the day S1 starts), stop and ask Sankar to move AC-8 to 00b, as agreed in advance in the spec. That would also amend intent metric 4. Do not start S10 until he answers.
   - If he agrees, these move to 00b: 10c, 10e, run C in S12 and S13 (the S6c stub stays on `main`; it is harmless and 00b uses it). The rest continues: sign-in work until 7d is green, then S8, S9, 10a–10b, S11, S12 runs A–B and S14. AC-5 still has to pass before 00a closes.
   - Tests first: none — checkpoint (orchestrator; date check against the session log).
 
@@ -851,3 +851,22 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] with the clock string fixed, the idle test reaches the sign-out assertion; the [Uncertain] note in tester 7c (supabase-js refresh tick firing on fast-forward) still applies and is expected harmless.
   - [Certain] no builder fix attempt was used; this was a harness bug in a test path.
 - Next: orchestrator — push; verifier — re-check 7d's [CI] run: guards, fixtures, auth and e2e projects all pass (31/31), including `session.spec.ts:20`, and all-green green.
+
+#### verifier · step 7d green check [CI] · 2026-12-03
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md; plan.md (S7 7c–7e, Files that change, AC-12, accepted interim reds, verifier 7c, builder 7d, tester 7d harness fix handoffs); spec.md FR-5 (`config.toml` additions, idle while open); commits a2b3d95, 15a6f46, 27d60f9 (7c base 63162d1); `web/e2e/helpers/{clock,otp,signin}.ts`, `web/e2e/specs/sign-in.spec.ts`, `web/e2e/fixtures.setup.ts`, `web/e2e/playwright.config.ts`; CI runs 47076271489 (pull_request, head 27d60f9, latest ci.yml on the branch) and 47075394765 (head a2b3d95).
+- Produced: nothing (read-only). Commands: `git show --stat` ×3; `git diff --stat 63162d1 HEAD -- web/e2e` (clock.ts only); AC-12 check (empty); `gh run list/view --json jobs/--log/--log-failed`. CI: changes/web/db/e2e/all-green success; e2e 31/31 (guards 22, fixtures 1, auth 3, e2e 5), retries 0, no flaky; db 191 ok + migrations-twice line; no key strings in the log (masked; only the script's variable names appear). Local `web/`: lint 0 · `npx tsc -b` 0 · `npm test` 14/14 · build 0; `node --test tests/hooks/*.test.mjs tests/tools/*.test.mjs` 193/193.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] a2b3d95 adds exactly the FR-5 `config.toml` list (header line, `[db] major_version = 17`) and touches no test path. 15a6f46 is an equivalent time string (61:00 → 01:01:00 = 3660 s) with no weakened assertion. 7c's `auth.setup.ts`, `sign-in.spec.ts` and `session.spec.ts` are unchanged since 63162d1.
+  - [Certain] Run 47075394765's only failure (`session.spec.ts:20`, `clock.fastForward: Invalid time 61:00`) was a bug in a test helper. Builder fix attempts used: 0.
+  - [Certain] The OTP hit-counter asserts (`signin.ts:56-57`) and the fixtures before/after hash ran and passed. `generateLink` + `verifyOtp({ type: "email" })` works (plan risk 1 closed).
+  - [Certain] 7e's day-6 checkpoint is moot: 7d went green on build day 2 (S1 started 2026-12-02).
+  - [Likely] spec.md FR-5 still says `fastForward("61:00")`; architect to correct it at Stage 5 (the tester flagged this).
+  - [Uncertain] `session.spec.ts:11` (idle on load) took 28.2 s against under 1 s for the other e2e tests. It passed, but may be waiting on a timeout; watch it in S8 runs.
+  - `tests/run.sh` was not run locally (no Postgres; nothing installed). The CI db job is the evidence.
+- Next: tester — step 8 (write the failing tests first, as the plan says).
+
+#### orchestrator · steps 7d–7e · 2026-12-03
+- Ticked 7d (verifier PASS, run 47076271489) and 7e (checkpoint not triggered: 7d green on build day 2; AC-8 stays in 00a; no question to Sankar).
+- Flag for Stage 5: architect corrects spec.md FR-5 `fastForward("61:00")` → `"01:01:00"`.
+- This entry is committed locally and pushed with step 8's first code commit (no docs-only push).
