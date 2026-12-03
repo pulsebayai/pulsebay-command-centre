@@ -43,6 +43,8 @@ const T = {
   lostReasonLabel: "Why",
   lostClosed: "Lead closed as lost",
   stageNew: "New",
+  reopen: "Reopen",
+  update: "Update",
 } as const;
 
 const SOURCE_WEBSITE_CODE = "website";
@@ -198,7 +200,16 @@ test("the lead is then marked Lost", async ({ page }) => {
   await sheet.getByRole("button", { name: T.lostSheet, exact: true }).click();
   await expect(page.getByText(T.lostClosed, { exact: true })).toBeVisible();
   await expect(dialog(page, T.lostSheet)).toHaveCount(0);
-  await expect(page.getByRole("main").getByText(`Lost: ${LOST_REASON.label}`, { exact: true })).toBeVisible();
+  // The text is shown twice (LeadDetail.tsx): the Lost status card ("<b>Lost:</b> <reason>",
+  // with Reopen) and the history entry close_lead_lost writes (kind "update", note "Lost: <reason>").
+  const lostLine = `Lost: ${LOST_REASON.label}`;
+  const statusCard = page.getByRole("main").locator("section")
+    .filter({ has: page.getByRole("button", { name: T.reopen, exact: true }) });
+  await expect(statusCard).toHaveCount(1);
+  await expect(statusCard.getByText(lostLine, { exact: true })).toBeVisible();
+  const lostEntry = card(page, T.history).getByRole("listitem").filter({ has: page.getByText(lostLine, { exact: true }) });
+  await expect(lostEntry).toHaveCount(1);
+  await expect(lostEntry.getByText(T.update, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: T.logContact, exact: true })).toHaveCount(0);
 
   const [row] = await leadsWithMobile();
