@@ -941,3 +941,10 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - Ticked 8 (verifier PASS, runs 47082727828 and 47083672716).
 - Owner decision (Sankar, chat, 2026-12-03): tighten `leads.spec.ts` "New" `.first()` now (done in 90420af).
 - Flag for after 00 (designer → new roadmap item on main, not 00's scope): the lead page `StageTrack` (`web/src/staff/leads/LeadDetail.tsx`) marks the current step by colour only — breaks architecture.md "no colour-only meaning". Suggested fix: `aria-current="step"` on the current item plus visually hidden "done" text on finished steps; the test could then use `getByRole("listitem", { current: "step" })` via an owner-approved test change.
+
+#### verifier · step 9 red check · 2026-12-03
+- Read: `.claude/agents/sdlc-verifier.md`; plan.md (S9, the loop settings, Accepted interim reds); `web/package.json`; `web/e2e/playwright.config.ts`; HEAD 3e7a16f, clean tree.
+- Produced: nothing (read-only) · `web/e2e/smoke/smoke.spec.ts` absent; `web/e2e/smoke/` doesn't exist; no tracked smoke file · from `web/` (Node v26.13.1), `VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=dummy E2E_CHROME_PATH=/usr/bin/google-chrome E2E_TARGET=smoke npm run test:smoke` → `Error: No tests found`, **exit 1** · same with no env vars → exit 1 · `test:smoke` = `playwright test -c e2e/playwright.config.ts --project=smoke`; the `smoke` project matches `e2e/smoke/*.spec.ts`, no dependencies, Chromium.
+- State: PASS — AC-1's negative control for `test:smoke` (exit 1).
+- Assumptions / open issues: [Certain] no network call and no browser needed: Playwright stops at "No tests found" before `webServer` or Chromium start. [Likely] workspace Node is v26.13.1 (3b recorded 22.23.5); the green check should state the Node version used.
+- Next: tester — step 9: write `web/e2e/smoke/smoke.spec.ts` per FR-8, in a `test:` commit that touches only that file.
