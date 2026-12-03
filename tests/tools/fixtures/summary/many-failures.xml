@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="26" failures="25" errors="0" time="0.5">
+    <testsuite name="src/many.test.ts" tests="26" failures="25" errors="0" skipped="0" time="0.5">
+        <testcase classname="src/many.test.ts" name="passing check" time="0.01">
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 01" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 02" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 03" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 04" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 05" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 06" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 07" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 08" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 09" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 10" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 11" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 12" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 13" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 14" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 15" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 16" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 17" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 18" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 19" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 20" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 21" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 22" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 23" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 24" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+        <testcase classname="src/many.test.ts" name="failing check 25" time="0.01">
+            <failure message="expected true to be false" type="AssertionError">AssertionError: expected true to be false</failure>
+        </testcase>
+    </testsuite>
+</testsuites>

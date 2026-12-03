@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="4" failures="1" errors="0" time="0.21">
+    <testsuite name="src/shared/ui.test.tsx" timestamp="2026-12-03T10:29:03.639Z" hostname="runner" tests="4" failures="1" errors="0" skipped="1" time="0.21">
+        <testcase classname="src/shared/ui.test.tsx" name="Sheet scroll lock &gt; two open sheets lock page scrolling" time="0.17">
+        </testcase>
+        <testcase classname="src/shared/ui.test.tsx" name="Sheet scroll lock &gt; closing both sheets unlocks the page" time="0.02">
+        </testcase>
+        <testcase classname="src/shared/ui.test.tsx" name="Field option rows &gt; unit check that fails on purpose" time="0.01">
+            <failure message="expected 1 to be 2 // Object.is equality" type="AssertionError">
+AssertionError: expected 1 to be 2 // Object.is equality
+ ❯ src/shared/ui.test.tsx:12:15
+            </failure>
+        </testcase>
+        <testcase classname="src/shared/ui.test.tsx" name="Field option rows &gt; unit check that is skipped" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+</testsuites>
