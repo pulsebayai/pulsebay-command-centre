@@ -1,5 +1,6 @@
+// S12 B2-i proof branch only: today's Field + the 29343fa Sheet scroll lock. Never merged.
 import type React from "react";
-import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Loader2, X, AlertCircle, CheckCircle2 } from "lucide-react";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -32,13 +33,26 @@ export function Button({ variant = "primary", busy, className, children, disable
 }
 
 export function Field({ label, hint, error, children, className }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode; className?: string }) {
-  return (
+  // A <label> passes clicks to its first control, so only wrap a single text box or drop-down in one.
+  // Rows of option buttons, pickers and toggles get a labelled group instead.
+  const id = useId();
+  const single = isValidElement(children) && (children.type === Input || children.type === Select || children.type === Textarea
+    || children.type === "input" || children.type === "select" || children.type === "textarea");
+  const body = <>
+    {hint && !error && <span className="block text-xs text-ink-3 mt-1">{hint}</span>}
+    {error && <span className="block text-xs text-alert mt-1">{error}</span>}
+  </>;
+  if (single) return (
     <label className={cx("block", className)}>
       <span className="block text-sm font-medium text-ink-2 mb-1.5">{label}</span>
-      {children}
-      {hint && !error && <span className="block text-xs text-ink-3 mt-1">{hint}</span>}
-      {error && <span className="block text-xs text-alert mt-1">{error}</span>}
+      {children}{body}
     </label>
+  );
+  return (
+    <div role="group" aria-labelledby={id} className={cx("block", className)}>
+      <span id={id} className="block text-sm font-medium text-ink-2 mb-1.5">{label}</span>
+      {children}{body}
+    </div>
   );
 }
 
