@@ -1243,3 +1243,9 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - **Check first:** N4 Vitest import-error JUnit shape — tester writes a fixture; fix only if confirmed.
   - **Moved to 00b:** N2 (`E2E_RUN_ID` + attempt on re-runs; leftover scheduled price on dev), N3 (guard checks the built app's Supabase URL).
 - Next: after the verifier's red check, tester writes failing checks for N4/N5/N6/N7/N9 where testable; then builder does I1–I4 and the nits together.
+
+#### verifier · Stage 5 red check · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md, product docs; plan.md (reviewer, architect, tester Stage 5 entries); spec.md FR-11, FR-12, Test strategy rows 2 and 9; commits 52eb8d5, 8100baf, ed80a2f; `git diff 4b0ae8d 8100baf -- tests/`.
+- Produced: nothing (read-only) · scope by `git show --stat` (arch: spec+plan; test: test paths only; plan-only chore); AC-12 empty; only 2 lines changed in existing test code (`existsSync` import; `runHook` accepts a function, strings pass through unchanged); `test:hooks` 312: 251 pass, 61 fail (54 gate block cases "expected exit 2 (blocked), got 0"; 3 outside-tests summary cases; 4 commit-line cases); 212 pre-existing pass; 3 block + 35 allow + 1 summary new cases already pass (guard against over-blocking); cases word for word the spec examples; no real external commands (temp repos, `GIT_CONFIG_GLOBAL=/dev/null`); lint 0, typecheck 0.
+- State: PASS
+- Next: tester — failing checks for nits N4/N5/N6/N7/N9 where testable; then builder — I1–I4 + nits.
