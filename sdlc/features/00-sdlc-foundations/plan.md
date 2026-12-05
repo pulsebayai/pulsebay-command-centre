@@ -341,6 +341,10 @@ None.
 
 - **10b summary job: artifact paths and two small choices (builder, 2026-12-03).** `actions/download-artifact@v4` with no `name` puts each artifact in `artifacts/<artifact name>/`, keeping the paths below the upload root (the common folder of the uploaded paths). Checked by downloading run 47086407108 (`gh run download`, same layout) into the scratchpad: `artifacts/results-web/unit/junit.xml`, `artifacts/results-web/hooks/junit.xml`, `artifacts/results-db/junit.xml`, `artifacts/results-e2e/test-results/e2e/results.json` (also `…/test-results/e2e/junit.xml` and `…/playwright-report/`). Choices not named in 10b: (1) the download step has `continue-on-error: true`, so an artifact that was never uploaded (a suite that died early) becomes a "missing — counted as failed" row rather than stopping the summary; (2) the lint/typecheck/build outcomes reach the command through step `env` (`--job "lint=$LINT"`), so `not run` keeps its space. `summary` is **not** added to `all-green`'s `needs`: FR-9's `all-green` row names only `changes` and the three suites. The script creates the `--out` folder (`mkdir -p` not needed).
 
+- **10c: `fixtures.setup.ts` edited (tester, 2026-12-05; copied here from the session log, reviewer N10).** S7c's `fixtures.setup.ts` gained one line after `guard()` and before the reset, `recordRunStart(service(), url)`, so the run-scope teardown has a per-table watermark. Nothing removed or loosened (commit 05a803a; verifier PASS).
+
+- **S12 commit 4b pushed with run B2-i, not run C (orchestrator, 2026-12-05; copied here from the session log, reviewer N10).** The `tests/leads.sql` revert (55f5206) went out with the B2-i push, so B2-i and C both started green on `db`. Same end state as planned; proof PR #8 only.
+
 ## Session log
 ### 2026-12-02
 - Done: plan.md drafted (planner).
@@ -1231,3 +1235,11 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] Builder notes: (1) the R3 repo-config repos are clones on `feat/x` tracking `origin/feat/x`; `remote.origin.push`/`push.default` are in the repo's local config, read in the input `cwd`. (2) The walk-up fixtures have only `supabase/.temp/project-ref` (no `config.toml`); `proj-*/web` has no `supabase/`. The "no Supabase above" cwd is `<tmp>/no-supabase-here/deeper`. (3) `query=@<file>` resolves against the input `cwd` (`<tmp>/gh-files`). (4) Summary: the outside error's first line is taken after ANSI removal, at the first non-empty line, trimmed, then cut to 200 chars; the second fixture error has only `value`. Failed-test order is JUnit failures, then Playwright test failures, then outside errors; the cap test expects "Failed tests (first 20 of 28):" with no outside line shown. (5) `PR_HEAD_SHA` of only spaces must print no "PR head" line.
   - [Uncertain] Nothing.
 - Next: verifier — confirm red for the expected reason (61 red, reasons as above; 212 pre-existing green). Then builder: hook, `regression-summary.mjs`, ci.yml `PR_HEAD_SHA`.
+
+#### orchestrator · Stage 5 nits decision · 2026-12-05
+- Sankar agreed (chat, 2026-12-05) with the recommendation on the reviewer's nits:
+  - **Fix now (00a):** N5 summary job fails loudly when it has nothing to summarise; N6 pin third-party actions (`dorny/paths-filter`, `supabase/setup-cli`) to commit SHAs and `persist-credentials: false` in regression.yml; N7 Flaky column in the `sdlc/releases/README.md` template; N8 README note: don't create the Vercel project until 00b; N9 a minimum count for `test:hooks`; N10 two deviations copied into "Deviations from plan" (done in this commit).
+  - **Already adopted by the architect:** N1 (`vc` in R5, GraphQL `-F query=@file`; the rest recorded as known debt).
+  - **Check first:** N4 Vitest import-error JUnit shape — tester writes a fixture; fix only if confirmed.
+  - **Moved to 00b:** N2 (`E2E_RUN_ID` + attempt on re-runs; leftover scheduled price on dev), N3 (guard checks the built app's Supabase URL).
+- Next: after the verifier's red check, tester writes failing checks for N4/N5/N6/N7/N9 where testable; then builder does I1–I4 and the nits together.
