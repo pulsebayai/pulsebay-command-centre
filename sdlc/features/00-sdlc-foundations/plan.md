@@ -280,7 +280,7 @@ None.
   - Tests first: none — owner-dispatched run of the existing suites against dev. Proved by the verifier checks above: `headBranch`/`headSha`, the real job name, the green projects, the before/after hash and run-scope teardown passing, `regression-evidence-dev` with about 30 days left, and the B2 row.
 
 ### S14 Timing evidence and AC table (verifier, then orchestrator)
-- [ ] **14.** The verifier takes the last 3 completed, non-cancelled `code=true` runs on the 00a PR: `gh run list -w ci.yml -b feat/00-sdlc-foundations --json databaseId,conclusion,createdAt,updatedAt,event`.
+- [x] **14.** The verifier takes the last 3 completed, non-cancelled `code=true` runs on the 00a PR: `gh run list -w ci.yml -b feat/00-sdlc-foundations --json databaseId,conclusion,createdAt,updatedAt,event`.
   - The median `updatedAt − createdAt` must be ≤ 10:00. `gh run view <id> --json jobs` shows that the `web`/`db`/`e2e` start times overlap.
   - If the median is over 10:00: stop with `Blocked - needs architect: 10-min target missed (levers: workers: 2 after a fixture review (needs a tester change); trim the stack; or accept and log)`. Do not tune silently.
   - S14 does not depend on S13 (owner decision a, 2026-12-05: S13 moved to 00b). The AC table marks AC-8 "partly met in 00a; the dev run moves to 00b" and cites the failed dispatch run 47472725995 as the reason, alongside the 00a evidence for AC-8 (`guard.spec`, before/after hash, run-scope teardown run C, the 10e workflow). AC-7 cites `smoke.spec` in CI and locally; the dev smoke run moves with S13.
@@ -1144,3 +1144,19 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: done
 - Assumptions / open issues: [Certain] The app is unaffected: `admin` uses RPCs and auth admin only, and no migration grants or needs `service_role` table access. [Certain] The 00a deliverables stand: FR-10's workflow and the guard tests; guards 22 and smoke 6 passed on dev with no writes. [Likely] Staging and prod (new projects) show the same grants as dev; 00b confirms with the same read-only query before the migration. [Likely] Every table the harness touches lacks DML on dev, not only `staff_users`; 00b's first step is to run the read-only grants query for all `public` tables. [Uncertain] Whether intent metric 4 needs amending; that is the planner's call.
 - Next: orchestrator — commit order is fine as is; at the 00a merge, apply items (a) and (c) to architecture.md on `main` with Sankar's OK, and carry (b) into 00b's spec for Sankar's decision (Option 1 recommended).
+
+#### verifier · step 14 timing and AC table · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md (Release & regression policy); plan.md (Files that change, S14, Proof of done, Deviations, session logs 2026-12-03 and 2026-12-05); spec.md AC-1…AC-12 (AC-8 moved to 00b); CI runs 47473705960 (91675d9), 47471199121 (32992d2), 47468612596 (ffa6fab), 47467225299 (a81f93f): jobs, logs, artifacts (scratchpad only); evidence runs 46930979660, 47468651240, 47468782647, 47469809600, 47470388296, 47472725995; PR #6.
+- Produced: nothing (read-only) · per-test comparison of unit 14, hooks 212, db 191, Playwright 55 across 4 runs: 0 differing, 0 flaky, 0 retries; artifacts expire after 30 days; AC-12 check empty.
+- State: PASS
+- Timing (last 3 completed code=true PR runs): 47473705960 5:08 · 47471199121 5:38 · 47468612596 5:40 → **median 5:38** (≤ 10:00). web/db/e2e start in the same second; e2e (~5 min) sets the wall time.
+- Assumptions / open issues:
+  - [Certain] On PR #6, `changes` uses the whole PR diff against main, so docs-only commits still give code=true and run every suite; the docs-only skip applies to PRs whose whole diff is docs-only (run A, PR #8).
+  - [Certain] PR head 91675d9 fully green in 47473705960; any later push (Stage 5 fixes) needs its own green run and the evidence cites that run.
+  - [Certain] Accepted gaps: team step 3 no browser red (owner decision b); prices/landlord no red run (S8); AC-4's only tests/*.sql diff is the owner-approved 001bb51 swap; AC-8 partly met, dev run → 00b (47472725995).
+  - [Certain] Stage 5 items: ci-summary head SHA (owner decision b); FR-5 "61:00" → "01:01:00"; Test strategy row 8 wording; reviewer reads AC-11 README wording.
+  - [Likely] Timing margin: prices test 46.1 s / 45.6 s in two runs against the 60 s timeout (authenticator-window waits) — tester to watch.
+- Next: orchestrator — AC table into the PR #6 body, then the Stage 4 gate (Sankar).
+
+#### orchestrator · step 14 · 2026-12-05
+- Ticked 14. All build steps done (S13 moved to 00b). AC table written into PR #6's body. PR stays a draft. Waiting for Sankar's Stage 4 gate.
