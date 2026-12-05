@@ -1160,3 +1160,6 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 
 #### orchestrator · step 14 · 2026-12-05
 - Ticked 14. All build steps done (S13 moved to 00b). AC table written into PR #6's body. PR stays a draft. Waiting for Sankar's Stage 4 gate.
+
+#### orchestrator · Stage 4 gate · 2026-12-05
+- Sankar approved the Stage 4 test results (chat, 2026-12-05): AC table in PR #6, median 5:38, 0 flaky, accepted gaps as listed. Next: reviewer (Stage 5), then builder/tester fixes incl. the queued items (ci-summary head SHA, FR-5 typo, row 8 wording), then verifier, then PR ready for Sankar's merge.
