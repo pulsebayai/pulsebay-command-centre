@@ -1,5 +1,5 @@
 import type React from "react";
-import { createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Loader2, X, AlertCircle, CheckCircle2 } from "lucide-react";
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -32,26 +32,13 @@ export function Button({ variant = "primary", busy, className, children, disable
 }
 
 export function Field({ label, hint, error, children, className }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode; className?: string }) {
-  // A <label> passes clicks to its first control, so only wrap a single text box or drop-down in one.
-  // Rows of option buttons, pickers and toggles get a labelled group instead.
-  const id = useId();
-  const single = isValidElement(children) && (children.type === Input || children.type === Select || children.type === Textarea
-    || children.type === "input" || children.type === "select" || children.type === "textarea");
-  const body = <>
-    {hint && !error && <span className="block text-xs text-ink-3 mt-1">{hint}</span>}
-    {error && <span className="block text-xs text-alert mt-1">{error}</span>}
-  </>;
-  if (single) return (
+  return (
     <label className={cx("block", className)}>
       <span className="block text-sm font-medium text-ink-2 mb-1.5">{label}</span>
-      {children}{body}
+      {children}
+      {hint && !error && <span className="block text-xs text-ink-3 mt-1">{hint}</span>}
+      {error && <span className="block text-xs text-alert mt-1">{error}</span>}
     </label>
-  );
-  return (
-    <div role="group" aria-labelledby={id} className={cx("block", className)}>
-      <span id={id} className="block text-sm font-medium text-ink-2 mb-1.5">{label}</span>
-      {children}{body}
-    </div>
   );
 }
 
@@ -117,34 +104,16 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: ReactNo
   );
 }
 
-// Page scrolling is locked while any sheet is open. Sheets can open on top of each other
-// (for example "Confirm it's you" over a form), so they share one count and the page
-// unlocks only when the last one closes.
-let openSheets = 0;
-let savedOverflow = "";
-function lockScroll() {
-  if (openSheets++ === 0) { savedOverflow = document.body.style.overflow; document.body.style.overflow = "hidden"; }
-}
-function unlockScroll() {
-  openSheets = Math.max(0, openSheets - 1);
-  if (openSheets === 0) document.body.style.overflow = savedOverflow === "hidden" ? "" : savedOverflow;
-}
-
 /** Bottom sheet on phones, centred dialog on larger screens */
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    lockScroll();
-    return unlockScroll;
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [open, onClose]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" role="dialog" aria-modal aria-label={title}>
