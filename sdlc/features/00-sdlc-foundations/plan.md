@@ -238,12 +238,12 @@ None.
 - [ ] **12 · orchestrator (branch, pushes, PR), builder and tester (commits).** Run B needs S8 green; run C needs 10c. Wait for each run to finish before the next push (concurrency would cancel it).
   1. Orchestrator: create `chore/00-docs-skip-proof` from the `feat/00-sdlc-foundations` head.
   2. Builder, commit 1 (`build:`): add `docs/docs-skip-proof.md` (one line). Orchestrator: push, then `gh pr create --draft --base feat/00-sdlc-foundations`. This gives run A: `changes` `code=false`; `web`/`db`/`e2e` skipped; `all-green` passes; `ci-summary` says "Docs-only change: suites skipped".
-  3. Builder, commit 2 (`build:`): `git show 29343fa:web/src/shared/ui.tsx > web/src/shared/ui.tsx` (checked 2026-12-02: `tsc -b` passes with it). Orchestrator: push. This gives run B: every suite runs; `web` fails on `ui.test.tsx`; `team.spec` steps 1 and 3 fail; every other journey passes.
-  4. Run C (run-scope non-vacuity, 10c). Builder, commit 3 (`build:`): `git checkout feat/00-sdlc-foundations -- web/src/shared/ui.tsx`. Tester, commit 4 (`test:`): add `web/e2e/specs/zz-untagged-lead.spec.ts`, which signs in as staff and creates one lead with company "Untagged Proof Co", a made-up `+91 97…` mobile and no run tag. Orchestrator: push once, after both. Expected: every project passes, the run-scope teardown fails naming that lead, so `e2e` and `all-green` fail.
+  3. Builder, commit 2 (`build:`): `git show 29343fa:web/src/shared/ui.tsx > web/src/shared/ui.tsx` (checked 2026-12-02: `tsc -b` passes with it). Tester, commit 2b (`test:`, owner decision a, 2026-12-05): append `select _t(false,'negative control');` to the end of `tests/leads.sql`. Orchestrator: push once, after both. This gives run B: every suite runs; `web` fails on `ui.test.tsx` (only its `test` step); `team.spec` steps 1 and 3 fail; every other journey passes. Also: the `db` job fails; `tests/run.sh` exits 3; the `results-db` JUnit shows 190 passed, 1 failed (`tests/leads.sql`, "FAIL: negative control"), 1 skipped; `ci-summary` shows the db row red.
+  4. Run C (run-scope non-vacuity, 10c). Builder, commit 3 (`build:`): `git checkout feat/00-sdlc-foundations -- web/src/shared/ui.tsx`. Tester, commit 4 (`test:`): add `web/e2e/specs/zz-untagged-lead.spec.ts`, which signs in as staff and creates one lead with company "Untagged Proof Co", a made-up `+91 97…` mobile and no run tag. Tester, commit 4b (`test:`): revert the run B fault with `git checkout feat/00-sdlc-foundations -- tests/leads.sql`, so run C starts green on `db`. Orchestrator: push once, after commits 3, 4 and 4b. Expected: every project passes, the run-scope teardown fails naming that lead, so `e2e` and `all-green` fail.
   5. Orchestrator: record the three run URLs in the session log and the 00a PR, then `gh pr close <n> --delete-branch` (never merged).
   - Tests first: no new test on this branch. Its proofs are reds of earlier tests:
     - run A: the docs-only path;
-    - run B: `ui.test.tsx` and `team.spec` steps 1 and 3 must fail. In `web`, only the `test` step should fail; lint, typecheck and build stay green. The verifier records which steps failed;
+    - run B: `ui.test.tsx` and `team.spec` steps 1 and 3 must fail. In `web`, only the `test` step should fail; lint, typecheck and build stay green. The verifier records which steps failed. Run B is also AC-1's `test:db` negative control in CI (closes the gap left open in S11): the `db` job must fail on "FAIL: negative control" in `tests/leads.sql`. `tests/leads.sql` on the feature branch never changes; the fault lives only on the proof branch, which is closed unmerged;
     - run C: tester commit 4 `web/e2e/specs/zz-untagged-lead.spec.ts` must pass itself while the run-scope teardown fails, naming "Untagged Proof Co".
 
     Seen by: [CI] `gh run view <id> --json jobs`, `--log-failed` and the `ci-summary` download for each run. All three URLs are logged.
@@ -1088,3 +1088,10 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 
 #### orchestrator · step 11 · 2026-12-05
 - Ticked 11 for the five local scripts plus the cited e2e/smoke reds. AC-1's test:db negative control stays open until it is seen red in CI (S12, option pending Sankar).
+
+#### planner · S12 amendment (owner decision a) · 2026-12-05
+- Read: `.claude/agents/sdlc-planner.md`; CLAUDE.md; architecture.md; plan.md S11, S12, S13, verifier step 11 negative controls, orchestrator step 11.
+- Produced: plan.md S12 items 3 and 4 and the run B "Tests first" line amended (commit `plan: S12 run B also proves test:db red in CI (owner decision a)`). Nothing else changed.
+- State: done
+- Assumptions / open issues: [Certain] tester commit 2b goes in with builder commit 2 (one push, run B); tester commit 4b reverts it with commits 3 and 4 (one push, run C), so run C's `db` job must be green. [Certain] `tests/leads.sql` on `feat/00-sdlc-foundations` is untouched; the proof branch is closed unmerged. [Likely] JUnit counts 190/1/1 hold for the branch head at the time of run B; if the DB suite grows before then, the verifier checks "exactly 1 failed, the negative control" rather than the absolute pass count. [Uncertain] none.
+- Next: orchestrator — S12 item 1 (create `chore/00-docs-skip-proof` from the feature head).
