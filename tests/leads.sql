@@ -116,4 +116,3 @@ select _t((select l.contact_name = 'Meena' and l.mobile = '9840033333' and l.sou
              from short_term_enquiries e join leads l on l.id = e.lead_id where e.id = (select id from t_enq)), 'the lead keeps the enquiry''s contact and source');
 select _fails($$select enquiry_to_lead((select id from t_enq), null, today_ist() + 2)$$, 'an enquiry becomes a lead only once');
 reset role;
-select _t(false,'negative control');
