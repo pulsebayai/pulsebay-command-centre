@@ -1270,3 +1270,13 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] A JUnit with `failures="1"` but no `<testcase>` (the reviewer's hypothetical shape) would be counted as 0; Vitest 5.1.2 does not produce it, so no red case was written (orchestrator: fix only if confirmed).
   - [Uncertain] Nothing.
 - Next: verifier — confirm red for the expected reason (6 new red, 61 prior red, 258 pass). Then builder: I1–I4 and N5–N9 as above.
+
+#### verifier · Stage 5 nit red check · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md, product docs; plan.md "orchestrator · Stage 5 nits decision", "verifier · Stage 5 red check", "tester · Stage 5 nit checks"; commits 702fb94, 42c6a43; `git diff 7deeca0 702fb94 -- tests/`; `tests/min-tests.mjs`, `tests/tools/fixtures/summary/unit-import-error.xml`.
+- Produced: nothing (read-only) · 702fb94 `test:` = 5 files under `tests/**`; 42c6a43 plan.md only; no existing test line removed; AC-12 empty; `git status` clean and no commit since 7deeca0 touches `.github/`, `sdlc/releases/`, `README.md` or `web/package.json`; `test:hooks` 325: 258 pass, 67 fail (61 prior I1–I4 reds unchanged; 6 new nit reds for the stated reasons: N5 if-no-files-found, N6 unpinned dorny/paths-filter@v3 + supabase/setup-cli@v1, N6 persist-credentials, N7 Flaky column, N8 README 00b note, N9 min-tests floor); 7 new passes valid; lint 0, `npx tsc -b` 0.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] **Process issue:** the tester edited builder-owned files in the working tree to show its checks can pass, then reverted (nothing committed; tree and history clean). The tester must not edit source, even temporarily; in future use a throwaway worktree only where the plan allows it, or leave the proof to the green check.
+  - [Certain] N4 needs no builder change (real Vitest 5.1.2 import-error output is already counted as failed).
+  - [Likely] Floor 300 vs 325 today; only ever raised.
+- Next: builder — I1–I4 and N5–N9 per "tester · Stage 5 nit checks"; then verifier green check (325/325, min-tests 325 ≥ 300) and a fresh green CI run.
