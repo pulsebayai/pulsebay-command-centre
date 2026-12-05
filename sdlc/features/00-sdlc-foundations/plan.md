@@ -216,7 +216,7 @@ None.
   - Tests first: none — workflow config; it can't run before S13. Proved by: the YAML parse, `grep -rn 'secrets\.' .github/workflows/ci.yml` empty, `secrets.DEV_SUPABASE_SERVICE_ROLE_KEY` appearing only in the test step's `env` (`grep -n` shows one line), and the S13 dispatch.
 
 ### S11 Negative controls per script (workspace; verifier; no commit except the log)
-- [ ] **11 · verifier.** In a throwaway `/tmp` worktree of `HEAD` with `node_modules` symlinked, inject one fault at a time and record each exit code in the session log (orchestrator commits the log as `chore(sdlc):`):
+- [x] **11 · verifier.** In a throwaway `/tmp` worktree of `HEAD` with `node_modules` symlinked, inject one fault at a time and record each exit code in the session log (orchestrator commits the log as `chore(sdlc):`):
   - an oxlint correctness error → `lint`;
   - a type error → `typecheck`;
   - `expect(1).toBe(2)` → `test`;
@@ -1065,3 +1065,26 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] run 47467076916 (10d push) was cancelled by the 10e push; 47467225299 covers both and is green — orchestrator waits for each run in later [CI] steps. [Certain] ci-summary Commit = PR merge ref (owner decision b, Stage 5). [Certain] DEV URL/anon key in three step envs (allowed); only the service key is confined. [Likely] `gh workflow run --ref feat/00-sdlc-foundations` runs the branch's file — proved in S13. [Uncertain] hosted dev behaviour unproven until S13.
 - Next: verifier — S11 negative controls.
+
+#### verifier · step 11 negative controls · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md; spec.md AC-1; plan.md S11, S12, Accepted interim reds, tester 4b, verifier 7c red check [CI], verifier step 9 red check; `tests/tools/fixtures/run-sh/{fail.txt,exit-codes.json}`; `tests/hooks/production-gate.test.mjs`; `web/package.json`; HEAD 98a9525; CI run 46930979660 and the 17 `ci.yml` runs 46906714602–47467225299 (db job conclusions).
+- Produced: nothing (read-only) · throwaway worktree of 98a9525 in the session scratchpad, `web/node_modules` symlinked, removed (`--force` + `git worktree prune`) · clean baselines (Node v26.13.1): lint, typecheck, test, test:hooks 212/212, build all exit 0 · one fault at a time, reverted between runs:
+
+  | Script | Fault | Exit | First error line |
+  |---|---|---|---|
+  | lint | `src/neg.ts` `const a = 1; a = 2;` | 1 | `src/neg.ts:1:7: error eslint(no-unused-vars)` (+ `no-const-assign`) |
+  | typecheck / `tsc -b` | `src/negtype.ts` `export const n: number = "x";` | 1 / 1 | `TS2322: Type 'string' is not assignable to type 'number'` |
+  | test | `src/neg.test.ts` `expect(1).toBe(2)` | 1 | `AssertionError: expected 1 to be 2` (1 failed, 14 passed) |
+  | test:hooks | allow case "ls" run through `expectBlock` | 1 | `expected exit 2 (blocked), got 0` (211/212) |
+  | build | `import "./missing";` in `src/main.tsx` | 1 | `TS2882: Cannot find module … './missing'`; `vite build` alone: `[UNRESOLVED_IMPORT]` |
+  | test:db | `_t(false,'negative control')` appended to `tests/leads.sql` | 127 | `psql: command not found` — fault never ran (no Postgres here) |
+  | test:e2e | cited CI 46930979660 | 1 | auth.setup 422 `mfa_totp_enroll_not_enabled` |
+  | test:smoke | cited S9 red check | 1 | `Error: No tests found` |
+
+  Real checkout: `git status --short` empty, HEAD 98a9525. Vite/vitest cache files were written under the symlinked (git-ignored) `node_modules`; no package files changed.
+- State: PASS for lint, typecheck, test, test:hooks, build; test:e2e and test:smoke cited. **test:db not yet proven by a live negative control** — best evidence is the 4b capture `fail.txt` (real run, exit 3, `ERROR: FAIL: negative control`) and its 4c replay; no CI `db` job has ever been red (17/17 success).
+- Assumptions / open issues: [Certain] each local red is attributable (same worktree green on clean HEAD just before). [Likely] 7c's red was an environment red, accepted by the plan. [Uncertain] how to prove test:db red in CI: fold a tester `test:` commit appending `select _t(false,'negative control');` to `tests/leads.sql` into S12 run B on the never-merged proof branch, or a separate run B′. Needs a plan amendment and Sankar's OK.
+- Next: orchestrator — S12, after Sankar decides the test:db option.
+
+#### orchestrator · step 11 · 2026-12-05
+- Ticked 11 for the five local scripts plus the cited e2e/smoke reds. AC-1's test:db negative control stays open until it is seen red in CI (S12, option pending Sankar).
