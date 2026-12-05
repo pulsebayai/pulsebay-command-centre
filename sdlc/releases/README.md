@@ -32,7 +32,8 @@ Date: · Commit: <sha> · Features: · Approved by: <name, date>
 Evidence: run URLs and copied summaries in `sdlc/releases/<Rn>/evidence/`; full results kept 30 days.
 
 ## Automated regression
-| Suite | Env | Run | Passed | Failed | Skipped |
+| Suite | Env | Run | Passed | Failed | Skipped | Flaky |
+|---|---|---|---:|---:|---:|---:|
 
 ## Acceptance criteria covered (new in this release)
 | Feature | AC | Test | Result |

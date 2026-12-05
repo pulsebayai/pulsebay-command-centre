@@ -129,8 +129,22 @@ function readPlaywright(path) {
     for (const child of suite.suites ?? []) walk(child, path);
   };
   for (const s of data.suites) walk(s, []);
-  const errors = Array.isArray(data.errors) ? data.errors.length : 0;
+  const errors = Array.isArray(data.errors) ? data.errors.map(errorFirstLine) : [];
   return { projects, errors };
+}
+
+// FR-11 (Stage 5): one line per error outside any test (globalTeardown, webServer): the message
+// (else value), ANSI colour codes removed, the first non-empty line, trimmed, at most 200 chars.
+const OUTSIDE_TESTS = "playwright (outside tests)";
+const MAX_ERROR_CHARS = 200;
+function errorFirstLine(e) {
+  const raw = typeof e?.message === "string" && e.message !== ""
+    ? e.message
+    : typeof e?.value === "string" && e.value !== "" ? e.value : "(no message)";
+  // eslint-disable-next-line no-control-regex
+  const plain = raw.replace(/\u001b\[[0-9;]*m/g, "");
+  const line = plain.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== "") ?? "(no message)";
+  return line.slice(0, MAX_ERROR_CHARS);
 }
 
 // ---------- Markdown ----------
@@ -156,7 +170,7 @@ function build(opts) {
   const suiteLines = [];
   const failed = []; // { suite, name }
   const flaky = [];
-  const notes = [];
+  const outsideFailed = []; // errors outside any test, listed after the test failures
 
   for (const { suite, path } of opts.junit) {
     if (!existsSync(path)) {
@@ -188,8 +202,13 @@ function build(opts) {
       for (const n of p.failedNames) failed.push({ suite: name, name: n });
       for (const n of p.flakyNames) flaky.push({ suite: name, name: n });
     }
-    if (pw.errors > 0) notes.push(`Playwright reported ${pw.errors} error(s) outside any test; see the HTML report.`);
+    if (pw.errors.length > 0) {
+      suiteLines.push(`| ${OUTSIDE_TESTS} | — | ${pw.errors.length} | — | — |`);
+      for (const line of pw.errors) outsideFailed.push({ suite: OUTSIDE_TESTS, name: line });
+    }
   }
+
+  failed.push(...outsideFailed);
 
   const hasInputs = opts.junit.length > 0 || opts.playwright.length > 0;
   const docsOnly = !hasInputs && opts.jobs.length > 0 && opts.jobs.every((j) => j.result === "skipped");
@@ -197,7 +216,10 @@ function build(opts) {
   const out = [];
   out.push(`## Regression summary: ${opts.target || "(no target)"}`, "");
   out.push(`- Target: ${opts.target || "(no target)"}`);
-  out.push(`- Commit: ${env.GITHUB_SHA || "not set"}`);
+  out.push(`- Tested commit: ${env.GITHUB_SHA || "not set"}`);
+  // On a pull_request run GITHUB_SHA is GitHub's merge commit; PR_HEAD_SHA is the PR's head.
+  const prHead = (env.PR_HEAD_SHA ?? "").trim();
+  if (prHead) out.push(`- PR head: ${prHead}`);
   out.push(`- Base URL: ${opts.baseUrl || "not set"}`);
   out.push(`- Run: ${runUrl}`);
   out.push(`- Date: ${istNow()}`, "");
@@ -225,8 +247,6 @@ function build(opts) {
   if (flaky.length > 0) {
     out.push(`Flaky tests, passed only on a retry (${flaky.length}):`, ...flaky.map((f) => `- ${f.suite}: ${f.name}`), "");
   }
-
-  for (const n of notes) out.push(n, "");
 
   return out.join("\n").replace(/\n+$/, "\n");
 }

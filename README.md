@@ -103,6 +103,8 @@ Everyone else is invited from **Team** in the app.
     "Condition": { "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" } } }] }
   ```
 
+**Don't create the Vercel project until 00b.** A new Vercel project deploys every push to `main` straight to production. 00b sets the project up with production auto-deploy turned off, so nothing reaches `cc.pulsebay.in` until a build has passed on staging and Sankar promotes it. The steps below are for then.
+
 **Vercel.** Create one project from this repo with **Root directory `web`** and the **Vite** framework preset. Under **Settings → Environment Variables**, add:
 
 | Variable | Production | Preview |
