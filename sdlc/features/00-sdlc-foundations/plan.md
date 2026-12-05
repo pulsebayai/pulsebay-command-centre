@@ -1213,3 +1213,21 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Uncertain] Which `SUPABASE_*` variables the CLI honours for targeting. The spec blocks any `SUPABASE_` prefix on a gated command, so the exact names don't matter.
   - [Certain] N2–N10 are untouched here: N2/N3 go to 00b; N4–N10 are the planner's or builder's.
 - Next: tester — write the failing cases above (hook and summary tests), run them red, and log them. Then builder: hook (R1, R1b, R3, R4, R5, R6, R7, R8, R11, walk-up), `regression-summary.mjs` (I3, I4) and ci.yml (`PR_HEAD_SHA` on both summary steps). Then verifier: full suite and a fresh green CI run on the last code commit.
+
+#### tester · Stage 5 failing tests · 2026-12-05
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md, product.md, architecture.md; plan.md "reviewer · Stage 5 review" and "architect · Stage 5 spec amendments"; spec.md FR-11, FR-12 (R1, R1b, R3, R4, R5, R6, R7, R8, R11, allow cases), Test strategy rows 2 and 9; `.claude/hooks/production-gate.mjs` and `scripts/regression-summary.mjs` (read-only); `tests/hooks/production-gate.test.mjs`, `tests/tools/regression-summary.test.mjs` and `tests/tools/fixtures/summary/`.
+- Produced: 8100baf (`test:`). `tests/hooks/production-gate.test.mjs` (+57 block, +35 allow, new fixtures); `tests/tools/regression-summary.test.mjs` (+4 I3, +4 I4); fixtures `tests/tools/fixtures/summary/outside-one-error.json`, `outside-two-errors.json`, `no-errors-key.json`.
+- Run: `cd web && npm run test:hooks` → 312 tests, 251 pass, 61 fail. New: 100 (61 red, 39 pass today). Pre-existing: 212, all pass. `npm run lint` 0 errors.
+  - Gate block, 54 red, each "expected exit 2 (blocked), got 0": R1 7, R1b 13, R3 2, R4 11, R5 3, R6 8, R7 4, R8 2, R11 4.
+  - Gate block, 3 already pass (today's code covers them): `git push origin :main` (dst is `main`), bare push with `push.default=matching` (R3), `supabase secrets unset X` linked to other (R6).
+  - Gate allow, 35 pass today (git 11, gh 12, vercel 2, supabase 10); they guard against over-blocking.
+  - Summary I3, 3 red ("exactly one suite row for \"playwright (outside tests)\""); 1 passes today (`errors: []` / no key give no row, no old note).
+  - Summary I4, 4 red (no `- Tested commit:` line; `- Commit:` still printed).
+- State: done
+- Assumptions / open issues:
+  - [Certain] The architect's block total is 57 (8+13+3+11+3+9+4+2+4), not 55 as in the brief; all 57 are written.
+  - [Certain] No existing assertion conflicts with the amended spec: the header test checks only that the SHA appears, so `- Commit:` → `- Tested commit:` keeps it green. No existing case changed; `runHook` gained only "a command may be a function" (for temp paths made in `before()`).
+  - [Certain] The hook is only consulted, never runs the command; the R1b `git config …` cases and the R3 repos touch only temp repos with `GIT_CONFIG_GLOBAL=/dev/null`.
+  - [Likely] Builder notes: (1) the R3 repo-config repos are clones on `feat/x` tracking `origin/feat/x`; `remote.origin.push`/`push.default` are in the repo's local config, read in the input `cwd`. (2) The walk-up fixtures have only `supabase/.temp/project-ref` (no `config.toml`); `proj-*/web` has no `supabase/`. The "no Supabase above" cwd is `<tmp>/no-supabase-here/deeper`. (3) `query=@<file>` resolves against the input `cwd` (`<tmp>/gh-files`). (4) Summary: the outside error's first line is taken after ANSI removal, at the first non-empty line, trimmed, then cut to 200 chars; the second fixture error has only `value`. Failed-test order is JUnit failures, then Playwright test failures, then outside errors; the cap test expects "Failed tests (first 20 of 28):" with no outside line shown. (5) `PR_HEAD_SHA` of only spaces must print no "PR head" line.
+  - [Uncertain] Nothing.
+- Next: verifier — confirm red for the expected reason (61 red, reasons as above; 212 pre-existing green). Then builder: hook, `regression-summary.mjs`, ci.yml `PR_HEAD_SHA`.
