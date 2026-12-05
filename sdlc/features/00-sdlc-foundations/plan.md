@@ -235,7 +235,7 @@ None.
     Each script must exit non-zero, and the verifier logs the exit code and the first error line. The real checkout must stay clean (`git status --short` empty, apart from plan.md).
 
 ### S12 Docs-only skip proof PR (orchestrator; [CI])
-- [ ] **12 · orchestrator (branch, pushes, PR), builder and tester (commits).** Run B needs S8 green; run C needs 10c. Wait for each run to finish before the next push (concurrency would cancel it).
+- [x] **12 · orchestrator (branch, pushes, PR), builder and tester (commits).** Run B needs S8 green; run C needs 10c. Wait for each run to finish before the next push (concurrency would cancel it).
   1. Orchestrator: create `chore/00-docs-skip-proof` from the `feat/00-sdlc-foundations` head.
   2. Builder, commit 1 (`build:`): add `docs/docs-skip-proof.md` (one line). Orchestrator: push, then `gh pr create --draft --base feat/00-sdlc-foundations`. This gives run A: `changes` `code=false`; `web`/`db`/`e2e` skipped; `all-green` passes; `ci-summary` says "Docs-only change: suites skipped".
   3. Builder, commit 2 (`build:`): `git show 29343fa:web/src/shared/ui.tsx > web/src/shared/ui.tsx` (checked 2026-12-02: `tsc -b` passes with it). Tester, commit 2b (`test:`, owner decision a, 2026-12-05): append `select _t(false,'negative control');` to the end of `tests/leads.sql`. Orchestrator: push once, after both. This gives run B: every suite runs; `web` fails on `ui.test.tsx` (only its `test` step); `team.spec` steps 1 and 3 fail; every other journey passes. Also: the `db` job fails; `tests/run.sh` exits 3; the `results-db` JUnit shows 190 passed, 1 failed (`tests/leads.sql`, "FAIL: negative control"), 1 skipped; `ci-summary` shows the db row red.
@@ -1095,3 +1095,21 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: done
 - Assumptions / open issues: [Certain] tester commit 2b goes in with builder commit 2 (one push, run B); tester commit 4b reverts it with commits 3 and 4 (one push, run C), so run C's `db` job must be green. [Certain] `tests/leads.sql` on `feat/00-sdlc-foundations` is untouched; the proof branch is closed unmerged. [Likely] JUnit counts 190/1/1 hold for the branch head at the time of run B; if the DB suite grows before then, the verifier checks "exactly 1 failed, the negative control" rather than the absolute pass count. [Uncertain] none.
 - Next: orchestrator — S12 item 1 (create `chore/00-docs-skip-proof` from the feature head).
+
+#### orchestrator · S12 proof PR · 2026-12-05
+- Branch `chore/00-docs-skip-proof` from ffa6fab; draft PR #8 (base `feat/00-sdlc-foundations`). Commits: e97f5dc `build:` docs file (run A) · 768a174 `build:` 29343fa ui.tsx + 2528589 `test:` `tests/leads.sql` fault (run B) · 55f5206 `test:` revert the fault + 4abc34d `build:` today's Field with the 29343fa Sheet (run B2-i) · 38e3f23 `build:` restore ui.tsx + 7747c59 `test:` zz-untagged-lead spec (run C).
+- Owner decisions (Sankar, chat, 2026-12-05): **(a)** fold the DB negative control into run B; **(b)** after run B showed team step 1 failing at line 77 (Field naming) with step 3 not run (serial), add run B2-i to prove step 1's scroll-lock assertion in a real browser; step 3's browser red is an accepted gap (unit-covered), option (c) declined.
+- Deviation from the amended S12 text: commit 4b (revert `tests/leads.sql`, 55f5206) went out with the B2-i push, not with run C, so B2-i and C both start green on db.
+- Runs: A https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/47468651240 · B …/47468782647 · B2-i …/47469809600 · C …/47470388296 (listed on PR #8 too). PR #8 closed unmerged with `--delete-branch`.
+
+#### verifier · S12 runs A, B, B2-i and C · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md; plan.md S12 (amended), 10c, tester 10c, verifier 10c and step 11; proof-branch commits e97f5dc, 768a174, 2528589, 55f5206, 4abc34d, 38e3f23, 7747c59 (via refs/pull/8/head); 29343fa:web/src/shared/ui.tsx; CI runs 47468651240, 47468782647, 47469809600, 47470388296 (jobs, logs, ci-summary, scratchpad only); PR #8 state.
+- Produced: nothing (read-only) · results:
+  - **Run A** 47468651240 (docs only): `changes` code=false; web/db/e2e skipped; all-green success; ci-summary "Docs-only change: suites skipped". PASS.
+  - **Run B** 47468782647: db failed on "FAIL: negative control" (exit 3; 190/1/1) — closes AC-1's test:db negative control in CI. web failed only at its test step (ui.test 10/14 red: the bug reproductions). team step 1 red at line 77 on the old Field naming bug; leads.spec:175 red, a genuine catch of the same bug; step 3 not run (serial). all-green failed. PASS, step 1 scroll lock and step 3 unproven.
+  - **Run B2-i** 47469809600: db success (191). web red only at "Run npm test": exactly the 6 Sheet scroll-lock cases; Field cases pass. team step 1 ✘ at team.spec.ts:97 `Expected: "" Received: "hidden"`; steps 2–5b not run; leads 6/6; 49 passed; all-green failed. PASS.
+  - **Run C** 47470388296: web/db success; e2e 56/56 passed incl. zz spec; teardown threw `Run scope: 1 row(s) … leads id=70316e63-… ref="LD-00003" company="Untagged Proof Co"`; e2e and all-green failed. PASS (10c non-vacuity).
+  - Diff scope: every `build:` commit source-only, every `test:` commit test-path-only; proof branch vs feature at 7747c59 = docs file + zz spec only. No key in any log. PR #8 closed, not merged, branch deleted.
+- State: PASS
+- Assumptions / open issues: [Certain] S12 proved the docs-only skip (A), AC-1 test:db red in CI (B), unit Field/Sheet reproductions (B, B2-i), team step 1 non-vacuous on both bugs (B line 77; B2-i line 97 in a real browser), leads.spec catches the Field bug (B), run-scope teardown non-vacuous (C). [Certain] Accepted gap: team step 3 never red in a browser (serial; unit-covered by "label click calls no onChange"); owner chose b, not c. [Certain] prices and landlord still have no red run (accepted in S8).
+- Next: Sankar — S13 (set DEV_SUPABASE_URL, DEV_SUPABASE_ANON_KEY, DEV_SUPABASE_SERVICE_ROLE_KEY; dispatch `regression.yml` on `--ref feat/00-sdlc-foundations`); then verifier reads the run.
