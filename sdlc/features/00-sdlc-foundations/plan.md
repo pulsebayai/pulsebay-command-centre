@@ -1325,3 +1325,16 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] `gh -F` turns `true`/`false`/`null`/integers into JSON types and reads `@file`/`@-`; blocking them on `-f` too is deliberate simplicity.
   - [Uncertain] Whether the hook's shell parser exposes `export`/`declare` operands as plain words; if not, the builder may need a small parse change inside `production-gate.mjs` only (no interface change).
 - Next: tester — add the cases above (red first), then builder — implement in `.claude/hooks/production-gate.mjs` only; verifier — red then green; `test:hooks` floor stays ≥ 300.
+
+#### tester · Stage 5 hook edges · 2026-12-05
+- Read: `.claude/agents/sdlc-tester.md`; spec.md FR-12 "Stage 5 edges" (Same-command variables, R1b (c), R4 branch values, R6, R7, allow lists); plan.md "verifier · Stage 5 green check" and "architect · Stage 5 hook edges"; `tests/hooks/production-gate.test.mjs`.
+- Produced: `tests/hooks/production-gate.test.mjs`, add-only (new `STAGE5_EDGE_BLOCK_CASES` / `STAGE5_EDGE_ALLOW_CASES` and a second `before()` that writes the `b.txt` fixture, `feat/x`, in `ghFiles`) · commit 24b1e8e (`test:`). No existing case changed; no builder file touched.
+  - Block 28: R1b 8, R6 6, R7 1, R4 13. Allow 14: 8 same-command, 6 contents-write. Skipped as already present: `gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== -f branch=feat/x`.
+  - Red on today's hook (cde06e1): `npm run test:hooks` 367 tests, 341 pass, 26 fail, all with "expected exit 2 (blocked), got 0". The 325 earlier tests all pass. Lint 0.
+  - New block cases that already pass (2): `?branch=ma%69n … -f branch=feat/x` (query decodes to main) and `-f branch=feat/x -f branch=main`. All 14 new allow cases pass.
+- State: done
+- Assumptions / open issues:
+  - [Certain] The min-tests floor didn't run on the red run (`node --test` exits 1 first). When green it should report 367 ≥ 300.
+  - [Likely] `cd web && export GIT_CONFIG_COUNT=1 && git status` runs with cwd `projDev`, which has a `web/` folder, so the `cd` is valid and only the export can cause the block.
+  - [Uncertain] Nothing.
+- Next: verifier, to confirm red for the expected reason (26 × "expected exit 2 (blocked), got 0"). Then builder, to implement in `.claude/hooks/production-gate.mjs` only.
