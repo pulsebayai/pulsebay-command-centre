@@ -1163,3 +1163,17 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 
 #### orchestrator · Stage 4 gate · 2026-12-05
 - Sankar approved the Stage 4 test results (chat, 2026-12-05): AC table in PR #6, median 5:38, 0 flaky, accepted gaps as listed. Next: reviewer (Stage 5), then builder/tester fixes incl. the queued items (ci-summary head SHA, FR-5 typo, row 8 wording), then verifier, then PR ready for Sankar's merge.
+
+#### reviewer · Stage 5 review · 2026-12-05
+- Read: `.claude/agents/sdlc-reviewer.md`, REVIEW.md, CLAUDE.md, product.md, architecture.md, roadmap.md; spec.md, plan.md; `git diff main...HEAD` (79 files), `git log main..HEAD` per-commit `--stat`; workflows, scripts, hook, settings, config.toml, web/e2e/**, README, sdlc/releases/README.md; CI runs 47474362750, 47473705960; PR #6.
+- Produced: nothing (read-only) · 5 Important, 10 Nit
+- State: FAIL
+- Important:
+  - **I1** production gate: pushes to main get through via `git -c remote.origin.push=HEAD:main push` / `-c push.default=matching`, `HEAD:heads/main`, wildcard refspecs, the `:` refspec, and `gh api` non-GET on `git/refs/heads/main` or `contents/` with `branch=main` (`production-gate.mjs` ~400–466).
+  - **I2** production gate R6: `supabase link --project-ref <prod> && supabase db push` in one command; linked ref read only from `$CLAUDE_PROJECT_DIR`, not the command's cwd; `migration up/down --linked`, `functions delete`, `projects delete` not covered (~373–381, 495–529).
+  - **I3** `regression-summary.mjs` shows all projects green when Playwright fails outside a test (globalTeardown / webServer `errors` only produce a note) — e.g. run C's summary; add an "outside tests" failed row and list the errors.
+  - **I4** queued (owner decision b): print `PR head: $PR_HEAD_SHA` (from `github.event.pull_request.head.sha` via step env in both ci.yml summary steps) next to `Tested commit: $GITHUB_SHA`; FR-11 amend; two failing tests first.
+  - **I5** spec drift: FR-5 `"61:00"` → `"01:01:00"`; Test strategy row 8 → the stricter per-table rules, DB watermark, skip conditions; FR-9 add `pull-requests: read` for `changes` (6b deviation); AC-4 / row 4 → "the only diff is the owner-approved 001bb51 swap".
+- Nits: N1 hook residuals (`vc` in R5, GraphQL `-F query=@file`, R9 dev-ref match; record interpreter/alias bypasses as known debt) · N2 dev re-runs (`E2E_RUN_ID` + attempt; leftover scheduled price) → 00b · N3 guard vs built app URL → 00b · N4 Vitest import-error JUnit shape [Uncertain] · N5 ci.yml summary fallback when `changes` fails · N6 pin third-party actions to SHAs; `persist-credentials: false` in regression.yml · N7 Flaky column in the release template · N8 README Vercel setup note (don't create until 00b) · N9 floor on `test:hooks` count · N10 copy two deviations into "Deviations from plan".
+- Assumptions / open issues: [Certain] AC-12 empty; role prefixes match files; no test weakened (only 001bb51); secrets confined; fixtures `.test`-only; AC-11 wording accurate. [Certain] I1/I2/I3 follow from the code (hook not executed). [Likely] exact Supabase CLI 3.5.0 subcommand names. [Uncertain] N4.
+- Next: architect — FR-12 (R1/R3/R4/R6), FR-11 (PR head SHA, outside-tests row), FR-5, row 8, FR-9, AC-4/row 4; tester — failing cases for I1–I4; builder — hook, summary script, ci.yml; verifier — full suite + fresh green CI on the last code commit.
