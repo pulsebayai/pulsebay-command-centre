@@ -1296,3 +1296,13 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] `GIT_CONFIG_*` and `SUPABASE_*` assignments are checked only when the program they prefix is `git` / a gated `supabase` command, as the spec reads; `export X=… && git push` in the same command is not tracked (FR-12 lists `export` in an earlier call as a residual bypass; same-call `export` is not mentioned either way).
   - [Uncertain] Nothing.
 - Next: verifier — full step check (325/325, floor, lint, tsc, build, AC-12) and a fresh green CI run on ad9b34f after the orchestrator pushes.
+
+#### verifier · Stage 5 green check · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; product docs; spec.md FR-9, FR-11, FR-12 (Stage 5 amendments, residual bypasses); plan.md entries "reviewer · Stage 5 review" through "builder · Stage 5 fixes"; commits ad9b34f, 588abdf; `production-gate.mjs`; CI run 47478322063; `gh api` on supabase/setup-cli and dorny/paths-filter tags.
+- Produced: nothing (read-only) · scope: ad9b34f `build:` = the 7 listed builder files, no test path; 588abdf plan.md only; AC-12 empty · local: lint 0, `npx tsc -b` 0, `npm test` 14/14, `test:hooks` 325/325 + min-tests 325 ≥ 300, build 0 · pins verified (setup-cli `1dedf2c…` = tag v1.7.3 = v1 branch head; paths-filter `0e4a8c6…` = commit behind annotated v3) · hook spot-check: 18 spec block → 2, 12 spec allow → 0 · CI [47478322063](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/47478322063) (head 588abdf) all 6 jobs success, 5:43, parallel; unit 14, hooks 325, db 191 + migrations-twice, Playwright 55 (0 flaky, no outside-tests row); ci-summary "Tested commit: 49626f0…" + "PR head: 588abdf…".
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] (c) `export GIT_CONFIG_*=… && git push` / `export SUPABASE_*=… && supabase db push` in one command exit 0: a gap in R1b(c) and the allowed-ref condition (FR-12 accepts only `export` in an earlier tool call). Not a builder fault (no test).
+  - [Certain] (b) undecodable `?branch=` values (`ma%in`, `%`) now exit 0 (previously blocked via the internal-error path). [Uncertain] whether GitHub rejects or writes to main.
+  - [Likely] empty branch (`-f branch=`, `?branch=`) and `-F branch=@file` exit 0 and may write to main.
+- Next: architect — decide (c) and the R4 branch-value edges (fix now tests-first, or residual list).
