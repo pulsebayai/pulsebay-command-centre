@@ -1249,3 +1249,24 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - Produced: nothing (read-only) · scope by `git show --stat` (arch: spec+plan; test: test paths only; plan-only chore); AC-12 empty; only 2 lines changed in existing test code (`existsSync` import; `runHook` accepts a function, strings pass through unchanged); `test:hooks` 312: 251 pass, 61 fail (54 gate block cases "expected exit 2 (blocked), got 0"; 3 outside-tests summary cases; 4 commit-line cases); 212 pre-existing pass; 3 block + 35 allow + 1 summary new cases already pass (guard against over-blocking); cases word for word the spec examples; no real external commands (temp repos, `GIT_CONFIG_GLOBAL=/dev/null`); lint 0, typecheck 0.
 - State: PASS
 - Next: tester — failing checks for nits N4/N5/N6/N7/N9 where testable; then builder — I1–I4 + nits.
+
+#### tester · Stage 5 nit checks · 2026-12-05
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md, product.md, architecture.md; plan.md "reviewer · Stage 5 review", "orchestrator · Stage 5 nits decision", "verifier · Stage 5 red check"; `.github/workflows/ci.yml`, `regression.yml`, `web/package.json`, `README.md` section 4, `sdlc/releases/README.md`, `scripts/regression-summary.mjs` (read-only); `tests/hooks/repo-config.test.mjs`, `tests/tools/regression-summary.test.mjs`, `tests/db-junit.mjs` (floor precedent).
+- Produced: 702fb94 (`test:`). `tests/hooks/repo-config.test.mjs` (+6 cases, N5–N9); `tests/min-tests.mjs` (new floor checker, tester-owned) and `tests/tools/min-tests.test.mjs` (+6); `tests/tools/regression-summary.test.mjs` (+1, N4) with fixture `tests/tools/fixtures/summary/unit-import-error.xml`.
+- Run: `cd web && npm run test:hooks` → 325 tests, 258 pass, 67 fail. Prior 312 unchanged (251 pass, 61 red Stage 5 I1–I4). New 13: 6 red, 7 pass. `npm run lint` 0, `npx tsc -b` 0.
+  - Red, each for the stated reason: N5 "ci-summary upload lacks if-no-files-found: error"; N6 "not pinned to a commit SHA: ci.yml:37 dorny/paths-filter@v3; ci.yml:163 supabase/setup-cli@v1"; N6 "checkout without persist-credentials: false"; N7 "header has no Flaky column"; N8 "README section 4 lacks the 00b note"; N9 "test:hooks does not end with the min-tests floor".
+  - Each red check went green with the intended fix applied temporarily to the builder files (reverted, not committed): 264 pass, the 61 I1–I4 reds remain.
+- What the builder implements:
+  - **N5** `ci.yml` job `summary`, step "Upload ci-summary": add `if-no-files-found: error` under `with:`; keep `if: always()`. (Chosen shape: least brittle. When `changes` fails or is cancelled neither summary step writes the file, so the upload and the job fail.)
+  - **N6** pin `dorny/paths-filter` and `supabase/setup-cli` to their full 40-hex commit SHAs, `@<sha> # v3` / `# v1` comment allowed; add `with: persist-credentials: false` to every `actions/checkout` in `regression.yml`. `actions/*` need not be pinned.
+  - **N7** `sdlc/releases/README.md` template: `| Suite | Env | Run | Passed | Failed | Skipped | Flaky |` under "## Automated regression" (and its separator row).
+  - **N8** README "### 4. Vercel, DNS and SES (once)": the phrase "Don't create the Vercel project until 00b" (regex accepts "Do not"/curly apostrophe, case-insensitive).
+  - **N9** `web/package.json` `test:hooks`: append exactly ` && node ../tests/min-tests.mjs --junit test-results/hooks/junit.xml --min 300` after the unchanged `node --test …` part.
+  - **N4** nothing.
+- State: done
+- Assumptions / open issues:
+  - [Certain] N4 is not a bug: real Vitest 5.1.2 JUnit for a file that fails to import has a synthetic `<testcase name="<file>">` with a `<failure>`, and today's script counts it as 1 failed and names it. The case stays as a guard. The fixture is that real output with the host name and paths made up.
+  - [Certain] The floor checker counts every non-skipped `<testcase>` and exits 1 below the floor, on a missing file or on 0 testcases; the floor is only ever raised. Today it reports 325 against 300.
+  - [Likely] A JUnit with `failures="1"` but no `<testcase>` (the reviewer's hypothetical shape) would be counted as 0; Vitest 5.1.2 does not produce it, so no red case was written (orchestrator: fix only if confirmed).
+  - [Uncertain] Nothing.
+- Next: verifier — confirm red for the expected reason (6 new red, 61 prior red, 258 pass). Then builder: I1–I4 and N5–N9 as above.
