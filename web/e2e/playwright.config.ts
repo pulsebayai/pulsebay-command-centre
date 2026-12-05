@@ -12,6 +12,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
+import { runId } from "./helpers/run-tag";
 
 const e2eDir = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(e2eDir, "..");
@@ -29,6 +30,10 @@ const chromium = {
 
 const SETUP_TIMEOUT = 90_000;
 
+// Fix E2E_RUN_ID (GITHUB_RUN_ID, or local-<epoch>) once in the runner process, so
+// the workers inherit it and the run-scope teardown checks the same run tag.
+runId();
+
 export default defineConfig({
   testDir: e2eDir,
   outputDir: fromWeb("test-results/e2e/artifacts"),
@@ -38,6 +43,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
   globalTimeout: 12 * 60_000,
+  // Test strategy row 8 "Run scope": rows created since run start must be fixture or run-tagged.
+  globalTeardown: path.join(e2eDir, "fixtures", "run-scope.teardown.ts"),
   expect: { timeout: 10_000 },
   reporter: [
     ["list"],

@@ -3,6 +3,8 @@
 //
 // 1. guard() before any network call (refuses any host but the local stack, or
 //    dev with CI=true, and any fixture email not ending @example.test).
+// 1b. Record run start from the database (per-table latest creation time) for the
+//     run-scope teardown (fixtures/run-scope.teardown.ts); read-only.
 // 2. Snapshot every non-fixture staff_users row and the bootstrap_super_admins list.
 // 3. Reset the fixture users (fixtures/reset.ts, steps 1-5).
 // 4. Snapshot again: the non-fixture rows are identical, and the bootstrap list
@@ -11,6 +13,7 @@
 import { expect, test as setup } from "@playwright/test";
 import { guard } from "./fixtures/guard";
 import { resetFixtures } from "./fixtures/reset";
+import { recordRunStart } from "./fixtures/run-scope.teardown";
 import { fixtureEmails, fixtureUsers, roleKeys } from "./fixtures/users";
 import { e2eTarget, serviceRoleKey, supabaseUrl } from "./helpers/env";
 import { fixtureState, protectedSnapshot, service } from "./helpers/service";
@@ -19,6 +22,7 @@ setup("reset the fixture users; nothing else changes", async () => {
   e2eTarget();
   const url = supabaseUrl();
   guard({ supabaseUrl: url, emails: fixtureEmails() });
+  await recordRunStart(service(), url);
 
   const before = await protectedSnapshot(service());
   await resetFixtures({ supabaseUrl: url, serviceRoleKey: serviceRoleKey() });
