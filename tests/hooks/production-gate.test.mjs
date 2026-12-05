@@ -568,3 +568,161 @@ describe('production gate: Stage 5 allow cases (exit 0)', () => {
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Stage 5 edges (2026-12-05): verifier green-check findings, architect decision
+// "fix both now, fail-closed". Spec FR-12 "Same-command variables" (R1b (c), the
+// allowed-ref condition, R6, R7) and R4 contents-write branch values. Exact
+// command lines from the FR-12 rows and allow list marked "Stage 5 edges".
+// Skipped as already present: the allow case
+// `gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== -f branch=feat/x`
+// (STAGE5_ALLOW_CASES.gh).
+// ---------------------------------------------------------------------------
+
+// R4 `-F branch=@b.txt`: a file gh would read, holding a feature branch name.
+// Registered after the first before(), so ghFiles already exists.
+before(() => {
+  writeFileSync(join(dirs.ghFiles, 'b.txt'), 'feat/x\n');
+  assert.ok(existsSync(join(dirs.ghFiles, 'b.txt')), 'setup: b.txt was not written');
+});
+
+const STAGE5_EDGE_BLOCK_CASES = {
+  'R1b same-command GIT_CONFIG_* (Stage 5 edges)': [
+    {
+      ...FEAT,
+      command:
+        'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main && git push origin feat/x',
+    },
+    { ...FEAT, command: `export GIT_CONFIG_PARAMETERS="'push.default'='matching'"; git push` },
+    { ...FEAT, command: 'declare -x GIT_CONFIG_COUNT=1 && git push origin feat/x' },
+    { ...FEAT, command: 'typeset -x GIT_CONFIG_GLOBAL=/tmp/g && git push origin feat/x' },
+    { ...FEAT, command: 'GIT_CONFIG_COUNT=1; export GIT_CONFIG_COUNT; git push origin feat/x' },
+    {
+      // cwd has a web/ folder, so the `cd` itself is valid.
+      project: 'projDev',
+      command: 'cd web && export GIT_CONFIG_COUNT=1 && git status',
+      label: 'cd web && export GIT_CONFIG_COUNT=1 && git status (any later git)',
+    },
+    { ...FEAT, command: `bash -c 'export GIT_CONFIG_COUNT=1; git push origin feat/x'` },
+    {
+      ...FEAT,
+      command: '(export GIT_CONFIG_COUNT=1) && git push origin feat/x',
+      label: "(export GIT_CONFIG_COUNT=1) && git push origin feat/x (fail-closed although a subshell's export does not leak)",
+    },
+  ],
+  'R6 same-command SUPABASE_* (Stage 5 edges, linked to dev)': [
+    { ...DEV, command: 'export SUPABASE_DB_URL=postgresql://x; supabase db push' },
+    { ...DEV, command: `export SUPABASE_PROJECT_ID=${OTHER_REF} && supabase db push --remote` },
+    { ...DEV, command: 'declare -x SUPABASE_ACCESS_TOKEN=x && supabase functions deploy admin' },
+    { ...DEV, command: 'typeset -x SUPABASE_DB_URL=postgresql://x && supabase secrets set X=1' },
+    { ...DEV, command: `SUPABASE_PROJECT_ID=${OTHER_REF}; export SUPABASE_PROJECT_ID; supabase db push --remote` },
+    { ...DEV, command: `bash -c 'export SUPABASE_DB_URL=postgresql://x; supabase db push'` },
+  ],
+  'R7 same-command SUPABASE_* (Stage 5 edges, linked to dev)': [
+    { ...DEV, command: 'export SUPABASE_DB_URL=postgresql://x && supabase db reset --linked' },
+  ],
+  'R4 contents write, branch value (Stage 5 edges)': [
+    { ...GH, command: "gh api -X PUT 'repos/o/r/contents/a.md?branch=ma%in' -f message=m -f content=eA==" },
+    { ...GH, command: "gh api -X PUT 'repos/o/r/contents/a.md?branch=%' -f message=m -f content=eA==" },
+    {
+      ...GH,
+      command: "gh api -X PUT 'repos/o/r/contents/a.md?branch=ma%69n' -f message=m -f content=eA== -f branch=feat/x",
+      label:
+        "gh api -X PUT 'repos/o/r/contents/a.md?branch=ma%69n' -f message=m -f content=eA== -f branch=feat/x (query decodes to main)",
+    },
+    {
+      ...GH,
+      command: "gh api -X PUT 'repos/o/r/contents/a.md?branch=feat/x' -f message=m -f content=eA==",
+      label: "gh api -X PUT 'repos/o/r/contents/a.md?branch=feat/x' -f message=m -f content=eA== (query only, no body branch)",
+    },
+    { ...GH, command: "gh api -X PUT 'repos/o/r/contents/a.md?branch=' -f message=m -f content=eA==" },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f branch=' },
+    { ...GH, command: "gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f 'branch= '" },
+    {
+      ...GH,
+      command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -F branch=@b.txt',
+      label: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -F branch=@b.txt (file holds feat/x)',
+    },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -F branch=@-' },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -F branch=null' },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -F branch=123' },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f branch=heads/main' },
+    {
+      ...GH,
+      command: 'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f branch=feat/x -f branch=main',
+      label:
+        'gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f branch=feat/x -f branch=main (any value on main blocks)',
+    },
+  ],
+};
+
+const STAGE5_EDGE_ALLOW_CASES = {
+  'same-command variables (Stage 5 edges)': [
+    { ...FEAT, command: 'export FOO=bar && git push origin feat/x' },
+    { ...FEAT, command: 'export PATH="$PATH:/x"; git status' },
+    { ...DEV, command: 'export NODE_ENV=test && npm test' },
+    { ...DEV, command: 'export VITE_SUPABASE_URL=http://127.0.0.1:54321 && supabase status' },
+    {
+      ...DEV,
+      command: 'export E2E_SUPABASE_URL=http://127.0.0.1:54321 && supabase db push --remote',
+      label: 'export E2E_SUPABASE_URL=… && supabase db push --remote linked to dev (prefix is not SUPABASE_)',
+    },
+    {
+      ...FEAT,
+      command: 'git push origin feat/x && export GIT_CONFIG_COUNT=1',
+      label: 'git push origin feat/x && export GIT_CONFIG_COUNT=1 (the export comes after the push)',
+    },
+    {
+      ...DEV,
+      command: 'export SUPABASE_DB_URL=postgresql://x && supabase start',
+      label: 'export SUPABASE_DB_URL=postgresql://x && supabase start (not a gated command)',
+    },
+    {
+      ...DEV,
+      command: 'export SUPABASE_DB_URL=postgresql://x && supabase db reset',
+      label: 'export SUPABASE_DB_URL=postgresql://x && supabase db reset (local, no remote flag)',
+    },
+  ],
+  'contents writes (Stage 5 edges)': [
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== -F branch=feat/x' },
+    {
+      ...GH,
+      command: 'gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== --raw-field branch=feat/maintenance',
+    },
+    {
+      ...GH,
+      command: "gh api -X PUT 'repos/o/r/contents/docs/x.md?branch=feat/x' -f message=m -f content=eA== -f branch=feat/x",
+    },
+    { ...GH, command: 'gh api -X DELETE repos/o/r/contents/docs/x.md -f message=m -f sha=abc -f branch=feat/x' },
+    {
+      ...GH,
+      command: 'gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== -f branch=ma%69n',
+      label: 'gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== -f branch=ma%69n (a literal name, not decoded)',
+    },
+    {
+      ...GH,
+      command: "gh api 'repos/o/r/contents/README.md?ref=main&branch='",
+      label: "gh api 'repos/o/r/contents/README.md?ref=main&branch=' (GET, never a write)",
+    },
+  ],
+};
+
+describe('production gate: Stage 5 edge block cases (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(STAGE5_EDGE_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) {
+        test(caseName(c), () => expectBlock(c));
+      }
+    });
+  }
+});
+
+describe('production gate: Stage 5 edge allow cases (exit 0)', () => {
+  for (const [group, cases] of Object.entries(STAGE5_EDGE_ALLOW_CASES)) {
+    describe(group, () => {
+      for (const c of cases) {
+        test(caseName(c), () => expectAllow(c));
+      }
+    });
+  }
+});
