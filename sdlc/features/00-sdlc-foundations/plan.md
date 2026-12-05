@@ -201,7 +201,7 @@ None.
   - Upload `summary/summary.md` as `ci-summary` with `if: always()` and `retention-days: 30`.
   - Proof: `npm run test:hooks` passes. [CI]: `ci-summary`'s `summary.md` has the rows for unit, hooks, db, `fixtures`, `auth`, `e2e`, `guards` and `smoke`, plus the lint/typecheck/build rows.
   - Tests first: the 10a test, unchanged (red since 10a) — seen turning green by: `cd web && npm run test:hooks`, then [CI] `gh run download <id> -n ci-summary` showing the unit, hooks, db, `guards`, `fixtures`, `auth`, `e2e` and `smoke` rows and the lint/typecheck/build rows.
-- [ ] **10c · tester · `test:` [CI].** Write `fixtures/run-scope.teardown.ts` (`globalTeardown`, per Test strategy row 8 "Run scope") and wire it in `playwright.config.ts`. It is expected green on the local stack. Its non-vacuity proof is run C in S12, on the never-merged proof branch, so this branch never gets a test added and then removed. S13 needs run C first.
+- [x] **10c · tester · `test:` [CI].** Write `fixtures/run-scope.teardown.ts` (`globalTeardown`, per Test strategy row 8 "Run scope") and wire it in `playwright.config.ts`. It is expected green on the local stack. Its non-vacuity proof is run C in S12, on the never-merged proof branch, so this branch never gets a test added and then removed. S13 needs run C first.
   - Tests first: `web/e2e/fixtures/run-scope.teardown.ts` (+ `globalTeardown` in `playwright.config.ts`) — **cannot fail first on this branch**; it is expected green on the local stack. Its red is run C in S12 (the untagged lead must be named, and `e2e`/`all-green` must fail). Take "run start" from the database (for example, the latest `audit_events` time read before the reset), not the runner clock, so dev clock skew can't hide rows. — seen green by: [CI] `e2e` job; red by run C.
 - [ ] **10d · orchestrator.** Needs S6c merged. Run `git fetch origin && git fetch origin main:main && git merge --no-edit origin/main` on `feat/00-sdlc-foundations`, then push. The stub `regression.yml` is now on this branch, and the AC-12 check still prints nothing. If S6c isn't merged yet, carry on with S11 and S12, and come back.
   - Tests first: none — orchestrator merge, proved by `git log -1 --format=%s` (merge of `origin/main`), the stub `regression.yml` present, and the AC-12 check printing nothing.
@@ -1023,3 +1023,21 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 
 #### orchestrator · owner decision · 2026-12-05
 - Sankar chose option (b) on the summary "Commit" line: also print the PR head SHA (`github.event.pull_request.head.sha`, passed through step `env`) next to `GITHUB_SHA`, so release evidence matches a branch commit. Do it with the Stage 5 review fixes: architect amends FR-11 → tester adds a failing case to `regression-summary.test.mjs` → builder changes `scripts/regression-summary.mjs` and `ci.yml`.
+
+#### verifier · step 10c green check [CI] · 2026-12-05
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md; architecture.md; plan.md (Files that change, AC-12, 10c, S12 run C, tester 10c handoff, orchestrator owner decision 2026-12-05); spec.md Test strategy row 8 "Run scope", FR-5; commits 05a803a, 49d7b15, 5bb11de; `web/e2e/fixtures/run-scope.teardown.ts`, `fixtures.setup.ts`, `playwright.config.ts`, `helpers/{run-tag,env,service}.ts`, `fixtures/{reset,users}.ts`; migrations …01, …03 (`cancel_scheduled_tariff` deletes), …04 (`lead_activities.at` default `now()`; `lead_note`); CI run 47466097478 (pull_request, headSha 5bb11de): jobs, full log, results-e2e and ci-summary (scratchpad only).
+- Produced: nothing (read-only) · scope: 05a803a `test:` = `run-scope.teardown.ts` (new), `playwright.config.ts` (+7: `globalTeardown`, `runId()` once in the runner), `fixtures.setup.ts` (+4: import, 1b comment, `await recordRunStart(service(), url)` after `guard()` and before snapshot/reset; nothing removed; before/after hash intact; read-only); 49d7b15 and 5bb11de plan.md only; AC-12 empty · workspace (Node v26.13.1): lint 0, `tsc -b` 0, e2e tsc 0, `npm test` 14/14, `test:hooks` 212/212, build 0, guards 22/22 (teardown skipped), `test:smoke` 6/6 (teardown skipped) · CI 47466097478: changes/web/db/e2e/all-green/summary success; e2e 55 passed, unexpected 0, flaky 0, retries 0; db 191; "Run scope: ok, 12 row(s) created since run start, all fixture or run-tagged (run id 47466097478)"; 12 = staff_users 4 + invites 3 + leads 2 + activities 3 + tariffs 0 (cancel deletes); ci-summary present and consistent; no key strings in the log or artifacts.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] Plan deviation (logged below): 10c also touched `web/e2e/fixtures.setup.ts` — test path, tester-owned, additive, read-only, weakens nothing.
+  - [Certain] Per-table database watermark meets "run start from the database" and is stronger than the audit_events example (lead_activities aren't audited).
+  - [Certain] The teardown is stricter than the row 8 wording (leads must carry the tag; invites must be `.test` and sent by a fixture), as run C needs → architect aligns the row 8 wording at the next spec touch.
+  - [Likely] A run that fails before `recordRunStart` only logs "skipped" — harmless in the normal flow (fixtures fails the run; auth/e2e depend on it), but `--no-deps` would skip silently → flag for 00b: the dev nightly should fail on "Run scope: skipped" when `E2E_TARGET=dev`.
+  - [Certain] ci-summary "Commit" is the merge SHA; covered by owner decision (b).
+  - [Uncertain] Non-vacuity unproven until run C (S12).
+- Next: orchestrator — step 10d.
+
+#### orchestrator · step 10c · 2026-12-05
+- Ticked 10c (verifier PASS, run 47466097478).
+- Deviation from plan (tester, test path): 10c also changed `web/e2e/fixtures.setup.ts` (+4, additive: records run start after `guard()`, before the reset). Verifier confirmed nothing weakened.
+- Stage 5 list for the architect: FR-5 `"61:00"` → `"01:01:00"`; Test strategy row 8 wording to match the stricter teardown; FR-11 head SHA (owner decision b). Flags for 00b: nightly fails on "Run scope: skipped" when `E2E_TARGET=dev`; smoke listener origin vs the built URL.
