@@ -26,7 +26,7 @@ A change can't reach `main` without the whole suite running on it. Sankar sees t
 1. Every code PR runs all six checks in GitHub Actions in 10 minutes or less (median of the last 3 runs) and uploads JUnit and Playwright results kept for 30 days.
 2. A docs-only PR passes the "what changed" job and skips the suites. A code PR on the same branch runs them. Both runs are linked as evidence.
 3. There is at least one e2e test for each of the 5 must-not-break flows, plus tests that reproduce the scroll-lock and option-row bugs. All are green on the PR.
-4. One manual `regression.yml` run against dev passes and produces a `regression-evidence-dev` artifact with a Passed/Failed/Skipped table.
+4. ~~One manual `regression.yml` run against dev passes and produces a `regression-evidence-dev` artifact with a Passed/Failed/Skipped table.~~ **Moved to 00b (owner decision a, 2026-12-05).** The first dev run (https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/47472725995) stopped at its first read because `service_role` on dev has no SELECT on `staff_users`; fixing the grants needs a migration, which 00a forbids (AC-12). Nothing on dev was written. 00a still delivers the dispatchable `regression.yml`, its guard, before/after hash and run-scope teardown; 00b does the grants fix and the first green dev run with its `regression-evidence-dev` artifact.
 5. A test shows the production-gate hook refusing `git push origin main`, `vercel --prod` and a prod `supabase db push`, and allowing a feature-branch push.
 6. All 191 existing DB checks pass in CI, and every migration still runs twice without error.
 7. Zero user-facing change: no migration is added or edited, and no screen or copy changes.

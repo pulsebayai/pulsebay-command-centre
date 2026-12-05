@@ -248,8 +248,9 @@ None.
 
     Seen by: [CI] `gh run view <id> --json jobs`, `--log-failed` and the `ci-summary` download for each run. All three URLs are logged.
 
-### S13 Dev regression run (**owner action**, then verifier) [hosted]
-- [ ] **13 · Sankar, then verifier.** Needs S6c merged, 10e pushed, and run C (S12) recorded. B1: the stub on `main` makes the workflow dispatchable, and `--ref feat/00-sdlc-foundations` runs the branch's own `regression.yml` against the branch head.
+### S13 Dev regression run (**owner action**, then verifier) [hosted] — moved to 00b
+- [ ] ~~13~~ → **moved to 00b (owner decision a, 2026-12-05).** Why: dev dispatch run https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/47472725995 (`workflow_dispatch`, head 32992d2) failed in `fixtures.setup` at its first read (`Run scope: reading the latest staff_users.created_at failed: permission denied for table staff_users`). On pulsebay-cc-dev, `service_role` has only TRUNCATE, REFERENCES and TRIGGER on `public.staff_users`, unlike the local stack. Fixing that needs a migration, which AC-12 forbids in 00a. `guards` (22) and `smoke` (6) passed on that run, and nothing on dev was written (the failure came before the reset). The app is unaffected (`admin` uses only RPCs and auth admin). 10c, 10e and run C are done and stay in 00a; only this step moves. The text below is kept unchanged for 00b to reuse after the grants fix.
+- ~~**13 · Sankar, then verifier.**~~ *(original text, for 00b)* Needs S6c merged, 10e pushed, and run C (S12) recorded. B1: the stub on `main` makes the workflow dispatchable, and `--ref feat/00-sdlc-foundations` runs the branch's own `regression.yml` against the branch head.
   - **Sankar's steps** (plain English):
     1. Open the Supabase dashboard and pick **pulsebay-cc-dev**. If it says *Paused*, click **Restore** and wait until it shows as healthy.
     2. Open **Project Settings → API Keys** and keep the tab open. You need three values: the **Project URL** (`https://jaqwsprupfztbsondmpc.supabase.co`), the **anon public** key and the **service_role secret** key. If the page shows new-style keys, they are under the "Legacy API keys" tab. Never paste these into a chat with Claude.
@@ -282,6 +283,7 @@ None.
 - [ ] **14.** The verifier takes the last 3 completed, non-cancelled `code=true` runs on the 00a PR: `gh run list -w ci.yml -b feat/00-sdlc-foundations --json databaseId,conclusion,createdAt,updatedAt,event`.
   - The median `updatedAt − createdAt` must be ≤ 10:00. `gh run view <id> --json jobs` shows that the `web`/`db`/`e2e` start times overlap.
   - If the median is over 10:00: stop with `Blocked - needs architect: 10-min target missed (levers: workers: 2 after a fixture review (needs a tester change); trim the stack; or accept and log)`. Do not tune silently.
+  - S14 does not depend on S13 (owner decision a, 2026-12-05: S13 moved to 00b). The AC table marks AC-8 "partly met in 00a; the dev run moves to 00b" and cites the failed dispatch run 47472725995 as the reason, alongside the 00a evidence for AC-8 (`guard.spec`, before/after hash, run-scope teardown run C, the 10e workflow). AC-7 cites `smoke.spec` in CI and locally; the dev smoke run moves with S13.
   - The orchestrator writes the AC → test → result table (Proof of done) into the PR body with the run URLs. The PR stays a draft until the Stage 4 gate, then goes to Stage 5 (reviewer). **Sankar merges.**
   - Tests first: none — timing and evidence only. Proved by the `gh run list`/`gh run view` median and overlap. The same 3 runs double as the flake check: any test whose result differs across them is flagged to the tester.
 
@@ -316,8 +318,8 @@ None.
 | 4 | `results-db` ≥ 191 passed; `db-junit.test.mjs`; `git diff main...HEAD -- 'tests/*.sql'` empty | S4, S6 |
 | 5 | `auth.setup`, `sign-in`, `session`, `team`, `prices`, `leads` and `landlord` specs green in CI | S7d, S8 |
 | 6 | Worktree red output (S5); run B (`team.spec` steps 1 and 3 red); green today | S5, S12 |
-| 7 | `smoke.spec` green locally and in CI (plus the dev run); the self-test flags the write | S9, S13 |
-| 8 | `guard.spec`, before/after hash, run-scope teardown (run C red); dispatch run URL on the branch head; `regression-evidence-dev` | S6c, S7b–c, S10c–e, S12, S13 |
+| 7 | `smoke.spec` green locally and in CI; the self-test flags the write. (The dev smoke run moves to 00b with S13.) | S9 |
+| 8 | **In 00a:** `guard.spec`, before/after hash, run-scope teardown (run C red), the FR-10 `regression.yml` (10e). **Moved to 00b (owner decision a, 2026-12-05):** the green dispatch run on dev and `regression-evidence-dev`; reason: run 47472725995 (`service_role` lacks SELECT on `staff_users` on dev; the fix needs a migration, which AC-12 forbids in 00a) | S6c, S7b–c, S10c–e, S12 (S13 → 00b) |
 | 9 | `production-gate.test.mjs` | S1 |
 | 10, 11 | `repo-config.test.mjs`; the reviewer reads the README | S1, S2 |
 | 12 | The AC-12 check prints nothing at every step and before the PR | all |
@@ -328,7 +330,7 @@ None.
 - **CLAUDE.md "Verification commands":** `npm run typecheck`; add `test:hooks`; `test:db` with ≥ 191 passed; e2e marked CI-only; remove the "(added in 00…)" notes.
 - **roadmap.md:** 00 becomes `shipped` (00a), and add the 00b row (or mark it next).
 
-**Orchestrator-only throughout:** every `git push` (feature, stub and proof branches), merging `origin/main` into the feature branch (10d), opening the draft 00a PR, the stub PR (S6c), the proof PR and closing it, and ticking the plan. **Merging into `main` is Sankar's alone:** the stub PR (S6c) and the 00a PR. He also adds the secrets and dispatches the dev run (S13).
+**Orchestrator-only throughout:** every `git push` (feature, stub and proof branches), merging `origin/main` into the feature branch (10d), opening the draft 00a PR, the stub PR (S6c), the proof PR and closing it, and ticking the plan. **Merging into `main` is Sankar's alone:** the stub PR (S6c) and the 00a PR. He also adds the secrets and dispatches the dev run (S13, now in 00b).
 
 ## Deviations from plan
 - **3b proof wording (builder, 2026-12-02; approved by the orchestrator on the tester's and verifier's 3a findings).** S3's "`npx playwright test -c e2e/playwright.config.ts --list` must list the five projects" can't hold yet: `--list` shows tests, not projects, and with no spec files it prints "Error: No tests found" and exits 1 until S7c/S9. Proof used instead: `npx playwright test -c e2e/playwright.config.ts --list --pass-with-no-tests` exits 0 with no config error; `npm run typecheck` (which runs `tsc -p e2e/tsconfig.json`) exits 0; and from `web/`, `node --experimental-strip-types -e "import('./e2e/playwright.config.ts').then(m=>console.log(m.default.projects.map(p=>p.name+'<'+(p.dependencies||[]).join(','))))"` prints `guards<`, `fixtures<`, `auth<fixtures`, `e2e<auth`, `smoke<`. The plain `--list` showing the five projects is first possible from S7c/S9.
@@ -1113,3 +1115,16 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] S12 proved the docs-only skip (A), AC-1 test:db red in CI (B), unit Field/Sheet reproductions (B, B2-i), team step 1 non-vacuous on both bugs (B line 77; B2-i line 97 in a real browser), leads.spec catches the Field bug (B), run-scope teardown non-vacuous (C). [Certain] Accepted gap: team step 3 never red in a browser (serial; unit-covered by "label click calls no onChange"); owner chose b, not c. [Certain] prices and landlord still have no red run (accepted in S8).
 - Next: Sankar — S13 (set DEV_SUPABASE_URL, DEV_SUPABASE_ANON_KEY, DEV_SUPABASE_SERVICE_ROLE_KEY; dispatch `regression.yml` on `--ref feat/00-sdlc-foundations`); then verifier reads the run.
+
+#### planner · S13 moved to 00b (owner decision a) · 2026-12-05
+- Read: `.claude/agents/sdlc-planner.md`; CLAUDE.md; product.md; architecture.md; roadmap.md; intent.md (success metrics); plan.md (7e fallback, S13, S14, Risks, Proof of done, latest log entries); spec.md AC-8 and the scope fallback (read-only).
+- Produced: intent.md success metric 4 struck through and marked moved to 00b, with the reason, run URL and date. plan.md: S13 marked `~~13~~ → moved to 00b` with the reason and run URL, original text kept for 00b; S14 states it does not depend on S13 and how the AC table reports AC-7/AC-8; Proof of done rows 7 and 8 split into "in 00a" and "moved to 00b"; the owner-actions line notes S13 is now in 00b. Commit `plan: move S13 dev regression run to 00b (owner decision a)`.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Only S13 moves. 10c, 10e and run C stay done in 00a, unlike the 7e list. The S6c stub and the 10e `regression.yml` stay on the branch; 00b reuses them.
+  - [Certain] AC-5 and every other AC are unchanged; AC-8 is partly met in 00a (guard, hash, teardown, workflow) and its dev run is 00b's.
+  - [Likely] The fix is a new 00b migration granting `service_role` the table privileges the fixtures need on `public` tables (at least SELECT on `staff_users`), or changing the fixtures to use RPCs. The architect decides; both need the schema lock in 00b.
+  - [Uncertain] Whether other tables the fixtures touch on dev lack the same grants; only `staff_users` was checked. 00b's architect should list them all before the migration.
+  - [Uncertain] The spec's AC-8 text and the scope-fallback note are the architect's to amend (not touched here).
+  - **Roadmap proposal for the orchestrator** (apply on `main` at the 00a merge, with Sankar's OK; not now): 00b's one-line intent gains "first dev regression run (AC-8 from 00a) and the service_role grants fix (architect)"; its Touches column gains "migration (service_role grants on dev)"; its Arch change stays "no" unless the architect rules otherwise. 00b then needs the schema lock.
+- Next: verifier — S14 (timing median and overlap on the last 3 code runs); then orchestrator writes the AC table with AC-8 marked "dev run moved to 00b".
