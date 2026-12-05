@@ -1020,3 +1020,6 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] Workers inherit `E2E_RUN_ID` from the runner, so locally (`local-<epoch>`) the specs and the teardown use one id; in CI it's `GITHUB_RUN_ID` either way.
   - [Uncertain] On dev (00b nightly), anyone writing to these tables during the run (for example a real lead added at 02:00 IST) would fail the run by design. A row committed by a transaction that began before the watermark read but committed after it could be missed; negligible here.
 - Next: verifier — check 10c (expected green in CI's `e2e` job; red proof is run C in S12).
+
+#### orchestrator · owner decision · 2026-12-05
+- Sankar chose option (b) on the summary "Commit" line: also print the PR head SHA (`github.event.pull_request.head.sha`, passed through step `env`) next to `GITHUB_SHA`, so release evidence matches a branch commit. Do it with the Stage 5 review fixes: architect amends FR-11 → tester adds a failing case to `regression-summary.test.mjs` → builder changes `scripts/regression-summary.mjs` and `ci.yml`.
