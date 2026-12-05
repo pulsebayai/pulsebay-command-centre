@@ -405,3 +405,146 @@ describe('AC-11 README "Releasing a change"', () => {
     assert.ok(!/Vercel deploys production/i.test(text), 'README.md still says "Vercel deploys production"');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stage 5 nits (2026-12-05; orchestrator "Stage 5 nits decision"): N5, N6, N7, N8, N9.
+// Line-based workflow reading (no YAML dependency): a job is the lines under `  <id>:` in
+// `jobs:`; a step is a `- ` item at the indent of the first item under `steps:`.
+// ---------------------------------------------------------------------------
+
+const WORKFLOW_DIR = join('.github', 'workflows');
+const indentOf = (l) => /^\s*/.exec(l)[0].length;
+const isBlankOrComment = (l) => l.trim() === '' || l.trim().startsWith('#');
+
+/** The lines of job `id` (two-space indent under `jobs:`), up to the next job or top-level key. */
+function jobLines(text, id) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l === `  ${id}:` || l.startsWith(`  ${id}: `));
+  assert.ok(start >= 0, `job "${id}" not found`);
+  let end = start + 1;
+  while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > 2)) end++;
+  return lines.slice(start + 1, end);
+}
+
+/** Every step block (joined text) in the given lines, across all `steps:` keys. */
+function stepBlocks(lines) {
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*steps:\s*$/.test(lines[i])) continue;
+    const keyIndent = indentOf(lines[i]);
+    let j = i + 1;
+    while (j < lines.length && isBlankOrComment(lines[j])) j++;
+    if (j >= lines.length || !/^\s*- /.test(lines[j])) continue;
+    const d = indentOf(lines[j]);
+    let cur = null;
+    for (; j < lines.length; j++) {
+      const l = lines[j];
+      if (isBlankOrComment(l)) continue;
+      const ind = indentOf(l);
+      if (ind < d || (ind === d && !/^\s*- /.test(l)) || ind <= keyIndent && d > keyIndent) break;
+      if (ind === d) { if (cur) blocks.push(cur.join('\n')); cur = [l]; } else cur.push(l);
+    }
+    if (cur) blocks.push(cur.join('\n'));
+    i = j - 1;
+  }
+  return blocks;
+}
+
+function workflowFiles() {
+  const dir = join(REPO, WORKFLOW_DIR);
+  assert.ok(existsSync(dir), `${WORKFLOW_DIR} is missing`);
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort();
+  assert.ok(files.length >= 2, `expected ci.yml and regression.yml in ${WORKFLOW_DIR}, found ${files.join(', ')}`);
+  return files;
+}
+
+describe('Stage 5 N5 ci.yml summary cannot end green without the ci-summary artifact', () => {
+  // Shape chosen: the ci-summary upload step runs always and fails when summary.md is absent.
+  // If `changes` fails or is cancelled, neither summary step runs, no file exists, and the
+  // upload (so the summary job) fails instead of ending green with nothing uploaded.
+  test('the summary job uploads ci-summary with if: always() and if-no-files-found: error', () => {
+    const text = readRepoFile(join(WORKFLOW_DIR, 'ci.yml'));
+    const uploads = stepBlocks(jobLines(text, 'summary')).filter(
+      (b) => /^\s*-?\s*uses:\s*actions\/upload-artifact@/m.test(b) && /^\s*name:\s*ci-summary\s*$/m.test(b),
+    );
+    assert.equal(uploads.length, 1, 'exactly one upload-artifact step named ci-summary in the summary job');
+    const step = uploads[0];
+    assert.match(step, /^\s*if:\s*(\$\{\{\s*)?always\(\)(\s*\}\})?\s*$/m, `ci-summary upload is not if: always():\n${step}`);
+    assert.match(step, /^\s*if-no-files-found:\s*['"]?error['"]?\s*$/m, `ci-summary upload lacks if-no-files-found: error:\n${step}`);
+  });
+});
+
+describe('Stage 5 N6 action pinning and checkout credentials', () => {
+  test('every third-party action (not actions/*) in .github/workflows is pinned to a 40-hex commit SHA', () => {
+    const unpinned = [];
+    let thirdParty = 0;
+    for (const f of workflowFiles()) {
+      const lines = readRepoFile(join(WORKFLOW_DIR, f)).split(/\r?\n/);
+      lines.forEach((l, i) => {
+        const m = /^\s*(?:-\s+)?uses:\s*(['"]?)([^\s'"#]+)\1\s*(#.*)?$/.exec(l);
+        if (!m) return;
+        const ref = m[2];
+        if (ref.startsWith('actions/') || ref.startsWith('./') || ref.startsWith('docker://')) return;
+        thirdParty++;
+        if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(ref)) unpinned.push(`${f}:${i + 1} ${ref}`);
+      });
+    }
+    assert.ok(thirdParty >= 2, `expected at least dorny/paths-filter and supabase/setup-cli, found ${thirdParty}`);
+    assert.deepStrictEqual(unpinned, [], `not pinned to a commit SHA: ${unpinned.join('; ')}`);
+  });
+
+  test('every actions/checkout step in regression.yml has persist-credentials: false', () => {
+    const text = readRepoFile(join(WORKFLOW_DIR, 'regression.yml'));
+    const checkouts = stepBlocks(text.split(/\r?\n/)).filter((b) => /^\s*-?\s*uses:\s*actions\/checkout@/m.test(b));
+    assert.ok(checkouts.length >= 1, 'regression.yml has no actions/checkout step');
+    for (const step of checkouts) {
+      assert.match(step, /^\s*persist-credentials:\s*['"]?false['"]?\s*$/m, `checkout without persist-credentials: false:\n${step}`);
+    }
+  });
+});
+
+describe('Stage 5 N7 release record template has a Flaky column', () => {
+  test('the "## Automated regression" table header in the template includes Flaky', () => {
+    const text = readRepoFile(join('sdlc', 'releases', 'README.md'));
+    const tpl = /```markdown\r?\n([\s\S]*?)\r?\n```/.exec(text);
+    assert.ok(tpl, 'sdlc/releases/README.md has no ```markdown record template block');
+    const lines = tpl[1].split(/\r?\n/);
+    const h = lines.findIndex((l) => /^## Automated regression\b/.test(l));
+    assert.ok(h >= 0, 'template has no "## Automated regression" heading');
+    const header = lines.slice(h + 1).find((l) => l.trim().startsWith('|'));
+    assert.ok(header, 'no table under "## Automated regression"');
+    const cells = header.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+    for (const c of ['Suite', 'Env', 'Run', 'Passed', 'Failed', 'Skipped']) assert.ok(cells.includes(c), `header lost ${c}: ${header}`);
+    assert.ok(cells.includes('Flaky'), `header has no Flaky column: ${header}`);
+  });
+});
+
+describe('Stage 5 N8 README Vercel setup waits for 00b', () => {
+  test('section "### 4. Vercel, DNS and SES" says "Don\'t create the Vercel project until 00b"', () => {
+    const lines = readRepoFile('README.md').split(/\r?\n/);
+    const start = lines.findIndex((l) => /^### 4\. Vercel, DNS and SES\b/.test(l));
+    assert.ok(start >= 0, 'README.md has no "### 4. Vercel, DNS and SES" section');
+    let end = start + 1;
+    while (end < lines.length && !/^#{1,3}\s/.test(lines[end])) end++;
+    const section = lines.slice(start + 1, end).join('\n');
+    assert.match(section, /(don['’]t|do not) create the Vercel project until 00b/i, 'README section 4 lacks the 00b note');
+  });
+});
+
+describe('Stage 5 N9 test:hooks enforces a minimum test count', () => {
+  test('web/package.json test:hooks ends with "&& node ../tests/min-tests.mjs --junit test-results/hooks/junit.xml --min <n>", n >= 300', () => {
+    const pkg = JSON.parse(readRepoFile(join('web', 'package.json')));
+    const script = pkg.scripts?.['test:hooks'];
+    assert.equal(typeof script, 'string', 'web/package.json has no test:hooks script');
+    const parts = script.split('&&').map((p) => p.trim());
+    const runner = parts.findIndex((p) => /^node --test\b/.test(p));
+    assert.ok(runner >= 0, `test:hooks has no "node --test" part: ${script}`);
+    assert.ok(parts[runner].includes('--test-reporter-destination=test-results/hooks/junit.xml'), 'node --test no longer writes test-results/hooks/junit.xml');
+    assert.ok(parts[runner].includes('"../tests/{hooks,tools}/*.test.mjs"'), 'node --test glob changed');
+    const last = parts[parts.length - 1];
+    const m = /^node \.\.\/tests\/min-tests\.mjs --junit test-results\/hooks\/junit\.xml --min (\d+)$/.exec(last);
+    assert.ok(m, `test:hooks does not end with the min-tests floor: ${script}`);
+    assert.ok(parts.length - 1 > runner, 'the floor must run after node --test');
+    assert.ok(Number(m[1]) >= 300, `floor ${m[1]} is below 300`);
+  });
+});

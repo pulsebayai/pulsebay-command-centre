@@ -424,3 +424,19 @@ describe("regression summary: Tested commit and PR head (Stage 5)", () => {
     assert.equal(lines[i + 1], `- PR head: ${HEAD_SHA}`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stage 5 nit N4 (check first, 2026-12-05): a Vitest file that fails to import. The fixture
+// unit-import-error.xml is real Vitest 5.1.2 JUnit output (a scratch run with one test file
+// importing a missing module and one passing file), with the host name and absolute paths
+// replaced by made-up ones. Vitest 5.1.2 writes a synthetic <testcase> named after the file
+// with a <failure> child, so the file is counted as one failed test. This case guards that.
+// ---------------------------------------------------------------------------
+describe("regression summary: Vitest import error (Stage 5 N4)", () => {
+  test("a test file that fails to import counts as failed and is named", T, () => {
+    const r = run(["--junit", `unit=${fx("unit-import-error.xml")}`]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(counts(r.md, "unit"), [1, 1, 0, 0]);
+    assert.ok(r.md.includes("src/broken.test.ts"), `the broken file is named in:\n${r.md}`);
+  });
+});
