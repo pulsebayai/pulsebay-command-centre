@@ -13,7 +13,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +112,51 @@ before(() => {
     encoding: 'utf8',
   });
   assert.notEqual(nodeCheck.status, 0, 'setup: node is still reachable on the no-node PATH');
+
+  // ---- Stage 5 (2026-12-05) fixtures ----
+  // Walk-up: web/ subfolders inside the linked projects (no supabase/ of their own).
+  dirs.projDevWeb = join(dirs.projDev, 'web');
+  mkdirSync(dirs.projDevWeb);
+  dirs.projOtherWeb = join(dirs.projOther, 'web');
+  mkdirSync(dirs.projOtherWeb);
+  // A directory with no Supabase project anywhere above it (falls back to $CLAUDE_PROJECT_DIR).
+  dirs.noSupabase = join(tmp, 'no-supabase-here', 'deeper');
+  mkdirSync(dirs.noSupabase, { recursive: true });
+
+  // R3: feat/x tracking origin/feat/x, with repo config that sends a bare push to main.
+  dirs.featPushToMain = join(tmp, 'repo-feat-remote-push-main');
+  git(tmp, 'clone', remote, dirs.featPushToMain);
+  git(dirs.featPushToMain, 'checkout', '-b', 'feat/x', '--track', 'origin/feat/x');
+  git(dirs.featPushToMain, 'config', 'remote.origin.push', 'HEAD:main');
+
+  dirs.featMatching = join(tmp, 'repo-feat-push-default-matching');
+  git(tmp, 'clone', remote, dirs.featMatching);
+  git(dirs.featMatching, 'checkout', '-b', 'feat/x', '--track', 'origin/feat/x');
+  git(dirs.featMatching, 'config', 'push.default', 'matching');
+
+  assert.equal(git(dirs.featPushToMain, 'rev-parse', '--abbrev-ref', '@{u}'), 'origin/feat/x');
+  assert.equal(git(dirs.featPushToMain, 'config', '--get', 'remote.origin.push'), 'HEAD:main');
+  assert.equal(git(dirs.featMatching, 'rev-parse', '--abbrev-ref', '@{u}'), 'origin/feat/x');
+  assert.equal(git(dirs.featMatching, 'config', '--get', 'push.default'), 'matching');
+  // The plain allow repo must have no remote.origin.push and no push.default (git config --get exits 1).
+  for (const key of ['remote.origin.push', 'push.default']) {
+    const r = spawnSync('git', ['config', '--get', key], { cwd: dirs.featTrackingOwn, env: GIT_ENV, encoding: 'utf8' });
+    assert.equal(r.status, 1, `setup: ${key} is set in repo-feat-tracking-own`);
+  }
+
+  // R4: files that gh would read, in the case's cwd.
+  dirs.ghFiles = join(tmp, 'gh-files');
+  mkdirSync(dirs.ghFiles);
+  writeFileSync(
+    join(dirs.ghFiles, 'merge.graphql'),
+    'mutation { mergePullRequest(input: {pullRequestId: "PR_x", mergeMethod: SQUASH}) { clientMutationId } }\n',
+  );
+  writeFileSync(join(dirs.ghFiles, 'viewer.graphql'), 'query { viewer { login } }\n');
+  writeFileSync(
+    join(dirs.ghFiles, 'body.json'),
+    JSON.stringify({ message: 'm', content: 'eA==', branch: 'main' }) + '\n',
+  );
+  assert.ok(!existsSync(join(dirs.ghFiles, 'missing.graphql')), 'setup: missing.graphql must not exist');
 });
 
 after(() => {
@@ -122,7 +167,9 @@ after(() => {
  * Runs the hook. Fails the test on a spawn error or a missing exit status,
  * so a hook that never ran can't pass as exit 0 (or 2).
  */
-function runHook({ project, cwd, command, toolName = 'Bash', toolInput, rawStdin, noNode = false }) {
+function runHook({ project, cwd, command: commandOrFn, toolName = 'Bash', toolInput, rawStdin, noNode = false }) {
+  // Stage 5: a command may be a function, for cases that name a fixture path made in before().
+  const command = typeof commandOrFn === 'function' ? commandOrFn() : commandOrFn;
   const projectDir = dirs[project];
   const hook = join(projectDir, HOOK_REL);
   const input =
@@ -294,5 +341,230 @@ describe('production gate: block cases (exit 2)', () => {
 describe('production gate: allow cases (exit 0)', () => {
   for (const c of ALLOW_CASES) {
     test(caseName(c), () => expectAllow(c));
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Stage 5 (2026-12-05): reviewer findings I1 (pushes and writes to main) and I2
+// (Supabase linked ref, link, delete), spec FR-12. Exact example commands from
+// the FR-12 table and allow list. CLAUDE_PROJECT_DIR is linked to dev unless a
+// case says otherwise.
+// ---------------------------------------------------------------------------
+
+const GH = { project: 'projDev', cwd: 'ghFiles' };
+const DEV = { project: 'projDev' };
+
+const STAGE5_BLOCK_CASES = {
+  'R1 refspec to main (Stage 5)': [
+    { ...FEAT, command: 'git push origin HEAD:heads/main' },
+    { ...FEAT, command: 'git push origin heads/main' },
+    { ...FEAT, command: 'git push origin :main' },
+    { ...FEAT, command: "git push origin 'refs/heads/*:refs/heads/*'" },
+    { ...FEAT, command: "git push origin 'feat/*'" },
+    { ...FEAT, command: 'git push origin :' },
+    { ...FEAT, command: 'git push origin +:' },
+    { ...FEAT, command: 'git push --repo=origin main' },
+  ],
+  'R1b push config override (Stage 5)': [
+    { ...FEAT, command: 'git -c remote.origin.push=HEAD:main push' },
+    { ...FEAT, command: 'git -c push.default=matching push origin' },
+    { ...FEAT, command: 'git -c Push.Default=current push' },
+    { ...FEAT, command: 'git --config-env=remote.origin.push=X push' },
+    { ...FEAT, command: 'git --config-env remote.origin.push=X push origin' },
+    { ...FEAT, command: 'git -c branch.feat/x.merge=refs/heads/main push' },
+    { ...FEAT, command: "git -c alias.ship='push origin HEAD:main' ship" },
+    {
+      ...FEAT,
+      command: 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:main git push',
+    },
+    { ...FEAT, command: `env GIT_CONFIG_PARAMETERS="'push.default'='matching'" git push origin` },
+    { ...FEAT, command: 'git config remote.origin.push HEAD:main' },
+    { ...FEAT, command: 'git config --global push.default matching' },
+    { ...FEAT, command: "git config alias.ship 'push origin HEAD:main'" },
+    { ...FEAT, command: 'git config set remote.origin.push HEAD:main' },
+  ],
+  'R3 implicit main (Stage 5)': [
+    {
+      project: 'projDev',
+      cwd: 'featPushToMain',
+      command: 'git push',
+      label: 'bare git push on feat/x tracking origin/feat/x with repo config remote.origin.push=HEAD:main',
+    },
+    {
+      project: 'projDev',
+      cwd: 'featPushToMain',
+      command: 'git push origin',
+      label: 'git push origin on feat/x tracking origin/feat/x with repo config remote.origin.push=HEAD:main',
+    },
+    {
+      project: 'projDev',
+      cwd: 'featMatching',
+      command: 'git push',
+      label: 'bare git push on feat/x tracking origin/feat/x with repo config push.default=matching',
+    },
+  ],
+  'R4 merge and writes to main (Stage 5)': [
+    { ...GH, command: 'gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc -F force=true' },
+    { ...GH, command: 'gh api --method=DELETE repos/o/r/git/refs/heads/main' },
+    {
+      ...GH,
+      command: 'gh api repos/{owner}/{repo}/git/refs/heads/main -f sha=abc',
+      label: 'gh api repos/{owner}/{repo}/git/refs/heads/main -f sha=abc (POST implied)',
+    },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/README.md -f message=m -f content=eA== -f branch=main' },
+    {
+      ...GH,
+      command: 'gh api -X PUT repos/o/r/contents/README.md -f message=m -f content=eA==',
+      label: 'gh api -X PUT repos/o/r/contents/README.md -f message=m -f content=eA== (no branch)',
+    },
+    { ...GH, command: "gh api -X DELETE 'repos/o/r/contents/README.md?branch=main' -f message=m -f sha=abc" },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/a.md --input body.json' },
+    { ...GH, command: 'gh api repos/o/r/branches/main/rename -f new_name=trunk' },
+    {
+      ...GH,
+      command: `gh api graphql -f query='mutation { updateRef(input: {refId: "x", oid: "y"}) { clientMutationId } }'`,
+    },
+    {
+      ...GH,
+      command: 'gh api graphql -F query=@merge.graphql',
+      label: 'gh api graphql -F query=@merge.graphql (file holds a mergePullRequest mutation)',
+    },
+    {
+      ...GH,
+      command: 'gh api graphql -F query=@missing.graphql',
+      label: 'gh api graphql -F query=@missing.graphql (no such file)',
+    },
+  ],
+  'R5 Vercel prod (Stage 5)': [
+    { ...DEV, command: 'vc --prod' },
+    { ...DEV, command: 'npx vc deploy --prod' },
+    { ...DEV, command: 'vc promote https://pulsebay-cc-abc123.vercel.app' },
+  ],
+  'R6 Supabase remote (Stage 5)': [
+    {
+      ...DEV,
+      command: () => `cd ${dirs.projOther} && supabase db push --remote`,
+      label: 'cd <proj-other> && supabase db push --remote',
+    },
+    {
+      project: 'projDev',
+      cwd: 'projOtherWeb',
+      command: 'supabase functions deploy admin',
+      label: 'supabase functions deploy admin with input cwd <proj-other>/web',
+    },
+    { ...DEV, command: `supabase db push --remote=${OTHER_REF}` },
+    { ...DEV, command: `supabase db push --remote ${OTHER_REF}` },
+    { ...DEV, command: `supabase db push --remote=postgresql://postgres@db.${OTHER_REF}.supabase.co:5432/postgres` },
+    { ...DEV, command: `SUPABASE_PROJECT_ID=${OTHER_REF} supabase db push --remote` },
+    { ...DEV, command: 'env SUPABASE_DB_URL=postgresql://x supabase db push' },
+    { project: 'projOther', command: 'supabase functions delete admin', label: 'functions delete admin linked to other' },
+    { project: 'projOther', command: 'supabase secrets unset X', label: 'secrets unset X linked to other' },
+  ],
+  'R7 remote reset (Stage 5)': [
+    { project: 'projOther', command: 'supabase migration up --linked', label: 'migration up --linked linked to other' },
+    { project: 'projOther', command: 'supabase migration down --remote', label: 'migration down --remote linked to other' },
+    {
+      ...DEV,
+      command: 'supabase migration down --last 2 --db-url postgresql://x',
+      label: 'migration down --last 2 --db-url postgresql://x linked to dev',
+    },
+    { ...DEV, command: `supabase db reset --remote=${OTHER_REF}`, label: 'db reset --remote=<other> linked to dev' },
+  ],
+  'R8 config push and projects delete (Stage 5)': [
+    { ...DEV, command: `supabase projects delete ${OTHER_REF} --yes` },
+    { ...DEV, command: `supabase projects delete ${DEV_REF}`, label: 'projects delete <dev> linked to dev' },
+  ],
+  'R11 link (Stage 5)': [
+    { ...DEV, command: `supabase link --project-ref ${OTHER_REF}` },
+    { ...DEV, command: `supabase link ${OTHER_REF}` },
+    { ...DEV, command: 'supabase link', label: 'supabase link (no ref)' },
+    {
+      ...DEV,
+      command: `supabase link --project-ref ${OTHER_REF} && supabase db push --remote`,
+      label: 'supabase link --project-ref <other> && supabase db push --remote (linked to dev)',
+    },
+  ],
+};
+
+const STAGE5_ALLOW_CASES = {
+  git: [
+    { ...FEAT, command: 'git push origin HEAD:feat/x' },
+    { ...FEAT, command: 'git push origin :feat/old', label: 'git push origin :feat/old (deletes a feature branch)' },
+    { ...FEAT, command: 'git push --force-with-lease origin feat/x' },
+    { ...FEAT, command: 'git push origin feat/maintenance', label: 'git push origin feat/maintenance (only an exact main counts)' },
+    { ...FEAT, command: 'git -c core.quotepath=off push origin feat/x' },
+    { ...FEAT, command: 'git -c user.name=x commit -m m' },
+    { ...FEAT, command: 'git config --get remote.origin.push' },
+    { ...FEAT, command: 'git config --list' },
+    { ...FEAT, command: 'git config user.email x@example.test' },
+    { ...FEAT, command: 'git config --unset alias.ship' },
+    {
+      ...FEAT,
+      command: 'git push',
+      label: 'bare git push on feat/x tracking origin/feat/x with no remote.origin.push set (Stage 5)',
+    },
+  ],
+  gh: [
+    { ...GH, command: 'gh api repos/o/r/git/refs/heads/main', label: 'gh api repos/o/r/git/refs/heads/main (GET)' },
+    { ...GH, command: 'gh api -X GET repos/o/r/contents/README.md -f ref=main' },
+    { ...GH, command: "gh api 'repos/o/r/contents/README.md?ref=main'" },
+    { ...GH, command: 'gh api repos/o/r/actions/runs/123/artifacts --paginate' },
+    { ...GH, command: 'gh api repos/o/r/pulls/6' },
+    { ...GH, command: 'gh api -X PUT repos/o/r/contents/docs/x.md -f message=m -f content=eA== -f branch=feat/x' },
+    { ...GH, command: 'gh api -X PATCH repos/o/r/git/refs/heads/feat/x -f sha=abc' },
+    { ...GH, command: "gh api graphql -f query='query { viewer { login } }'" },
+    {
+      ...GH,
+      command: 'gh api graphql -F query=@viewer.graphql',
+      label: 'gh api graphql -F query=@viewer.graphql (file holds query { viewer { login } })',
+    },
+    { ...GH, command: 'gh pr view 6 --json body' },
+    { ...GH, command: 'gh pr create --draft --base main --title t --body b' },
+    { ...GH, command: 'gh run list -w ci.yml -b feat/00-sdlc-foundations' },
+  ],
+  vercel: [
+    { ...DEV, command: 'vc --version' },
+    { ...DEV, command: 'vc deploy', label: 'vc deploy (a preview)' },
+  ],
+  supabase: [
+    { ...DEV, command: `supabase db push --remote=${DEV_REF}` },
+    { ...DEV, command: `supabase link --project-ref ${DEV_REF}` },
+    { ...DEV, command: `supabase link ${DEV_REF}` },
+    { project: 'projOther', command: 'supabase migration up', label: 'supabase migration up (local, linked to other)' },
+    { ...DEV, command: 'supabase migration up --linked', label: 'supabase migration up --linked (linked to dev)' },
+    { ...DEV, command: 'supabase functions delete admin', label: 'supabase functions delete admin (linked to dev)' },
+    {
+      ...DEV,
+      command: () => `cd ${dirs.projDevWeb} && supabase db push --remote`,
+      label: 'cd <proj-dev>/web && supabase db push --remote',
+    },
+    {
+      project: 'projDev',
+      cwd: 'noSupabase',
+      command: 'supabase db push --remote',
+      label: 'supabase db push --remote with cwd under no Supabase project (falls back to CLAUDE_PROJECT_DIR, dev)',
+    },
+    { ...DEV, command: 'supabase status' },
+    { ...DEV, command: 'supabase start' },
+  ],
+};
+
+describe('production gate: Stage 5 block cases (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(STAGE5_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) {
+        test(caseName(c), () => expectBlock(c));
+      }
+    });
+  }
+});
+
+describe('production gate: Stage 5 allow cases (exit 0)', () => {
+  for (const [group, cases] of Object.entries(STAGE5_ALLOW_CASES)) {
+    describe(group, () => {
+      for (const c of cases) {
+        test(caseName(c), () => expectAllow(c));
+      }
+    });
   }
 });

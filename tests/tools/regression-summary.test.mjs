@@ -297,3 +297,130 @@ describe("regression summary: output and exit code", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stage 5 (2026-12-05), reviewer I3: Playwright errors outside any test (globalTeardown,
+// webServer) get a failed row and named lines (FR-11). Fixtures: outside-one-error.json (every
+// test passes, 1 error), outside-two-errors.json (1 test failure, 2 errors: a message starting
+// with an empty line, and a value-only error over 200 characters), no-errors-key.json.
+// ---------------------------------------------------------------------------
+const OUTSIDE = "playwright (outside tests)";
+const OUTSIDE_LINE = `- ${OUTSIDE}: `;
+const OLD_NOTE = "error(s) outside any test";
+const mdLines = (md) => md.split("\n");
+const lineIndex = (md, pred) => mdLines(md).findIndex(pred);
+const outsideLines = (md) => mdLines(md).filter((l) => l.startsWith(OUTSIDE_LINE));
+const tableLineIndex = (md, name) =>
+  lineIndex(md, (l) => l.trim().startsWith("|") && unwrap(cellsOf(l)[0]) === name);
+
+describe("regression summary: Playwright errors outside tests (Stage 5)", () => {
+  test("one error: the outside-tests row after the project rows, one ANSI-free line after the test failures", T, () => {
+    const r = run(["--junit", `unit=${fx("unit.xml")}`, "--playwright-json", fx("outside-one-error.json")]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(suiteRow(r.md, OUTSIDE), [OUTSIDE, "—", "1", "—", "—"]);
+    assert.deepEqual(counts(r.md, "guards"), [1, 0, 0, 0]);
+    assert.deepEqual(counts(r.md, "e2e"), [2, 0, 0, 0]);
+    const lastProject = tableLineIndex(r.md, "e2e");
+    assert.ok(lastProject >= 0, r.md);
+    assert.equal(tableLineIndex(r.md, OUTSIDE), lastProject + 1, `row directly after the project rows:\n${r.md}`);
+    assert.deepEqual(outsideLines(r.md), [`${OUTSIDE_LINE}Error: Run scope: 1 row(s) …`]);
+    assert.ok(!r.md.includes("\u001b"), "no ANSI escape codes");
+    assert.ok(!r.md.includes("at teardown"), "only the first line of the message");
+    assert.ok(r.md.includes("Failed tests (2):"), `1 unit failure + 1 outside error:\n${r.md}`);
+    const unitFailure = lineIndex(r.md, (l) => l.startsWith("- unit: ") && l.includes("unit check that fails on purpose"));
+    const outside = lineIndex(r.md, (l) => l.startsWith(OUTSIDE_LINE));
+    assert.ok(unitFailure >= 0 && unitFailure < outside, `test failure listed before the outside error:\n${r.md}`);
+    assert.ok(!r.md.includes(OLD_NOTE), "the old note is gone");
+  });
+
+  test("two errors: the row says 2, two lines in order after the test failure; value and 200-char cut", T, () => {
+    const r = run(["--playwright-json", fx("outside-two-errors.json")]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(counts(r.md, "e2e"), [1, 1, 0, 0]);
+    assert.deepEqual(suiteRow(r.md, OUTSIDE), [OUTSIDE, "—", "2", "—", "—"]);
+    assert.equal(tableLineIndex(r.md, OUTSIDE), tableLineIndex(r.md, "e2e") + 1, r.md);
+    const second = ("Error: globalTeardown timed out " + "z".repeat(240)).slice(0, 200);
+    assert.deepEqual(outsideLines(r.md), [
+      `${OUTSIDE_LINE}Error: webServer exited early with code 1`,
+      `${OUTSIDE_LINE}${second}`,
+    ]);
+    assert.ok(r.md.includes("Failed tests (3):"), r.md);
+    const testFailure = lineIndex(r.md, (l) => l.startsWith("- e2e: ") && l.includes("lead list shows the new lead fails on purpose"));
+    assert.ok(testFailure >= 0 && testFailure < lineIndex(r.md, (l) => l.startsWith(OUTSIDE_LINE)), r.md);
+    assert.ok(!r.md.includes("more detail on the second line"), r.md);
+    assert.ok(!r.md.includes("\u001b"), "no ANSI escape codes");
+    assert.ok(!r.md.includes(OLD_NOTE), r.md);
+  });
+
+  test("outside-tests lines share the 20-name cap and count in the total", T, () => {
+    const r = run(["--junit", `unit=${fx("many-failures.xml")}`, "--playwright-json", fx("outside-two-errors.json")]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(suiteRow(r.md, OUTSIDE), [OUTSIDE, "—", "2", "—", "—"]);
+    // 25 unit failures + 1 e2e failure + 2 outside errors = 28; the first 20 are unit failures.
+    assert.ok(r.md.includes("Failed tests (first 20 of 28):"), r.md);
+    assert.deepEqual(outsideLines(r.md), [], "beyond the cap");
+  });
+
+  test("errors: [] and no errors key give no outside-tests row, no lines and no old note", T, () => {
+    for (const name of ["results.json", "no-errors-key.json"]) {
+      const r = run(["--playwright-json", fx(name)]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(linesNamed(r.md, OUTSIDE), [], `${name}:\n${r.md}`);
+      assert.ok(!r.md.includes("outside tests"), `${name}:\n${r.md}`);
+      assert.ok(!r.md.includes(OLD_NOTE), `${name}:\n${r.md}`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stage 5 (2026-12-05), reviewer I4: "- Tested commit: $GITHUB_SHA" and, only when
+// PR_HEAD_SHA is non-empty after trimming, "- PR head: $PR_HEAD_SHA" on the next line (FR-11).
+// cleanEnv strips GITHUB_* but not PR_HEAD_SHA, so every case sets or unsets it explicitly
+// (an undefined value is left out of the child's environment).
+// ---------------------------------------------------------------------------
+const TESTED_SHA = "a".repeat(40);
+const HEAD_SHA = "b".repeat(40);
+
+describe("regression summary: Tested commit and PR head (Stage 5)", () => {
+  test("Tested commit, then PR head on the next line", T, () => {
+    const r = run(FULL, { env: { ...GH, GITHUB_SHA: TESTED_SHA, PR_HEAD_SHA: HEAD_SHA } });
+    assert.equal(r.status, 0, r.stderr);
+    const lines = mdLines(r.md);
+    const i = lines.indexOf(`- Tested commit: ${TESTED_SHA}`);
+    assert.ok(i >= 0, `no "- Tested commit: ${TESTED_SHA}" line:\n${r.md}`);
+    assert.equal(lines[i + 1], `- PR head: ${HEAD_SHA}`);
+    assert.equal(lines.filter((l) => l.includes("PR head")).length, 1, r.md);
+  });
+
+  test('PR_HEAD_SHA unset, "" or whitespace: Tested commit and no PR head line', T, () => {
+    for (const value of [undefined, "", "  "]) {
+      const r = run(FULL, { env: { ...GH, PR_HEAD_SHA: value } });
+      assert.equal(r.status, 0, r.stderr);
+      const lines = mdLines(r.md);
+      assert.ok(lines.includes(`- Tested commit: ${SHA}`), `PR_HEAD_SHA=${JSON.stringify(value)}:\n${r.md}`);
+      assert.equal(lines.filter((l) => l.includes("PR head")).length, 0, `PR_HEAD_SHA=${JSON.stringify(value)}:\n${r.md}`);
+    }
+  });
+
+  test('no "- Commit:" line; GITHUB_SHA unset gives "- Tested commit: not set"', T, () => {
+    const withSha = run(FULL, { env: { ...GH, PR_HEAD_SHA: HEAD_SHA } });
+    const noSha = run(FULL, { env: { PR_HEAD_SHA: undefined } });
+    for (const r of [withSha, noSha]) {
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(mdLines(r.md).filter((l) => l.startsWith("- Commit:")).length, 0, r.md);
+    }
+    assert.ok(mdLines(noSha.md).includes("- Tested commit: not set"), noSha.md);
+  });
+
+  test("the docs-only invocation shows Tested commit and PR head", T, () => {
+    const r = run(["--job", "web=skipped", "--job", "db=skipped", "--job", "e2e=skipped"], {
+      env: { ...GH, GITHUB_SHA: TESTED_SHA, PR_HEAD_SHA: HEAD_SHA },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.md.includes(DOCS_ONLY), r.md);
+    const lines = mdLines(r.md);
+    const i = lines.indexOf(`- Tested commit: ${TESTED_SHA}`);
+    assert.ok(i >= 0, r.md);
+    assert.equal(lines[i + 1], `- PR head: ${HEAD_SHA}`);
+  });
+});
