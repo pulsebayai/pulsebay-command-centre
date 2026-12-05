@@ -31,7 +31,7 @@ Spec: ./spec.md · Status: approved (Sankar, 2026-12-02)
 
 Not on this branch:
 - `chore/00-regression-dispatch` → PR to `main`: only `.github/workflows/regression.yml` as the dispatch stub (S6c, builder; Sankar merges). It reaches this branch when the orchestrator merges `origin/main` before 10e.
-- The proof branch `chore/00-docs-skip-proof` (S12, never merged): `docs/docs-skip-proof.md`, the old `web/src/shared/ui.tsx` (builder) and `web/e2e/specs/zz-untagged-lead.spec.ts` (tester, run C only).
+- The proof branch `chore/00-docs-skip-proof` (S12, never merged): `docs/docs-skip-proof.md`, the old `web/src/shared/ui.tsx` (builder), `tests/leads.sql` (tester, proof branch only: the run B `test:db` fault, reverted in run C) and `web/e2e/specs/zz-untagged-lead.spec.ts` (tester, run C only).
 - The after-merge updates on `main` (see Proof of done).
 Must stay empty all feature long (AC-12 check, run by the verifier at every step):
 ```bash
