@@ -167,7 +167,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - **Verifier proof (AC-2):** `headBranch` `feat/00b-hosted-regression`, `event` `workflow_dispatch`, `headSha` = branch head; in `regression-evidence-dev` (`expires_at` about 30 days out), the `guards`, `fixtures`, `auth`, `e2e` and `smoke` projects pass, the before/after hash and end-of-run re-hash pass, teardown line `Run scope: ok, … (run id <id>-1)`; smoke sent no POST/PUT/PATCH/DELETE to the dev host (00a FR-8, dev build). Judged on those five projects, not the run's conclusion; the hosted rows show `missing — counted as failed` and are expected.
   - If it fails on a hosted rate limit, wait 5 minutes and re-dispatch. Never retry a failing test into green. A `permission denied` on any table → `Blocked - needs architect` (FR-1 grant list), and see Risks R1.
   - Tests first: none — owner-dispatched run of S2–S4's tests against dev; proved by the evidence above.
-- [ ] **5b · Sankar (owner) · re-run D1 as attempt 2 (N2).**
+- [x] **5b · Sankar (owner) · re-run D1 as attempt 2 (N2).**
   ```bash
   cd ~/Documents/pulsebay-command-centre                                  # the project folder
   git switch feat/00b-hosted-regression                                    # the 00b branch
@@ -812,3 +812,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Uncertain] intent.md line 38 still says the artifact "is kept about 30 days"; true at upload, planner may add the same parenthesis. Non-blocking.
   - **Flag for architecture.md** (no lock; also written as spec "Proposed architecture changes" item 6 and item 4's last bullet, for the orchestrator on `main` after merge, with Sankar's OK): Release & regression policy item 4 gains "'Re-run all jobs' deletes earlier attempts' artifacts; job logs, including the printed summary, are kept 90 days per attempt; any run cited as evidence has its summary copied into the repo (feature `evidence/` or `sdlc/releases/<Rn>/evidence/`) before it is re-run; failed runs are re-run with 'Re-run failed jobs'; the run page's job summary is not evidence." The decision-log row "evidence per run attempt" is reworded to match. `sdlc/releases/README.md` should gain the same "copy before re-running" line (00c or the R1a release prep; tester-checked file, so test first).
 - Next: orchestrator — copy the two D1 summaries per 5b (`cmp` each), commit `chore(sdlc):`, tick 5b, push; then builder 5d (any time before 11a) with verifier check; then 5c per the amended sequences (orchestrator branches, tester commit, Sankar's attempt 1, stop for the evidence copy, then `--failed`).
+
+#### orchestrator · 5b done · 2026-12-08
+- Copied the two D1 summaries into `evidence/` per the amended N2c: `D1-48089940294-attempt-1-summary.md` (sha256 9126d230…, from the 5a download) and `D1-48089940294-attempt-2-summary.md` (77c0e8d7…, from the 5b download). `cmp` identical to the sources; no `@`, `eyJ`, `sb_` or `supabase.co` in either.
+- 5b ticked under the amended proof (attempt-1 artifact no longer expected; job log 147560528602 + repo copy cite it).
+- Next: builder 5d (wording), then verifier; orchestrator + tester start 5c (P2).
