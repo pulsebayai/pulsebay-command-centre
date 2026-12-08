@@ -539,3 +539,11 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: PASS
 - Assumptions / open issues: [Certain] "191 ok lines before the error" in the plan/spec wording should read 190 (the migrations-twice line comes last); intent met. [Certain] grants.sql is statement-isolated; safe under ON_ERROR_STOP=0. G1 will show about 6 ERROR lines for 4 red checks (0 and 6a print two each); count by check. [Likely] checks 2, 3, 4a, 4b green in G1.
 - Next: orchestrator — create `proof/00b-grants-controls`; tester — `ON_ERROR_STOP=0` run.sh change there; G1.
+
+#### builder · step 2c · 2026-12-08
+- Read: `.claude/agents/sdlc-builder.md`; CLAUDE.md (product, architecture, roadmap); spec.md FR-1 (block, derivation, other `service_role` users); plan.md "Must not change", Migrations, "How every step runs", S2 2a–2e, latest session log (verifier 2b); `tests/grants.sql`, `tests/shim.sql` (read-only); grant/revoke lines of migrations 1–6.
+- Produced: `supabase/migrations/20261208000007_service_role_grants.sql`, extracted from spec.md FR-1 with the plan's awk (not retyped); the plan's byte-diff prints nothing. Commit 387aed2 (`build:`), migration file only.
+  - Loop (workspace): lint, typecheck, `npm test`, `test:hooks`, build all exit 0. `test:db` and `test:e2e` are [CI] only.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] the file is byte-identical to FR-1; no other migration and no test path touched. [Likely] grants.sql checks 0, 1, 5 and 6a turn green and 2, 3, 4, 6b stay green: FR-1 sets exactly the 15 pairs and two functions those checks list, clears the `postgres` defaults check 5 reads, and the existing migrations already keep `anon`/`authenticated` off every relation. [Uncertain] e2e sufficiency (AC-1 bullet 3) is proven only by the PR `e2e` job.
+- Next: orchestrator pushes; verifier — full step check (PR `db`, `e2e`, `all-green`; byte-diff; "Must not change").
