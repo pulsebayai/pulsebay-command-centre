@@ -832,3 +832,15 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done
 - Assumptions / open issues: [Certain] Attempt 1 leaves one scheduled all-locations monthly `dedicated_workstation` version with reason `E2E scheduled price <run id>-1`, created by the super fixture user. [Certain] On attempt 2 the N2b clean-up reason is `E2E cleanup <run id>-2`. [Likely] Serial mode: on attempt 1, "saved staff sign-in" in prices.spec.ts is skipped (one failure plus one skip); both pass on attempt 2. [Uncertain] Not run against dev here; the proof is the D2 dispatch.
 - Next: Sankar — P2 attempt 1; verifier checks it; orchestrator saves the summary; then `gh run rerun <id> --failed`.
+
+#### verifier · step 5d · 2026-12-08
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; plan.md 5d, "architect · 5b evidence blocker", "builder · step 5d"; commits 1e01853, 04ef89c, f6233cf; proof branch 76f7add against dfa978c; PR #12; CI run [48103303878](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48103303878) (headSha f6233cf).
+- Produced: nothing (read-only).
+  - **Scope:** 1e01853 = regression.yml (+2/−1) and README.md (+1/−1), no test paths; 04ef89c and f6233cf = plan.md only.
+  - **Wording:** exact-text `diff` of both replacements against plan lines 206–208 and 211: identical.
+  - **Local:** YAML parses (regression.yml, ci.yml); lint 0, typecheck 0, unit 18/18, hooks 405/405.
+  - **CI 48103303878:** full suite (changes, web, db, e2e, all-green, summary all success); db 202 passed plus the migrations-twice line; e2e 156 passed.
+  - **Proof branch:** only `web/e2e/specs/prices.spec.ts`, 4 added, 0 removed.
+- State: PASS
+- Assumptions / open issues: [Uncertain] The README says `--failed` "keeps" the earlier attempt's results; unproven until P2 records it. If not, the architect corrects the sentence (5c).
+- Next: Sankar — P2 attempt 1 on `proof/00b-rerun-leftover`; stop for the attempt-1 evidence copy before the `--failed` re-run.
