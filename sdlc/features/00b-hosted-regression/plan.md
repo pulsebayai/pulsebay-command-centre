@@ -200,7 +200,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   ```
   - **Verifier proof:** attempt 1 fails only on the P2 throw (from its downloaded evidence and job log); attempt 2's `prices.spec` passes, the tariff history shows reason `E2E cleanup <id>-2`, run scope ok, artifact `regression-evidence-dev-attempt-2`; the orchestrator commits attempt 2's summary as `…/evidence/P2-<run ID>-attempt-2-summary.md`. **Record, not a pass condition:** whether attempt 1's `regression-evidence-dev` is still listed after the `--failed` re-run (`gh api repos/pulsebayai/pulsebay-command-centre/actions/runs/<id>/artifacts`). If it is gone, log it for the architect (the README sentence from 5d is then corrected), but P2 still passes on the committed copy and the job log. Then `git push origin --delete proof/00b-rerun-leftover` (orchestrator).
   - Tests first: none new — exercises 3c's N2b clean-up against a real leftover.
-- [ ] **5d · builder · `build:` (wording only; added 2026-12-08 by the architect, spec FR-3 N2c).** Two sentences claim a re-run keeps attempt 1's results. Replace them exactly; change nothing else.
+- [x] **5d · builder · `build:` (wording only; added 2026-12-08 by the architect, spec FR-3 N2c).** Two sentences claim a re-run keeps attempt 1's results. Replace them exactly; change nothing else.
   - `.github/workflows/regression.yml`, the two comment lines above `- name: Upload regression evidence`, replaced by these three:
     ```yaml
           # FR-3 N2c: regression-evidence-dev on attempt 1, regression-evidence-dev-attempt-<n>
@@ -817,3 +817,11 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - Copied the two D1 summaries into `evidence/` per the amended N2c: `D1-48089940294-attempt-1-summary.md` (sha256 9126d230…, from the 5a download) and `D1-48089940294-attempt-2-summary.md` (77c0e8d7…, from the 5b download). `cmp` identical to the sources; no `@`, `eyJ`, `sb_` or `supabase.co` in either.
 - 5b ticked under the amended proof (attempt-1 artifact no longer expected; job log 147560528602 + repo copy cite it).
 - Next: builder 5d (wording), then verifier; orchestrator + tester start 5c (P2).
+
+#### builder · step 5d · 2026-12-08
+- Read: CLAUDE.md (and imports); plan.md 5d, "architect · 5b evidence blocker", "orchestrator · 5b done"; `.github/workflows/regression.yml` (upload step); `README.md` "## Nightly regression on dev".
+- Produced: 1e01853 `build: 00b S5d: re-run evidence wording (FR-3 N2c)` — `regression.yml`: the two comment lines above `- name: Upload regression evidence` replaced by the plan's three (indented 6 spaces, matching the step; the plan's code block's extra indent is the markdown list's); `README.md`: the "Each run keeps its results for 30 days" paragraph replaced by the plan's text verbatim. `git diff` touched only those lines (2 files, +3/−2). This tick and entry are in a separate `chore(sdlc):` commit.
+- Proof: YAML parses (PyYAML `safe_load`); lint 0, typecheck 0, unit 18/18, `test:hooks` 405/405 (repo-config upload cases green). Not pushed.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] wording only; no behaviour change. [Likely] if P2 (5c) shows `--failed` does not keep attempt 1's artifact, the README sentence "which keeps them" needs the architect's correction (as the architect's entry notes).
+- Next: verifier — full step check
