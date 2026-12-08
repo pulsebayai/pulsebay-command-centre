@@ -515,3 +515,15 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - Assumptions / open issues: [Likely] the fake's paging and tie-shuffle are first exercised in S8a. CI on these commits follows the push.
 - Next: tester — S2a.
 
+
+#### tester · step 2a · 2026-12-08
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md (product, architecture, roadmap); spec.md FR-1, FR-2, AC-1 Test strategy row and "AC-1 in detail"; `dev-fr9-step1.md`; this plan ("How every step runs", S2 2a–2d); `tests/shim.sql`, `run.sh`, `reset.sh`, `foundation.sql`, `settings.sql`, `leads.sql`, `db-junit.mjs`; migrations 1–6 (privilege sections, `audit_row`, relation and function lists).
+- Produced: `83e86d9`: `tests/shim.sql` (FR-2 lines byte-identical to the spec block, plus empty `supabase_migrations.schema_migrations`), `tests/grants.sql` (checks 0, 1, 2, 3, 4a, 4b, 5, 6a, 6b ×3 = 11 `ok` lines when green), `tests/run.sh` (loop gains `grants.sql` after `leads.sql`), spec "AC-1 in detail" 6a wording. `MIN_CHECKS` untouched. lint 0; `test:hooks` 371 (floor 300).
+- State: done
+- Assumptions / open issues:
+  - [Certain] Expected red: the PR `db` job stops at check 0 with `ERROR:  permission denied for table staff_users` after the 191 existing `ok` lines. Not run here (no Postgres); the SQL was self-reviewed only.
+  - [Certain] 6a deviates from the spec's earlier text: `set updated_at = now()` instead of `full_name = full_name`, because `audit_row()` returns early when old = new, so no audit row would ever appear and 6a would stay red after FR-1. Spec text updated (Test strategy is tester-owned).
+  - [Certain] `grants.sql` does not `\set ON_ERROR_STOP` (psql always defines it, so a default can't be detected); `run.sh` passes `-v ON_ERROR_STOP=1`, and G1 only has to pass 0 for this file. Work as `service_role` records its outcome with `set_config` and is checked by `_t` as `postgres`, because with the shim's function default `service_role` can't execute `_t`. 6b runs in `do` blocks that always end in an exception, so a write that got through (G2) is rolled back.
+  - [Likely] The shim changes no existing check: every function in migrations 1–6 has an explicit grant or revoke, all 22 relations are revoked/granted explicitly for `anon`/`authenticated`, and no existing check uses `service_role` or `anon`. If an existing check turns red: `Blocked - needs architect`.
+  - [Uncertain] none.
+- Next: verifier — confirm red for the expected reason in the PR `db` job (check 0, after 191 `ok`); then G1 (tester commits the `ON_ERROR_STOP=0` `run.sh` change on `proof/00b-grants-controls`).
