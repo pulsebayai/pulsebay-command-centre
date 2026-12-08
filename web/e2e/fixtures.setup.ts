@@ -3,28 +3,43 @@
 //
 // 1. guard() before any network call (refuses any host but the local stack, or
 //    dev with CI=true, and any fixture email not ending @example.test).
+// 1a. guardBuild() (spec 00b FR-3 N3): the built app (build-target.json in web/dist)
+//     points at the same Supabase origin; file reads only, still before any network call.
 // 1b. Record run start from the database (per-table latest creation time) for the
-//     run-scope teardown (fixtures/run-scope.teardown.ts); read-only.
+//     run-scope teardown (fixtures/run-scope.teardown.ts); read-only. The record also
+//     holds the step-2 snapshot (count, sha256, bootstrap list), which the teardown
+//     re-hashes at the end of the run (spec 00b AC-8).
 // 2. Snapshot every non-fixture staff_users row and the bootstrap_super_admins list.
+//    On E2E_TARGET=dev, regression@pulsebay.in (the hosted checks' sign-in account,
+//    spec 00b FR-5) must be among the non-fixture rows, so the hash covers it.
 // 3. Reset the fixture users (fixtures/reset.ts, steps 1-5).
 // 4. Snapshot again: the non-fixture rows are identical, and the bootstrap list
 //    keeps every existing entry in order (the reset may only append the super fixture).
 // 5. The fixtures are in their reset state.
 import { expect, test as setup } from "@playwright/test";
-import { guard } from "./fixtures/guard";
+import { buildDistDir, guard, guardBuild } from "./fixtures/guard";
 import { resetFixtures } from "./fixtures/reset";
 import { recordRunStart } from "./fixtures/run-scope.teardown";
 import { fixtureEmails, fixtureUsers, roleKeys } from "./fixtures/users";
 import { e2eTarget, serviceRoleKey, supabaseUrl } from "./helpers/env";
 import { fixtureState, protectedSnapshot, service } from "./helpers/service";
 
+// Spec 00b FR-5 / AC-8: the one real address, a non-fixture staff_users row on dev only.
+const REGRESSION_ACCOUNT = "regression@pulsebay.in";
+
 setup("reset the fixture users; nothing else changes", async () => {
-  e2eTarget();
+  const target = e2eTarget();
   const url = supabaseUrl();
   guard({ supabaseUrl: url, emails: fixtureEmails() });
-  await recordRunStart(service(), url);
+  guardBuild({ supabaseUrl: url, distDir: buildDistDir() });
 
   const before = await protectedSnapshot(service());
+  if (target === "dev") {
+    // A boolean, so a failure doesn't print the other staff emails into the report.
+    expect(before.nonFixtureEmails.includes(REGRESSION_ACCOUNT), `${REGRESSION_ACCOUNT} is a non-fixture staff_users row on dev`).toBe(true);
+  }
+  await recordRunStart(service(), url, before);
+
   await resetFixtures({ supabaseUrl: url, serviceRoleKey: serviceRoleKey() });
   const after = await protectedSnapshot(service());
 

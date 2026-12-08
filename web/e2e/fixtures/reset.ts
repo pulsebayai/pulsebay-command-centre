@@ -223,3 +223,31 @@ async function deleteFactors(db: Db, userId: string, email: string): Promise<voi
     if (del.error) fail(`deleting an MFA factor of ${email}`, del.error);
   }
 }
+
+// ── End-of-run re-hash (spec 00b, AC-8 bullet 2; Test strategy "AC-8 in detail") ──
+/** The protected snapshot fields (helpers/service.ts ProtectedSnapshot). */
+export type ProtectedState = { staffUsersHash: string; staffUsersCount: number; bootstrap: string[] };
+
+/**
+ * Pure. The protected rows at run start (stored in the run-start record) against now
+ * (re-hashed by the run-scope teardown). Returns when the non-fixture staff_users count
+ * and hash are the same and the bootstrap list keeps every entry at start, in order,
+ * with only the super fixture appended. Otherwise throws one line per problem.
+ */
+export function assertProtectedUnchanged(atStart: ProtectedState, now: ProtectedState, users: FixtureUsers = fixtureUsers): void {
+  const problems: string[] = [];
+  if (atStart.staffUsersCount !== now.staffUsersCount || atStart.staffUsersHash !== now.staffUsersHash) {
+    problems.push(
+      `staff_users (non-fixture): ${atStart.staffUsersCount} row(s) sha256 ${atStart.staffUsersHash} at run start, ` +
+        `now ${now.staffUsersCount} row(s) sha256 ${now.staffUsersHash}`,
+    );
+  }
+  const kept = now.bootstrap.length >= atStart.bootstrap.length && atStart.bootstrap.every((e, i) => now.bootstrap[i] === e);
+  const added = now.bootstrap.slice(atStart.bootstrap.length);
+  if (!kept || !added.every((e) => e === users.super.email)) {
+    problems.push(`settings.${BOOTSTRAP_KEY}: ${JSON.stringify(atStart.bootstrap)} at run start, now ${JSON.stringify(now.bootstrap)}`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`Protected rows changed during the run:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+  }
+}

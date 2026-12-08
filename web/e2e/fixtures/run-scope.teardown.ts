@@ -20,19 +20,29 @@
 //
 // It does nothing, and makes no network call, when it must not run:
 //   - E2E_TARGET is not local or dev (smoke, prod, unset);
-//   - this run recorded no run start (the fixtures project didn't run or was refused
-//     by the guard, e.g. `--project=guards`, `--project=smoke`, or guard.spec's child
-//     `--project=fixtures` run against the .invalid host);
-//   - the recorded run start belongs to another run id or another Supabase URL.
+//   - on local only: this run recorded no run start (the fixtures project didn't run or
+//     was refused by a guard, e.g. `--project=guards`, `--project=smoke`, or guard.spec's
+//     child `--project=fixtures` runs), or the recorded run start belongs to another run
+//     id or another Supabase URL.
+// On dev (spec 00b FR-3 "Run scope on dev", AC-3) a missing or foreign record is an
+// error, not a skip: it throws "Run scope: skipped on dev (…)", still with no network call.
+// runScopeDecision() is that decision as a pure function.
 // Otherwise guard() runs before any network call, and the service key stays in Node.
+//
+// End-of-run re-hash (spec 00b, AC-8 bullet 2): fixtures.setup.ts stores the protected
+// snapshot (non-fixture staff_users count and sha256, the bootstrap list) in the
+// run-start record; after the row check the teardown takes the snapshot again and
+// compares (fixtures/reset.ts assertProtectedUnchanged), so "unchanged by any run"
+// covers the whole run, not only the reset.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
-import { makeServiceClient } from "./reset";
+import { assertProtectedUnchanged, makeServiceClient, type ProtectedState } from "./reset";
 import { fixtureEmails } from "./users";
 import { runId } from "../helpers/run-tag";
+import { protectedSnapshot } from "../helpers/service";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const RUN_SCOPE_FILE = path.join(webDir, "test-results", "e2e", "run-scope.json");
@@ -55,6 +65,8 @@ export type RunStart = {
   supabaseUrl: string;
   /** Per table: the latest creation time before the reset, as the database returned it (null: the table was empty). */
   watermarks: Record<ScopedTable, string | null>;
+  /** The protected snapshot at run start (spec 00b AC-8), re-hashed by the teardown. */
+  protected?: ProtectedState;
 };
 
 const tables = Object.keys(SCOPED_TABLES) as ScopedTable[];
@@ -64,7 +76,7 @@ const tables = Object.keys(SCOPED_TABLES) as ScopedTable[];
  * database's own latest creation time per table and writes run-scope.json.
  * The timestamps are kept as the database's strings, so no precision is lost.
  */
-export async function recordRunStart(db: SupabaseClient, supabaseUrl: string): Promise<RunStart> {
+export async function recordRunStart(db: SupabaseClient, supabaseUrl: string, atStart?: ProtectedState): Promise<RunStart> {
   const watermarks = {} as Record<ScopedTable, string | null>;
   for (const table of tables) {
     const col = SCOPED_TABLES[table];
@@ -74,21 +86,25 @@ export async function recordRunStart(db: SupabaseClient, supabaseUrl: string): P
     watermarks[table] = row ? String(row[col]) : null;
   }
   const start: RunStart = { runId: runId(), supabaseUrl, watermarks };
+  if (atStart) {
+    // Only the three compared fields: no staff emails other than the bootstrap list go in the file.
+    start.protected = { staffUsersHash: atStart.staffUsersHash, staffUsersCount: atStart.staffUsersCount, bootstrap: [...atStart.bootstrap] };
+  }
   mkdirSync(path.dirname(RUN_SCOPE_FILE), { recursive: true });
   writeFileSync(RUN_SCOPE_FILE, JSON.stringify(start, null, 2) + "\n");
   return start;
 }
 
-function readRunStart(): RunStart | null {
+function readRunStart(recordPath: string = RUN_SCOPE_FILE): RunStart | null {
   let text: string;
   try {
-    text = readFileSync(RUN_SCOPE_FILE, "utf8");
+    text = readFileSync(recordPath, "utf8");
   } catch {
     return null;
   }
   const parsed = JSON.parse(text) as RunStart;
   if (!parsed || typeof parsed.runId !== "string" || typeof parsed.supabaseUrl !== "string" || !parsed.watermarks) {
-    throw new Error(`Run scope: ${RUN_SCOPE_FILE} is not a run-start record`);
+    throw new Error(`Run scope: ${recordPath} is not a run-start record`);
   }
   return parsed;
 }
@@ -175,19 +191,38 @@ export async function findOffenders(db: SupabaseClient, start: RunStart): Promis
   return { offenders, checked };
 }
 
-export default async function runScopeTeardown(): Promise<void> {
-  const target = process.env.E2E_TARGET;
+export const DEV_SKIP_MESSAGE = "Run scope: skipped on dev (the fixtures project recorded no run start for this run)";
+export const NO_RECORD_SKIP_MESSAGE = "Run scope: skipped (the fixtures project recorded no run start for this run)";
+
+export type RunScopeDecision = { run: true } | { run: false; message: string };
+
+/**
+ * Pure: whether the teardown checks rows. Throws DEV_SKIP_MESSAGE on dev when the record
+ * is missing or belongs to another run id or Supabase URL; elsewhere returns today's skip line.
+ */
+export function runScopeDecision(target: string | undefined, start: RunStart | null, id: string, supabaseUrl: string): RunScopeDecision {
   if (target !== "local" && target !== "dev") {
-    console.log(`Run scope: skipped (E2E_TARGET is ${target === undefined ? "unset" : JSON.stringify(target)}, not local or dev)`);
-    return;
+    return { run: false, message: `Run scope: skipped (E2E_TARGET is ${target === undefined ? "unset" : JSON.stringify(target)}, not local or dev)` };
   }
-  const start = readRunStart();
+  if (!start || start.runId !== id || start.supabaseUrl !== supabaseUrl) {
+    if (target === "dev") throw new Error(DEV_SKIP_MESSAGE);
+    return { run: false, message: NO_RECORD_SKIP_MESSAGE };
+  }
+  return { run: true };
+}
+
+/** Playwright calls this with its config (no recordPath); guard.spec passes a temp record path. */
+export default async function runScopeTeardown(opts?: { recordPath?: string }): Promise<void> {
+  const target = process.env.E2E_TARGET;
   const url = (process.env.E2E_SUPABASE_URL ?? "").replace(/\/+$/, "");
   const id = runId();
-  if (!start || start.runId !== id || start.supabaseUrl !== url) {
-    console.log("Run scope: skipped (the fixtures project recorded no run start for this run)");
+  const start = target === "local" || target === "dev" ? readRunStart(opts?.recordPath ?? RUN_SCOPE_FILE) : null;
+  const decision = runScopeDecision(target, start, id, url);
+  if (!decision.run) {
+    console.log(decision.message);
     return;
   }
+  if (!start) throw new Error("Run scope: unreachable (no run-start record after the decision)");
 
   // Guard first: no client, no fetch before this line.
   guard({ supabaseUrl: url, emails: fixtureEmails() });
@@ -196,11 +231,27 @@ export default async function runScopeTeardown(): Promise<void> {
   const db = makeServiceClient(url, key);
 
   const { offenders, checked } = await findOffenders(db, start);
+  const failures: string[] = [];
   if (offenders.length > 0) {
-    throw new Error(
+    failures.push(
       `Run scope: ${offenders.length} row(s) created since run start are not fixture or run-tagged (run id ${id}):\n` +
         offenders.map((o) => `  ${o}`).join("\n"),
     );
+  } else {
+    console.log(`Run scope: ok, ${checked} row(s) created since run start, all fixture or run-tagged (run id ${id})`);
   }
-  console.log(`Run scope: ok, ${checked} row(s) created since run start, all fixture or run-tagged (run id ${id})`);
+
+  // End-of-run re-hash (AC-8): the protected rows are what they were at run start.
+  if (!start.protected) {
+    failures.push(`Run scope: ${opts?.recordPath ?? RUN_SCOPE_FILE} has no protected snapshot, so the end-of-run re-hash can't run`);
+  } else {
+    const now = await protectedSnapshot(db);
+    try {
+      assertProtectedUnchanged(start.protected, now);
+      console.log(`Protected rows: unchanged since run start (${now.staffUsersCount} non-fixture staff_users row(s), sha256 ${now.staffUsersHash}; bootstrap list kept)`);
+    } catch (e) {
+      failures.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (failures.length > 0) throw new Error(failures.join("\n"));
 }

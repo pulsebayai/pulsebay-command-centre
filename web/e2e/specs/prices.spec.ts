@@ -8,12 +8,24 @@
 // asks again (FR-5 "Fresh code"). The current version must be identical in every
 // column before and after. Strings are copied from web/src/staff/settings/
 // {SettingsPage,Tariffs}.tsx and staff/auth/Reverify.tsx; text checks are exact.
+//
+// Leftover clean-up (spec 00b FR-3 N2b; added lines only, no assertion changed): before
+// `before` is read, the scheduled all-locations monthly versions (effective_from > today)
+// are read with the service key and classified (helpers/scheduled-prices.ts). Any row
+// that is not a fixture user's "E2E scheduled price …" fails the test, naming its id,
+// start date and reason; a real scheduled price is never cancelled. Each leftover from
+// an earlier failed attempt is cancelled through the UI, latest first (History → reason
+// "E2E cleanup <run id>" → "Cancel this scheduled price" → code), in its own browser
+// context with its own page clock, so the journey below starts exactly as before.
+// The Scheduled row is also checked by this run's reason.
 import { expect, test, type Page } from "@playwright/test";
 import { authFile, roleTotp } from "../helpers/auth-files";
 import { installClock, makeCodeStale } from "../helpers/clock";
 import { pageFmtDate, pageRupees } from "../helpers/page-format";
 import { addDays, runId, todayIST } from "../helpers/run-tag";
 import { service } from "../helpers/service";
+import { classifyScheduled, type ScheduledRow } from "../helpers/scheduled-prices";
+import { fixtureEmails } from "../fixtures/users";
 
 test.describe.configure({ mode: "serial" });
 
@@ -61,6 +73,54 @@ async function currentVersion(): Promise<TariffRow> {
   return res.data![0] as TariffRow;
 }
 
+const cleanupReason = `E2E cleanup ${runId()}`;
+
+/** The scheduled all-locations monthly versions (effective_from > today), classified. */
+async function scheduledVersions(): Promise<ReturnType<typeof classifyScheduled>> {
+  const rows = await service().from("tariffs").select("id, effective_from, reason, created_by")
+    .eq("service_code", SERVICE.code).is("location_id", null).eq("unit", "month")
+    .gt("effective_from", todayIST()).order("effective_from", { ascending: false });
+  expect(rows.status, "the service read answers 200").toBe(200);
+  const fx = await service().from("staff_users").select("user_id").in("email", fixtureEmails());
+  expect(fx.status, "the service read answers 200").toBe(200);
+  return classifyScheduled((rows.data ?? []) as ScheduledRow[], new Set((fx.data ?? []).map((r) => String(r.user_id))));
+}
+
+/** N2b: cancels one leftover scheduled version through the UI, in a fresh context and page clock. */
+async function cancelLeftover(page: Page, leftover: ScheduledRow): Promise<void> {
+  const browser = page.context().browser();
+  if (!browser) throw new Error("N2b clean-up: the page has no browser to open a clean-up context");
+  const projectUse = test.info().project.use;
+  const context = await browser.newContext({ storageState: authFile("super"), baseURL: projectUse.baseURL, viewport: projectUse.viewport });
+  try {
+    const p = await context.newPage();
+    await installClock(p);
+    await p.goto("/settings/tariffs");
+    await expect(p.getByRole("heading", { level: 1, name: T.settingsTitle, exact: true })).toBeVisible();
+    const row = serviceRow(p);
+    await expect(row).toHaveCount(1);
+    await row.getByRole("button", { name: T.history, exact: true }).click();
+    const history = dialog(p, T.historySheet);
+    await expect(history).toBeVisible();
+    const target = history.getByRole("listitem")
+      .filter({ has: p.getByText(T.allLocations, { exact: true }) })
+      .filter({ has: p.getByText(T.scheduled, { exact: true }) })
+      .filter({ hasText: `${await pageFmtDate(p, leftover.effective_from)} – no end date · ${leftover.reason}` });
+    await expect(target).toHaveCount(1);
+    await history.getByLabel(/^Reason \(for ending or cancelling\)/).fill(cleanupReason);
+    await makeCodeStale(p);
+    await target.getByRole("button", { name: T.cancelScheduled, exact: true }).click();
+    await confirmWithCode(p);
+    await expect(p.getByText(T.cancelled, { exact: true })).toBeVisible();
+    await expect(target).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+  const gone = await service().from("tariffs").select("id").eq("id", leftover.id);
+  expect(gone.status, "the service read answers 200").toBe(200);
+  expect(gone.data, `the leftover scheduled version ${leftover.id} is gone`).toEqual([]);
+}
+
 async function confirmWithCode(page: Page): Promise<void> {
   const confirm = dialog(page, T.confirmSheet);
   await expect(confirm).toBeVisible();
@@ -73,6 +133,13 @@ test.describe("saved super sign-in", () => {
   test.use({ storageState: authFile("super") });
 
   test("scheduling a price 10 years ahead and cancelling it both ask for the code; the current version is unchanged", async ({ page }) => {
+    // N2b: foreign scheduled versions fail here; leftovers are cancelled, latest first.
+    const found = await scheduledVersions();
+    expect(found.foreign, "scheduled versions that are not this suite's leftovers (never cancelled)").toEqual([]);
+    if (found.leftovers.length > 0) test.setTimeout(test.info().timeout + found.leftovers.length * 60_000);
+    for (const leftover of found.leftovers) await cancelLeftover(page, leftover);
+    expect(await scheduledVersions(), "no scheduled version left before the journey").toEqual({ leftovers: [], foreign: [] });
+
     const before = await currentVersion();
     const startsOn = addDays(todayIST(), 3650);
 
@@ -116,6 +183,7 @@ test.describe("saved super sign-in", () => {
     const scheduledRow = allLocations.filter({ has: page.getByText(T.scheduled, { exact: true }) });
     const currentRow = allLocations.filter({ has: page.getByText(T.current, { exact: true }) });
     await expect(scheduledRow).toHaveCount(1);
+    await expect(scheduledRow.filter({ hasText: scheduleReason }), "the Scheduled row is this run's").toHaveCount(1);
     await expect(scheduledRow.getByText(newPrice, { exact: true })).toBeVisible();
     await expect(scheduledRow).toContainText(`${await pageFmtDate(page, startsOn)} – no end date · ${scheduleReason}`);
     await expect(currentRow).toHaveCount(1);

@@ -602,6 +602,8 @@ test.describe("child runs refuse a mismatched build before any network call (N3,
         const output = `${child.stdout}\n${child.stderr}\n${readIfExists(path.join(outDir, "results.json")) ?? ""}`;
         expect(child.status, output.slice(0, 4000)).not.toBe(0);
         expect(output).toContain(BUILD_REFUSED.trimEnd());
+        // 00b S3c (verifier 3b note): the refusal came before any network call, so no fetch failed.
+        expect(output).not.toContain("fetch failed");
         // Nothing ran: no test passed (smoke opened no page; fixtures reset nothing) ...
         const report = JSON.parse(readFileSync(path.join(outDir, "results.json"), "utf8")) as { stats: { expected: number } };
         expect(report.stats.expected, "tests that passed in the child run").toBe(0);
@@ -611,6 +613,40 @@ test.describe("child runs refuse a mismatched build before any network call (N3,
         rmSync(distDir, { recursive: true, force: true });
         rmSync(outDir, { recursive: true, force: true });
       }
+    });
+  }
+});
+
+// ── 00b S3c: E2E_DIST_DIR is a local-only test override (verifier 3b confinement). The
+// build guard reads web/dist unless E2E_TARGET=local and CI and GITHUB_ACTIONS are both
+// unset (or empty); tests/hooks/repo-config.test.mjs checks no workflow sets it.
+test.describe("buildDistDir: E2E_DIST_DIR only on a local, non-CI run (N3)", () => {
+  const WEB_DIST = path.join(webDir, "dist");
+  const OTHER = path.join(os.tmpdir(), "cc-other-dist");
+  const buildDistDir = guardModule.buildDistDir;
+
+  test("no override: web/dist", () => {
+    expect(buildDistDir({ E2E_TARGET: "local" })).toBe(WEB_DIST);
+  });
+
+  test("local, CI and GITHUB_ACTIONS unset: the override", () => {
+    expect(buildDistDir({ E2E_DIST_DIR: OTHER, E2E_TARGET: "local" })).toBe(OTHER);
+  });
+
+  test("local, CI and GITHUB_ACTIONS empty (guard.spec's child run): the override", () => {
+    expect(buildDistDir({ E2E_DIST_DIR: OTHER, E2E_TARGET: "local", CI: "", GITHUB_ACTIONS: "" })).toBe(OTHER);
+  });
+
+  const ignored: Array<{ name: string; env: Record<string, string> }> = [
+    { name: "CI=true", env: { E2E_TARGET: "local", CI: "true" } },
+    { name: "GITHUB_ACTIONS=true with CI empty", env: { E2E_TARGET: "local", CI: "", GITHUB_ACTIONS: "true" } },
+    { name: "E2E_TARGET=dev", env: { E2E_TARGET: "dev" } },
+    { name: "E2E_TARGET unset", env: {} },
+    { name: "E2E_TARGET=prod", env: { E2E_TARGET: "prod" } },
+  ];
+  for (const c of ignored) {
+    test(`${c.name}: web/dist, the override ignored`, () => {
+      expect(buildDistDir({ ...c.env, E2E_DIST_DIR: OTHER })).toBe(WEB_DIST);
     });
   }
 });

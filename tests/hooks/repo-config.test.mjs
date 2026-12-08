@@ -548,3 +548,23 @@ describe('Stage 5 N9 test:hooks enforces a minimum test count', () => {
     assert.ok(Number(m[1]) >= 300, `floor ${m[1]} is below 300`);
   });
 });
+
+describe('00b FR-3 N3 E2E_DIST_DIR is a local-only test override', () => {
+  // guard.spec's child runs point the build guard at a temp build-target.json through
+  // E2E_DIST_DIR. fixtures/guard.ts and smoke.spec.ts honour it only when E2E_TARGET=local
+  // and CI and GITHUB_ACTIONS are unset; no workflow or npm script may set it, so a real
+  // run always checks the web/dist the preview serves (verifier 00b step 3b).
+  test('no file in .github/workflows and no web/package.json script mentions E2E_DIST_DIR', () => {
+    const hits = [];
+    for (const f of workflowFiles()) {
+      readRepoFile(join(WORKFLOW_DIR, f)).split(/\r?\n/).forEach((l, i) => {
+        if (l.includes('E2E_DIST_DIR')) hits.push(`${WORKFLOW_DIR}/${f}:${i + 1}`);
+      });
+    }
+    const scripts = JSON.parse(readRepoFile(join('web', 'package.json'))).scripts ?? {};
+    for (const [name, cmd] of Object.entries(scripts)) {
+      if (String(cmd).includes('E2E_DIST_DIR')) hits.push(`web/package.json scripts.${name}`);
+    }
+    assert.deepStrictEqual(hits, [], `E2E_DIST_DIR is set outside the test files: ${hits.join('; ')}`);
+  });
+});

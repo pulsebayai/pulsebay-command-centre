@@ -30,6 +30,9 @@ export type ProtectedSnapshot = {
   staffUsersCount: number;
   /** settings.bootstrap_super_admins, in order. */
   bootstrap: string[];
+  /** The non-fixture staff_users emails, lower-case, sorted (spec 00b: the dev setup checks
+   * regression@pulsebay.in is among them). Kept in memory only; never written to the record. */
+  nonFixtureEmails: string[];
 };
 
 /** What the reset must never change: every non-fixture staff_users row and the bootstrap list. */
@@ -44,7 +47,12 @@ export async function protectedSnapshot(db: SupabaseClient = service()): Promise
     if (!data || data.length < size) break;
   }
   const others = rows.filter((r) => !fixtures.has(String(r.email).toLowerCase()));
-  return { staffUsersHash: sha256(others), staffUsersCount: others.length, bootstrap: await readBootstrap(db) };
+  return {
+    staffUsersHash: sha256(others),
+    staffUsersCount: others.length,
+    bootstrap: await readBootstrap(db),
+    nonFixtureEmails: others.map((r) => String(r.email).toLowerCase()).sort(),
+  };
 }
 
 export type FixtureState = {

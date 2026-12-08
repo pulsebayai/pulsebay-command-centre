@@ -30,7 +30,7 @@ const chromium = {
 
 const SETUP_TIMEOUT = 90_000;
 
-// Fix E2E_RUN_ID (GITHUB_RUN_ID, or local-<epoch>) once in the runner process, so
+// Fix E2E_RUN_ID (<GITHUB_RUN_ID>-<attempt>, or local-<epoch>) once in the runner process, so
 // the workers inherit it and the run-scope teardown checks the same run tag.
 runId();
 
