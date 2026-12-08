@@ -593,3 +593,19 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - Read-only query 1 afterwards (recorded in `dev-fr9-step1.md`): service_role holds exactly the 15 FR-1 pairs and nothing else (no MAINTAIN/TRUNCATE/REFERENCES/TRIGGER); authenticated SELECT on all 22 relations; anon nothing. Matches the 2f proof line. Parity row 3 confirms later (S6).
 - Next: tester S3a.
 
+
+#### tester · step 3a · 2026-12-08
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md (product, architecture, roadmap); spec.md FR-3 (N2a, N2b, N3, run scope on dev), AC-3, AC-8, Test strategy rows 2, 3, 8 and "AC-2 and N2", "AC-3", "AC-8 in detail"; this plan ("How every step runs", S3 3a–3e, latest log); `web/e2e/playwright.config.ts`, `fixtures/{guard,guard.spec,reset,run-scope.teardown,users}.ts`, `fixtures.setup.ts`, `helpers/{run-tag,service,env}.ts`, `smoke/smoke.spec.ts`, `specs/prices.spec.ts` (reasons only), `tests/tools/build-target.test.mjs`, `web/vite.config.ts`, `web/src/shared/supabase.ts` (read-only).
+- Produced: `a521bd8`: new `web/e2e/guards/run-tag.spec.ts` (18 cases) and `guards/scheduled-prices.spec.ts` (9); new `describe` blocks in `fixtures/guard.spec.ts` (38: `guardBuild` 15, run-scope decision 10, teardown with a record path 3, end-of-run re-hash 8, child runs 2; existing cases and assertions untouched, two namespace imports added); N3 block in `tests/tools/build-target.test.mjs` (6); `guards` `testMatch` widened to `guards/*.spec.ts`.
+  - Lint 0, typecheck 0.
+  - `--project=guards`: **87 tests, 33 passed, 54 failed** = 22 existing guard cases green, 11 characterization green (teardown local skip 1, run-tag 3, `isRunTagged` 7), 54 red for the reasons in the commit body (`… is not a function`, `Cannot find module …/helpers/scheduled-prices.ts`, `expected "123-2" got "123"`, child output lacks `E2E guard refused: the built app points at`). No syntax or compile error.
+  - `test:hooks`: **377 tests, 372 passed, 5 failed** (the 5 N3 cases, `ENOENT …/build-target.json`); S1b's 4 cases green; "each N3 build exits 0" green by design (plugin must never throw). Floor 300 not reached as an issue (the run stops on the 5 reds before min-tests).
+  - Every refusal case (guardBuild, dev decision, dev teardown) asserts 0 fetch calls.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Interfaces fixed in the test headers for 3c: `guardBuild({ supabaseUrl, distDir })`, all refusals prefixed `E2E guard refused: the built app points at ` (incl. missing file and `E2E_BASE_URL` set); `runScopeDecision(target, start, runId, supabaseUrl)` → `{ run: true } | { run: false, message }`, default export takes `{ recordPath? }`; `assertProtectedUnchanged(atStart, now)` in `reset.ts` with exact messages; `classifyScheduled(rows, fixtureIds)` → `{ leftovers (latest first), foreign: ["tariffs id=… effective_from=… reason=<JSON>"] }`.
+  - [Certain] Test-only override `E2E_DIST_DIR` (default `web/dist`) for `guardBuild` in `fixtures.setup.ts` and for smoke, so the child runs use a temp build and never touch `web/dist`. Not in the spec text; tester-owned files only. Architect may want it noted in FR-3 N3.
+  - [Certain] For 3d (builder): write `build-target.json` into the configured `outDir`; empty `VITE_APP_ENV` → `"dev"` (matches `APP_ENV`'s `|| "dev"`); the test passes "unset" as `""` because vite gives process env priority over `web/.env.local`.
+  - [Likely] Child runs need `web/dist` for the config's preview server (CI="" so a running one is reused); the loop and CI build first. The smoke child is red here partly because the workspace has no Playwright Chrome; it turns green from a load-time refusal, which needs no browser. Port 9 is closed, so the red child runs reach no Supabase.
+  - [Uncertain] none.
+- Next: verifier — confirm red for the expected reason (3b): the two commands above, counts 87/33/54 and 377/372/5.
