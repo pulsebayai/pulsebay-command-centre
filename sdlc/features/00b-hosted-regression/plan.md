@@ -484,3 +484,22 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - Correction to 0b step 3: Command Centre sends **no invite email**. An invite becomes an account only when a super admin clicks **Create account** on Team (the `admin` function's `create_account`, `email_confirm: true`); the first email is the sign-in code. README/FR-9 wording should say this (builder, S4).
 - Next: orchestrator 0a (push, draft PR), then tester 1a and 1b.
 
+
+#### tester · steps 1a–1b · 2026-12-08
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md (product, architecture, roadmap); spec.md Test strategy, "AC-6 in detail" and FR-10; this plan ("How every step runs", S1, S6a–6c, S9a, Proof of done, the last two session-log entries); `web/src/staff/leads/data.ts`, `web/src/shared/supabase.ts`, `web/vite.config.ts`, `web/vitest.config.ts`, `web/package.json`; existing tests `web/src/shared/ui.test.tsx`, `tests/tools/regression-summary.test.mjs`.
+- Produced:
+  - 1a `0b48040`: `web/src/staff/leads/data.test.ts`, 4 characterization cases on the fake PostgREST (select=*, next_followup asc nulls last, error message, query key `["leads"]`). `npm test`: 2 files, 18 passed.
+  - 1b `bf8a897`: `tests/tools/build-target.test.mjs`, 4 characterization cases (build exits 0; one `supabase-*.js` and one `vendor-*.js` referenced from `index.html`; URL inlined in a JS asset; anon key only in JS assets). `npm run test:hooks`: 371 passed (floor 300).
+  - Gate items (a) and (b) `666ba05`: plan 6a/6b/6c/9a and Proof of done AC-4 carry the `playwright-projects` "`hosted` only on dev" case in 6a; spec AC-6 Test strategy row no longer mentions a pre-paging "list truncated" dispatch.
+  - lint 0, `tsc -b` 0, `tsc -p e2e/tsconfig.json` 0.
+- Non-vacuity, pre-checked by the tester in a throwaway worktree (scratchpad, `node_modules` symlinked, removed afterwards). The verifier repeats these:
+  - `ascending: true` → `false`: only the order case fails.
+  - `must(...)` removed (the result cast to `Lead[]`): the error case and the order case both fail. The order case fails because `data` becomes the response object.
+  - `build.rollupOptions.manualChunks` (the whole `build` block) deleted: only the chunk case fails. Vite 8 (rolldown) still honours `rollupOptions.output.manualChunks`, and today's `index.html` references both chunks as `modulepreload`.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Both files are green on today's code. No source, config or existing test was touched.
+  - [Likely] The fake's paging features (offset/limit, Range, 1,000 cap, `[]` past the end, tie shuffling that differs per request for a one-key order and is stable for the two-key order, in-flight count) were checked once in a scratch case that was not committed. The S8a paging cases exercise them for real.
+  - [Likely] Plan Risks line "Speed rows on dev never shown red for truncation" (planner's text) now describes a spec row that no longer exists. It is harmless and left for the planner.
+  - [Uncertain] none.
+- Next: verifier — confirm 1a and 1b are green and run the three mutations above (each should be red for the stated case) · orchestrator — tick 1a/1b.
