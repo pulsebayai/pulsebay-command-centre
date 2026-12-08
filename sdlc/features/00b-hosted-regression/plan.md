@@ -844,3 +844,20 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: PASS
 - Assumptions / open issues: [Uncertain] The README says `--failed` "keeps" the earlier attempt's results; unproven until P2 records it. If not, the architect corrects the sentence (5c).
 - Next: Sankar — P2 attempt 1 on `proof/00b-rerun-leftover`; stop for the attempt-1 evidence copy before the `--failed` re-run.
+
+#### verifier · step 5c P2 attempt 1 · 2026-12-08
+- Read: CLAUDE.md (and imports); plan.md 5c (as amended), "architect · 5b evidence blocker", "tester · step 5c P2 throw"; spec.md FR-3 N2a/N2b/N2c and "AC-2 and N2 in detail" (P2); run [48104539320](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48104539320) via REST (attempt 1, job 147612592431 and its log); artifact `regression-evidence-dev` (ID 16187748578); commit 76f7add.
+- Produced: nothing (read-only). Counts: guards 123, fixtures 1, auth 3, e2e 21 passed + 1 failed + 1 skipped, smoke 6. Total 154 passed, 1 failed (P2 throw), 1 did not run (serial), 0 flaky.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] The only failure is `prices.spec.ts:135`, "P2: deliberate stop after scheduling", at the E2E tests step; the only skip is `prices.spec.ts:216` (serial mode). Setup, build, summary and upload steps succeeded.
+  - [Certain] Hash unchanged (sha256 f9eecffd…db63). "Run scope: ok, 8 row(s) … (run id 48104539320-1)".
+  - [Certain] Leftover reason `E2E scheduled price 48104539320-1`, scheduled from 5 Dec 2036 (report error context and trace). No `E2E cleanup` text anywhere.
+  - [Certain] summary.md (sha256 f88d6746…49e9) has 0 addresses, `eyJ`, `sb_` or `supabase.co`, and matches the job log.
+  - [Certain] Artifact ID 16187748578, expires_at 2027-01-07T16:23:45Z.
+  - [Uncertain] Whether `--failed` keeps artifact 16187748578; recorded in the attempt-2 check.
+- Next: orchestrator — commit the attempt-1 summary; Sankar — `gh run rerun 48104539320 --failed`.
+
+#### orchestrator · P2 attempt-1 evidence saved · 2026-12-08
+- `evidence/P2-48104539320-attempt-1-summary.md` committed; `cmp` identical to the download, sha256 f88d6746…, no `@`, `eyJ`, `sb_` or `supabase.co`.
+- Next: Sankar — `gh run rerun 48104539320 --failed`; then verifier — attempt-2 check, including whether artifact 16187748578 is still listed.
