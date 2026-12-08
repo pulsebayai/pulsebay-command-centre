@@ -1,5 +1,338 @@
 # Plan: Hosted regression on dev (00b)
-Spec: ./spec.md · Status: stub (the planner fills this at Stage 3a)
+Spec: ./spec.md · Intent: ./intent.md · Status: draft (sdlc-planner, Stage 3a, 2026-12-08) · Schema lock: 00b (`20261208000007_service_role_grants.sql` only)
+
+## Files that change
+| Path | New/mod | Why | Owner |
+|---|---|---|---|
+| `supabase/migrations/20261208000007_service_role_grants.sql` | new | FR-1, exact text; the only migration in 00b | builder |
+| `web/vite.config.ts` | mod | FR-3 N3: inline plugin writes `dist/build-target.json` (origin only) | builder |
+| `web/src/staff/leads/data.ts` | mod (`useLeads` only) | FR-10 paging, D2 = a | builder |
+| `.github/workflows/regression.yml` | mod | FR-7 (schedule, inputs, concurrency, timeout, deliberate-failure step, reference stack, parity step, `--hosted-row` names) and FR-3 N2c (artifact per attempt) | builder |
+| `scripts/regression-summary.mjs` | mod | FR-8 `--hosted-row`, hosted section, `- Run attempt: <n>` | builder |
+| `README.md` | mod | FR-9 owner steps, the nightly, failure emails, `parity_reader` and its password rotation, "who gets scheduled-run emails" | builder |
+| `tests/shim.sql` | mod | FR-2 hosted default privileges (exact lines), empty `supabase_migrations.schema_migrations` | tester |
+| `tests/grants.sql` | new | FR-2 checks 0–6 | tester |
+| `tests/run.sh` | mod | run `grants.sql` after `leads.sql`; the parity manifest line (runs the manifest twice) | tester |
+| `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/{pass,short}.txt` | mod | `MIN_CHECKS` to the new floor; `pass.txt` re-captured from a green CI log; `short.txt` = floor − 1 (Sankar-approved; assertions unchanged) | tester |
+| `tests/parity/manifest.sql` | new | FR-4 line format, read-only catalog query | tester |
+| `tests/tools/build-target.test.mjs` | new | vite characterization (S1) + N3 `build-target.json` cases | tester |
+| `tests/tools/regression-summary.test.mjs`, `tests/tools/fixtures/summary/*` | mod / new samples | FR-8 cases | tester |
+| `tests/hooks/repo-config.test.mjs` | mod | AC-7 workflow cases (FR-7) | tester |
+| `tests/tools/playwright-projects.test.mjs`, `tests/tools/fixture-hygiene.test.mjs` | new | project list per target; 11 titles = 11 workflow names; fixture hygiene policy | tester |
+| `web/src/staff/leads/data.test.ts` | new | `useLeads` characterization (S1), then FR-10 paging cases (S8) | tester |
+| `web/e2e/playwright.config.ts` | mod | `guards` widened to `guards/*.spec.ts`; `speed-data` and `hosted` only when `E2E_TARGET=dev`; `globalTimeout` 25 min on dev | tester |
+| `web/e2e/helpers/run-tag.ts` | mod | N2a `runId()` with attempt | tester |
+| `web/e2e/helpers/{scheduled-prices,parity,hosted-checks,speed}.ts` | new | pure helpers (N2b, FR-4, FR-5, FR-6) | tester |
+| `web/e2e/guards/{run-tag,scheduled-prices,parity,hosted-checks,speed}.spec.ts` | new | Node-only cases in project `guards`, every PR | tester |
+| `web/e2e/fixtures/{guard,guard.spec,users,reset,run-scope.teardown}.ts`, `web/e2e/fixtures.setup.ts` | mod | N3 `guardBuild`; run scope on dev; end-of-run re-hash; `regression@pulsebay.in` in the dev snapshot; `e2e-speed` fixture and speed-lead rule | tester |
+| `web/e2e/fixtures/hosted/*.json` | new | synthetic recorded responses (FR-5) | tester |
+| `web/e2e/smoke/smoke.spec.ts` | mod | N3 origin from `build-target.json` | tester |
+| `web/e2e/specs/prices.spec.ts` | mod (additions only) | N2b leftover clean-up before `before`; `Scheduled` row filtered by this run's reason | tester |
+| `web/e2e/hosted/{parity,hosted,speed}.spec.ts`, `web/e2e/speed/speed-data.setup.ts` | new | FR-4, FR-5, FR-6 | tester |
+| `sdlc/features/00b-hosted-regression/plan.md` | mod | ticks, session log, evidence | orchestrator (planner wrote it) |
+
+**Not on this branch (never merged, each deleted after its proof):**
+- `proof/00b-grants-controls` (S2b and S2f; draft PR against the feature branch so `ci.yml` runs; tester commits only): run G1, `tests/run.sh` with `ON_ERROR_STOP` off for `grants.sql`, lists the exact pre-FR-1 reds; run G2, after FR-1, a `tests/zz-neg-controls.sql` run before `grants.sql` with the four negative-control grants. **This third proof branch is added by the planner** because the Test strategy requires "a never-merged CI run of a copy" and the workspace has no Postgres.
+- `proof/00b-rerun-leftover` (S5c, P2; tester commit only; dispatched, no PR).
+- `proof/00b-parity-hosted` (S10, P1; builder commits for the migration-file plant and the reference-side step, tester commits for the hosted and speed plants; dispatched, no PR). **Sankar never runs `supabase db push` from it.**
+
+**Must not change all feature long** (verifier, every step):
+```bash
+git diff --name-only main...HEAD -- tests/foundation.sql tests/settings.sql tests/leads.sql .claude/hooks .github/workflows/ci.yml supabase/config.toml supabase/seed.sql supabase/functions
+# prints nothing
+git diff --name-only main...HEAD -- supabase/migrations
+# prints only supabase/migrations/20261208000007_service_role_grants.sql (from S2c)
+git diff --name-only main...HEAD -- web/src | grep -vE '\.test\.tsx?$'
+# prints only web/src/staff/leads/data.ts (from S8c)
+```
+
+## Migrations
+Exactly one, under the 00b schema lock (roadmap PR #11 on `main`; S0a brings it onto this branch):
+- **`supabase/migrations/20261208000007_service_role_grants.sql`**: the FR-1 text byte for byte, whatever the build date. Privileges only: revokes all from `service_role` in `public`, grants the 15 table pairs and EXECUTE on the two invite functions, revokes sequence privileges from `anon`/`authenticated`, and clears `postgres`'s default privileges in `public` for the three API roles. One transaction, idempotent, runs twice in `tests/run.sh`.
+- **No other migration.** `20261208000008_parity_manifest.sql` (option A) is rejected (D1 = B) and must not be written, even if the pooler connection fails. The P1 plant file `20991231000099_parity_proof.sql` lives only on the never-merged proof branch.
+- **Owner action:** Sankar runs `supabase db push --remote` on dev **after** the S2e review (FR-9 step 2). From that moment the file can never be edited; any correction is a new migration (see Risks).
+
+## Steps
+**How every step runs.** Tester writes the failing test(s) and commits `test:` (expected reason in the commit body) → verifier confirms they fail for that reason → builder implements and commits `build:` → verifier runs the loop plus the diff-scope checks (only the step's files; builder touched no test path; tester touched no source; the "Must not change" commands above) → orchestrator ticks the box and commits the log as `chore(sdlc):`. Max 3 builder fix attempts per step, then `Blocked - needs <role>`. Where a helper is a test path (`web/e2e/**`), the tester writes it in a separate, later `test:` commit after the verifier's red check, as in 00a 4b/4c and 7b/7c.
+- **Loop (workspace).** `cd web && npm run lint && npm run typecheck && npm test && npm run test:hooks && npm run build`, plus `npx playwright test -c e2e/playwright.config.ts --project=guards` (Node only, no browser), plus `npm run test:smoke` with the dummy `VITE_*` values where the workspace has Chrome. **`npm run test:db` and `npm run test:e2e` are [CI] only:** this workspace has no Postgres (no `psql`/`pg_ctl`, checked 2026-12-08) and no Docker, and nothing may be installed outside the project. So every DB check result comes from the PR `db` job.
+- **CI proof** ([CI]). The orchestrator pushes after **each** commit of a [CI] step, the tester's red commit included, and waits for the run to finish (`gh run watch <id>`) before the next push, because `ci.yml` cancels in-progress PR runs. The verifier reads `gh run list -w ci.yml -b feat/00b-hosted-regression -L 1 --json databaseId,conclusion,headSha`, `gh run view <id> --json jobs`, `gh run view <id> --log-failed`, and `gh run download <id> -n ci-summary`.
+- **Hosted proof** ([hosted]). A dispatched `regression.yml` run against dev, started by **Sankar** (the workspace can't reach Supabase and the dispatches are his). `main` already holds the 00a `regression.yml`, so `--ref <branch>` runs that branch's own file at its head. The verifier reads `gh run list -w regression.yml -L 3 --json databaseId,headBranch,headSha,event,conclusion,attempt`, then downloads the evidence artifact. Wait for each dispatch to finish before the next (one lane per target; hosted rate limit about 30 verifications per 5 minutes).
+- **Accepted interim reds** (logged, not failures of the step):
+  - between each tester red commit and the green commit that follows, that suite is red by design;
+  - from S2a until S2c, the PR `db` job is red (check 0) and `all-green` is red;
+  - from S4c until S6/S7/S9 land, regression runs show some or all of the 11 hosted rows as `missing — counted as failed`, and the parity step writes `dev.error.txt` until `DEV_PARITY_DB_URL` exists. AC-2 is judged on the five projects only (spec AC-2), so this does not block S5.
+- **Owner steps** are written in full in each step. Every Terminal sequence starts from `cd ~/Documents/pulsebay-command-centre` and switches to the right branch first. Never paste a key, password or connection URL into a chat with Claude.
+- **Dispatches against dev** (all Sankar's): D1 = AC-2 (S5a, then its attempt 2 in S5b), D2 = P2 (S5c, two attempts), D3 = parity (S6e), D4 = hosted and speed (S9d), D5 = P1 (S10), D6 = closing evidence (S11a); after merge, the failure-email run (S12a).
+- **Build days** count from the day S1 starts. Week 1 = build days 1–5. Target: AC-2 (S5a) by the end of build day 4, at the latest day 5.
+
+### S0 Branch set-up (orchestrator; build day 1)
+- [ ] **0a · orchestrator.** On `feat/00b-hosted-regression`: `git fetch origin && git merge --no-edit origin/main`, then push. This brings roadmap PR #11 (schema lock 00b) onto the branch. If no 00b PR exists, open it as a draft: `gh pr create --draft --base main --title "00b hosted regression on dev"` (Sankar's OK at the plan gate covers this).
+  - Proof: `head -2 sdlc/product/roadmap.md` on the branch shows `Schema lock: 00b (service_role grants migration)`; the PR's first CI run is the docs-only path (`changes` `code=false`, `all-green` green).
+  - Tests first: none — branch hygiene; proved by the roadmap header and the docs-only run.
+- [ ] **0b · Sankar (owner; any time before S5a).** Invite `regression@pulsebay.in` on dev and switch on GitHub's failure emails (FR-9 steps 3 and 5). Neither needs any code.
+  1. Open the dev app (`npm run dev` on your laptop, or however you normally open dev) and sign in as yourself.
+  2. **Team → Invite**: email `regression@pulsebay.in`, name "Regression mailbox", role **Landlord**, location **HQ** only. Save, enter your authenticator code when asked.
+  3. Check the `regression@pulsebay.in` mailbox: the invite email should arrive. You don't need to finish the sign-in; the invite already creates the account the nightly needs. Never use that account for anything else.
+  4. On github.com: your profile picture → **Settings → Notifications → System → Actions**: tick **Email**, and choose **Only notify for failed workflows**.
+  5. Tell Claude "regression mailbox invited, Actions emails on".
+  - Proof: the orchestrator records Sankar's confirmation in the session log. The S5a run's fixtures setup asserts the account is in the non-fixture snapshot (S3), which proves it exists.
+  - Tests first: none — owner set-up; proved later by the S3 snapshot assertion on the S5a dispatch.
+
+### S1 Characterization of untested code (workspace; build day 1)
+Both files the builder changes in 00b have no tests today. These lock today's behaviour before any change, and are committed green.
+- [ ] **1a · tester · `test:`.** Write `web/src/staff/leads/data.test.ts` with the fake PostgREST (stubbed `globalThis.fetch`, dummy Supabase env via `vi.stubEnv` before a dynamic import; honours `select=*`, `offset`/`limit` and `Range`, a multi-key `order` including `nullslast`, at most 1,000 rows per response, `[]` past the end, deterministic shuffling of tied rows per request, records URLs, headers and in-flight count). Only the **characterization** cases now: reads `lead_overview` with `select=*`; rows ordered by `next_followup` ascending, nulls last; a PostgREST error rejects with its message; query key `["leads"]`.
+  - Verifier: `cd web && npm test` passes on today's `data.ts`. Non-vacuity, in a throwaway `/tmp` worktree of `HEAD` with `node_modules` symlinked: change `ascending: true` to `false` → the order case fails; remove `must(...)` → the error case fails. Log both exit codes; the real checkout stays clean.
+  - Tests first: `web/src/staff/leads/data.test.ts` (characterization only) — **green today by design**; its proof is the two worktree mutations above failing. — seen by: `cd web && npm test`.
+- [ ] **1b · tester · `test:`.** Write `tests/tools/build-target.test.mjs` (node:test, 60 s timeout, `vite build` once into a temp `--outDir`) with only the **characterization** cases now: the build exits 0; the output has `index.html`, one `assets/supabase-*.js` and one `assets/vendor-*.js` chunk referenced from `index.html`; the `VITE_SUPABASE_URL` value given is inlined in a JS asset; the anon key value appears nowhere except a JS asset.
+  - Verifier: `cd web && npm run test:hooks` passes. Non-vacuity in a `/tmp` worktree: delete `manualChunks` → the chunk case fails. Log it.
+  - Tests first: `tests/tools/build-target.test.mjs` (characterization only) — green today; proof is the `manualChunks` mutation failing. — seen by: `cd web && npm run test:hooks`.
+
+### S2 Grants: shim, checks, migration, dev push [CI] (build days 1–2)
+- [ ] **2a · tester · `test:` [CI].** Append exactly the FR-2 lines to `tests/shim.sql` (bypassrls and schema usage for `service_role`; the tables default `truncate, references, trigger`; `maintain` inside the `server_version_num >= 170000` block; `revoke execute on functions from public`), plus the empty `supabase_migrations.schema_migrations (version text primary key, name text)`. Write `tests/grants.sql` (checks 0–6 of the Test strategy, check 0 first) and add it to the `tests/run.sh` loop after `tests/leads.sql`. The commit body quotes dev's three `defaclrole = postgres` rows from `dev-fr9-step1.md`. `MIN_CHECKS` is **not** touched yet.
+  - Tests first: `tests/shim.sql` + `tests/grants.sql` + `tests/run.sh` — must fail because `20261208000007` doesn't exist: the PR `db` job stops at check 0 with `ERROR: permission denied for table staff_users` (the dev symptom of run 47472725995), after all 191 existing checks print `ok`. If the shim alone turns any existing check red: stop, `Blocked - needs architect` (never edit the check). — seen failing by: [CI] the PR `db` job log.
+- [ ] **2b · verifier, red check [CI].** Confirm check 0's error in the PR `db` job and that the 191 existing `ok` lines precede it. Then the orchestrator creates `proof/00b-grants-controls` from this head, the tester commits (`test:`) a `run.sh` change that runs `grants.sql` with `ON_ERROR_STOP=0`, and the orchestrator pushes it with a draft PR against the feature branch (run **G1**). The verifier lists the reds from G1's `db` log: **exactly checks 0, 1, 5 and 6a**, with 1 naming `TRUNCATE`, `REFERENCES`, `TRIGGER` on each of the 22 relations plus the 15 FR-1 pairs as missing, 5 naming the `postgres` tables default for the three roles, and no `MAINTAIN` (CI is Postgres 16). Any other red check → `Blocked - needs architect`.
+  - Tests first: as 2a — seen failing by: [CI] PR `db` job (check 0) and G1's `db` job (checks 0, 1, 5, 6a exactly).
+- [ ] **2c · builder · `build:` [CI].** Write `supabase/migrations/20261208000007_service_role_grants.sql` with the FR-1 text exactly (copy the spec block; do not retype).
+  - Proof [CI]: `db` green, every check in `grants.sql` `ok`, `ok  every migration ran a second time without error` prints; `e2e` green on the local stack with only the FR-1 grants (AC-1 bullet 3, sufficiency); `all-green` green. Verifier byte-diff: `diff <(awk '/^### FR-1/{f=1} f&&/^```sql$/{g=1;next} g&&/^```$/{exit} g' sdlc/features/00b-hosted-regression/spec.md) supabase/migrations/20261208000007_service_role_grants.sql` prints nothing.
+  - Tests first: 2a's `grants.sql` (red since 2a) — seen turning green by: [CI] `db` and `e2e` jobs; the existing e2e journeys unchanged.
+- [ ] **2d · verifier, green check [CI].** Loop + [CI] run above + scope checks (`supabase/migrations` shows only the new file). The orchestrator merges the feature branch into `proof/00b-grants-controls`, the tester commits (`test:`) `tests/zz-neg-controls.sql` run before `grants.sql` with `grant usage on sequence public.lead_ref_seq to service_role; grant execute on function public.norm_company(text) to service_role; grant insert on public.holidays to anon; grant delete on public.tariffs to service_role;` (run **G2**). Expected reds, exactly: 1 (extra `tariffs.DELETE`), 2, 3, 4 (anon) and 6b (`delete from tariffs` no longer "permission denied"). Log, then the orchestrator closes the proof PR with `--delete-branch`.
+  - Tests first: none new — G2 is the negative control for the "already green" checks 2, 3, 4 and 6b. — seen by: [CI] G2's `db` log.
+- [ ] **2e · reviewer (read-only).** Before the push to dev, read the migration file against FR-1 and the `web/e2e/**` derivation table, and confirm nothing grants to `anon`/`authenticated` and no write can bypass the version-guard, append-only or audit triggers. Verdict in the session log. An "Important" finding stops 2f and goes to the architect.
+  - Tests first: none — review gate before a permanent action.
+- [ ] **2f · Sankar (owner) · push the grants migration to dev (FR-9 step 2).** Only after 2e passes and Claude says "ready for the dev push".
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                  # the project folder
+  git fetch origin                                         # get the latest branches from GitHub
+  git switch feat/00b-hosted-regression                    # the 00b branch (never a proof/ branch)
+  git pull                                                 # bring it up to date with the reviewed migration
+  ls supabase/migrations                                   # the last file must be 20261208000007_service_role_grants.sql, with no 2099… file
+  cat supabase/.temp/project-ref                           # must print jaqwsprupfztbsondmpc (dev); if not, run the next line
+  supabase link --project-ref jaqwsprupfztbsondmpc         # only if the line above wasn't dev; asks for dev's database password
+  supabase migration list --remote                         # dev shows the six old migrations; 20261208000007 only on the local side
+  supabase db push --remote --dry-run                      # must list only 20261208000007_service_role_grants.sql; stop if anything else shows
+  supabase db push --remote                                # apply it to dev; answer Y
+  supabase migration list --remote                         # all seven now show on both sides
+  ```
+  Then, in dev's SQL editor, run FR-9 step 1's **first** query again (read-only) and paste the output into the chat (it holds no keys). Tell Claude "grants pushed to dev".
+  - Proof: the verifier checks the pasted output shows `service_role` holding exactly the 15 FR-1 pairs (no `MAINTAIN`, `TRUNCATE`, `REFERENCES` or `TRIGGER`), `authenticated` only `SELECT`, `anon` nothing. Parity row 3 later confirms it (S6).
+  - Tests first: none — owner action; proved by the read-only query and, later, parity row 3 = 0 differences.
+### S3 Carried fixes N2, N3, run scope (build days 2–3)
+- [ ] **3a · tester · `test:`.** Red cases: `web/e2e/guards/run-tag.spec.ts`; `web/e2e/guards/scheduled-prices.spec.ts` (`classifyScheduled`); new `describe` blocks in `fixtures/guard.spec.ts` for `guardBuild`, the run-scope decision on dev, and the two child runs (fixtures and smoke with a mismatched build); the end-of-run re-hash comparison cases; the N3 cases added to `tests/tools/build-target.test.mjs`. Widen `guards`' `testMatch` in `playwright.config.ts` to include `web/e2e/guards/*.spec.ts`.
+  - Tests first: the files above — must fail because: `runId()` gives `"123"`, expected `"123-2"`; `scheduled-prices.ts` and `guardBuild` don't exist; the teardown logs "Run scope: skipped …" and resolves instead of throwing on dev; `dist/build-target.json` isn't written; the re-hash helper doesn't exist. Every refusal case asserts **0 fetch calls**. — seen failing by: `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards` and `npm run test:hooks`.
+- [ ] **3b · verifier, red check.** Each new case fails for its stated reason (module not found / exact assertion), syntax errors don't count; the existing guard cases still pass; test counts equal the cases written.
+  - Tests first: as 3a — seen failing by the two commands above.
+- [ ] **3c · tester · `test:`.** The test-path code: `helpers/run-tag.ts` (N2a), `helpers/scheduled-prices.ts`, `fixtures/guard.ts` `guardBuild` called in `fixtures.setup.ts` after `guard()` and before `recordRunStart()`, `run-scope.teardown.ts` (dev throw; speed rule comes in S9), `smoke/smoke.spec.ts` origin from `build-target.json`, `prices.spec.ts` N2b clean-up (additions only), the snapshot hash stored in the run-start record and re-hashed at teardown, and on `E2E_TARGET=dev` the assertion that `regression@pulsebay.in` is in the non-fixture snapshot.
+  - Tests first: 3a's `guards` cases turn green except the `build-target.json` and smoke-child cases, which wait for 3d. — seen by: `--project=guards`.
+- [ ] **3d · builder · `build:`.** In `web/vite.config.ts`, add the small inline plugin that on `vite build` writes `dist/build-target.json` = `{"supabaseUrl": <origin of VITE_SUPABASE_URL or "">, "appEnv": <VITE_APP_ENV or "dev">}`. Nothing else in the build changes.
+  - Proof: loop green; `build-target.test.mjs` fully green (S1b characterization still green); the smoke child run refuses as specified.
+  - Tests first: 3a's N3 cases and S1b's characterization — seen turning green by: `npm run test:hooks` and `--project=guards`.
+- [ ] **3e · verifier, green check [CI].** Loop; [CI] `e2e` green on the local stack (run tag now `<run id>-<attempt>`, run scope ok, re-hash ok); AC-8 diff: `git diff main...HEAD -- web/e2e/specs` shows only additions in `prices.spec.ts` and no removed `expect`.
+  - Tests first: none new — seen green by the loop and [CI] `e2e`.
+
+### S4 Summary, workflow and README (build day 4)
+- [ ] **4a · tester · `test:`.** FR-8 cases in `tests/tools/regression-summary.test.mjs` (+ sample JSON in `fixtures/summary/`); AC-7 cases in `tests/hooks/repo-config.test.mjs` **except** the parity-step ones (they come in S6a): schedule `30 20 * * *` (and 20:30 UTC = 02:00 IST), inputs `target` `[dev]` and `prove_failure_email` boolean default false, concurrency `regression-${{ inputs.target || 'dev' }}` with `cancel-in-progress: false`, `timeout-minutes: 40`, the deliberate-failure first step before `actions/checkout` with no `secrets.`, the service key only in `E2E tests`' env, the upload `if: always()`, `retention-days: 30` and the N2c name expression, the 11 `--hosted-row` names in FR-8 order, `ci.yml` unchanged.
+  - Tests first: those cases — must fail because `--hosted-row` and `- Run attempt` don't exist, and `regression.yml` has no `schedule`, group `regression-${{ inputs.target }}`, no `prove_failure_email`, `timeout-minutes: 20`. — seen failing by: `cd web && npm run test:hooks`.
+- [ ] **4b · builder · `build:`.** `scripts/regression-summary.mjs` per FR-8. Still exits 0; with no `--hosted-row` the output is byte-identical to today.
+  - Tests first: 4a's summary cases — seen turning green by: `npm run test:hooks`.
+- [ ] **4c · builder · `build:`.** `regression.yml` per FR-7 steps 1, 3, 4, 7, 8 and 9 and N2c (no reference stack and no parity step yet; S6c adds them): triggers, `TARGET`, concurrency, `timeout-minutes: 40`, the deliberate-failure step first, the summary with the 11 `--hosted-row` names and `E2E_PARITY_DIR`, the upload named `regression-evidence-dev` on attempt 1 and `regression-evidence-dev-attempt-<n>` after.
+  - Proof: YAML parses; `npm run test:hooks` green; `grep -n 'secrets\.' .github/workflows/ci.yml` empty.
+  - Tests first: 4a's repo-config cases — seen turning green by: `npm run test:hooks`.
+- [ ] **4d · builder · `build:`.** `README.md`: FR-9 owner steps in plain English (the dev push, the regression mailbox, `parity_reader` and how to rotate its password, the GitHub email setting), the nightly at 02:00 IST, who receives scheduled-run emails (whoever last changed the cron line), and Actions minutes (how to check usage). Existing repo-config README cases stay green.
+  - Tests first: none new — docs; the existing README cases in `repo-config.test.mjs` stay green; the reviewer reads the wording at Stage 5.
+- [ ] **4e · verifier, green check [CI].** Loop + [CI] run green + scope checks.
+  - Tests first: none new.
+
+### S5 First green dev run (AC-2) and re-run proofs [hosted] (build days 4–5)
+- [ ] **5a · Sankar (owner) · dispatch D1.** Needs 2f (grants on dev), 0b (mailbox invited), S3 and S4 pushed. The three `DEV_*` secrets from 00a stay as they are.
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                                  # the project folder
+  git fetch origin                                                         # get the latest branches
+  git switch feat/00b-hosted-regression                                    # the 00b branch
+  git pull                                                                 # bring it up to date
+  gh secret list                                                           # must show DEV_SUPABASE_URL, DEV_SUPABASE_ANON_KEY, DEV_SUPABASE_SERVICE_ROLE_KEY
+  gh workflow run regression.yml --ref feat/00b-hosted-regression -f target=dev   # start the dev run on the 00b code
+  gh run watch                                                             # follow it; pick the Regression run if asked
+  ```
+  If the run says dev is paused: Supabase dashboard → **pulsebay-cc-dev** → **Restore**, wait until healthy, then run the last two lines again. Tell Claude "D1 done".
+  - **Verifier proof (AC-2):** `headBranch` `feat/00b-hosted-regression`, `event` `workflow_dispatch`, `headSha` = branch head; in `regression-evidence-dev` (`expires_at` about 30 days out), the `guards`, `fixtures`, `auth`, `e2e` and `smoke` projects pass, the before/after hash and end-of-run re-hash pass, teardown line `Run scope: ok, … (run id <id>-1)`; smoke sent no POST/PUT/PATCH/DELETE to the dev host (00a FR-8, dev build). Judged on those five projects, not the run's conclusion; the hosted rows show `missing — counted as failed` and are expected.
+  - If it fails on a hosted rate limit, wait 5 minutes and re-dispatch. Never retry a failing test into green. A `permission denied` on any table → `Blocked - needs architect` (FR-1 grant list), and see Risks R1.
+  - Tests first: none — owner-dispatched run of S2–S4's tests against dev; proved by the evidence above.
+- [ ] **5b · Sankar (owner) · re-run D1 as attempt 2 (N2).**
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                                  # the project folder
+  git switch feat/00b-hosted-regression                                    # the 00b branch
+  gh run list -w regression.yml -L 1                                       # note the run ID of D1
+  gh run rerun <run ID>                                                    # "Re-run all jobs" = attempt 2
+  gh run watch <run ID>                                                    # follow it
+  ```
+  - **Verifier proof:** attempt 2's five projects pass; tags `<id>-2`; summary has `- Run attempt: 2`; artifact `regression-evidence-dev-attempt-2`; attempt 1's `regression-evidence-dev` still listed (`gh api repos/pulsebayai/pulsebay-command-centre/actions/runs/<id>/artifacts`).
+  - Tests first: none — re-run evidence for N2a/N2c.
+- [ ] **5c · tester `test:`, orchestrator, then Sankar · D2, proof P2 (`proof/00b-rerun-leftover`, never merged).** Orchestrator: branch from the feature head. Tester: in `prices.spec.ts`, throw `"P2: deliberate stop after scheduling"` right after "Scheduled" shows, only when `GITHUB_RUN_ATTEMPT === "1"`. Orchestrator: push (no PR). Sankar:
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                                  # the project folder
+  git fetch origin                                                         # get the proof branch
+  git switch feat/00b-hosted-regression                                    # stay on the 00b branch; nothing is pushed to dev from here
+  gh workflow run regression.yml --ref proof/00b-rerun-leftover -f target=dev   # attempt 1: stops after scheduling a price
+  gh run watch                                                             # it should fail on "P2: deliberate stop after scheduling"
+  gh run list -w regression.yml -L 1                                       # note the run ID
+  gh run rerun <run ID>                                                    # attempt 2: must clean up the leftover price and pass
+  gh run watch <run ID>                                                    # follow it
+  ```
+  - **Verifier proof:** attempt 1 fails only on the P2 throw; attempt 2's `prices.spec` passes, the tariff history shows reason `E2E cleanup <id>-2`, run scope ok. Then `git push origin --delete proof/00b-rerun-leftover` (orchestrator).
+  - Tests first: none new — exercises 3c's N2b clean-up against a real leftover.
+
+### S6 Parity [CI + hosted] (build days 5–7)
+- [ ] **6a · tester · `test:`.** `web/e2e/guards/parity.spec.ts` (every comparator case of the Test strategy, including `platform-default` and the PUBLIC default line, the 20-of-25 cap, missing/empty files, `dev.error.txt` never echoing a URL); `tests/parity/manifest.sql`; the `tests/run.sh` manifest line (twice, byte-identical, every section present); the repo-config parity-step cases (`DEV_PARITY_DB_URL` only in the parity step's env; upload includes `web/test-results/parity/`).
+  - Tests first: must fail because `helpers/parity.ts` doesn't exist and `regression.yml` has no parity step; the `run.sh` manifest line is new and expected green on its first [CI] run (it proves determinism, not a fix). — seen failing by: `--project=guards` and `npm run test:hooks`; [CI] `db` prints `ok  parity manifest ran: <n> lines, identical twice, every section present`.
+- [ ] **6b · verifier, red check.** Each comparator case fails with module-not-found; repo-config parity cases fail on the missing step; [CI] `db` shows the manifest line `ok`.
+- [ ] **6c · tester `test:` then builder `build:`.** Tester: `helpers/parity.ts` and `web/e2e/hosted/parity.spec.ts` (three tests titled exactly as the FR-8 rows), the `hosted` project in `playwright.config.ts` (dev only). Builder: `regression.yml` FR-7 steps 2, 5 and 6 (`supabase/setup-cli` pinned as `ci.yml`, CLI 3.5.0, `major_version = 17`, background start at job start, 6-minute wait, `files.txt`, `reference.txt`, `dev.txt` via `psql "$DEV_PARITY_DB_URL"` with the secret in that step's env only, `dev.error.txt` with no URL on failure, always continues).
+  - Tests first: 6a's cases — seen turning green by: `--project=guards` and `npm run test:hooks`.
+- [ ] **6d · Sankar (owner) · create `parity_reader` and its secret (FR-9 step 4).**
+  ```bash
+  cd ~/Documents/pulsebay-command-centre          # the project folder
+  git switch feat/00b-hosted-regression            # the 00b branch
+  openssl rand -hex 32                             # makes a password (letters and digits only, safe in a URL); copy it, never paste it into chat
+  ```
+  In the Supabase dashboard, **pulsebay-cc-dev → SQL editor**, paste and run (put your password between the quotes):
+  ```sql
+  create role parity_reader login password '<generated>';
+  alter role parity_reader set default_transaction_read_only = on;
+  alter role parity_reader set statement_timeout = '30s';
+  grant usage on schema supabase_migrations to parity_reader;
+  grant select on supabase_migrations.schema_migrations to parity_reader;
+  ```
+  Then **Connect → Session pooler**: copy the URI, change the user to `parity_reader.jaqwsprupfztbsondmpc`, put your password in place of `[YOUR-PASSWORD]`, and add `?sslmode=require` at the end. Back in Terminal:
+  ```bash
+  gh secret set DEV_PARITY_DB_URL                  # paste the URI when asked, then Enter
+  gh secret list                                   # now shows four DEV_ names; values stay hidden
+  ```
+  Tell Claude "parity reader ready".
+  - Tests first: none — owner set-up; proved by D3.
+- [ ] **6e · Sankar (owner) · dispatch D3 (by the end of build day 7).** The same lines as 5a (`gh workflow run regression.yml --ref feat/00b-hosted-regression -f target=dev`, then `gh run watch`).
+  - **Verifier proof:** the three parity rows pass: `7 of 7 migrations`; `0 differences in <n> lines`; row 3 `0 differences in <n> lines` (AC-1 bullet 4), with any `platform defaults: <k> differences (informational)` suffix logged for the architect (non-blocking). The five AC-2 projects still pass.
+  - A psql connection error in `dev.error.txt` → `Blocked - needs architect` with the error (no URL); **no switch to option A**. Owner-only or deparse-only differences on every line → `Blocked - needs architect`; never an allowlist without Sankar's OK.
+  - Tests first: none new — hosted run of 6c's tests.
+- [ ] **6f · checkpoint · orchestrator, then planner (end of build day 7).** If parity row 2 ("no unrecorded objects") is not green on a dev dispatch by the end of build day 7, stop and ask Sankar to move row 2 to 00c, as agreed in advance (intent decision 12, spec "Size guardrails"). If he agrees:
+  - planner: amend this plan (S10's expected rows drop row 2; Proof of done AC-4 says rows 1 and 3) and log the change under Deviations;
+  - tester (`test:`, Sankar approves, a change to existing tests): drop row 2's hosted test and the name from the repo-config 11-name case (and, if already written, `playwright-projects` and the summary cases), to 10 names;
+  - builder (`build:`): drop the name from `regression.yml`'s `--hosted-row` list;
+  - orchestrator: a roadmap proposal adding row 2 to 00c's scope, applied on `main` with Sankar's OK.
+  The comparator cases and the manifest line stay in 00b either way. Do not start S10 until he answers.
+  - Tests first: none — checkpoint (orchestrator; date check against the session log).
+
+- [ ] **6g · tester · `test:` [CI] (Sankar-approved change to an existing test).** Raise `MIN_CHECKS` in `tests/db-junit.mjs` and `tests/tools/db-junit.test.mjs` to the new floor (191 + the new `ok` lines in `grants.sql` + the manifest line; one re-capture covering both, so the floor moves once), re-capture `tests/tools/fixtures/run-sh/pass.txt` from 6c's green CI `db` log (with `TESTS_FILE_MARKERS=1`, `@example.test` addresses only in CONTEXT lines), regenerate `short.txt` as floor − 1. Every assertion stays as strict; only numbers and captures change.
+  - Verifier: `git diff` of `db-junit.test.mjs` shows only the constant line(s); `npm run test:hooks` green; [CI] `db` green with `passed` ≥ the new floor in `results-db`.
+  - Tests first: none new — floor update; proof is the diff check plus `test:hooks` and [CI] `db`.
+
+### S7 Hosted-only checks (build day 8)
+- [ ] **7a · tester · `test:`.** Synthetic recorded responses in `web/e2e/fixtures/hosted/*.json` (no real key or token) and `web/e2e/guards/hosted-checks.spec.ts`: each helper passes on the good response and fails on each bad one with its exact message, status asserted before body.
+  - Tests first: must fail because `helpers/hosted-checks.ts` doesn't exist. — seen failing by: `--project=guards`.
+- [ ] **7b · verifier, red check.**
+- [ ] **7c · tester · `test:`.** `helpers/hosted-checks.ts` and `web/e2e/hosted/hosted.spec.ts` (six tests titled exactly as the FR-8 rows; Node `fetch` only; the OTP post only for `regression@pulsebay.in` with `create_user: false` and only when `E2E_TARGET=dev`).
+  - Tests first: 7a's cases — seen turning green by: `--project=guards`. The hosted rows are proved on D4/D6.
+- [ ] **7d · verifier, green check.** Loop + `guards` + scope.
+
+### S8 Leads list paging, FR-10 (build day 8)
+- [ ] **8a · tester · `test:`.** Add the FR-10 paging cases to `web/src/staff/leads/data.test.ts` (S1a's characterization cases untouched): 2,014 rows with 300 ties and 14 nulls → all, each id once, in order; exactly 2,000 rows → 3 requests (offsets 0, 1000, 2000, last `[]`); 999 → 1 request; 0 → 1 request and `[]`; every request `order=next_followup.asc.nullslast,id.asc` and `limit=1000`, no `Prefer: count`; at most 1 in flight; second-page error rejects with its message; a lead moved between pages appears once.
+  - Tests first: must fail with **`expected 1000 to be 2014`** and **`expected 1000 to be 2000`** (and the order/limit cases on the missing `id` key and `limit`). — seen failing by: `cd web && npm test`.
+- [ ] **8b · verifier, red check.** Exact messages above; S1a cases still green.
+- [ ] **8c · builder · `build:`.** `useLeads` only, per FR-10: `LEADS_PAGE = 1000`, sequential `.range()` pages with the two-key order, stop after the first short page, de-dup by `id` keeping the first, errors through `must()`. Query key, `select("*")`, return type and every other hook unchanged.
+  - Proof: loop green; [CI] `e2e` journeys unchanged and green; `git diff main...HEAD -- web/src | grep -v test` touches only `useLeads`.
+  - Tests first: 8a's cases — seen turning green by: `cd web && npm test`.
+- [ ] **8d · verifier, green check [CI].**
+
+### S9 Speed data and measurement (build day 9)
+- [ ] **9a · tester · `test:`.** `web/e2e/guards/speed.spec.ts` (median, strict < 3,000, exact detail `median 1,840 ms (1,790 / 2,100 / 1,840); 2,014 rows`, exact truncation message, `missingNumbers`, the run-scope speed-lead rule); `tests/tools/playwright-projects.test.mjs` (projects and `globalTimeout` per target; `hosted` titles = the 11 FR-8 names = the 11 names in `regression.yml`); `tests/tools/fixture-hygiene.test.mjs`.
+  - Tests first: must fail because `helpers/speed.ts` doesn't exist, `speed-data` isn't a project and `globalTimeout` is 12 min on dev. `fixture-hygiene` passes today (policy check); its proof is the verifier's negative control (a temp file with `x@pulsebay.in` makes it fail). — seen failing by: `--project=guards` and `npm run test:hooks`.
+- [ ] **9b · verifier, red check** (plus the fixture-hygiene negative control in a `/tmp` worktree).
+- [ ] **9c · tester · `test:`.** `helpers/speed.ts`; `e2e-speed@example.test` in `users.ts` (not in `roleKeys`) and created by `reset.ts`; the speed-lead rule in `run-scope.teardown.ts`; `web/e2e/speed/speed-data.setup.ts` (via `create_lead` and `log_lead_activity` with the staff fixture's token, concurrency 4, resumable); `web/e2e/hosted/speed.spec.ts` (completeness before the ready wait, in-page `performance.now()`); `playwright.config.ts` `speed-data` project (dev only, depends on `auth`), `hosted` depends on `auth` and `speed-data`, `globalTimeout` 25 min on dev.
+  - Tests first: 9a's cases — seen turning green by: `--project=guards` and `npm run test:hooks`; [CI] `e2e` still green (local target lists no `speed-data`/`hosted`).
+- [ ] **9d · Sankar (owner) · dispatch D4.** As 5a. The first `speed-data` run adds 5–10 minutes (2,000 made-up leads, kept on dev).
+  - **Verifier proof:** `speed-data` annotation `created 2000 leads, 2000 activities; 2000 present` (or the remainder); both speed rows pass with medians and `2,000+` rows in the detail; the six hosted rows pass; the parity rows still pass. A speed fail from runner distance (spec Risks) goes to Sankar; the threshold is never loosened silently.
+  - Tests first: none new — hosted run of S7 and S9.
+
+### S10 D5, proof P1 (`proof/00b-parity-hosted`, never merged) [hosted] (build day 10)
+- [ ] **10 · orchestrator, builder `build:`, tester `test:`, then Sankar.** Orchestrator: branch from the feature head. Builder: add `supabase/migrations/20991231000099_parity_proof.sql` (only `create index if not exists zz_parity_proof_idx on public.holidays (name);`) and a proof-only `regression.yml` step on the reference, before the manifest: `drop index public.business_events_type_idx; revoke select on public.audit_events from service_role;`. Tester: admin function name `admin-parity-proof-missing`; RLS staff control expects 0 rows; SMTP address `nobody-p1@example.test`; speed limit 1 ms. Orchestrator: push (no PR). Sankar:
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                                  # the project folder
+  git fetch origin                                                         # get the proof branch
+  git switch feat/00b-hosted-regression                                    # stay on the 00b branch; NEVER switch to the proof branch and NEVER run supabase db push for it
+  gh workflow run regression.yml --ref proof/00b-parity-hosted -f target=dev   # the proof run; dev itself is not changed
+  gh run watch                                                             # follow it; it is meant to fail
+  ```
+  - **Verifier proof, recorded verbatim:** row 1 exactly 1 difference (`20991231000099` "not applied on dev"); row 2 exactly 2 (the `index holidays.zz_parity_proof_idx …` line "missing on dev" and `index business_events.business_events_type_idx …` "on dev only"); row 3 exactly 1 (`grant relation audit_events to service_role: SELECT` "on dev only"), with the `platform-default` count logged; admin, RLS and SMTP rows fail as planted; both speed rows fail naming their medians. Any other line is a finding for the architect. Then `git push origin --delete proof/00b-parity-hosted`, and the next feature-branch dispatch (S11) shows every row green again.
+  - Under the 6f fallback: rows 1 and 3 only, as above.
+  - Tests first: none new — non-vacuity proof of S6, S7 and S9's tests against dev.
+
+### S11 Closing evidence on the final code (build days 10–11)
+- [ ] **11a · Sankar (owner) · dispatch D6 (AC-4/5/6 together).** As 5a, on the feature branch's final code. Then check the `regression@pulsebay.in` mailbox and tell Claude the time the sign-in code email arrived (AC-5, once).
+  - **Verifier proof:** every suite row and all 11 hosted rows `pass` on this one run (10 under the fallback); `speed-data` says `created 0 leads, 0 activities; 2000 present` (AC-6 idempotency); AC-8: the non-fixture hash unchanged. If any later commit (Stage 5 fixes) touches `web/e2e/**`, `regression.yml`, `scripts/regression-summary.mjs`, `web/src/**` or `web/package*.json`, Sankar repeats this dispatch and the verifier repeats the proof.
+  - Tests first: none new.
+- [ ] **11b · Sankar (owner) · Actions minutes check before merge.** github.com → the account that owns `pulsebay-command-centre` → **Settings → Billing and licensing → Usage**, filter Actions. Tell Claude this month's total. If the month's projection (about 1,100 of 2,000 by the spec's estimate) looks tight, say so before merging.
+- [ ] **11c · verifier, then orchestrator · timing and AC table.** Median of the last 3 completed `code=true` PR runs ≤ 10:00 (00a S14 method); `git diff main...HEAD --stat` AC-8 checks; the AC → test → result table with run URLs into the PR body. The PR stays a draft until the Stage 4 gate, then Stage 5 (reviewer). **Sankar merges.**
+  - If the median is over 10:00: `Blocked - needs architect` with the levers; no silent tuning.
+
+### S12 After merge, on `main` (post-merge; nothing here can run before the merge)
+- [ ] **12a · Sankar (owner) · prove the failure email (AC-7).**
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                                  # the project folder
+  git switch main                                                          # the main branch
+  git pull                                                                 # includes the merged 00b
+  gh workflow run regression.yml --ref main -f target=dev -f prove_failure_email=true   # a run that fails on purpose before reading any secret
+  gh run watch                                                             # it fails at its first step
+  ```
+  Tell Claude the time the failure email arrived.
+  - **Verifier proof:** conclusion `failure`; `gh run view <id> --json jobs` shows the deliberate step failed and `actions/checkout` never ran; arrival within 15 minutes of `updatedAt`; `git log -L '/cron:/,+1:.github/workflows/regression.yml' main` names Sankar's merge (the scheduled-run email route; accepted limit, spec question 6).
+- [ ] **12b · verifier · 3 scheduled runs (AC-7, after merge).** `gh run list -w regression.yml --event schedule --json databaseId,createdAt,conclusion,updatedAt` shows 3 consecutive runs created between 20:30 and 21:00 UTC, each with its artifact, and no overlap with any dispatch in the window. A failing scheduled run is logged and triaged (it is also the first real proof of the scheduled email route).
+- [ ] **12c · orchestrator (with Sankar's OK) · docs on `main`.** The spec's "Proposed architecture changes" to `architecture.md` (decision-log rows dated at merge), the roadmap (00b shipped; schema lock released; row 2 added to 00c if 6f moved it), and the final session log. Sankar merges the docs PR.
+
+## Risks
+**Riskiest steps (self-critique)**
+1. **S2c–2f (the grants migration and its dev push) — R1.**
+   - What could break: a missing grant (the e2e harness or a hosted path needs a privilege the local derivation missed, for example through a trigger, default or FK that behaves differently on hosted); a grant the platform owns that `postgres` can't revoke (a `supabase_admin` grantor, a warning, not an error); prod later inheriting a mistake, because migrations can't differ per environment.
+   - Mitigation: the derivation table re-checked against `web/e2e/**`; check 6 tests real behaviour as `service_role`; the PR `e2e` job proves sufficiency on the local stack before the push (2c); the reviewer reads the file before the push (2e); Sankar's `--dry-run` shows only this file; the read-only query after the push; parity row 3 on D3.
+   - Rollback: **the file can never be edited once pushed to dev.** A wrong or incomplete grant is fixed by a **new, additive follow-up migration** (for example `<date>NNNNNN_service_role_grants_fix.sql`), which needs the architect to amend FR-1, Sankar's OK, and the schema-lock text on `main` widened beyond "single grants migration" (orchestrator, roadmap). `tests/grants.sql` changes with it, test first. The app is not affected in the meantime: it never uses the service key, and the `admin` function only calls `auth.admin.*` and `apply_invite_for_existing` (still granted). Only regression runs on dev go red until the fix is pushed. Staging and prod don't exist yet, so nothing else carries the mistake. Never fix it by hand in dev's SQL editor (that is unrecorded drift that parity would then report).
+2. **S6 (parity on dev) — R2.**
+   - What could break: Supavisor refuses `parity_reader.<ref>` from GitHub runners; the local CLI stack and dev differ in owners, deparse or function defaults (PUBLIC EXECUTE), making row 2 or 3 red on every line; the reference stack start eats the timeout.
+   - Mitigation: the manifest line in PR CI catches SQL errors and non-determinism before the first dispatch; `dev.error.txt` makes a connection failure a clear row failure; the day-7 checkpoint (6f); `Blocked - needs architect` for any systematic difference, never an allowlist.
+   - Rollback: the role and secret are outside the migrations. Sankar can `drop role parity_reader;` in dev's SQL editor and `gh secret delete DEV_PARITY_DB_URL`. Row 2 moves to 00c under the agreed fallback.
+3. **S9d (2,000 speed leads written to hosted dev) — R3.**
+   - What could break: the data step writes untagged or wrongly owned rows; the run-scope rule is too loose; the speed rows fail from runner distance rather than app speed; Home or the leads list on dev becomes slow for Sankar's manual testing.
+   - Mitigation: `create_lead` with the staff token (all rules run); the run-scope speed rule proven in `guards`; `@example.test` only; resumable and idempotent (proved on D6); the before/after and end-of-run hashes protect non-fixture rows; the paging fix lands before the first speed dispatch (S8 before S9).
+   - Rollback: history is append-only and there is no purge, so the 2,000 leads stay (accepted by intent decision 8). A speed fail goes to Sankar to decide on the 3 s threshold or a closer runner; never a silent loosening.
+
+**Other risks**
+- **P1's migration-file plant** sits in `supabase/migrations` on a pushed branch. A `supabase db push --remote` from that branch would apply `20991231000099` to dev (unrecorded drift, and a migration that can never be removed). Mitigation: Sankar's sequences never switch to a proof branch; S2f's `ls` check; the orchestrator deletes the branch right after D5.
+- **Hosted rate limit** (about 30 verifications per 5 minutes): one lane per target; wait for each dispatch to finish; P2's two attempts and D1's two attempts are run one after the other.
+- **Dev paused**: "Check dev is up" fails early with the restore message (5a).
+- **Postgres 16 in CI vs 17 on dev**: the shim handles `MAINTAIN`; logged as known debt by the architect.
+- **Actions minutes**: about 1,100 of 2,000 a month (inference); 11b checks before merge. Running out stops PR CI as well.
+- **Interim hosted-row failures** on D1 and D3 could be read as regressions. They are listed above and judged per step.
+- **Password characters**: the spec's `openssl rand -base64 32` can produce `/`, `+` and `=`, which break a connection URL unless percent-encoded. 6d uses `openssl rand -hex 32` instead (same strength, URL-safe). Architect to confirm at the plan review.
+- **Speed rows on dev never shown red for truncation**: the Test strategy mentions a pre-paging speed dispatch red with `list truncated: 1000 of 2014 rows`, but its own test-first order (item 3) puts the paging fix before the first speed dispatch, which this plan follows. The truncation message is proven by `guards/speed.spec.ts` and FR-10 by `data.test.ts`; non-vacuity of the speed rows on dev comes from P1's 1 ms limit.
+
+## Proof of done
+| AC | Test / evidence | Step |
+|---|---|---|
+| 1 Grants | `tests/grants.sql` red at check 0 in the PR `db` job and exactly 0, 1, 5, 6a in G1; green after FR-1; G2 negative controls; PR `e2e` green on the local stack with only the FR-1 grants; parity row 3 = 0 differences on dev | S2, S6e |
+| 2 First green dev run, N2 | D1: `guards`, `fixtures`, `auth`, `e2e`, `smoke` pass, hashes and run scope ok, `regression-evidence-dev` ~30 days; attempt 2 with `<id>-2` and `regression-evidence-dev-attempt-2`; P2 leftover clean-up; `run-tag.spec`, `scheduled-prices.spec` | S3, S4, S5 |
+| 3 Guards not vacuous | `guard.spec.ts` (`guardBuild`, run scope on dev, child runs, 0 fetch calls); `build-target.test.mjs` | S1b, S3 |
+| 4 Parity | `guards/parity.spec.ts`; `tests/run.sh` manifest line; D3 three rows green; P1 exact rows (rows 1 and 3 only under the 6f fallback) | S6, S10 |
+| 5 Hosted-only checks | `guards/hosted-checks.spec.ts` (recorded responses); six rows green on D4/D6; admin, RLS, SMTP red on P1; Sankar's email-arrival note | S7, S9d, S10, S11a |
+| 6 Speed | `data.test.ts` (characterization, then paging red → green); `guards/speed.spec.ts`; both speed rows green on D4/D6; `created 0` on D6; both red on P1 | S1a, S8, S9, S10, S11a |
+| 4/5/6 together | D6: every suite row and all 11 hosted rows `pass` on one run (10 under the fallback) | S11a |
+| 7 Nightly, failure email | `repo-config.test.mjs` workflow cases; `playwright-projects.test.mjs`; `prove_failure_email` dispatch with the arrival time; 3 scheduled runs on time, no overlap (**after merge**) | S4, S6, S9, S12a, S12b |
+| 8 No regressions | PR median ≤ 10:00; all existing DB checks and e2e journeys green, no `expect` removed; `db-junit.test.mjs` at the new floor; `regression-summary.test.mjs` FR-8 cases; end-of-run re-hash; "Must not change" diffs; `test:hooks` floor | S3e, S4, S6g, S11c, every step |
+
+**Orchestrator-only throughout:** every `git push` (feature and proof branches), merging `origin/main` into the feature branch (S0a), opening the draft PR and the `proof/00b-grants-controls` draft PR, deleting proof branches, ticking this plan. **Sankar alone:** the dev push (2f), the mailbox invite and email setting (0b), `parity_reader` and its secret (6d), every dispatch and re-run (D1, D1 attempt 2, P2 ×2, D3, D4, P1, D6, the failure-email run), the minutes check (11b), every gate and the merge.
+
+## Note for the architect's plan review
+- **Parity row 3 detail with platform defaults (tester's open wording item, carried from the Test strategy).** The tester chose the join `0 differences in <n> lines; platform defaults: <k> differences (informational)` (`<n>` counts only `grant` and `default` lines; no suffix when `<k>` = 0; a failing row 3 keeps the suffix and never lists the platform lines among its differences). FR-4 fixes only the suffix text. The comparator cases in 6a assert this exact string, so object now if a different join is wanted; otherwise it becomes the interface.
+- **`openssl rand -hex 32` instead of `-base64 32`** in FR-9 step 4 (see Risks): confirm.
+- **Third proof branch `proof/00b-grants-controls`** for the G1 red list and the G2 negative controls (the workspace has no Postgres): confirm.
+
+## Deviations from plan
+(none yet)
 
 ## Session log
 
@@ -54,3 +387,17 @@ Spec: ./spec.md · Status: stub (the planner fills this at Stage 3a)
   - [Likely] supabase-js `.range()` sends `offset`/`limit` as FR-10 states; the fake also accepts `Range` in case it does not.
   - [Uncertain] The `platform-default` detail format `0 differences in <n> lines; platform defaults: <k> differences (informational)` is the tester's choice of join; FR-4 fixes only the suffix text. Architect to object if a different join is wanted.
 - Next: planner — plan.md steps with "Tests first:" lines from the test-first order · then tester — step 1 tests red (shim, `grants.sql`, `run.sh`), verifier confirms red for the expected reason.
+
+#### planner · Stage 3a plan · 2026-12-08
+- Read: `.claude/agents/sdlc-planner.md`; CLAUDE.md, product.md, architecture.md, roadmap.md (branch: schema lock none; `origin/main`: schema lock 00b, PR #11); 00b intent.md (approved, decisions 1–13), spec.md (approved: Decisions, FR-1–FR-10, ACs, Test strategy incl. the 7-step test-first order), `dev-fr9-step1.md`, this session log; 00a plan.md (format model, S6c/S7e/S12/S13/S14); `web/src/staff/leads/data.ts`, `web/vite.config.ts`, `.github/workflows/regression.yml`, `web/package.json` scripts, `tests/run.sh`, `tests/db-junit.mjs`, `web/e2e/playwright.config.ts`, `supabase/functions/admin/index.ts` (invite creates the auth user), `supabase/migrations/20261128000001_foundation.sql` (`staff_invites` uses no sequence).
+- Produced: plan.md (Status: draft) above this log: Files that change, Migrations (only `20261208000007`), Steps S0–S12 (49 checkboxes; build days 1–11; AC-2 dispatch D1 on build day 4), Risks (top 3 with rollback, incl. a follow-up migration if FR-1 is wrong after the dev push), Proof of done, a note for the architect's review, Deviations (empty). Commit: this `plan:` commit.
+- State: done
+- Assumptions / open issues:
+  - [Certain] The workspace has no Postgres (`psql`, `pg_ctl` not found, 2026-12-08), so `test:db` is [CI] only; the G1 red list and G2 negative controls therefore need a third never-merged branch, `proof/00b-grants-controls`, with a draft PR (the task named only P1 and P2).
+  - [Certain] The feature branch's roadmap still says "Schema lock: none"; S0a merges `origin/main` (PR #11) before any migration work.
+  - [Certain] The `admin` invite calls `auth.admin.createUser`, so inviting `regression@pulsebay.in` (S0b) is enough for `POST /otp` with `create_user: false`; no first sign-in needed.
+  - [Likely] The `MIN_CHECKS` floor moves once (S6g), covering the grants checks and the manifest line, instead of twice.
+  - [Likely] `openssl rand -hex 32` replaces `-base64 32` for the `parity_reader` password (URL-safe); architect to confirm.
+  - [Uncertain] The Test strategy's "pre-paging speed dispatch shows `list truncated`" conflicts with its own test-first item 3 (paging before the first speed dispatch); the plan follows item 3, and P1's 1 ms limit is the speed rows' red on dev.
+  - Carried for the architect: the tester's row-3 detail wording `0 differences in <n> lines; platform defaults: <k> differences (informational)` (see "Note for the architect's plan review").
+- Next: architect — plan review (the three notes above, FR-1 rollback path) · tester — Stage 3a annotation of the "Tests first:" lines · orchestrator — plan gate with Sankar (OK for S0a's draft PR, the three proof branches and the owner-action order).
