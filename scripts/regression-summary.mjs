@@ -7,10 +7,17 @@
 // Usage:
 //   node scripts/regression-summary.mjs --target <name> --base-url <url> --out <file.md>
 //     [--junit <suite>=<path>]... [--playwright-json <path>] [--job <name>=<result>]...
+//     [--hosted-row <name>]...
 //
 // Rules (plan S10): --junit and --job split at the first "="; a job result is printed verbatim
 // and never changes a suite row or counts as a failure. "Docs-only change: suites skipped" is
 // written when no result file is given and every --job result is "skipped".
+//
+// 00b FR-8: each --hosted-row names a Playwright test in project "hosted" (exact title). When at
+// least one is given, a "## Hosted checks (<target>)" table follows the suite rows, one row per
+// name in argument order; failed and missing rows join "Failed tests" as "- hosted: <name>".
+// "- Run attempt: <n>" follows the run URL when GITHUB_RUN_ATTEMPT > 1. With no --hosted-row the
+// output is unchanged.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
@@ -29,11 +36,11 @@ function splitFirst(value, flag) {
 }
 
 function parseArgs(argv) {
-  const opts = { target: "", baseUrl: "", out: "", junit: [], playwright: [], jobs: [] };
+  const opts = { target: "", baseUrl: "", out: "", junit: [], playwright: [], jobs: [], hostedRows: [] };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
-    const needsValue = ["--target", "--base-url", "--out", "--junit", "--playwright-json", "--job"];
+    const needsValue = ["--target", "--base-url", "--out", "--junit", "--playwright-json", "--job", "--hosted-row"];
     if (!needsValue.includes(flag)) {
       console.error(`regression-summary: ignoring unknown argument "${flag}".`);
       continue;
@@ -47,6 +54,7 @@ function parseArgs(argv) {
     else if (flag === "--base-url") opts.baseUrl = value;
     else if (flag === "--out") opts.out = value;
     else if (flag === "--playwright-json") opts.playwright.push(value);
+    else if (flag === "--hosted-row") opts.hostedRows.push(value);
     else {
       const pair = splitFirst(value, flag);
       if (!pair) continue;
@@ -109,11 +117,13 @@ function readPlaywright(path) {
     return projects.get(name);
   };
   for (const p of data.config?.projects ?? []) if (p?.name) project(p.name);
+  const hosted = new Map(); // FR-8: exact spec title → first test of that title in project "hosted"
   const walk = (suite, titles) => {
     const path = suite.title ? [...titles, suite.title] : titles;
     for (const spec of suite.specs ?? []) {
       const title = [...path, spec.title].join(" › ");
       for (const t of spec.tests ?? []) {
+        if (t.projectName === HOSTED_PROJECT && typeof spec.title === "string" && !hosted.has(spec.title)) hosted.set(spec.title, t);
         const p = project(t.projectName || "(no project)");
         if (t.status === "expected") p.passed++;
         else if (t.status === "skipped") p.skipped++;
@@ -130,7 +140,7 @@ function readPlaywright(path) {
   };
   for (const s of data.suites) walk(s, []);
   const errors = Array.isArray(data.errors) ? data.errors.map(errorFirstLine) : [];
-  return { projects, errors };
+  return { projects, errors, hosted };
 }
 
 // FR-11 (Stage 5): one line per error outside any test (globalTeardown, webServer): the message
@@ -145,6 +155,39 @@ function errorFirstLine(e) {
   const plain = raw.replace(/\u001b\[[0-9;]*m/g, "");
   const line = plain.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== "") ?? "(no message)";
   return line.slice(0, MAX_ERROR_CHARS);
+}
+
+// ---------- Hosted checks (00b FR-8) ----------
+
+const HOSTED_PROJECT = "hosted";
+const NO_DETAIL = "—";
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;]*m/g;
+
+// The first non-empty line of an error, ANSI removed, trimmed, at most 200 chars; null if none.
+function hostedErrorLine(result) {
+  const e = result?.error ?? (Array.isArray(result?.errors) ? result.errors[0] : undefined);
+  const raw = typeof e?.message === "string" && e.message !== ""
+    ? e.message
+    : typeof e?.value === "string" && e.value !== "" ? e.value : "";
+  const line = raw.replace(ANSI, "").split(/\r?\n/).map((l) => l.trim()).find((l) => l !== "");
+  return line ? line.slice(0, MAX_ERROR_CHARS) : null;
+}
+
+function detailAnnotation(list) {
+  if (!Array.isArray(list)) return null;
+  const a = list.find((x) => x?.type === "detail" && typeof x.description === "string" && x.description !== "");
+  return a ? a.description : null;
+}
+
+// passed → pass; failed, timedOut, interrupted and skipped → fail. The last result decides
+// (a retry that passed is a pass); with no results, the test's own status does.
+function hostedRow(test) {
+  const results = Array.isArray(test.results) ? test.results : [];
+  const last = results[results.length - 1];
+  const passed = last ? last.status === "passed" : test.status === "expected";
+  const detail = detailAnnotation(test.annotations) ?? detailAnnotation(last?.annotations) ?? hostedErrorLine(last) ?? NO_DETAIL;
+  return { result: passed ? "pass" : "fail", detail };
 }
 
 // ---------- Markdown ----------
@@ -171,6 +214,7 @@ function build(opts) {
   const failed = []; // { suite, name }
   const flaky = [];
   const outsideFailed = []; // errors outside any test, listed after the test failures
+  const hostedTests = new Map(); // FR-8: title → test, from every readable Playwright JSON
 
   for (const { suite, path } of opts.junit) {
     if (!existsSync(path)) {
@@ -197,6 +241,7 @@ function build(opts) {
       suiteLines.push(`| playwright | — | ${UNREADABLE} | — | — |`);
       continue;
     }
+    for (const [title, t] of pw.hosted) if (!hostedTests.has(title)) hostedTests.set(title, t);
     for (const [name, p] of pw.projects) {
       suiteLines.push(`| ${cell(name)} | ${p.passed} | ${p.failed} | ${p.skipped} | ${p.flaky} |`);
       for (const n of p.failedNames) failed.push({ suite: name, name: n });
@@ -210,6 +255,19 @@ function build(opts) {
 
   failed.push(...outsideFailed);
 
+  const hostedLines = [];
+  for (const name of opts.hostedRows) {
+    const t = hostedTests.get(name);
+    if (!t) {
+      hostedLines.push(`| ${cell(name)} | ${MISSING} | ${NO_DETAIL} |`);
+      failed.push({ suite: HOSTED_PROJECT, name });
+      continue;
+    }
+    const row = hostedRow(t);
+    hostedLines.push(`| ${cell(name)} | ${row.result} | ${cell(row.detail)} |`);
+    if (row.result !== "pass") failed.push({ suite: HOSTED_PROJECT, name });
+  }
+
   const hasInputs = opts.junit.length > 0 || opts.playwright.length > 0;
   const docsOnly = !hasInputs && opts.jobs.length > 0 && opts.jobs.every((j) => j.result === "skipped");
 
@@ -222,12 +280,18 @@ function build(opts) {
   if (prHead) out.push(`- PR head: ${prHead}`);
   out.push(`- Base URL: ${opts.baseUrl || "not set"}`);
   out.push(`- Run: ${runUrl}`);
+  const attempt = Number.parseInt(env.GITHUB_RUN_ATTEMPT ?? "", 10);
+  if (Number.isFinite(attempt) && attempt > 1) out.push(`- Run attempt: ${attempt}`);
   out.push(`- Date: ${istNow()}`, "");
 
   if (docsOnly) out.push(DOCS_ONLY, "");
 
   if (suiteLines.length > 0) {
     out.push("| Suite | Passed | Failed | Skipped | Flaky |", "|---|---:|---:|---:|---:|", ...suiteLines, "");
+  }
+
+  if (opts.hostedRows.length > 0) {
+    out.push(`## Hosted checks (${opts.target || "(no target)"})`, "| Check | Result | Detail |", "|---|---|---|", ...hostedLines, "");
   }
 
   if (opts.jobs.length > 0) {
