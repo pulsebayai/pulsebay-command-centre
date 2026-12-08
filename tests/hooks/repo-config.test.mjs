@@ -568,3 +568,424 @@ describe('00b FR-3 N3 E2E_DIST_DIR is a local-only test override', () => {
     assert.deepStrictEqual(hits, [], `E2E_DIST_DIR is set outside the test files: ${hits.join('; ')}`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 00b AC-7 (step 4a; spec FR-7 and "AC-7 in detail"): the nightly regression workflow.
+// The parity-step cases (DEV_PARITY_DB_URL, dev.error.txt, PG* variables, the parity
+// folder in the upload) come in S6a. Line-based reading as above (no YAML dependency);
+// the artifact name (FR-3 N2c) is worked out with a small evaluator of GitHub's
+// expression syntax, so any equivalent expression shape passes.
+// ---------------------------------------------------------------------------
+
+const REGRESSION_YML = join(WORKFLOW_DIR, 'regression.yml');
+const HOSTED_ROW_NAMES = [
+  'Parity: every migration applied',
+  'Parity: no unrecorded objects',
+  'Parity: grants match the migrations',
+  'Speed: leads list under 3 s',
+  'Speed: Home under 3 s',
+  'Hosted: public sign-up off',
+  'Hosted: email code on',
+  'Hosted: authenticator (TOTP) on',
+  'Hosted: admin function deployed',
+  'Hosted: RLS with real tokens',
+  'Hosted: SMTP sign-in email accepted',
+];
+
+/** The lines under a top-level key (`key:` at column 0), up to the next top-level key. */
+function topLevelLines(text, key) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => new RegExp(`^['"]?${key}['"]?:\\s*(#.*)?$`).test(l));
+  if (start < 0) return null;
+  let end = start + 1;
+  while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > 0)) end++;
+  return lines.slice(start + 1, end);
+}
+
+/** The value on a `key:` line, and the more-indented lines under it, at the shallowest match. */
+function childOf(lines, key) {
+  if (!lines) return null;
+  const re = new RegExp(`^(\\s*)['"]?${key}['"]?:\\s*(.*?)\\s*$`);
+  let best = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (isBlankOrComment(lines[i])) continue;
+    if (re.test(lines[i]) && (best < 0 || indentOf(lines[i]) < indentOf(lines[best]))) best = i;
+  }
+  if (best < 0) return null;
+  const base = indentOf(lines[best]);
+  let end = best + 1;
+  while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > base)) end++;
+  return { value: re.exec(lines[best])[2].replace(/\s+#.*$/, ''), lines: lines.slice(best + 1, end) };
+}
+
+const unquote = (v) => v.trim().replace(/^(['"])(.*)\1$/, '$2');
+/** Text with whole-line comments removed (a comment may mention a pattern harmlessly). */
+const codeOnly = (text) => text.split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n');
+
+/** A step's `key:` value (first line only), or null. */
+function stepValue(step, key) {
+  const m = new RegExp(`^\\s*(?:-\\s+)?${key}:\\s*(.*?)\\s*$`, 'm').exec(step);
+  return m ? m[1] : null;
+}
+const stepName = (step) => {
+  const v = stepValue(step, 'name');
+  return v === null ? null : unquote(v);
+};
+
+// --- A small evaluator for GitHub Actions expressions (${{ … }}) ---
+// Literals, contexts (a.b, a['b']), ! && || == != < <= > >=, parentheses and the functions
+// format, contains, startsWith and endsWith. GitHub's rules: && and || return an operand;
+// falsy is false, 0, '', null and NaN; == compares strings case-insensitively and coerces
+// mixed types to numbers.
+function ghTokens(src) {
+  const out = [];
+  const re = /\s*(?:('(?:[^']|'')*')|(\d+(?:\.\d+)?)|(&&|\|\||==|!=|<=|>=|[!<>()[\],.])|([A-Za-z_][\w-]*))/y;
+  let i = 0;
+  while (i < src.length) {
+    if (/^\s*$/.test(src.slice(i))) break;
+    re.lastIndex = i;
+    const m = re.exec(src);
+    if (!m) throw new Error(`cannot read expression at "${src.slice(i)}"`);
+    if (m[1] !== undefined) out.push({ t: 'str', v: m[1].slice(1, -1).replace(/''/g, "'") });
+    else if (m[2] !== undefined) out.push({ t: 'num', v: Number(m[2]) });
+    else if (m[3] !== undefined) out.push({ t: 'op', v: m[3] });
+    else out.push({ t: 'id', v: m[4] });
+    i = re.lastIndex;
+  }
+  return out;
+}
+const ghFalsy = (v) => v === false || v === 0 || v === '' || v === null || v === undefined || Number.isNaN(v);
+const ghNum = (v) => (v === null || v === undefined ? 0 : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' ? v : String(v).trim() === '' ? 0 : Number(v));
+const ghStr = (v) => (v === null || v === undefined ? '' : String(v));
+function ghEq(a, b) {
+  a = a === undefined ? null : a;
+  b = b === undefined ? null : b;
+  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+  if (typeof a === typeof b) return a === b;
+  const x = ghNum(a);
+  const y = ghNum(b);
+  return !Number.isNaN(x) && !Number.isNaN(y) && x === y;
+}
+function ghEval(src, ctx) {
+  const toks = ghTokens(src);
+  let p = 0;
+  const peek = () => toks[p];
+  const isOp = (v) => peek()?.t === 'op' && peek().v === v;
+  const take = (v) => {
+    if (!isOp(v)) throw new Error(`expected "${v}" in ${src}`);
+    p++;
+  };
+  const fns = {
+    format: (f, ...args) => ghStr(f).replace(/\{\{|\}\}|\{(\d+)\}/g, (m, n) => (m === '{{' ? '{' : m === '}}' ? '}' : ghStr(args[Number(n)]))),
+    contains: (a, b) => (Array.isArray(a) ? a.some((x) => ghEq(x, b)) : ghStr(a).toLowerCase().includes(ghStr(b).toLowerCase())),
+    startswith: (a, b) => ghStr(a).toLowerCase().startsWith(ghStr(b).toLowerCase()),
+    endswith: (a, b) => ghStr(a).toLowerCase().endsWith(ghStr(b).toLowerCase()),
+  };
+  function primary() {
+    const tok = toks[p++];
+    if (!tok) throw new Error(`unexpected end of ${src}`);
+    if (tok.t === 'str' || tok.t === 'num') return tok.v;
+    if (tok.t === 'op' && tok.v === '(') {
+      const v = or();
+      take(')');
+      return v;
+    }
+    if (tok.t !== 'id') throw new Error(`unexpected "${tok.v}" in ${src}`);
+    const low = tok.v.toLowerCase();
+    if (low === 'true') return true;
+    if (low === 'false') return false;
+    if (low === 'null') return null;
+    if (isOp('(')) {
+      p++;
+      const args = [];
+      if (!isOp(')')) {
+        args.push(or());
+        while (isOp(',')) { p++; args.push(or()); }
+      }
+      take(')');
+      const fn = fns[low];
+      if (!fn) throw new Error(`unsupported function ${tok.v}() in ${src}`);
+      return fn(...args);
+    }
+    let v = ctx[tok.v];
+    for (;;) {
+      if (isOp('.')) {
+        p++;
+        const k = toks[p++];
+        v = v === null || v === undefined ? null : v[k.v];
+      } else if (isOp('[')) {
+        p++;
+        const k = or();
+        take(']');
+        v = v === null || v === undefined ? null : v[k];
+      } else break;
+    }
+    return v === undefined ? null : v;
+  }
+  function unary() {
+    if (isOp('!')) { p++; return ghFalsy(unary()); }
+    return primary();
+  }
+  function cmp() {
+    let a = unary();
+    while (peek()?.t === 'op' && ['==', '!=', '<', '<=', '>', '>='].includes(peek().v)) {
+      const op = toks[p++].v;
+      const b = unary();
+      if (op === '==') a = ghEq(a, b);
+      else if (op === '!=') a = !ghEq(a, b);
+      else {
+        const x = ghNum(a);
+        const y = ghNum(b);
+        a = op === '<' ? x < y : op === '<=' ? x <= y : op === '>' ? x > y : x >= y;
+      }
+    }
+    return a;
+  }
+  function and() {
+    let a = cmp();
+    while (isOp('&&')) { p++; const b = cmp(); a = ghFalsy(a) ? a : b; }
+    return a;
+  }
+  function or() {
+    let a = and();
+    while (isOp('||')) { p++; const b = and(); a = ghFalsy(a) ? b : a; }
+    return a;
+  }
+  const v = or();
+  if (p !== toks.length) throw new Error(`unread tokens after position ${p} in ${src}`);
+  return v;
+}
+/** A YAML scalar with ${{ }} parts, as GitHub renders it. */
+function ghRender(value, ctx) {
+  return unquote(value).replace(/\$\{\{([\s\S]*?)\}\}/g, (_, e) => ghStr(ghEval(e, ctx)));
+}
+
+/** The env TARGET value as GitHub would set it (workflow- or job-level `TARGET:`), or null. */
+function targetEnv(text, inputs) {
+  const m = /^\s+TARGET:\s*(.+?)\s*$/m.exec(codeOnly(text));
+  return m ? ghRender(m[1], { inputs, github: {}, env: {} }) : null;
+}
+
+describe('00b AC-7 regression.yml: nightly schedule, dispatch inputs and one lane (FR-7)', () => {
+  test('on.schedule holds exactly one cron "30 20 * * *", and 20:30 UTC is 02:00 IST the next day', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const schedule = childOf(topLevelLines(text, 'on'), 'schedule');
+    assert.ok(schedule, 'regression.yml has no on.schedule trigger');
+    const crons = schedule.lines.map((l) => /^\s*-?\s*cron:\s*(.+?)\s*$/.exec(l)).filter(Boolean).map((m) => unquote(m[1]));
+    assert.deepStrictEqual(crons, ['30 20 * * *'], 'exactly one cron line, "30 20 * * *"');
+    const [minute, hour] = crons[0].split(/\s+/).map(Number);
+    const ist = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(Date.UTC(2026, 11, 8, hour, minute)));
+    const part = (t) => ist.find((x) => x.type === t).value;
+    assert.equal(`${part('hour')}:${part('minute')}`, '02:00', 'the cron time is 02:00 in Asia/Kolkata');
+    assert.equal(part('day'), '09', '02:00 IST falls on the next calendar day');
+  });
+
+  test('workflow_dispatch inputs: target a choice of [dev]; prove_failure_email a boolean, default false', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const inputs = childOf(childOf(topLevelLines(text, 'on'), 'workflow_dispatch')?.lines, 'inputs');
+    assert.ok(inputs, 'regression.yml has no on.workflow_dispatch.inputs');
+    const target = childOf(inputs.lines, 'target');
+    assert.ok(target, 'no target input');
+    assert.equal(unquote(childOf(target.lines, 'type')?.value ?? ''), 'choice', 'target type');
+    const options = childOf(target.lines, 'options');
+    assert.ok(options, 'target has no options');
+    const list = options.value
+      ? options.value.replace(/^\[|\]$/g, '').split(',').map(unquote).filter(Boolean)
+      : options.lines.filter((l) => !isBlankOrComment(l)).map((l) => unquote(l.replace(/^\s*-\s*/, '')));
+    assert.deepStrictEqual(list, ['dev'], 'target options');
+    const prove = childOf(inputs.lines, 'prove_failure_email');
+    assert.ok(prove, 'no prove_failure_email input');
+    assert.equal(unquote(childOf(prove.lines, 'type')?.value ?? ''), 'boolean', 'prove_failure_email type');
+    assert.equal(unquote(childOf(prove.lines, 'default')?.value ?? ''), 'false', 'prove_failure_email default');
+  });
+
+  test("concurrency.group is exactly regression-${{ inputs.target || 'dev' }}, cancel-in-progress: false", () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const conc = topLevelLines(text, 'concurrency');
+    assert.ok(conc, 'regression.yml has no top-level concurrency');
+    assert.equal(unquote(childOf(conc, 'group')?.value ?? ''), "regression-${{ inputs.target || 'dev' }}", 'concurrency.group');
+    assert.equal(unquote(childOf(conc, 'cancel-in-progress')?.value ?? ''), 'false', 'cancel-in-progress');
+    // The scheduled run (no inputs) and a dispatch land in the same group.
+    const group = unquote(childOf(conc, 'group').value);
+    assert.equal(ghRender(group, { inputs: {} }), 'regression-dev');
+    assert.equal(ghRender(group, { inputs: { target: 'dev' } }), 'regression-dev');
+  });
+
+  test('the regression job has timeout-minutes: 40', () => {
+    const job = jobLines(readRepoFile(REGRESSION_YML), 'regression');
+    const t = job.map((l) => /^ {4}timeout-minutes:\s*(\S+)\s*$/.exec(l)).filter(Boolean);
+    assert.equal(t.length, 1, 'one job-level timeout-minutes');
+    assert.equal(t[0][1], '40', 'timeout-minutes');
+  });
+
+  test("no inputs.target anywhere without || 'dev' (job name, group, summary target, artifact name)", () => {
+    const code = codeOnly(readRepoFile(REGRESSION_YML));
+    const all = [...code.matchAll(/inputs\.target\b/g)].length;
+    const bare = code
+      .split('\n')
+      .map((l, i) => [l, i])
+      .filter(([l]) => /inputs\.target\b(?!\s*\|\|\s*'dev')/.test(l))
+      .map(([l]) => l.trim());
+    assert.ok(all >= 1, 'regression.yml never reads inputs.target');
+    assert.deepStrictEqual(bare, [], `inputs.target without || 'dev': ${bare.join(' ; ')}`);
+  });
+});
+
+describe('00b AC-7 regression.yml: the deliberate-failure step (FR-7 step 1)', () => {
+  test('the first step runs only on inputs.prove_failure_email, exits 1 with the message, reads no secret, and comes before actions/checkout', () => {
+    const steps = stepBlocks(jobLines(readRepoFile(REGRESSION_YML), 'regression'));
+    assert.ok(steps.length > 0, 'the regression job has no steps');
+    const first = steps[0];
+    const ifValue = stepValue(first, 'if');
+    assert.ok(ifValue && /inputs\.prove_failure_email\b/.test(ifValue), `the first step has no if: on inputs.prove_failure_email:\n${first}`);
+    assert.ok(ghFalsy(ghEval(ifValue.replace(/^\$\{\{|\}\}$/g, ''), { inputs: {} })), 'skipped on a scheduled run (no inputs)');
+    assert.ok(ghFalsy(ghEval(ifValue.replace(/^\$\{\{|\}\}$/g, ''), { inputs: { prove_failure_email: false } })), 'skipped when false');
+    assert.ok(!ghFalsy(ghEval(ifValue.replace(/^\$\{\{|\}\}$/g, ''), { inputs: { prove_failure_email: true } })), 'runs when true');
+    assert.match(first, /Deliberate failure to prove the failure email/, 'the message');
+    assert.match(first, /(^|[\s;&|])exit 1\b/m, 'exit 1');
+    assert.ok(!/\bsecrets\./.test(first), `the first step reads a secret:\n${first}`);
+    assert.ok(!/^\s*-?\s*uses:/m.test(first), 'the first step is a run step, not an action');
+    const checkout = steps.findIndex((s) => /^\s*-?\s*uses:\s*actions\/checkout@/m.test(s));
+    assert.ok(checkout > 0, `actions/checkout comes after the deliberate-failure step (index ${checkout})`);
+  });
+});
+
+/**
+ * Where the dev service key and other secrets may appear. Returns the problems found.
+ * Used on the real file and, as a negative control, on mutated copies.
+ */
+function secretPlacementProblems(text) {
+  const problems = [];
+  const workflowEnv = childOf(topLevelLines(text, 'env') ? ['env:', ...topLevelLines(text, 'env')] : [], 'env');
+  if (workflowEnv && workflowEnv.lines.some((l) => /\bsecrets\./.test(l))) problems.push('a secret in the workflow-level env');
+  const job = jobLines(text, 'regression');
+  const jobEnvStart = job.findIndex((l) => /^ {4}env:\s*$/.test(l));
+  if (jobEnvStart >= 0) {
+    for (let i = jobEnvStart + 1; i < job.length && (isBlankOrComment(job[i]) || indentOf(job[i]) > 4); i++) {
+      if (/\bsecrets\./.test(job[i])) problems.push('a secret in the job-level env');
+    }
+  }
+  const KEY = 'secrets.DEV_SUPABASE_SERVICE_ROLE_KEY';
+  const steps = stepBlocks(job);
+  const total = codeOnly(text).split(KEY).length - 1;
+  let inE2eEnv = 0;
+  for (const step of steps) {
+    const env = childOf(step.split('\n'), 'env');
+    const n = step.split(KEY).length - 1;
+    if (n === 0) continue;
+    if (stepName(step) !== 'E2E tests') problems.push(`the service key in step "${stepName(step) ?? '(unnamed)'}"`);
+    else {
+      const inEnv = env ? env.lines.join('\n').split(KEY).length - 1 : 0;
+      if (inEnv !== n) problems.push('the service key in E2E tests outside its env');
+      inE2eEnv += inEnv;
+    }
+  }
+  if (total === 0) problems.push('the service key is never set');
+  if (total !== inE2eEnv && !problems.length) problems.push('the service key outside the E2E tests step env');
+  const allowedVite = new Map([
+    ['VITE_SUPABASE_URL', '${{ secrets.DEV_SUPABASE_URL }}'],
+    ['VITE_SUPABASE_ANON_KEY', '${{ secrets.DEV_SUPABASE_ANON_KEY }}'],
+  ]);
+  for (const step of steps) {
+    for (const l of step.split('\n')) {
+      const m = /^\s*(VITE_\w+):\s*(.*?)\s*$/.exec(l);
+      if (!m || !/\bsecrets\./.test(m[2])) continue;
+      if (stepName(step) !== 'Build' || allowedVite.get(m[1]) !== unquote(m[2])) problems.push(`${m[1]} reads a secret in step "${stepName(step)}"`);
+    }
+  }
+  return problems;
+}
+
+describe('00b AC-7 regression.yml: where secrets live', () => {
+  // Characterization (green on purpose; plan 4a): locks today's placement before 4c rewrites
+  // the workflow. Non-vacuous by construction: the same check must flag each mutation below.
+  test('the service key only in the E2E tests step env; no secret at workflow or job level; VITE_* secrets only the URL and anon key in Build', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.deepStrictEqual(secretPlacementProblems(text), []);
+    const lines = text.split(/\r?\n/);
+    const jobAt = lines.findIndex((l) => /^ {2}regression:\s*$/.test(l));
+    const buildAt = lines.findIndex((l) => /^\s*- name: Build\s*$/.test(l));
+    const buildEnvAt = lines.findIndex((l, i) => i > buildAt && /^\s+env:\s*$/.test(l));
+    assert.ok(jobAt >= 0 && buildAt > jobAt && buildEnvAt > buildAt, 'mutation anchors found');
+    const insert = (at, add) => [...lines.slice(0, at + 1), ...add, ...lines.slice(at + 1)].join('\n');
+    const pad = ' '.repeat(indentOf(lines[buildEnvAt]) + 2);
+    const mutations = {
+      'job-level env': insert(jobAt, ['    env:', '      KEY: ${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}']),
+      'service key in Build': insert(buildEnvAt, [`${pad}EXTRA: \${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}`]),
+      'service key in a VITE_ variable': insert(buildEnvAt, [`${pad}VITE_SERVICE_KEY: \${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}`]),
+      'workflow-level env': ['env:', '  KEY: ${{ secrets.DEV_SUPABASE_URL }}', text].join('\n'),
+    };
+    for (const [name, mutated] of Object.entries(mutations)) {
+      assert.notDeepStrictEqual(secretPlacementProblems(mutated), [], `negative control "${name}" was not flagged`);
+    }
+  });
+});
+
+describe('00b AC-7 regression.yml: summary and evidence (FR-7 step 9, FR-8, FR-3 N2c)', () => {
+  test('the summary step runs if: always() and passes the 11 --hosted-row names in FR-8 order, character for character', () => {
+    const steps = stepBlocks(jobLines(readRepoFile(REGRESSION_YML), 'regression'));
+    const summary = steps.filter((s) => s.includes('scripts/regression-summary.mjs'));
+    assert.equal(summary.length, 1, 'exactly one step runs scripts/regression-summary.mjs');
+    assert.match(stepValue(summary[0], 'if') ?? '', /^(\$\{\{\s*)?always\(\)(\s*\}\})?$/, 'summary step if: always()');
+    const flags = summary[0].match(/--hosted-row\b/g) ?? [];
+    const names = [...summary[0].matchAll(/--hosted-row\s+(?:"([^"]*)"|'([^']*)')/g)].map((m) => m[1] ?? m[2]);
+    assert.equal(names.length, flags.length, 'every --hosted-row value is quoted');
+    assert.deepStrictEqual(names, HOSTED_ROW_NAMES);
+  });
+
+  test('one upload step: if: always(), retention-days: 30, named regression-evidence-dev on attempt 1 and regression-evidence-dev-attempt-<n> after', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const uploads = stepBlocks(jobLines(text, 'regression')).filter((s) => /^\s*-?\s*uses:\s*actions\/upload-artifact@/m.test(s));
+    assert.equal(uploads.length, 1, 'exactly one upload-artifact step');
+    const step = uploads[0];
+    assert.match(stepValue(step, 'if') ?? '', /^(\$\{\{\s*)?always\(\)(\s*\}\})?$/, 'upload if: always()');
+    assert.equal(unquote(stepValue(step, 'retention-days') ?? ''), '30', 'retention-days');
+    const withBlock = childOf(step.split('\n'), 'with');
+    const name = withBlock && childOf(withBlock.lines, 'name');
+    assert.ok(name, 'the upload has no with.name');
+    const expected = (n) => (n === '1' ? 'regression-evidence-dev' : `regression-evidence-dev-attempt-${n}`);
+    for (const inputs of [{}, { target: 'dev', prove_failure_email: false }]) {
+      for (const attempt of ['1', '2', '3']) {
+        const ctx = { inputs, github: { run_attempt: attempt }, env: { TARGET: targetEnv(text, inputs) } };
+        assert.equal(
+          ghRender(name.value, ctx),
+          expected(attempt),
+          `artifact name for ${Object.keys(inputs).length ? 'a dispatch' : 'a scheduled run'}, attempt ${attempt} (with.name: ${name.value})`,
+        );
+      }
+    }
+  });
+});
+
+describe('00b AC-7 ci.yml stays without a schedule', () => {
+  // Characterization (green on purpose): the nightly belongs in regression.yml only; ci.yml
+  // reads no secret (plan 4c proof). Negative control: the same check flags a mutated copy.
+  const problems = (text) => {
+    const out = [];
+    if (childOf(topLevelLines(text, 'on'), 'schedule')) out.push('ci.yml has an on.schedule trigger');
+    if (/\bsecrets\./.test(codeOnly(text))) out.push('ci.yml reads a secret');
+    return out;
+  };
+  test('ci.yml has no on.schedule and reads no secrets.', () => {
+    const text = readRepoFile(join(WORKFLOW_DIR, 'ci.yml'));
+    assert.deepStrictEqual(problems(text), []);
+    const mutated = text.replace(/^on:\s*$/m, 'on:\n  schedule:\n    - cron: "30 20 * * *"');
+    assert.notEqual(mutated, text, 'mutation anchor "on:" found in ci.yml');
+    assert.deepStrictEqual(problems(mutated), ['ci.yml has an on.schedule trigger']);
+  });
+});
+
+describe('00b AC-7 the expression evaluator used above (self-check)', () => {
+  test('|| and && return operands; == is case-insensitive and coerces numbers; format() fills {n}', () => {
+    assert.equal(ghEval("inputs.target || 'dev'", { inputs: {} }), 'dev');
+    assert.equal(ghEval("inputs.target || 'dev'", { inputs: { target: 'stage' } }), 'stage');
+    assert.equal(ghEval("github.run_attempt == 1 && 'a' || 'b'", { github: { run_attempt: '1' } }), 'a');
+    assert.equal(ghEval("github.run_attempt == '1' && 'a' || 'b'", { github: { run_attempt: '2' } }), 'b');
+    assert.equal(ghEval("github.run_attempt > 1", { github: { run_attempt: '2' } }), true);
+    assert.equal(ghEval("'ABC' == 'abc'", {}), true);
+    assert.equal(ghEval("format('x-{0}-{1}', 'y', 2)", {}), 'x-y-2');
+    assert.equal(ghRender("regression-evidence-${{ env.TARGET }}", { env: { TARGET: 'dev' } }), 'regression-evidence-dev');
+    assert.throws(() => ghEval('hashFiles(\'x\')', {}), /unsupported function/);
+  });
+});

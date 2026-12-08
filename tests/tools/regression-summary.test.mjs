@@ -440,3 +440,283 @@ describe("regression summary: Vitest import error (Stage 5 N4)", () => {
     assert.ok(r.md.includes("src/broken.test.ts"), `the broken file is named in:\n${r.md}`);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 00b FR-8 (step 4a; spec "AC-8 in detail", FR-8 summary): the hosted-checks section.
+// New repeatable argument --hosted-row "<name>". When at least one is given, after the suite
+// rows the summary writes "## Hosted checks (<target>)" and the table header
+// "| Check | Result | Detail |", then one row per --hosted-row in argument order, from the
+// Playwright test in project `hosted` whose title equals the name exactly:
+//   passed → pass; failed, timedOut, interrupted and skipped → fail;
+//   Detail: the `detail` annotation, else the first error line (ANSI removed, ≤ 200 chars), else "—";
+//   no matching test → "| <name> | missing — counted as failed | — |".
+// Failed (and missing) hosted rows join "Failed tests" as "- hosted: <name>" inside the
+// 20-name cap. "- Run attempt: <n>" goes under the run URL when GITHUB_RUN_ATTEMPT > 1.
+// Exit 0 throughout; with no --hosted-row the output is byte-identical to today's.
+//
+// Fixture hosted.json (made up, Playwright 1.65 JSON reporter shape): projects guards, e2e
+// and hosted. In `hosted`, one test per status (passed, failed, timedOut, interrupted,
+// skipped); "Hosted: admin function deployed" exists only in `e2e` (so it is missing), and
+// "Hosted: RLS with real tokens" passes in `hosted` and fails in `e2e`.
+// no-hosted-row.md is a golden captured from today's script (commit 7fd07e5) with the date
+// line normalised to "- Date: <date>"; it is green on purpose (characterization).
+// ---------------------------------------------------------------------------
+const HOSTED_ROWS = [
+  "Parity: every migration applied",
+  "Parity: no unrecorded objects",
+  "Parity: grants match the migrations",
+  "Speed: leads list under 3 s",
+  "Speed: Home under 3 s",
+  "Hosted: public sign-up off",
+  "Hosted: email code on",
+  "Hosted: authenticator (TOTP) on",
+  "Hosted: admin function deployed",
+  "Hosted: RLS with real tokens",
+  "Hosted: SMTP sign-in email accepted",
+];
+const HOSTED_HEADING = "## Hosted checks (dev)";
+const HOSTED_HEADER = "| Check | Result | Detail |";
+const LONG_DETAIL = ("Error: leads list took 99999 ms " + "x".repeat(240)).slice(0, 200);
+// The exact row line for each of the 11 names against hosted.json.
+const EXPECTED_HOSTED = {
+  "Parity: every migration applied": "| Parity: every migration applied | pass | 7 of 7 migrations |",
+  "Parity: no unrecorded objects": "| Parity: no unrecorded objects | fail | 2 differences in 512 lines |",
+  "Parity: grants match the migrations": "| Parity: grants match the migrations | fail | Error: grants differ: 1 line |",
+  "Speed: leads list under 3 s": `| Speed: leads list under 3 s | fail | ${LONG_DETAIL} |`,
+  "Speed: Home under 3 s": "| Speed: Home under 3 s | fail | — |",
+  "Hosted: public sign-up off": "| Hosted: public sign-up off | fail | — |",
+  "Hosted: email code on": "| Hosted: email code on | pass | — |",
+  "Hosted: authenticator (TOTP) on": "| Hosted: authenticator (TOTP) on | pass | TOTP enroll and verify enabled |",
+  "Hosted: admin function deployed": `| Hosted: admin function deployed | ${MISSING} | — |`,
+  "Hosted: RLS with real tokens": "| Hosted: RLS with real tokens | pass | — |",
+  "Hosted: SMTP sign-in email accepted": "| Hosted: SMTP sign-in email accepted | pass | — |",
+};
+const FAILED_HOSTED = [
+  "Parity: no unrecorded objects",
+  "Parity: grants match the migrations",
+  "Speed: leads list under 3 s",
+  "Speed: Home under 3 s",
+  "Hosted: public sign-up off",
+  "Hosted: admin function deployed",
+];
+const hostedArgs = (names) => names.flatMap((n) => ["--hosted-row", n]);
+const HOSTED_INPUTS = [
+  "--junit", `unit=${fx("unit.xml")}`,
+  "--junit", `hooks=${fx("hooks.xml")}`,
+  "--junit", `db=${fx("db.xml")}`,
+  "--playwright-json", fx("hosted.json"),
+  "--job", `db=${B2}`,
+];
+const DATE_LINE = /^- Date: \d{4}-\d{2}-\d{2} \d{2}:\d{2} IST$/m;
+const normaliseDate = (md) => {
+  assert.match(md, DATE_LINE, `no "- Date: YYYY-MM-DD HH:MM IST" line in:\n${md}`);
+  return md.replace(DATE_LINE, "- Date: <date>");
+};
+/** The lines of the hosted section: from its heading to the next blank line. */
+function hostedSection(md) {
+  const lines = mdLines(md);
+  const start = lines.indexOf(HOSTED_HEADING);
+  assert.ok(start >= 0, `no "${HOSTED_HEADING}" heading (is --hosted-row supported?) in:\n${md}`);
+  let end = start + 1;
+  while (end < lines.length && lines[end].trim() !== "" ) end++;
+  // A blank line may follow the heading before the table.
+  if (end === start + 1) {
+    end++;
+    while (end < lines.length && lines[end].trim() !== "") end++;
+  }
+  return { start, lines: lines.slice(start, end) };
+}
+/** The table rows of the hosted section (after the header and separator lines). */
+function hostedRowLines(md) {
+  const { lines } = hostedSection(md);
+  const h = lines.indexOf(HOSTED_HEADER);
+  assert.ok(h >= 0, `no "${HOSTED_HEADER}" line under the heading in:\n${md}`);
+  assert.match(lines[h + 1] ?? "", /^\|(\s*:?-+:?\s*\|){3}$/, `no table separator under the header in:\n${md}`);
+  return lines.slice(h + 2).filter((l) => l.trim().startsWith("|"));
+}
+/** The "Failed tests" heading and its "- " lines. */
+function failedList(md) {
+  const lines = mdLines(md);
+  const h = lines.findIndex((l) => l.startsWith("Failed tests ("));
+  assert.ok(h >= 0, `no "Failed tests" list in:\n${md}`);
+  const items = [];
+  for (let i = h + 1; i < lines.length && lines[i].startsWith("- "); i++) items.push(lines[i]);
+  const m = /^Failed tests \((?:first (\d+) of )?(\d+)\):$/.exec(lines[h]);
+  assert.ok(m, `unexpected heading "${lines[h]}"`);
+  return { heading: lines[h], total: Number(m[2]), items };
+}
+
+describe("regression summary: hosted checks section (00b FR-8)", () => {
+  test("characterization: with no --hosted-row the output equals the golden no-hosted-row.md (green on purpose)", T, () => {
+    const golden = readFileSync(fx("no-hosted-row.md"), "utf8");
+    for (const env of [GH, { ...GH, GITHUB_RUN_ATTEMPT: "1" }]) {
+      const r = run(HOSTED_INPUTS, { env, target: "dev" });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(normaliseDate(r.md), golden, `GITHUB_RUN_ATTEMPT=${env.GITHUB_RUN_ATTEMPT ?? "unset"}`);
+      assert.equal(r.stdout, r.md, "stdout is the same text as --out");
+      assert.ok(!r.md.includes("Hosted checks"), r.md);
+    }
+  });
+
+  test(`the section heading "${HOSTED_HEADING}" and the header "${HOSTED_HEADER}", after the suite rows`, T, () => {
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const { start, lines } = hostedSection(r.md);
+    assert.ok(lines.includes(HOSTED_HEADER), `"${HOSTED_HEADER}" exactly, in:\n${r.md}`);
+    const lastSuiteRow = tableLineIndex(r.md, "hosted");
+    assert.ok(lastSuiteRow >= 0 && lastSuiteRow < start, `hosted section after the suite rows:\n${r.md}`);
+    assert.equal(mdLines(r.md).filter((l) => l.startsWith("## Hosted checks")).length, 1, r.md);
+  });
+
+  test("the heading names the --target", T, () => {
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS.slice(0, 1))], { env: GH, target: "staging-example" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(mdLines(r.md).includes("## Hosted checks (staging-example)"), r.md);
+  });
+
+  test("all 11 rows, exactly, in argument order", T, () => {
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md), HOSTED_ROWS.map((n) => EXPECTED_HOSTED[n]));
+  });
+
+  test("rows follow the argument order, not the order of the tests in the JSON", T, () => {
+    const order = [...HOSTED_ROWS].reverse();
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(order)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md), order.map((n) => EXPECTED_HOSTED[n]));
+  });
+
+  test("passed → pass; failed, timedOut, interrupted and skipped → fail", T, () => {
+    const byStatus = [
+      ["Parity: every migration applied", "pass"], // passed
+      ["Parity: no unrecorded objects", "fail"], // failed
+      ["Speed: leads list under 3 s", "fail"], // timedOut
+      ["Speed: Home under 3 s", "fail"], // interrupted
+      ["Hosted: public sign-up off", "fail"], // skipped
+    ];
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs(byStatus.map(([n]) => n))], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md).map((l) => cellsOf(l).slice(0, 2)), byStatus);
+  });
+
+  test("only tests in project hosted match: an e2e test with the same title is ignored", T, () => {
+    const names = ["Hosted: admin function deployed", "Hosted: RLS with real tokens"];
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs(names)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md), [EXPECTED_HOSTED[names[0]], EXPECTED_HOSTED[names[1]]]);
+    assert.ok(!r.md.includes("from the e2e project, never shown"), r.md);
+  });
+
+  test("detail: the detail annotation (even on a failed test), else the first error line ANSI-free ≤ 200 chars, else —", T, () => {
+    const names = [
+      "Parity: every migration applied", // passed, detail annotation
+      "Parity: no unrecorded objects", // failed, detail annotation and an error: the annotation wins
+      "Parity: grants match the migrations", // failed, ANSI-coloured two-line error
+      "Speed: leads list under 3 s", // timedOut, first line over 200 chars
+      "Speed: Home under 3 s", // interrupted, no error, no annotation
+      "Hosted: SMTP sign-in email accepted", // passed, only a non-detail annotation
+    ];
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs(names)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const details = hostedRowLines(r.md).map((l) => cellsOf(l)[2]);
+    assert.deepEqual(details, ["7 of 7 migrations", "2 differences in 512 lines", "Error: grants differ: 1 line", LONG_DETAIL, "—", "—"]);
+    assert.equal(LONG_DETAIL.length, 200);
+    assert.ok(!r.md.includes("\u001b"), "no ANSI escape codes");
+    assert.ok(!r.md.includes("second line of the error, never shown"), r.md);
+    assert.ok(!r.md.includes("not a detail annotation, never shown"), r.md);
+  });
+
+  test(`an unknown name gives "| <name> | ${MISSING} | — |"`, T, () => {
+    const name = "Hosted: a check with no test";
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs([name])], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md), [`| ${name} | ${MISSING} | — |`]);
+  });
+
+  test("a missing --playwright-json file: every hosted row missing, exit 0", T, () => {
+    const r = run(["--playwright-json", join(FX, "does-not-exist.json"), ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md), HOSTED_ROWS.map((n) => `| ${n} | ${MISSING} | — |`));
+  });
+
+  test('failed and missing hosted rows join "Failed tests" as "- hosted: <name>"; passing rows do not', T, () => {
+    const plain = run(HOSTED_INPUTS, { env: GH, target: "dev" });
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.equal(r.status, 0, r.stderr);
+    const base = failedList(plain.md);
+    const withRows = failedList(r.md);
+    assert.equal(withRows.total, base.total + FAILED_HOSTED.length, `${base.heading} → ${withRows.heading}`);
+    assert.equal(withRows.items.length, withRows.total, "under the cap, every failure is listed");
+    for (const n of FAILED_HOSTED) assert.equal(withRows.items.filter((l) => l === `- hosted: ${n}`).length, 1, `"- hosted: ${n}" in:\n${r.md}`);
+    for (const n of HOSTED_ROWS.filter((x) => !FAILED_HOSTED.includes(x))) {
+      assert.ok(!withRows.items.includes(`- hosted: ${n}`), `passing row "${n}" is not listed:\n${r.md}`);
+    }
+    for (const item of base.items) assert.ok(withRows.items.includes(item), `existing failure "${item}" kept`);
+  });
+
+  test("hosted failures count toward the 20-name cap", T, () => {
+    const args = ["--junit", `unit=${fx("many-failures.xml")}`, "--playwright-json", fx("hosted.json")];
+    const plain = run(args, { env: GH, target: "dev" });
+    const r = run([...args, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.equal(r.status, 0, r.stderr);
+    const base = failedList(plain.md);
+    const withRows = failedList(r.md);
+    assert.equal(withRows.total, base.total + FAILED_HOSTED.length, `${base.heading} → ${withRows.heading}`);
+    assert.equal(withRows.heading, `Failed tests (first 20 of ${base.total + FAILED_HOSTED.length}):`);
+    assert.equal(withRows.items.length, 20, r.md);
+  });
+
+  test('"- Run attempt: 2" directly under the run URL when GITHUB_RUN_ATTEMPT=2; absent for 1 or unset', T, () => {
+    const two = run(HOSTED_INPUTS, { env: { ...GH, GITHUB_RUN_ATTEMPT: "2" }, target: "dev" });
+    assert.equal(two.status, 0, two.stderr);
+    const lines = mdLines(two.md);
+    const i = lines.indexOf(`- Run: ${RUN_URL}`);
+    assert.ok(i >= 0, two.md);
+    assert.equal(lines[i + 1], "- Run attempt: 2", two.md);
+    assert.equal(lines.filter((l) => l.startsWith("- Run attempt")).length, 1, two.md);
+    for (const env of [GH, { ...GH, GITHUB_RUN_ATTEMPT: "1" }]) {
+      const r = run(HOSTED_INPUTS, { env, target: "dev" });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(mdLines(r.md).filter((l) => l.includes("Run attempt")).length, 0, `GITHUB_RUN_ATTEMPT=${env.GITHUB_RUN_ATTEMPT ?? "unset"}:\n${r.md}`);
+    }
+  });
+
+  test("GITHUB_RUN_ATTEMPT=3 gives \"- Run attempt: 3\"", T, () => {
+    const r = run(HOSTED_INPUTS, { env: { ...GH, GITHUB_RUN_ATTEMPT: "3" }, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const lines = mdLines(r.md);
+    assert.equal(lines[lines.indexOf(`- Run: ${RUN_URL}`) + 1], "- Run attempt: 3", r.md);
+  });
+
+  test("with --hosted-row, every line outside the hosted section, the attempt line and the hosted failures is unchanged", T, () => {
+    const plain = run(HOSTED_INPUTS, { env: GH, target: "dev" });
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const { lines } = hostedSection(r.md);
+    const strip = (md) => normaliseDate(md).split("\n")
+      .filter((l) => !lines.includes(l) || l === "")
+      .filter((l) => !FAILED_HOSTED.some((n) => l === `- hosted: ${n}`))
+      .filter((l) => !l.startsWith("Failed tests ("))
+      .filter((l) => l !== "")
+      .join("\n");
+    assert.equal(strip(r.md), strip(plain.md));
+  });
+
+  test("exit 0 throughout: hosted rows with unreadable JSON, no JSON at all, and --hosted-row with no value", T, () => {
+    const cases = [
+      ["--playwright-json", fx("not-json.json"), ...hostedArgs(HOSTED_ROWS)],
+      hostedArgs(HOSTED_ROWS),
+      ["--playwright-json", fx("hosted.json"), "--hosted-row"],
+    ];
+    for (const args of cases) {
+      const r = run(args, { env: GH, target: "dev" });
+      assert.equal(r.status, 0, `${args.join(" ")}\n${r.stderr}`);
+      assert.ok(r.md, `summary.md written for ${args.join(" ")}`);
+    }
+    const unreadable = run(cases[0], { env: GH, target: "dev" });
+    assert.deepEqual(hostedRowLines(unreadable.md), HOSTED_ROWS.map((n) => `| ${n} | ${MISSING} | — |`));
+  });
+});
