@@ -8,6 +8,7 @@
 // the MFA factors of the three role fixtures. The invitee is the only thing
 // deleted.
 import { createHash } from "node:crypto";
+import { expect } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
 import { fixtureEmails, fixtureUsers, type FixtureUser, type FixtureUsers } from "./users";
@@ -290,4 +291,21 @@ export function assertProtectedDigestUnchanged(atStart: ProtectedDigest, now: Pr
   if (problems.length > 0) {
     throw new Error(`Protected rows changed during the run:\n${problems.map((p) => `  ${p}`).join("\n")}`);
   }
+}
+
+// ── The reset checks on the bootstrap list (fixtures.setup.ts), 00b S4a privacy ──
+// The 00a shapes (toEqual of the list prefix, toContain of the super fixture) printed the
+// whole list, real super-admin addresses included, on failure. These compare a sha256 of
+// the list in order and a boolean, so a failure prints hashes and true/false only. They are
+// exactly as strict: JSON of a string list is one-to-one, and includes() is toContain's
+// array test (guard.spec.ts runs both shapes on the same inputs).
+
+/** The first before.length entries of after equal before, in order. */
+export function expectBootstrapEntriesKept(before: readonly string[], after: readonly string[]): void {
+  expect(listDigest(after.slice(0, before.length)), "existing bootstrap_super_admins entries (sha256 of the list in order)").toBe(listDigest(before));
+}
+
+/** superEmail is an entry of after. */
+export function expectSuperOnBootstrap(after: readonly string[], superEmail: string): void {
+  expect(after.includes(superEmail), "the super fixture is on the bootstrap list").toBe(true);
 }
