@@ -761,3 +761,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - 5a ticked; AC-2 evidence is run 48089940294.
 - Flag for the planner at merge (roadmap, on `main`): bump the four `@v4` GitHub actions to their Node-24 majors as a debt line or a 00c item.
 - Next: Sankar — 5b (re-run D1 as attempt 2); then verifier checks the attempt-2 evidence.
+
+#### verifier · step 5b attempt-2 evidence · 2026-12-08
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; plan.md 5b (Verifier proof), 5c, "verifier · step 5a D1 evidence", "orchestrator · 5a done"; spec.md FR-3 N2a/N2b/N2c, "AC-2 and N2 in detail"; run [48089940294](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48089940294) via REST (run_attempt 2, attempts/1), its artifacts list, artifact `regression-evidence-dev-attempt-2` (ID 16186916328); attempt-1 and attempt-2 job logs. Repo head ae68b76.
+- Produced: nothing (read-only). Counts: guards 123/0, fixtures 1/0, auth 3/0, e2e 23/0, smoke 6/0 (156 passed; 0 failed, flaky or skipped).
+- State: FAIL (one proof item). Everything else PASS: workflow_dispatch, headSha 68fb363, run_attempt 2; `regression-evidence-dev-attempt-2` expires 2027-01-07T16:03:14Z; before/after hash and "Protected rows: unchanged … bootstrap list kept"; "Run scope: ok, 7 row(s) … (run id 48089940294-2)"; tags `-2` only; "- Run attempt: 2"; smoke write listener and self-test pass; 11 hosted rows "missing — counted as failed" as expected; N2a: attempt-1 rows outside attempt 2's window, no interaction; privacy clean.
+- Failure: attempt 1's `regression-evidence-dev` (ID 16181083764, uploaded 15:13:16Z per the attempt-1 log) is gone after "Re-run all jobs": 404 by ID; absent by run, by name and repo-wide. N2c's "attempt 1's evidence is kept" doesn't hold on GitHub.
+- Assumptions / open issues:
+  - [Certain] Not a builder or test fault: the N2c name was applied correctly.
+  - [Certain] Attempt 1's evidence survives only in its job log and in the 5a session-log entry. The AC-2 artifact cited in 5a is gone.
+  - [Likely] GitHub deletes an earlier attempt's artifacts on "Re-run all jobs".
+- Next: Blocked - needs architect (FR-3 N2c / AC-2 evidence): (a) amend N2c and the 5b proof to accept replacement, attempt-1 evidence = job log + 5a log, and copy the attempt-2 summary into the feature's evidence; (b) make attempt-1 evidence durable by design (`$GITHUB_STEP_SUMMARY` per attempt, or a repo copy before any re-run), with builder change and tests; (c) re-cite AC-2 on attempt 2's artifact and drop the "still listed" clause.
