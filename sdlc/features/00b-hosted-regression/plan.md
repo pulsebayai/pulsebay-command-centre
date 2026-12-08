@@ -18,3 +18,16 @@ Spec: ./spec.md · Status: stub (the planner fills this at Stage 3a)
   - [Uncertain] Every dev migration is recorded in `supabase_migrations.schema_migrations` (FR-9 step 1).
   - Conflicts with the intent: D2 (above); metric 4's "planted differences" are planted on the reference side (D5); metric 5's "five settings" are six rows (email code and TOTP split); D1 = A would need the schema-lock text widened; the FR-1 migration also revokes (never grants) sequence and default privileges for `anon`/`authenticated` (D4).
 - Next: designer not needed (no user-facing change) · tester: "Test strategy" in spec.md from AC-1…AC-8 · planner: check the ACs against intent · orchestrator: merge and list conflicts, then the Stage 2 gate with Sankar's decisions D1–D6.
+
+#### tester · Stage 2 test strategy · 2026-12-08
+- Read: `.claude/agents/sdlc-tester.md`; CLAUDE.md, product.md, architecture.md, roadmap.md; 00b intent.md (approved) and spec.md (architect draft, 7800b8b, D1–D6); 00a spec.md Test strategy; `tests/{shim.sql,run.sh,reset.sh,db-junit.mjs,foundation.sql}`, `tests/hooks/repo-config.test.mjs`, `tests/tools/{db-junit,regression-summary}.test.mjs`; `web/e2e/{playwright.config.ts,fixtures.setup.ts,fixtures/*,helpers/run-tag.ts}`; `.github/workflows/regression.yml`; `supabase/migrations/*` (service_role and `norm_company` uses), `supabase/config.toml` (no `max_rows`, so 1,000 locally); `web/src/staff/leads/data.ts` (`useLeads`, also used by Home).
+- Produced: spec.md "## Test strategy" only (AC → test map; per-AC detail; open questions 1–9; alternatives for D1–D6; test-first order; hygiene; where tests run). No test files yet. Commit: this `test:` commit.
+- State: done
+- Assumptions / open issues:
+  - [Certain] `tests/grants.sql` check 0 (`select` on `staff_users` as service_role) reproduces dev's `permission denied for table staff_users` once the shim mimics the hosted defaults; refusal checks must match `permission denied for table`, because the version-guard and append-only triggers would otherwise make them pass vacuously.
+  - [Certain] Raising `MIN_CHECKS` changes an existing test's constant and captures in `tests/tools/db-junit.test.mjs`: proposal for Sankar (open question 1).
+  - [Certain] The shim can't be written until Sankar pastes the FR-9 step 1 output (open question 2).
+  - [Likely] With D2 (a), `useLeads` returns 1,000 of 2,014 rows today against a 1,000-row cap; the unit repro shows `expected 1000 to be 2014`.
+  - [Uncertain] The SMTP row's red proof only shows that a non-200 fails; Sankar's arrival confirmation is the real evidence (open question 7).
+  - D2 = b would conflict with AC-2 ("`hosted` passes").
+- Next: planner (check ACs; take the test-first order into "Tests first:" lines) · architect: open questions 3, 4, 5, 9 · orchestrator: open questions 1, 2, 6, 8 with D1–D6 at the Stage 2 gate.

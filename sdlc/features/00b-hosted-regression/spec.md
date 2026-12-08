@@ -353,7 +353,181 @@ Needs the schema lock (held by 00b: "service_role grants migration").
 None (no user-facing change). The run summary rows are specified under FR-8.
 
 ## Test strategy
-(tester)
+Author: sdlc-tester · 2026-12-08 · Assumes the recommended option for D1–D6 (B, a, landlord, as FR-1, reference-side, new fixture). Cases that change under another choice are marked **[D<n>≠rec]** and listed under "If Sankar decides otherwise".
+
+Every AC has a test or a named CI run as its evidence. No existing check in `tests/{foundation,settings,leads}.sql` and no assertion in `web/e2e/specs/**` is edited (N2b adds a clean-up before `prices.spec`'s existing assertions; none is removed or loosened). 00a's conventions carry over unchanged: exact strings, HTTP 200 asserted before every "0 rows" REST check, waits on state only, `retries: 0`, `forbidOnly`, `workers: 1`, no `skip`/`fixme`, node:test cases 10 s each (one stated exception below).
+
+**New Node-only Playwright files run in the `guards` project** (no browser, no network, every PR). `playwright.config.ts` widens `guards`' `testMatch` from `fixtures/guard.spec.ts` to that file plus `web/e2e/guards/*.spec.ts`. They test pure helpers that the `hosted`, `speed-data`, `fixtures` and teardown code call, so the logic that decides pass/fail on dev is proven on every PR, and only the network call is left to the dispatch.
+
+### AC → test map
+
+| AC | Test file(s) | Kind | Regression? | Prod-smoke-safe? | First seen failing (expected reason) |
+|---|---|---|---|---|---|
+| 1 Grants | `tests/shim.sql` (hosted defaults), `tests/grants.sql` (new), `tests/run.sh` (adds `grants.sql` after `leads.sql`), `tests/db-junit.mjs` `MIN_CHECKS`; PR `e2e` run; first dev dispatch parity row 3 | DB + CI-run evidence | yes | no; SQL never runs against hosted | Shim and `grants.sql` land in one `test:` commit before FR-1. `db` job red with **`ERROR: permission denied for table staff_users`** from check 0, the same error as dev run 47472725995. Every existing check (191) must still print `ok` before it; if the shim alone breaks an existing check, stop and route to the architect (it would be a hosted bug, not a test change). Details below. |
+| 2 First green dev run, N2 | existing suite + `hosted`/`speed-data` projects via `regression.yml` dispatch; `web/e2e/guards/run-tag.spec.ts`; `web/e2e/guards/scheduled-prices.spec.ts`; `prices.spec.ts` N2b clean-up | e2e + unit + CI-run evidence | yes | no (writes) | `run-tag.spec`: `runId()` gives `"123"` today, expected `"123-2"` with `GITHUB_RUN_ATTEMPT=2`. `scheduled-prices.spec`: helper missing. The dev run itself: dev has never passed (47472725995); the evidence is the first green dispatch, then "Re-run all jobs". Re-run proof of the leftover clean-up: proof branch P2 below. |
+| 3 Guards not vacuous | `web/e2e/fixtures/guard.spec.ts` (new cases for `guardBuild`, run scope on dev, smoke origin, child runs); `tests/tools/build-target.test.mjs` | unit + child-run + node:test | yes | `guardBuild` and the smoke origin check: yes (file reads only) | `guardBuild` not exported; the teardown logs "Run scope: skipped …" and resolves instead of throwing; `build-target.json` not written (no plugin). Every refusal case also asserts **0 fetch calls**. |
+| 4 Parity | `tests/parity/manifest.sql`; `web/e2e/helpers/parity.ts` via `web/e2e/guards/parity.spec.ts`; `web/e2e/hosted/parity.spec.ts`; `tests/run.sh` manifest line; proof branch P1 | unit + DB + hosted + CI-run evidence | comparator and manifest line: yes; hosted rows: nightly | no | Comparator cases fail until `parity.ts` exists. Non-vacuity on dev: P1 dispatch, each of the three rows red naming its planted difference. |
+| 5 Hosted-only checks | `web/e2e/hosted/hosted.spec.ts`; `web/e2e/helpers/hosted-checks.ts` via `web/e2e/guards/hosted-checks.spec.ts` with recorded responses in `web/e2e/fixtures/hosted/*.json`; proof branch P1 | hosted + unit + CI-run evidence | yes (nightly); recorded cases every PR | no (runs with fixture tokens; the OTP call sends a real email) | Recorded-response cases fail until the helpers exist. `admin`, RLS and SMTP rows red on P1. Sign-up, email code and TOTP rows are proven red only by recorded responses (dev's dashboard is never changed). |
+| 6 Speed | `web/e2e/speed/speed-data.setup.ts`; `web/e2e/hosted/speed.spec.ts`; `web/e2e/helpers/speed.ts` via `web/e2e/guards/speed.spec.ts`; `web/src/staff/leads/data.test.ts` (D2 a) | hosted + unit + CI-run evidence | yes | no (writes on first run) | `data.test.ts` paging case red today: **`expected 1000 to be 2014`** (rows returned by `useLeads`). On dev: the first dispatch after `speed-data` and before the paging fix shows both speed rows red with **`list truncated: 1000 of 2014 rows`** (counts as found). Helper cases fail until `speed.ts` exists. Threshold non-vacuity: P1 sets the limit to 1 ms. |
+| 7 Nightly, failure email | `tests/hooks/repo-config.test.mjs` (new `regression.yml` cases); `prove_failure_email` dispatch; 3 scheduled runs after merge | static + CI-run evidence | config cases: yes | n/a | Config cases red today: no `schedule`, concurrency group is `regression-${{ inputs.target }}`, no `prove_failure_email`, `timeout-minutes: 20`. |
+| 8 No regressions | all existing suites; `tests/tools/db-junit.test.mjs`; `tests/tools/regression-summary.test.mjs` (FR-8); fixtures before/after + new end-of-run re-hash; verifier diff checks | unit + DB + e2e + CI-run evidence | yes | smoke only | FR-8 summary cases red until `--hosted-row` exists. End-of-run re-hash: pure comparison case red until written. |
+
+### AC-1 in detail: grants
+**Shim (FR-2).** Written only after Sankar pastes the FR-9 step 1 output (no keys). The three `alter default privileges for role postgres in schema public …` lines copy what dev shows for `defaclrole = postgres`, minus `MAINTAIN` (Postgres 16). The commit body quotes the pasted rows it copied. A difference from the documented defaults goes to the architect, not silently into the shim. The `alter role service_role bypassrls` and `grant usage on schema public to service_role` lines go in as FR-2 gives them (`reset.sh` strips only `create role` lines, so they run).
+
+**`tests/grants.sql`**, run as `postgres` on `cctest`. Each line is one `_t` or refusal check. Messages are fixed strings plus, on failure only, the lists that differ, so the `ok` text is identical every run.
+- **0 (reproduces the dev failure, first in the file):** `set role service_role; select count(*) from staff_users; reset role;` → `ok  service_role can read staff_users`. Before FR-1 this raises `permission denied for table staff_users` (db-junit's error testcase), exactly the dev symptom.
+- **1:** service_role's relation privileges in `public` (relkinds `r,p,v,m,f`, from `aclexplode(coalesce(relacl, acldefault('r', relowner)))`) equal exactly the 15 FR-1 pairs. Message `service_role table privileges are exactly the 15 of FR-1`, plus `(extra: <rel>.<PRIV>, …; missing: …)` on failure, sorted.
+- **2:** no service_role privilege on any sequence in `public` (lists offenders).
+- **3:** service_role has direct EXECUTE on exactly `apply_staff_invite(uuid, text)` and `apply_invite_for_existing(text)` among `public` functions (grantee = service_role, not PUBLIC).
+- **4:** `anon`: no privilege on any relation or sequence in `public`. `authenticated`: only SELECT on relations, nothing on sequences. Two checks.
+- **5:** `pg_default_acl` for `defaclrole = postgres`, namespace `public`: no entry grants anything to `anon`, `authenticated` or `service_role`.
+- **6 (behaviour as service_role):**
+  - 6a `update staff_users set full_name = full_name where email = <an existing row from foundation.sql>` succeeds, and a new `audit_events` row exists for it with `actor is null` (actor taken by `max(id)`/`at` watermark before and after, not by count of all rows).
+  - 6b `delete from tariffs where …`, `update audit_events set … where …`, `insert into leads …` are each refused **with an error starting `permission denied for table`**. A plain `_fails` is not enough: the version-guard and append-only triggers would also refuse, so without the message check these cases would pass even if FR-1 over-granted. These three pass before FR-1 too; they are labelled characterization ("stays refused"), and their non-vacuity is that a `grant delete on tariffs to service_role` in a throwaway copy turns 6b red (verifier negative control, logged).
+- `MIN_CHECKS` rises by the number of `ok` lines added (grants checks plus the manifest line below). **This touches an existing test**: `tests/tools/db-junit.test.mjs` hard-codes `MIN_CHECKS = 191`, and its `pass.txt` (191 lines) and `short.txt` (190) captures sit at the old floor. Proposal for Sankar: re-capture `pass.txt` from a real green `run.sh` with `grants.sql`, regenerate `short.txt` as floor − 1, and set the constant to the new floor. Every assertion stays as strict; only the number moves up. Not done without his OK.
+- **Expected red, all of it:** the verifier sees check 0's error in CI, then lists the rest on a throwaway copy with the `ON_ERROR_STOP` line removed (`/tmp`, Postgres on `/tmp:5433`): 1 lists `TRUNCATE`/`REFERENCES`/`TRIGGER` extras on every table and the 15 as missing; 2 lists `UPDATE` on each sequence; 3 lists every `public` function as extra; 4 lists anon's extras; 5 lists the shim's default-ACL entries; 6a is `permission denied`. All green after FR-1, and `ok  every migration ran a second time without error` still prints.
+- **Sufficiency (AC-1 bullet 3):** the PR `e2e` job on the local stack after FR-1 (whose revoke runs there too) is the evidence that the 15 grants are enough; no red-first form (the local stack grants full access before FR-1). The first green dev dispatch repeats the proof with hosted defaults. Parity row 3 = 0 differences on that dispatch closes bullet 4.
+
+### AC-2 and N2 in detail
+- **`web/e2e/guards/run-tag.spec.ts`** (env saved and restored per case): `E2E_RUN_ID` set wins; `GITHUB_RUN_ID=47472725995`, `GITHUB_RUN_ATTEMPT=2` → `47472725995-2`; attempt unset → `-1`; neither → `/^local-\d+$/`; `runMobile()` differs between attempts 1 and 2 of the same run id (`+91 9827259951` vs `+91 9827259952`); `runCompany()` is `E2E Test Co 47472725995-2`; `isRunTagged` unchanged (existing behaviour, characterization).
+- **N2b, `web/e2e/helpers/scheduled-prices.ts` via `guards/scheduled-prices.spec.ts`:** a pure `classifyScheduled(rows, fixtureIds)`:
+  - fixture `created_by` + reason starting `E2E scheduled price ` → leftover;
+  - fixture creator with any other reason, or a non-fixture creator → foreign, and the error names id, `effective_from` and reason exactly;
+  - leftovers come out latest `effective_from` first;
+  - empty input → nothing to do.
+  `prices.spec.ts` calls it before reading `before`, cancels leftovers through the UI as FR-3 says, and filters the `Scheduled` row by this run's reason. Its existing assertions are untouched (the verifier diffs: no removed `expect`).
+- **Proof P2 (re-run with a leftover)**, never-merged branch `proof/00b-rerun-leftover` from the feature branch. One tester commit: in `prices.spec.ts`, throw `"P2: deliberate stop after scheduling"` right after "Scheduled" shows, only when `GITHUB_RUN_ATTEMPT === "1"`. Dispatch: attempt 1 fails there (leaving a scheduled fixture price); "Re-run all jobs": attempt 2 cancels it ("E2E cleanup <run id>-2" in the tariff history), `prices.spec` passes, run-scope ok. Closed unmerged. Without P2, attempt 2 of a green run never meets a leftover, so the clean-up path would be unproven.
+- **AC-2 evidence** (CI-run): the green dispatch URL; `regression-evidence-dev` with `expires_at` about 30 days out; `summary.md` with every suite and all 11 hosted rows `pass`; the teardown line `Run scope: ok, <n> row(s) … (run id <id>-1)`. Attempt 2: same, with `(run id <id>-2)`, `- Run attempt: 2` in the summary, artifact `regression-evidence-dev-attempt-2`, and attempt 1's artifact still listed. Smoke row passes with the dev build (AC-7 of 00a for dev).
+
+### AC-3 in detail: guards
+In `web/e2e/fixtures/guard.spec.ts` (existing cases unchanged; new `describe` blocks). Each refusal case runs with a recording stub for `globalThis.fetch` and asserts 0 calls.
+- **`guardBuild({ supabaseUrl, distDir })`** with a temp `distDir`:
+  - refuses when `build-target.json` is missing, unparsable, or has no `supabaseUrl`;
+  - refuses `https://abcdefghijklmnopqrst.supabase.co` against a target of `http://127.0.0.1:54321`, and `http://localhost:54321` against `http://127.0.0.1:54321` (origins compared, not hosts by name);
+  - refuses whenever `E2E_BASE_URL` is set;
+  - allows the same origin with a trailing slash or a path on either side;
+  - message starts exactly `E2E guard refused: the built app points at `.
+- **Run scope on dev:** the teardown's decision is exported as a pure function taking `(target, record | null, runId, supabaseUrl)` (tester's file), and the default export takes an optional record path for the test:
+  - `dev` + no record → throws exactly `Run scope: skipped on dev (the fixtures project recorded no run start for this run)`, 0 fetch calls;
+  - `dev` + record for another run id, and for another URL → same throw;
+  - `local` + no record → resolves and logs today's skip line (characterization: guard.spec's child run depends on it);
+  - `smoke`/unset/`prod` → today's skip, unchanged.
+- **Child runs** (like the existing `.invalid` child case): `playwright test --project=fixtures` with a `dist` built for `127.0.0.1` and `E2E_SUPABASE_URL=http://localhost:54321`, `E2E_TARGET=local` → exit non-zero, output contains `E2E guard refused: the built app points at`, no run-start record written. `--project=smoke` with the same mismatch → non-zero, the smoke refusal message, and no page opened (the spec throws before `page.goto`).
+- **`tests/tools/build-target.test.mjs`** (node:test; **60 s timeout**, the one exception to 10 s, because it runs `vite build` once into a temp `--outDir`): with `VITE_SUPABASE_URL=https://example.test/rest/v1?x=1`, `VITE_SUPABASE_ANON_KEY=dummy-anon-key-for-test`, `VITE_APP_ENV` unset → file deep-equals `{"supabaseUrl":"https://example.test","appEnv":"dev"}`; with the URL unset → `supabaseUrl: ""`; the file never contains the anon key string. Red: no file written.
+
+### AC-4 in detail: parity
+- **Comparator, `web/e2e/guards/parity.spec.ts`** on `helpers/parity.ts` (pure):
+  - each of the three rows, for each class: missing file, extra file / version with no file; object line on dev only, missing on dev; grant and default lines both directions;
+  - routing by prefix: `migration` lines only in row 1, `grant`/`default` only in row 3, everything else in row 2;
+  - order-insensitive; trailing newline and CRLF tolerated; a duplicated line on one side counts as a difference;
+  - 25 differences → message lists 20 and says 25 in total;
+  - missing or empty `files.txt`, `reference.txt` or `dev.txt` → all three rows fail, naming the file and reason;
+  - `dev.error.txt` present → all three fail with its text; a `postgres://` or `postgresql://` URL inside it is never echoed (defence in depth on top of FR-7's "no URL");
+  - pass details are exact: `7 of 7 migrations`, `0 differences in 612 lines`.
+- **Manifest in PR CI** (`tests/run.sh`, after the checks): runs `tests/parity/manifest.sql` twice on `cctest` and prints `ok  parity manifest ran: <n> lines, identical twice, every section present` only if both outputs are byte-identical (sorted, deterministic) and contain at least one `relation`, `column`, `function`, `policy`, `trigger` and `grant` line. The shim gains an empty `supabase_migrations.schema_migrations (version text primary key, name text)` so the query runs unchanged. This catches SQL errors and non-determinism on every PR instead of on the first dispatch; it never touches hosted.
+- **Hosted rows, `web/e2e/hosted/parity.spec.ts`:** titles exactly the three FR-8 names; detail annotation per FR-4.
+- **Proof P1** (never-merged `proof/00b-parity-hosted`, from the feature branch; dispatched against dev once; Sankar never `db push`es from it). Builder commits (workflow and migration file are not test paths): the `20991231000099_parity_proof.sql` plant, and a proof-only step on the reference that drops `public.norm_company(text)` and revokes `select on public.audit_events from service_role` before the manifest. Expected rows, verbatim in the session log:
+  - row 1 fails naming `20991231000099` "not applied on dev";
+  - row 2 fails naming the `relation zz_parity_proof …` and `column zz_parity_proof.id …` lines "missing on dev" and the `function norm_company(text) …` line "on dev only", and nothing else;
+  - row 3 fails naming `grant relation audit_events to service_role: SELECT` "on dev only", plus `norm_company(text)`'s own grant lines (if any) "on dev only" — the verifier lists them from the reference before the drop.
+  Then the next feature-branch dispatch shows all three green again.
+
+### AC-5 in detail: hosted-only checks
+- **Recorded responses** in `web/e2e/fixtures/hosted/` (synthetic, hand-written, no real key or token; JWT payloads are unsigned made-up claims): `settings-ok.json`, `settings-signup-on.json`, `settings-email-off.json`, `settings-401.json`; `claims-aal2-totp.json`, `claims-aal1.json`, `claims-aal2-no-totp.json`; admin `OPTIONS` 404 / `POST` 200 pairs; RLS landlord response with 1 row, landlord 401 (must fail: 200 asserted before "0 rows"), anon 200 with rows, staff 200 `[]`; OTP 200, 422, 429, 500.
+- **`guards/hosted-checks.spec.ts`:** each helper passes on the good response and fails on each bad one with its exact message. Status is asserted before the body every time.
+- **`hosted/hosted.spec.ts`:** six tests titled exactly as the FR-8 rows. Node `fetch` only, never Playwright's `request` fixture. The SMTP test posts only for `regression@pulsebay.in` with `create_user: false`, and only when `E2E_TARGET=dev`.
+- **Proof P1 (test-side plants, tester commit on the same branch):** admin function name `admin-parity-proof-missing` → the admin row fails on the OPTIONS status; RLS staff control expects 0 rows → fails naming the count; SMTP address `nobody-p1@example.test` (no account, so nothing is sent) → fails on 422. Each row's detail goes in the session log.
+- **Limit, stated:** the SMTP proof shows that a non-200 fails the row, not that a broken SMTP setting gives a non-200. [Likely] GoTrue answers 500 on a send failure (FR-5). Sankar's one-time confirmation that the email arrived is the evidence that 200 means sent.
+
+### AC-6 in detail: speed and the leads list cap
+- **D2 (a), characterization first (`web/src/staff/leads/data.test.ts`, Vitest, committed green before any change to `data.ts`):** `renderHook(useLeads)` in a `QueryClientProvider`, with `globalThis.fetch` stubbed by a small fake PostgREST (honours `select`, `order` incl. `nullslast`, `offset`/`limit` and the `Range` header; returns at most 1,000 rows per response, like the default max rows; Supabase URL and key from `vi.stubEnv` with dummy values before a dynamic import). Locked today:
+  - it reads `lead_overview` with `select=*`;
+  - rows come back ordered by `next_followup` ascending, nulls last;
+  - a PostgREST error rejects the query with the error's message (as `must()` does today);
+  - the query key is `["leads"]` (Home and the leads page share the cache).
+- **Then the bug reproduction (red):** 2,014 made-up rows, 300 sharing one `next_followup` and 14 with none → `useLeads` returns 2,014 rows, each id exactly once, in that order. Today: `expected 1000 to be 2014`. The fake returns tied rows in a different deterministic permutation per request unless the order includes a unique column, as Postgres may, so paging without a unique tie-break fails on duplicates or gaps. **Interface constraint for the architect:** the fake supports offset/limit or `Range` paging; keyset paging (`gt` filters) would need the fake extended first (tester).
+- **`guards/speed.spec.ts`** on `helpers/speed.ts`: `median([1790, 2100, 1840]) = 1840`; pass is strictly below 3,000 (2,999 passes, 3,000 fails); detail is exactly `median 1,840 ms (1,790 / 2,100 / 1,840); 2,014 rows` (times in load order; see open question 4); truncation message exactly `list truncated: 1000 of 2014 rows`; `missingNumbers` for the resumable data step (0 existing → 0001…2000; all existing → none; gaps found; `E2E Speed Co 1` and `E2E Speed Co 02000` are not speed leads); the run-scope speed-lead rule (`^E2E Speed Co \d{4}$`, owner = speed fixture, `created_by` a fixture → pass; wrong owner, non-fixture creator, 3- or 5-digit numbers → fail; a `lead_activities` row passes only with its lead).
+- **`hosted/speed.spec.ts`:** for each load, the completeness check runs **before** waiting for the ready condition: await the `rest/v1/lead_overview` response(s), sum their rows, compare to the service count of all leads (HTTP 200 first), and fail with the truncation message. Otherwise a truncated list would only show as a ready-condition timeout (the "All open (N)" count would never match). Then the in-page `performance.now()` at the first ready frame. Three loads in new pages, no clock install.
+- **`speed-data` idempotency (AC-6 bullet 3):** the setup annotates `created <a> leads, <b> activities; 2000 present`. Evidence: the first dispatch shows `created 2000 …` (or the remainder), and the next shows `created 0 leads, 0 activities; 2000 present`. Asserted in the test as well: after the step, the service count of speed leads is exactly 2,000 and each has ≥ 1 activity.
+- **Proof P1:** the speed limit is set to 1 ms on the branch; both rows fail with their medians in the message.
+
+### AC-7 in detail: nightly config and failure email
+New cases in `tests/hooks/repo-config.test.mjs`, reusing its step-block parser:
+- `on.schedule` holds exactly one `cron: "30 20 * * *"` (and the test checks that 20:30 UTC is 02:00 IST);
+- `workflow_dispatch.inputs`: `target` a choice with options `[dev]`, `prove_failure_email` boolean, default false;
+- `concurrency.group` is exactly `regression-${{ inputs.target || 'dev' }}`, and `cancel-in-progress: false`;
+- `timeout-minutes: 40`;
+- the job's first step has `if:` on `inputs.prove_failure_email`, runs `exit 1` with `Deliberate failure to prove the failure email`, comes before `actions/checkout`, and references no `secrets.`;
+- `secrets.DEV_SUPABASE_SERVICE_ROLE_KEY` appears only in the `E2E tests` step's `env`, and `secrets.DEV_PARITY_DB_URL` only in the parity step's `env` (no job-level or workflow-level `env` secrets; no secret in any `VITE_*` other than the URL and anon key in `Build`);
+- the upload step uses `if: always()`, `retention-days: 30`, the FR-3 N2c name expression, and includes `web/test-results/parity/`;
+- the summary step passes the 11 `--hosted-row` names in FR-8 order, character for character;
+- `ci.yml` has no `schedule` and is otherwise unchanged (existing cases).
+
+`tests/tools/playwright-projects.test.mjs` (node:test): `npx playwright test --list --reporter=json` with `E2E_TARGET=local` lists no `speed-data` or `hosted` project and `globalTimeout` 720000; with `E2E_TARGET=dev` it lists both, `globalTimeout` 1500000, and the `hosted` titles are exactly the set of the 11 FR-8 names, and equal the 11 names in `regression.yml`. This ties the summary interface to the real test titles.
+
+**CI-run evidence (not red-first):**
+- **Failure email:** a dispatch with `prove_failure_email=true`: conclusion `failure`; `gh run view <id> --json jobs` shows the deliberate step failed and `actions/checkout` never ran; Sankar records the email's arrival time, within 15 minutes of the run's `updatedAt`, in the session log. This proves the dispatcher route. The scheduled route ("who last changed the cron line") is shown by `git log -L` on the cron line naming Sankar's merge, and by the first real scheduled failure if one happens (see open question 6).
+- **Nightly (after merge):** `gh run list -w regression.yml --event schedule --json databaseId,createdAt,conclusion`: 3 consecutive runs with `createdAt` between 20:30 and 21:00 UTC, each with its artifact. **No overlap:** across those runs and any dispatches in the same window, no two `[startedAt, updatedAt]` intervals overlap.
+
+### AC-8 in detail
+- Existing suites unchanged and green (PR CI on the last commit); median of the last 3 completed code runs ≤ 10:00 (00a's `gh run list` method).
+- `git diff main...HEAD --stat -- tests/foundation.sql tests/settings.sql tests/leads.sql web/e2e/specs .claude/hooks` shows only `web/e2e/specs/prices.spec.ts` (N2b, additions only) — the verifier checks the diff has no removed `expect` line.
+- **FR-8 summary (`tests/tools/regression-summary.test.mjs`, new `describe`):**
+  - no `--hosted-row` → no hosted section (existing output byte-identical);
+  - the section heading `## Hosted checks (dev)` and the table header exactly;
+  - rows in argument order;
+  - `passed` → `pass`; `failed`, `timedOut`, `interrupted` and `skipped` → `fail`;
+  - only tests in project `hosted` match (the same title in `e2e` is ignored);
+  - detail from the `detail` annotation, else the first error line ANSI-free and ≤ 200 characters, else `—`;
+  - an unknown name → `| <name> | missing — counted as failed | — |`;
+  - failed hosted rows appear as `- hosted: <name>` in "Failed tests" inside the 20-name cap;
+  - `- Run attempt: 2` under the run URL when `GITHUB_RUN_ATTEMPT=2`, and absent for `1` or unset;
+  - exit 0 throughout.
+- **Non-fixture rows unchanged across the whole run** (intent: "unchanged by any run"; today the hash covers only the reset): `fixtures.setup.ts` stores the protected snapshot hash in the run-start record, and the teardown re-hashes and compares, naming the count and hash on a mismatch. On `E2E_TARGET=dev` the setup also asserts that `regression@pulsebay.in` is in the non-fixture snapshot, so the hash is never over a set that lacks it. Pure comparison cases in `guards`; red until written.
+
+### Open questions from the tester (architect or planner to settle before the tests are written)
+1. **`MIN_CHECKS` and `db-junit.test.mjs`:** raising the floor changes an existing test's constant and its `pass.txt`/`short.txt` captures (see AC-1). Proposal above; needs Sankar's OK.
+2. **The shim waits on FR-9 step 1.** The shim lines can't be written until Sankar pastes dev's default-ACL output. Step 1 of the test-first order is blocked until then.
+3. **P1 plant on the reference:** dropping `norm_company(text)` also removes its grant lines, so row 3 shows them as well as the `audit_events` plant. Either accept that (the verifier lists them), or choose a plant function with no grants. Also, FR-4 says "an object on dev that the migrations don't create"; the reference-side drop simulates that, it doesn't create it on dev (D5).
+4. **Speed detail order:** FR-6's example `(1,790 / 1,840 / 2,100)` could be load order or sorted. The tests assume load order. Say if sorted is meant.
+5. **Speed ready condition vs truncation:** FR-6 waits for "All open (N)" = the service count. With a truncated list that never holds, so the row would time out rather than say "list truncated". The test checks completeness first (AC-6 above); the FR text should say so.
+6. **Scheduled-run failure email:** the `prove_failure_email` dispatch proves the email to the person who dispatched it, not the scheduled route. AC-7's "a deliberately failing run reaches Sankar" is met by the dispatch; the scheduled route has only `git log -L` evidence until a real scheduled run fails. Accept, or add a one-off scheduled proof after merge (a temporary cron edit, which needs a PR).
+7. **SMTP red proof is weak** (AC-5 "Limit"): non-200 is proven to fail; an SMTP fault giving non-200 is not. Sankar's arrival confirmation covers it.
+8. **AC-8 bullet 2 coverage:** today's before/after hash is around the reset only. The tests add an end-of-run re-hash so "unchanged by any run" is actually tested. Flag if that is not wanted.
+9. **D2 (a) paging interface:** the unit test's fake PostgREST supports offset/limit and `Range` paging with a unique tie-break. If the builder needs keyset paging, the fake is extended first.
+
+### If Sankar decides otherwise
+- **D1 = A (RPC):** `grants.sql` check 3 adds `parity_manifest()` for service_role, plus checks that `anon` and `authenticated` can't execute it and that it returns the same lines as `manifest.sql` on `cctest`. `hosted/parity.spec.ts` writes `dev.txt` itself. The repo-config `DEV_PARITY_DB_URL` case is replaced by "no such secret". The shim's `schema_migrations` table is still needed.
+- **D2 = b:** no `data.test.ts`. The two speed rows are red every night until the follow-up item, so **AC-2's "`hosted` passes" can't be met** (conflict to resolve at the gate). **D2 = c:** the completeness check passes on dev but the local `max_rows` is still 1,000, and the dashboard value is unrecorded drift that parity doesn't see.
+- **D3 = staff:** no test change (the account is never signed in by tests; the hash covers its row either way).
+- **D4 = service_role only:** `grants.sql` checks 4 and 5 are dropped, and the comparator needs a written ignore-list for the `anon`/`authenticated` sequence and default-ACL lines (Sankar approves the list).
+- **D5 = plants on dev:** P1's builder plants are replaced by Sankar's SQL-editor steps; the expected rows are the same except row 2 names `function zz_probe()` and row 3 names `grant relation holidays to service_role: SELECT`; one more dispatch after he removes them must be green.
+- **D6 = e2e-staff owns the speed leads:** `users.ts` is unchanged; the run-scope speed rule checks the staff fixture as owner. `leads.spec` and `landlord.spec` must be re-checked for any count of the staff fixture's own leads ("My open"), which would then include 2,000.
+
+### Test-first order (for the planner's "Tests first:" lines)
+1. Shim + `grants.sql` + `run.sh` → red on check 0 (then FR-1).
+2. `run-tag.spec`, `scheduled-prices.spec`, guard and run-scope cases, `build-target.test.mjs` → red. `run-tag.ts`, `guard.ts`, the teardown and `prices.spec`'s clean-up are tester files, so the tester commits the red cases first and the helper change in a later `test:` commit, as in 00a; the vite plugin is the builder's.
+3. `regression-summary.test.mjs` FR-8 cases and `repo-config` workflow cases → red (then FR-7, FR-8).
+4. Parity comparator, hosted helpers, speed helpers, `playwright-projects.test.mjs` → red; then the hosted specs and `speed-data`.
+5. D2 (a): `data.test.ts` characterization green, then the paging case red (then the `useLeads` fix).
+6. Owner and CI-run proofs: first green dispatch and attempt 2; P1; P2; `prove_failure_email`; after merge, 3 scheduled runs.
+
+### Fixtures and hygiene
+- New fixture user: `e2e-speed@example.test`, "E2E Speed Owner". Speed leads: `E2E Speed Co 0001`…`2000`, contact `Speed Lead <n>`, `speed-<n>@example.test`, no mobile. Recorded responses are synthetic.
+- **`regression@pulsebay.in` is the one real address.** It appears only in `web/e2e/hosted/hosted.spec.ts`, receives only the nightly sign-in code, is never in `users.ts`, and is never touched with the service key.
+- `tests/tools/fixture-hygiene.test.mjs` (node:test, a policy check): in `web/e2e/**`, `tests/parity/**` and every `**/fixtures/**`, every email literal ends `.test`, or is one of the existing guard-negative strings, or is `regression@pulsebay.in` in `hosted.spec.ts`. There are no PAN (`[A-Z]{5}\d{4}[A-Z]`), GSTIN or 12-digit Aadhaar-shaped strings. `tests/*.sql` is excluded (its `@pulsebay.in` users are recorded known debt and run only on `cctest`). It passes today, so its non-vacuity is a negative control (a temp file with `x@pulsebay.in` makes it fail), logged by the verifier.
+- Parity files hold schema facts and md5 hashes only; no row data except migration versions. No secret goes in any artifact.
+- No data-writing test runs against prod; `hosted` and `speed-data` are defined only for `E2E_TARGET=dev`. Only smoke is prod-safe.
+
+### Which tests run where (00b additions)
+| Suite | Claude's workspace | PR CI | Regression on dev (nightly + dispatch) |
+|---|---|---|---|
+| `grants.sql`, manifest line | yes (`tests/run.sh`) | `db` | never |
+| `guards` (incl. new `guards/*.spec.ts`) | yes | `e2e` | yes |
+| new node:test (`build-target`, `playwright-projects`, `fixture-hygiene`, repo-config, summary) | yes | `web` (`test:hooks`) | no |
+| `data.test.ts` | yes | `web` (`npm test`) | no |
+| `speed-data`, `hosted` | no | no | yes (dev only) |
 
 ## Proposed architecture changes
 No architecture lock is taken. The orchestrator applies these on `main` after the 00b merge, with Sankar's OK.
