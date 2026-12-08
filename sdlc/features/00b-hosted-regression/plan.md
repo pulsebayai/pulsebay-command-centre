@@ -556,3 +556,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - 190 existing `ok` lines precede grants.sql, identical to the green run; migrations-twice line prints. db-junit 198 passed, 4 failed, 2 errors, 1 skipped (the "skipped" is db-junit's generic label after a non-zero exit; every check ran).
 - State: PASS — reds exactly 0, 1, 5, 6a.
 - Next: builder — 2c (FR-1); then 2d (green, then G2 on the proof branch).
+
+#### verifier · step 2d green check · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; spec.md FR-1; plan.md (Files that change, Must not change, S2, session log); commits 387aed2, 91bdc9a, 36e166b; CI [48040234032](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48040234032) (head 36e166b) vs 48036460203.
+- Produced: nothing (read-only).
+  - Scope: 387aed2 (`build:`) adds only `supabase/migrations/20261208000007_service_role_grants.sql` (35 lines); 91bdc9a (`build:`) is the builder's plan.md log entry; no test path. "Must not change": only the new migration file; no `web/src` or `web/e2e` change.
+  - Byte-diff against spec FR-1: empty (35 = 35 lines).
+  - CI: all 6 jobs success. db (PG 16.16): all 11 grants.sql checks ok; 202 ok lines incl. `every migration ran a second time without error`; db-junit 202 passed. e2e 55 passed on the local stack with the new migration (guards 22, fixtures 1, auth 3, e2e 23, smoke 6; 0 flaky) — AC-1 bullet 3 (sufficiency). Unit 18, hooks 371, lint, typecheck, build success.
+  - Workspace loop: lint 0, typecheck 0, `npm test` 18, `test:hooks` 371, build 0, guards 22.
+- State: PASS
+- Assumptions / open issues: [Certain] MIN_CHECKS target for S6g: 202 now, 203 with the manifest line. [Certain] Minor process gap: 387aed2 and 91bdc9a were pushed with 36e166b (plan.md only), so run 48040234032 is the evidence for both.
+- Next: G2 on the proof branch (verifier second half of 2d); then reviewer 2e.
