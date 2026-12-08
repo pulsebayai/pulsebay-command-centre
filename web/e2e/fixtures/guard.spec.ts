@@ -757,3 +757,104 @@ test.describe("end-of-run re-hash from digests (AC-8, privacy)", () => {
     });
   }
 });
+
+// ── 00b S4a (Sankar's pre-approval, orchestrator 2026-12-08): the two 00a reset checks on
+// the bootstrap list in fixtures.setup.ts (the "existing entries" toEqual and the "super
+// fixture is on the list" toContain) printed the whole list, real super-admin addresses
+// included, into the report on failure. They move to two helpers in fixtures/reset.ts that
+// compare a sha256 of the list in order and a boolean, so a failure prints hashes and
+// true/false only. Strictness is identical: the table below runs the old shape and the new
+// helpers on the same inputs and expects the same pass/fail for every one.
+//   expectBootstrapEntriesKept(before, after): the first before.length entries of after
+//     equal before, in order.
+//   expectSuperOnBootstrap(after, superEmail): superEmail is on after.
+type EntriesKept = (before: readonly string[], after: readonly string[]) => void;
+type SuperOn = (after: readonly string[], superEmail: string) => void;
+const expectBootstrapEntriesKept: EntriesKept = (b, a) =>
+  (resetModule as unknown as { expectBootstrapEntriesKept: EntriesKept }).expectBootstrapEntriesKept(b, a);
+const expectSuperOnBootstrap: SuperOn = (a, s) =>
+  (resetModule as unknown as { expectSuperOnBootstrap: SuperOn }).expectSuperOnBootstrap(a, s);
+
+// The 00a shapes, copied verbatim from fixtures.setup.ts at 7fd07e5 (lines 49 and 52).
+const oldEntriesKept: EntriesKept = (before, after) => {
+  expect(after.slice(0, before.length), "existing bootstrap_super_admins entries").toEqual(before);
+};
+const oldSuperOn: SuperOn = (after, superEmail) => {
+  expect(after, "the super fixture is on the bootstrap list").toContain(superEmail);
+};
+// eslint-disable-next-line no-control-regex
+const plain = (s: string) => s.replace(/\u001b\[[0-9;]*m/g, "");
+const passes = (fn: () => void) => thrownMessage(fn) === "(no error thrown)";
+
+test.describe("bootstrap reset checks print no real address on failure (00b S4a, privacy)", () => {
+  const SUPER = fixtureUsers.super.email;
+  const OWNERS = [NON_TEST_A, NON_TEST_B];
+
+  test("characterization: the 00a shapes print a non-.test address when they fail", () => {
+    const kept = plain(thrownMessage(() => oldEntriesKept(OWNERS, [OWNERS[1], OWNERS[0]])));
+    const onList = plain(thrownMessage(() => oldSuperOn(OWNERS, SUPER)));
+    expect(kept).not.toBe("(no error thrown)");
+    expect(onList).not.toBe("(no error thrown)");
+    expect(nonTestAddresses(kept).length).toBeGreaterThan(0);
+    expect(nonTestAddresses(onList).length).toBeGreaterThan(0);
+  });
+
+  test("the new entries check fails with no non-.test address in its message", () => {
+    const message = plain(thrownMessage(() => expectBootstrapEntriesKept(OWNERS, [OWNERS[1], OWNERS[0]])));
+    expect(message).not.toBe("(no error thrown)");
+    expect(message).toContain("existing bootstrap_super_admins entries");
+    expect(nonTestAddresses(message), message).toEqual([]);
+    expect(message).not.toContain(NON_TEST_A);
+    expect(message).not.toContain(NON_TEST_B);
+  });
+
+  test("the new super-fixture check fails with no non-.test address in its message", () => {
+    const message = plain(thrownMessage(() => expectSuperOnBootstrap(OWNERS, SUPER)));
+    expect(message).not.toBe("(no error thrown)");
+    expect(message).toContain("the super fixture is on the bootstrap list");
+    expect(nonTestAddresses(message), message).toEqual([]);
+  });
+
+  // Same inputs, same verdict: the new checks are exactly as strict as the old ones.
+  const pairs: Array<{ name: string; before: string[]; after: string[] }> = [
+    { name: "unchanged", before: OWNERS, after: [...OWNERS] },
+    { name: "super appended", before: OWNERS, after: [...OWNERS, SUPER] },
+    { name: "super already first", before: [SUPER, NON_TEST_A], after: [SUPER, NON_TEST_A] },
+    { name: "an entry removed", before: OWNERS, after: [OWNERS[0]] },
+    { name: "reordered", before: OWNERS, after: [OWNERS[1], OWNERS[0]] },
+    { name: "an entry changed", before: OWNERS, after: [OWNERS[0], "e2e-other@example.com"] },
+    { name: "case changed", before: OWNERS, after: [OWNERS[0].toUpperCase(), OWNERS[1]] },
+    { name: "trailing space", before: OWNERS, after: [`${OWNERS[0]} `, OWNERS[1]] },
+    { name: "emptied", before: OWNERS, after: [] },
+    { name: "empty before, super added", before: [], after: [SUPER] },
+    { name: "empty before and after", before: [], after: [] },
+    { name: "super inserted in front", before: OWNERS, after: [SUPER, ...OWNERS] },
+    { name: "super in a different case", before: [], after: [SUPER.toUpperCase()] },
+    { name: "a comma inside one entry vs two entries", before: ["a@x.test,b@x.test"], after: ["a@x.test", "b@x.test"] },
+  ];
+  for (const p of pairs) {
+    test(`same verdict as the 00a shapes: ${p.name}`, () => {
+      // Both helpers must exist, so a missing one can't pass by "throwing like the old shape".
+      const mod = resetModule as unknown as Record<string, unknown>;
+      expect(typeof mod.expectBootstrapEntriesKept, "fixtures/reset.ts exports expectBootstrapEntriesKept").toBe("function");
+      expect(typeof mod.expectSuperOnBootstrap, "fixtures/reset.ts exports expectSuperOnBootstrap").toBe("function");
+      expect(passes(() => expectBootstrapEntriesKept(p.before, p.after)), "entries kept").toBe(passes(() => oldEntriesKept(p.before, p.after)));
+      expect(passes(() => expectSuperOnBootstrap(p.after, SUPER)), "super on the list").toBe(passes(() => oldSuperOn(p.after, SUPER)));
+    });
+  }
+
+  test("fixtures.setup.ts uses the two helpers in place of the 00a shapes, and keeps the appended-entries check", () => {
+    const text = readFileSync(path.join(webDir, "e2e", "fixtures.setup.ts"), "utf8");
+    expect(text).not.toContain(".toEqual(before.bootstrap)");
+    expect(text).not.toContain(".toContain(fixtureUsers.super.email)");
+    expect(text).toContain("expectBootstrapEntriesKept(before.bootstrap, after.bootstrap);");
+    expect(text).toContain("expectSuperOnBootstrap(after.bootstrap, fixtureUsers.super.email);");
+    expect(text).toContain('expect(added.every((e) => e === fixtureUsers.super.email), "only the super fixture may be appended").toBe(true);');
+    const order = [
+      "expectBootstrapEntriesKept(before.bootstrap, after.bootstrap);",
+      "const added = after.bootstrap.slice(before.bootstrap.length);",
+      "expectSuperOnBootstrap(after.bootstrap, fixtureUsers.super.email);",
+    ].map((s) => text.indexOf(s));
+    expect(order, "same order as the 00a checks").toEqual([...order].sort((a, b) => a - b));
+  });
+});
