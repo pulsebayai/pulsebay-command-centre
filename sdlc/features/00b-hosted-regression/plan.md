@@ -527,3 +527,32 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] The shim changes no existing check: every function in migrations 1–6 has an explicit grant or revoke, all 22 relations are revoked/granted explicitly for `anon`/`authenticated`, and no existing check uses `service_role` or `anon`. If an existing check turns red: `Blocked - needs architect`.
   - [Uncertain] none.
 - Next: verifier — confirm red for the expected reason in the PR `db` job (check 0, after 191 `ok`); then G1 (tester commits the `ON_ERROR_STOP=0` `run.sh` change on `proof/00b-grants-controls`).
+
+#### verifier · step 2b red check (PR) · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; spec.md FR-1, FR-2, AC-1 Test strategy; `dev-fr9-step1.md`; plan.md S2; commits 83e86d9, 53eabd7; `tests/shim.sql`, `tests/grants.sql`, `tests/run.sh`; migrations 1–2 (`audit_row`); CI 48037396562 (head 53eabd7) and 48036460203 (previous green).
+- Produced: nothing (read-only).
+  - Scope: test paths only plus the spec Test strategy 6a line and the plan log. Shim lines match the FR-2 block byte for byte. "Must not change" prints nothing.
+  - 6a deviation (`set updated_at = now()`) is sound: `audit_row()` skips no-op updates, so the spec's version would stay red after FR-1; actor is null as 6a expects.
+  - CI [48037396562](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48037396562): db failed at `psql:tests/grants.sql:13: ERROR:  permission denied for table staff_users` (check 0); web, e2e, summary green; all-green red (accepted interim red S2a–S2c). Postgres 16.16.
+  - 190 `ok` lines precede the error (foundation 54, settings 81, leads 55), identical to the green run's first 190. The 191st (`every migration ran a second time without error`) prints after the loop, so it can't precede check 0. No existing check red.
+  - Loop: lint 0; `test:hooks` 371/371.
+- State: PASS
+- Assumptions / open issues: [Certain] "191 ok lines before the error" in the plan/spec wording should read 190 (the migrations-twice line comes last); intent met. [Certain] grants.sql is statement-isolated; safe under ON_ERROR_STOP=0. G1 will show about 6 ERROR lines for 4 red checks (0 and 6a print two each); count by check. [Likely] checks 2, 3, 4a, 4b green in G1.
+- Next: orchestrator — create `proof/00b-grants-controls`; tester — `ON_ERROR_STOP=0` run.sh change there; G1.
+
+#### builder · step 2c · 2026-12-08
+- Read: `.claude/agents/sdlc-builder.md`; CLAUDE.md (product, architecture, roadmap); spec.md FR-1 (block, derivation, other `service_role` users); plan.md "Must not change", Migrations, "How every step runs", S2 2a–2e, latest session log (verifier 2b); `tests/grants.sql`, `tests/shim.sql` (read-only); grant/revoke lines of migrations 1–6.
+- Produced: `supabase/migrations/20261208000007_service_role_grants.sql`, extracted from spec.md FR-1 with the plan's awk (not retyped); the plan's byte-diff prints nothing. Commit 387aed2 (`build:`), migration file only.
+  - Loop (workspace): lint, typecheck, `npm test`, `test:hooks`, build all exit 0. `test:db` and `test:e2e` are [CI] only.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] the file is byte-identical to FR-1; no other migration and no test path touched. [Likely] grants.sql checks 0, 1, 5 and 6a turn green and 2, 3, 4, 6b stay green: FR-1 sets exactly the 15 pairs and two functions those checks list, clears the `postgres` defaults check 5 reads, and the existing migrations already keep `anon`/`authenticated` off every relation. [Uncertain] e2e sufficiency (AC-1 bullet 3) is proven only by the PR `e2e` job.
+- Next: orchestrator pushes; verifier — full step check (PR `db`, `e2e`, `all-green`; byte-diff; "Must not change").
+
+#### verifier · step 2b G1 · 2026-12-08
+- Read: verifier role; plan.md S2 and the PR red-check entry; `tests/grants.sql`, `tests/db-junit.mjs`; commit 2c87949; CI [48039087487](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48039087487) (proof/00b-grants-controls, draft PR #13 against the feature branch).
+- Produced: nothing (read-only).
+  - Scope: 2c87949 = `tests/run.sh` only (+6): grants.sql with ON_ERROR_STOP=0, others unchanged, exit 1 if any ERROR. Proof-branch conditions hold.
+  - grants.sql per check (11): **0 FAIL** (permission denied on staff_users); **1 FAIL** (extra REFERENCES/TRIGGER/TRUNCATE on all 22 relations; missing exactly the 15 FR-1 pairs); 2 ok; 3 ok; 4a ok; 4b ok; **5 FAIL** (postgres tables default gives the 3 roles REFERENCES/TRIGGER/TRUNCATE); **6a FAIL** (permission denied); 6b ×3 ok. No MAINTAIN (PG 16.16), no "current transaction is aborted".
+  - 190 existing `ok` lines precede grants.sql, identical to the green run; migrations-twice line prints. db-junit 198 passed, 4 failed, 2 errors, 1 skipped (the "skipped" is db-junit's generic label after a non-zero exit; every check ran).
+- State: PASS — reds exactly 0, 1, 5, 6a.
+- Next: builder — 2c (FR-1); then 2d (green, then G2 on the proof branch).
