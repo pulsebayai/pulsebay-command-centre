@@ -693,3 +693,20 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] For the builder (4c): exactly one `actions/upload-artifact` step and one summary step in the job; `TARGET` may be referenced as `env.TARGET` in the artifact name (the test evaluates the workflow's `TARGET:` line). The deliberate-failure step must be a `run` step with `exit 1`, the message, and an `if:` that is false with no inputs.
   - [Uncertain] none.
 - Next: verifier — confirm red for the expected reason (4a): `npm run test:hooks` 405/382/23 on `86528e9`; `--project=guards` 106/17 on `b951b98` then 123/123 on `ad32d55`; the golden mutation check.
+
+#### verifier · step 4a red check · 2026-12-08
+- Read: CLAUDE.md, architecture.md; spec.md FR-7, FR-8, AC-7, "AC-7 in detail", "AC-8 in detail"; plan.md S4, "Files that change", "Must not change", and the log from "orchestrator · 3e scope fix" to "tester · step 4a"; commits 86528e9, b951b98, ad32d55, 8ca01c8 (local, unpushed).
+- Produced: nothing (read-only).
+  - **Scope:** test paths and plan.md only, all in "Files that change". Must-not-change clean.
+  - **`test:hooks`:** 405 tests, 382 pass, 23 fail. 15 summary: no `## Hosted checks` heading, no `- Run attempt` line, Failed-tests total not grown. 8 repo-config: no schedule, no `prove_failure_email`, bare group, timeout 20, bare `inputs.target`, first step checkout, `[]` hosted-row names, static artifact name. 27 new cases = 405 − 378.
+  - **The 4 cases that pass on purpose are real checks:**
+    - the golden file fails when one header word is mutated;
+    - the secret-placement and `ci.yml` cases flag 5 extra mutations;
+    - the evaluator accepts 3 equivalent artifact-name expressions and rejects 3 wrong ones.
+  - **Parity-step cases:** absent, as planned for S6a.
+  - **B:** at b951b98 guards 123 tests, 106 passed, 17 failed, each for its stated reason. At HEAD 123/123.
+  - **ad32d55 strictness:** the sha256 of the ordered prefix and `includes(super)` give the same verdicts as the 00a shapes (14 input pairs). The appended-entries line is unchanged and the order is kept. No address reaches any failure output.
+  - No test weakened, skipped or deleted. Lint 0, typecheck 0.
+- State: PASS
+- Assumptions / open issues: [Certain] Guards runs must build first and leave `E2E_BASE_URL` unset; with it set, the two child-run cases fail. [Likely] The in-test evaluator is case-sensitive on context names. The builder should write `github.run_attempt`, `env.TARGET` and `inputs.target` in lower case. [Uncertain] none.
+- Next: builder 4b–4d, then verifier 4e [CI]. The builder starts after the session restart (Docker install).
