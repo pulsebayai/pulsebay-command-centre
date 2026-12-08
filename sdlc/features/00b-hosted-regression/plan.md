@@ -877,3 +877,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · 5c done; S5 complete · 2026-12-08
 - `evidence/P2-48104539320-attempt-2-summary.md` committed (`cmp` identical, sha256 c90f18d2…, no `@`, `eyJ`, `sb_` or `supabase.co`). 5c ticked. `proof/00b-rerun-leftover` deleted on origin and its local worktree removed.
 - S5 (5a–5d) done. Next: tester 6a (parity tests, red), per the plan.
+
+### 2026-12-08 (session end)
+- Done: S4 (4a–4e) and S5 (5a–5d). D1 dev run 48089940294 green (AC-2), re-run evidence rule amended by the architect (re-run with `--failed`; summaries copied to `evidence/` before any re-run), P2 proof 48104539320 green, proof branch deleted. CI green on the feature head.
+- In progress: tester 6a was stopped part-way when Sankar shut the machine down. Its unreviewed, uncommitted work is in `git stash` as "00b 6a tester WIP (stopped mid-step 2026-12-08, unreviewed)" (partial `parity.spec.ts`, `tests/parity/`, `playwright-projects.test.mjs`, `run.sh` and `repo-config.test.mjs` edits). Next session: restore it with `git stash pop` and have the tester review and finish 6a from there (or drop it and start 6a fresh). Nothing from it is committed.
+- Blocked / failing: none.
+- Next step: tester 6a (finish), verifier 6b. Sankar: 6d (`parity_reader` and the `DEV_PARITY_DB_URL` secret) any time; instructions are in step 6d (run from `~/projects/pulsebay-command-centre`).
+- Decisions made (cross-cutting, flag for architecture.md at merge): the evidence rule (re-run failed runs with "Re-run failed jobs"; copy a cited run's summary into the repo before any re-run; "Re-run all jobs" deletes earlier attempts' artifacts; job logs are kept 90 days); bump the four `@v4` actions to their Node-24 majors (debt line or 00c); the CLAUDE.md and architecture.md Mac/no-Docker wording is out of date (Ubuntu with Docker since 2026-12-08).
