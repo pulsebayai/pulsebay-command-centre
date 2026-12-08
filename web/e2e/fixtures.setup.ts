@@ -35,8 +35,9 @@ setup("reset the fixture users; nothing else changes", async () => {
 
   const before = await protectedSnapshot(service());
   if (target === "dev") {
-    // A boolean, so a failure doesn't print the other staff emails into the report.
-    expect(before.nonFixtureEmails.includes(REGRESSION_ACCOUNT), `${REGRESSION_ACCOUNT} is a non-fixture staff_users row on dev`).toBe(true);
+    // A boolean with a label that names no address, so neither this account nor the other
+    // staff emails reach the report or the evidence.
+    expect(before.nonFixtureEmails.includes(REGRESSION_ACCOUNT), "the hosted-checks sign-in account is a non-fixture staff_users row on dev").toBe(true);
   }
   await recordRunStart(service(), url, before);
 

@@ -650,3 +650,110 @@ test.describe("buildDistDir: E2E_DIST_DIR only on a local, non-CI run (N3)", () 
     });
   }
 });
+
+// ── 00b S3c follow-up (coordinator, privacy): the run-start record goes into the evidence
+// (kept 30 days), so it holds no real address. The protected snapshot is stored as
+// digests only: { staffUsersHash, staffUsersCount, bootstrapHash, bootstrapCount }, where
+// bootstrapHash is sha256 of the JSON of the list in order (order matters: a reordered
+// list must fail). The teardown compares digests (reset.ts assertProtectedDigestUnchanged),
+// and its messages carry counts and hashes, never addresses.
+// The non-.test addresses below are the existing guard-negative strings, not real ones.
+type Digest = { staffUsersHash: string; staffUsersCount: number; bootstrapHash: string; bootstrapCount: number };
+type RecordRunStart = (db: unknown, supabaseUrl: string, atStart?: unknown, recordPath?: string) => Promise<unknown>;
+type DigestOf = (s: Snapshot) => Digest;
+type AssertDigest = (atStart: Digest, now: Snapshot) => void;
+const recordRunStart = teardownModule.recordRunStart as unknown as RecordRunStart;
+const protectedDigest: DigestOf = (s) => (resetModule as unknown as { protectedDigest: DigestOf }).protectedDigest(s);
+const assertProtectedDigestUnchanged: AssertDigest = (a, b) =>
+  (resetModule as unknown as { assertProtectedDigestUnchanged: AssertDigest }).assertProtectedDigestUnchanged(a, b);
+
+const NON_TEST_A = "e2e-staff@example.com";
+const NON_TEST_B = "e2e-staff@example.test.evil.example";
+
+/** Every address-like token in text that does not end ".test". */
+function nonTestAddresses(text: string): string[] {
+  return (text.match(/[^\s"'@,[\]{}]+@[^\s"'@,[\]{}]+/g) ?? []).filter((a) => !a.toLowerCase().endsWith(".test"));
+}
+
+/** A read-only stand-in for the supabase-js chain recordRunStart uses: from().select().order().limit(). */
+function fakeDb(): unknown {
+  return {
+    from: () => ({
+      select: (col: string) => ({
+        order: () => ({ limit: async () => ({ data: [{ [col]: "2026-12-08T00:00:00.000000+00:00" }], error: null }) }),
+      }),
+    }),
+  };
+}
+
+test.describe("run-start record: no real addresses in the evidence (AC-8, privacy)", () => {
+  let dir = "";
+  test.beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), "cc-run-start-")); });
+  test.afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  test("the self-check finds a non-.test address and ignores .test ones", () => {
+    expect(nonTestAddresses(JSON.stringify({ a: [NON_TEST_A, "x@example.test"] }))).toEqual([NON_TEST_A]);
+  });
+
+  test("the record written by recordRunStart holds no @ from a non-.test address, only digests", async () => {
+    const recordPath = path.join(dir, "run-scope.json");
+    const snapshot = { staffUsersHash: "1".repeat(64), staffUsersCount: 3, bootstrap: [NON_TEST_A, NON_TEST_B], nonFixtureEmails: [NON_TEST_A, NON_TEST_B] };
+    await withEnv({ E2E_RUN_ID: "guard-spec-record" }, () => recordRunStart(fakeDb(), LOCAL_URL, snapshot, recordPath));
+    const text = readFileSync(recordPath, "utf8");
+    expect(nonTestAddresses(text), "non-.test addresses in the run-start record").toEqual([]);
+    const record = JSON.parse(text) as { runId: string; protected: Record<string, unknown> };
+    expect(record.runId).toBe("guard-spec-record");
+    expect(record.protected).toEqual(protectedDigest(snapshot));
+    expect(record.protected.bootstrapCount).toBe(2);
+    expect(record.protected.bootstrapHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+test.describe("end-of-run re-hash from digests (AC-8, privacy)", () => {
+  const H1 = "1".repeat(64);
+  const H2 = "2".repeat(64);
+  const OWNERS = [NON_TEST_A, NON_TEST_B];
+  const snap = (staffUsersCount: number, staffUsersHash: string, bootstrap: string[]): Snapshot =>
+    ({ staffUsersCount, staffUsersHash, bootstrap });
+  const start = () => protectedDigest(snap(2, H1, OWNERS));
+
+  test("the digest of the same list is the same; a reordered list differs", () => {
+    expect(protectedDigest(snap(2, H1, [...OWNERS])).bootstrapHash).toBe(start().bootstrapHash);
+    expect(protectedDigest(snap(2, H1, [OWNERS[1], OWNERS[0]])).bootstrapHash).not.toBe(start().bootstrapHash);
+  });
+
+  test("unchanged: ok", () => {
+    expect(thrownMessage(() => assertProtectedDigestUnchanged(start(), snap(2, H1, [...OWNERS])))).toBe("(no error thrown)");
+  });
+
+  test("only the super fixture appended: ok", () => {
+    expect(thrownMessage(() => assertProtectedDigestUnchanged(start(), snap(2, H1, [...OWNERS, fixtureUsers.super.email])))).toBe("(no error thrown)");
+  });
+
+  test("a changed staff_users hash throws, naming the table, counts and hashes", () => {
+    expect(thrownMessage(() => assertProtectedDigestUnchanged(start(), snap(2, H2, OWNERS)))).toBe(
+      "Protected rows changed during the run:\n" +
+        `  staff_users (non-fixture): 2 row(s) sha256 ${H1} at run start, now 2 row(s) sha256 ${H2}`,
+    );
+  });
+
+  const changed: Array<{ name: string; bootstrap: string[] }> = [
+    { name: "an entry removed", bootstrap: [OWNERS[0]] },
+    { name: "the list reordered", bootstrap: [OWNERS[1], OWNERS[0]] },
+    { name: "another address appended", bootstrap: [...OWNERS, NON_TEST_A] },
+    { name: "the list emptied", bootstrap: [] },
+  ];
+  for (const c of changed) {
+    test(`bootstrap list ${c.name}: throws with counts and hashes, and no address in the message`, () => {
+      const now = snap(2, H1, c.bootstrap);
+      const nowDigest = protectedDigest(now);
+      const message = thrownMessage(() => assertProtectedDigestUnchanged(start(), now));
+      expect(message).toBe(
+        "Protected rows changed during the run:\n" +
+          `  settings.bootstrap_super_admins: 2 entry(ies) sha256 ${start().bootstrapHash} at run start, ` +
+          `now ${c.bootstrap.length} entry(ies) sha256 ${nowDigest.bootstrapHash}`,
+      );
+      expect(message).not.toContain("@");
+    });
+  }
+});

@@ -30,16 +30,20 @@
 // Otherwise guard() runs before any network call, and the service key stays in Node.
 //
 // End-of-run re-hash (spec 00b, AC-8 bullet 2): fixtures.setup.ts stores the protected
-// snapshot (non-fixture staff_users count and sha256, the bootstrap list) in the
-// run-start record; after the row check the teardown takes the snapshot again and
-// compares (fixtures/reset.ts assertProtectedUnchanged), so "unchanged by any run"
-// covers the whole run, not only the reset.
+// snapshot in the run-start record as digests only (non-fixture staff_users count and
+// sha256, the bootstrap list's count and sha256); after the row check the teardown takes
+// the snapshot again and compares (fixtures/reset.ts assertProtectedDigestUnchanged), so
+// "unchanged by any run" covers the whole run, not only the reset.
+// Privacy: the record and these logs go into the evidence (30 days), so they carry no
+// real address: no bootstrap list, and offender lines show a non-.test email only as a
+// short sha256.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
-import { assertProtectedUnchanged, makeServiceClient, type ProtectedState } from "./reset";
+import { createHash } from "node:crypto";
+import { assertProtectedDigestUnchanged, makeServiceClient, protectedDigest, type ProtectedDigest, type ProtectedState } from "./reset";
 import { fixtureEmails } from "./users";
 import { runId } from "../helpers/run-tag";
 import { protectedSnapshot } from "../helpers/service";
@@ -65,8 +69,8 @@ export type RunStart = {
   supabaseUrl: string;
   /** Per table: the latest creation time before the reset, as the database returned it (null: the table was empty). */
   watermarks: Record<ScopedTable, string | null>;
-  /** The protected snapshot at run start (spec 00b AC-8), re-hashed by the teardown. */
-  protected?: ProtectedState;
+  /** The protected snapshot at run start as digests (spec 00b AC-8), re-hashed by the teardown. */
+  protected?: ProtectedDigest;
 };
 
 const tables = Object.keys(SCOPED_TABLES) as ScopedTable[];
@@ -76,7 +80,7 @@ const tables = Object.keys(SCOPED_TABLES) as ScopedTable[];
  * database's own latest creation time per table and writes run-scope.json.
  * The timestamps are kept as the database's strings, so no precision is lost.
  */
-export async function recordRunStart(db: SupabaseClient, supabaseUrl: string, atStart?: ProtectedState): Promise<RunStart> {
+export async function recordRunStart(db: SupabaseClient, supabaseUrl: string, atStart?: ProtectedState, recordPath: string = RUN_SCOPE_FILE): Promise<RunStart> {
   const watermarks = {} as Record<ScopedTable, string | null>;
   for (const table of tables) {
     const col = SCOPED_TABLES[table];
@@ -86,12 +90,10 @@ export async function recordRunStart(db: SupabaseClient, supabaseUrl: string, at
     watermarks[table] = row ? String(row[col]) : null;
   }
   const start: RunStart = { runId: runId(), supabaseUrl, watermarks };
-  if (atStart) {
-    // Only the three compared fields: no staff emails other than the bootstrap list go in the file.
-    start.protected = { staffUsersHash: atStart.staffUsersHash, staffUsersCount: atStart.staffUsersCount, bootstrap: [...atStart.bootstrap] };
-  }
-  mkdirSync(path.dirname(RUN_SCOPE_FILE), { recursive: true });
-  writeFileSync(RUN_SCOPE_FILE, JSON.stringify(start, null, 2) + "\n");
+  // Digests only: the file goes into the evidence, so no address is written.
+  if (atStart) start.protected = protectedDigest(atStart);
+  mkdirSync(path.dirname(recordPath), { recursive: true });
+  writeFileSync(recordPath, JSON.stringify(start, null, 2) + "\n");
   return start;
 }
 
@@ -132,6 +134,13 @@ export function isRunTagged(company: unknown, id: string): boolean {
 
 const q = (v: unknown) => JSON.stringify(v ?? null);
 
+/** An email for an offender line: .test addresses as they are, any other as a short sha256. */
+function qEmail(v: unknown): string {
+  const e = String(v ?? "").toLowerCase();
+  if (e.endsWith(".test")) return q(v);
+  return `"<not .test, sha256 ${createHash("sha256").update(e).digest("hex").slice(0, 12)}>"`;
+}
+
 /** Every row created since run start that isn't fixture or run-tagged, one line each. */
 export async function findOffenders(db: SupabaseClient, start: RunStart): Promise<{ offenders: string[]; checked: number }> {
   const id = start.runId;
@@ -147,7 +156,7 @@ export async function findOffenders(db: SupabaseClient, start: RunStart): Promis
   const users = await createdSince(db, "staff_users", "user_id, email, created_at", start.watermarks.staff_users);
   checked += users.length;
   for (const r of users) {
-    if (!emails.has(String(r.email).toLowerCase())) offenders.push(`staff_users user_id=${r.user_id} email=${q(r.email)}`);
+    if (!emails.has(String(r.email).toLowerCase())) offenders.push(`staff_users user_id=${r.user_id} email=${qEmail(r.email)}`);
   }
 
   const invites = await createdSince(db, "staff_invites", "id, email, invited_by, created_at", start.watermarks.staff_invites);
@@ -155,7 +164,7 @@ export async function findOffenders(db: SupabaseClient, start: RunStart): Promis
   for (const r of invites) {
     const email = String(r.email).toLowerCase();
     const ok = emails.has(email) || (email.endsWith(FIXTURE_DOMAIN) && fixtureIds.has(String(r.invited_by)));
-    if (!ok) offenders.push(`staff_invites id=${r.id} email=${q(r.email)}`);
+    if (!ok) offenders.push(`staff_invites id=${r.id} email=${qEmail(r.email)}`);
   }
 
   const leads = await createdSince(db, "leads", "id, ref, company, created_at", start.watermarks.leads);
@@ -247,7 +256,7 @@ export default async function runScopeTeardown(opts?: { recordPath?: string }): 
   } else {
     const now = await protectedSnapshot(db);
     try {
-      assertProtectedUnchanged(start.protected, now);
+      assertProtectedDigestUnchanged(start.protected, now);
       console.log(`Protected rows: unchanged since run start (${now.staffUsersCount} non-fixture staff_users row(s), sha256 ${now.staffUsersHash}; bootstrap list kept)`);
     } catch (e) {
       failures.push(e instanceof Error ? e.message : String(e));

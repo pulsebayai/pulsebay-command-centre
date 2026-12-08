@@ -7,6 +7,7 @@
 // users and their staff_users / staff_invites / staff_user_locations rows, and
 // the MFA factors of the three role fixtures. The invitee is the only thing
 // deleted.
+import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
 import { fixtureEmails, fixtureUsers, type FixtureUser, type FixtureUsers } from "./users";
@@ -246,6 +247,45 @@ export function assertProtectedUnchanged(atStart: ProtectedState, now: Protected
   const added = now.bootstrap.slice(atStart.bootstrap.length);
   if (!kept || !added.every((e) => e === users.super.email)) {
     problems.push(`settings.${BOOTSTRAP_KEY}: ${JSON.stringify(atStart.bootstrap)} at run start, now ${JSON.stringify(now.bootstrap)}`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`Protected rows changed during the run:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+  }
+}
+
+// ── Digests for the run-start record (privacy: the record goes into the evidence) ──
+/** What the run-start record stores: counts and sha256 digests, never an address. */
+export type ProtectedDigest = { staffUsersHash: string; staffUsersCount: number; bootstrapHash: string; bootstrapCount: number };
+
+/** sha256 of the JSON of the list in order (a reordered list gives another digest). */
+function listDigest(list: readonly string[]): string {
+  return createHash("sha256").update(JSON.stringify(list)).digest("hex");
+}
+
+export function protectedDigest(s: ProtectedState): ProtectedDigest {
+  return { staffUsersHash: s.staffUsersHash, staffUsersCount: s.staffUsersCount, bootstrapHash: listDigest(s.bootstrap), bootstrapCount: s.bootstrap.length };
+}
+
+/**
+ * Pure. As assertProtectedUnchanged, but against the stored digest: the first
+ * bootstrapCount entries now must hash to bootstrapHash and anything after them must be
+ * the super fixture. Messages carry counts and hashes only, never an address.
+ */
+export function assertProtectedDigestUnchanged(atStart: ProtectedDigest, now: ProtectedState, users: FixtureUsers = fixtureUsers): void {
+  const problems: string[] = [];
+  if (atStart.staffUsersCount !== now.staffUsersCount || atStart.staffUsersHash !== now.staffUsersHash) {
+    problems.push(
+      `staff_users (non-fixture): ${atStart.staffUsersCount} row(s) sha256 ${atStart.staffUsersHash} at run start, ` +
+        `now ${now.staffUsersCount} row(s) sha256 ${now.staffUsersHash}`,
+    );
+  }
+  const kept = now.bootstrap.length >= atStart.bootstrapCount && listDigest(now.bootstrap.slice(0, atStart.bootstrapCount)) === atStart.bootstrapHash;
+  const added = now.bootstrap.slice(atStart.bootstrapCount);
+  if (!kept || !added.every((e) => e === users.super.email)) {
+    problems.push(
+      `settings.${BOOTSTRAP_KEY}: ${atStart.bootstrapCount} entry(ies) sha256 ${atStart.bootstrapHash} at run start, ` +
+        `now ${now.bootstrap.length} entry(ies) sha256 ${listDigest(now.bootstrap)}`,
+    );
   }
   if (problems.length > 0) {
     throw new Error(`Protected rows changed during the run:\n${problems.map((p) => `  ${p}`).join("\n")}`);
