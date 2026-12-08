@@ -26,6 +26,7 @@ Spec: ./spec.md · Intent: ./intent.md · Status: approved (Sankar, 2026-12-08) 
 | `web/e2e/guards/{run-tag,scheduled-prices,parity,hosted-checks,speed}.spec.ts` | new | Node-only cases in project `guards`, every PR | tester |
 | `web/e2e/fixtures/{guard,guard.spec,users,reset,run-scope.teardown}.ts`, `web/e2e/fixtures.setup.ts` | mod | N3 `guardBuild`; run scope on dev; end-of-run re-hash; `regression@pulsebay.in` in the dev snapshot; `e2e-speed` fixture and speed-lead rule | tester |
 | `web/e2e/fixtures/hosted/*.json` | new | synthetic recorded responses (FR-5) | tester |
+| `web/e2e/helpers/service.ts` | mod | `protectedSnapshot` also returns `nonFixtureEmails` (in memory only) for the dev `regression@pulsebay.in` check (added at 3e; see Deviations) | tester |
 | `web/e2e/smoke/smoke.spec.ts` | mod | N3 origin from `build-target.json` | tester |
 | `web/e2e/specs/prices.spec.ts` | mod (additions only) | N2b leftover clean-up before `before`; `Scheduled` row filtered by this run's reason | tester |
 | `web/e2e/hosted/{parity,hosted,speed}.spec.ts`, `web/e2e/speed/speed-data.setup.ts` | new | FR-4, FR-5, FR-6 | tester |
@@ -129,12 +130,12 @@ Both files the builder changes in 00b have no tests today. These lock today's be
     - seen failing by: `cd web && npx playwright test -c e2e/playwright.config.ts --project=guards` and `npm run test:hooks`.
 - [x] **3b · verifier, red check.** Each new case fails for its stated reason (module not found / exact assertion), syntax errors don't count; the existing guard cases still pass; test counts equal the cases written.
   - Tests first: as 3a — seen failing by the two commands above.
-- [ ] **3c · tester · `test:`.** The test-path code: `helpers/run-tag.ts` (N2a), `helpers/scheduled-prices.ts`, `fixtures/guard.ts` `guardBuild` called in `fixtures.setup.ts` after `guard()` and before `recordRunStart()`, `run-scope.teardown.ts` (dev throw; speed rule comes in S9), `smoke/smoke.spec.ts` origin from `build-target.json`, `prices.spec.ts` N2b clean-up (additions only), the snapshot hash stored in the run-start record and re-hashed at teardown, and on `E2E_TARGET=dev` the assertion that `regression@pulsebay.in` is in the non-fixture snapshot.
+- [x] **3c · tester · `test:`.** The test-path code: `helpers/run-tag.ts` (N2a), `helpers/scheduled-prices.ts`, `fixtures/guard.ts` `guardBuild` called in `fixtures.setup.ts` after `guard()` and before `recordRunStart()`, `run-scope.teardown.ts` (dev throw; speed rule comes in S9), `smoke/smoke.spec.ts` origin from `build-target.json`, `prices.spec.ts` N2b clean-up (additions only), the snapshot hash stored in the run-start record and re-hashed at teardown, and on `E2E_TARGET=dev` the assertion that `regression@pulsebay.in` is in the non-fixture snapshot.
   - Tests first: 3a's `guards` cases turn green except the `build-target.json` and smoke-child cases, which wait for 3d. — seen by: `--project=guards`.
-- [ ] **3d · builder · `build:`.** In `web/vite.config.ts`, add the small inline plugin that on `vite build` writes `dist/build-target.json` = `{"supabaseUrl": <origin of VITE_SUPABASE_URL or "">, "appEnv": <VITE_APP_ENV or "dev">}`. An unset or unparsable `VITE_SUPABASE_URL` gives `""`; the plugin never throws. Nothing else in the build changes.
+- [x] **3d · builder · `build:`.** In `web/vite.config.ts`, add the small inline plugin that on `vite build` writes `dist/build-target.json` = `{"supabaseUrl": <origin of VITE_SUPABASE_URL or "">, "appEnv": <VITE_APP_ENV or "dev">}`. An unset or unparsable `VITE_SUPABASE_URL` gives `""`; the plugin never throws. Nothing else in the build changes.
   - Proof: loop green; `build-target.test.mjs` fully green (S1b characterization still green); the smoke child run refuses as specified.
   - Tests first: 3a's N3 cases in `tests/tools/build-target.test.mjs`, the fixtures and smoke mismatched-build child-run cases in `web/e2e/fixtures/guard.spec.ts`, and S1b's characterization (must stay green) — seen turning green by: `npm run test:hooks` and `--project=guards`.
-- [ ] **3e · verifier, green check [CI].** Loop; [CI] `e2e` green on the local stack (run tag now `<run id>-<attempt>`, run scope ok, re-hash ok); AC-8 diff: `git diff main...HEAD -- web/e2e/specs` shows only additions in `prices.spec.ts` and no removed `expect`.
+- [x] **3e · verifier, green check [CI].** Loop; [CI] `e2e` green on the local stack (run tag now `<run id>-<attempt>`, run scope ok, re-hash ok); AC-8 diff: `git diff main...HEAD -- web/e2e/specs` shows only additions in `prices.spec.ts` and no removed `expect`.
   - Tests first: none new — green check of S3's cases; seen green by the loop and [CI] `e2e`.
 
 ### S4 Summary, workflow and README (build day 4)
@@ -352,7 +353,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - **Third proof branch `proof/00b-grants-controls`** for the G1 red list and the G2 negative controls (the workspace has no Postgres): confirm.
 
 ## Deviations from plan
-(none yet)
+- 2026-12-08 · S3c (tester, 7651c46): `web/e2e/helpers/service.ts` changed but was not listed in "Files that change". `protectedSnapshot` also returns `nonFixtureEmails`, which is kept in memory only, for the dev `regression@pulsebay.in` check that the 3c step requires. It is a test path, nothing in it is weakened, and the verifier found it at 3e. Added to "Files that change" by the orchestrator under Sankar's technical pre-approval.
 
 ## Session log
 
@@ -656,3 +657,21 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · masking follow-up · 2026-12-08
 - Tester's "Blocked - needs Sankar" (59227b6): a message-only change can't hide the emails (Playwright prints both lists after the custom message). Options put to Sankar: (a) compare hashes instead (rewrites the assertion; equally strict), (b) leave as is. Sankar deferred the wider process questions and asked to continue; no OK was given to rewrite an existing assertion, so **the two 00a assertions stay unchanged (option b) for now**. Logged as an open item: if a reset check ever fails, the bootstrap emails appear in that run's evidence (30 days). Revisit when Sankar answers.
 - Next: verifier 3e.
+
+#### verifier · step 3e green check · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; plan.md (Files that change, Must not change, S3, the log from "tester · step 3a" onward); spec.md N3 and line 617; commits a521bd8…3441c64; CI [48050768196](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48050768196) (head 3441c64, attempt 2) and [48048713281](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48048713281) (head 6931637).
+- Produced: nothing (read-only).
+  - Local (Ubuntu): lint 0, typecheck 0, unit 18/18, test:hooks 378/378, build exit 0, guards 105/105, smoke 6/6.
+  - CI 48050768196: all 6 jobs green. e2e 138 passed. Run id `48050768196-2`. "Run scope: ok"; "Protected rows: unchanged since run start". db 202, ending with the migrations-twice line.
+  - Attempt 1 failed at Supabase start on "port 54324 already in use". That was infrastructure: no tests ran, and the orchestrator re-ran only the failed jobs.
+  - AC-8: `prices.spec.ts` +68/−0, no removed `expect`. No test deleted, skipped or weakened. The two 00a reset assertions (`fixtures.setup.ts:49`, `:52`) are unchanged. Must-not-change is clean.
+- State: FAIL on scope only. `web/e2e/helpers/service.ts` (test path, changed in 7651c46) was not in "Files that change".
+- Assumptions / open issues: [Certain] For the architect: `E2E_DIST_DIR` confinement needs adding to FR-3 N3, and spec.md:617 needs amending for `regression@pulsebay.in` in `fixtures.setup.ts` (the `fixture-hygiene.test.mjs` allow-list). [Likely] Two tester nits: the stale comment at `fixtures.setup.ts:9–11` (the record now holds digests only), and the option letters differ between two log entries.
+- Next: planner/orchestrator to record service.ts; then scope re-check.
+
+#### orchestrator · 3e scope fix, Sankar's pre-approval, Ubuntu · 2026-12-08
+- **Sankar (chat, 2026-12-08):** standing pre-approval for all technical, testing, CI and regression recommendations. Functional requirements still need his decision. Merges, pushes to `main`, staging and prod deploys, and secrets stay with him. The CLAUDE.md wording will follow in a docs PR on `main`.
+- Work now runs on an always-on Ubuntu machine (`~/projects/pulsebay-command-centre`). The verifier saw no difference from the Mac.
+- `web/e2e/helpers/service.ts` added to "Files that change" and logged under Deviations. Scope re-check: `git diff --name-only a521bd8~1..HEAD` lists 17 files, every one now in "Files that change". **3e PASS.** 3c, 3d and 3e ticked.
+- The two 00a reset assertions: under the pre-approval, the tester's option, a hash comparison that is equally strict and changes the call shape only, is taken. The tester does it in S4a's commit set, with its own red check: the "no real address in the failure output" case fails first. The verifier confirms the strictness is unchanged.
+- Next: tester 4a.
