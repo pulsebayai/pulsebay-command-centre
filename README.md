@@ -200,6 +200,97 @@ Results land in `web/test-results/` and `web/playwright-report/`, which git igno
 
 ---
 
+## Nightly regression on dev
+
+The whole browser suite runs against the dev project every night at **02:00 IST** (the workflow `.github/workflows/regression.yml`, scheduled for 20:30 UTC). It builds the app for dev, runs every journey, checks that dev's database matches the migrations, times the leads list and Home, and checks the hosted settings (public sign-up off, email code and authenticator on, the `admin` function, row-level security, and that a sign-in email is accepted). It only ever writes made-up test data to dev, and never touches real people's rows.
+
+Each run keeps its results for 30 days as the artifact `regression-evidence-dev` (on a re-run, `regression-evidence-dev-attempt-2` and so on, so the first attempt's results are kept). The run page shows a summary table with a line for each check.
+
+Only one regression run against dev happens at a time. A dispatched run and the nightly run queue behind each other rather than overlap.
+
+### Running it by hand
+
+```bash
+cd ~/Documents/pulsebay-command-centre                                   # the project folder
+git switch main                                                          # or the branch you want to test
+git pull                                                                 # bring it up to date
+gh workflow run regression.yml --ref main -f target=dev                  # start a run against dev
+gh run list -w regression.yml -L 3                                       # see it and its result
+```
+
+To check that the failure email reaches you, start a run that fails on purpose at its first step, before it reads any secret or code:
+
+```bash
+cd ~/Documents/pulsebay-command-centre                                   # the project folder
+gh workflow run regression.yml --ref main -f target=dev -f prove_failure_email=true   # fails on purpose
+```
+
+If dev has paused (free projects pause after about a week with no use), the run stops at "Check dev is up". Restore dev in the Supabase dashboard and run it again.
+
+### Who gets the failure emails
+
+- **Turn the emails on (once):** on github.com, your profile picture → **Settings → Notifications → System → Actions**: tick **Email**, and choose **Only notify for failed workflows**.
+- **Nightly runs** email the person who last changed the `cron:` line in `regression.yml`. Sankar's merge of the 00b pull request makes him that person. If someone else later edits that line, the emails go to them instead. To see who it is now:
+  ```bash
+  cd ~/Documents/pulsebay-command-centre                                 # the project folder
+  git log -L '/cron:/,+1:.github/workflows/regression.yml' --format='%an %ad'   # who last changed the schedule
+  ```
+- **Runs started by hand** email the person who started them.
+
+### Owner set-up for dev (Sankar, once)
+
+Never paste a password, key or connection address into a chat with Claude.
+
+**1. Bring dev's database up to date.** When a pull request adds a migration, run it on dev from that branch after the review, and before the next regression run:
+```bash
+cd ~/Documents/pulsebay-command-centre        # the project folder
+git switch <branch>                           # the pull request's branch
+git pull                                      # bring it up to date
+supabase link --project-ref jaqwsprupfztbsondmpc   # dev
+supabase migration list --remote              # see which migrations dev hasn't had yet
+supabase db push --remote                     # run them; check the project name in the prompt
+```
+Once a migration has run on dev it can never be edited; any correction is a new migration.
+
+**2. The regression mailbox.** `regression@pulsebay.in` is a Pulsebay alias whose mail reaches a Pulsebay mailbox. The nightly sends one real sign-in email to it, to prove dev's email sending works. On dev, invite it from **Team → Invite**: name "Regression mailbox", role **Landlord**, location **HQ** only. You don't need to finish its sign-in; the invite creates the account. Never use that account for anything else.
+
+**3. The read-only `parity_reader` login.** The nightly uses it to read dev's list of tables, functions and permissions, and which migrations have run. It can't read or change any data. It is made by hand, not by a migration, because its password must not be in the repo.
+
+1. Make a password in Terminal (64 letters and digits, safe in a connection address):
+   ```bash
+   openssl rand -hex 32                      # copy the output into your password manager
+   ```
+2. In dev's **SQL editor**, run this with the password in place of `<generated>`:
+   ```sql
+   create role parity_reader login password '<generated>';
+   alter role parity_reader set default_transaction_read_only = on;
+   alter role parity_reader set statement_timeout = '30s';
+   grant usage on schema supabase_migrations to parity_reader;
+   grant select on supabase_migrations.schema_migrations to parity_reader;
+   ```
+3. In dev's dashboard, **Connect → Session pooler**: copy the connection address. Change the user to `parity_reader.jaqwsprupfztbsondmpc`, put the password in, and add `?sslmode=require` at the end. Then save it as a GitHub secret (it asks for the value, so it never lands in your Terminal history):
+   ```bash
+   cd ~/Documents/pulsebay-command-centre    # the project folder
+   gh secret set DEV_PARITY_DB_URL           # paste the address when asked
+   ```
+
+**To change the `parity_reader` password** (whenever it may have been seen by someone else):
+1. Make a new one with `openssl rand -hex 32`.
+2. In dev's SQL editor: `alter role parity_reader with password '<new>';`
+3. Run `gh secret set DEV_PARITY_DB_URL` again with the address carrying the new password.
+
+The next run uses it. Until step 3 is done, the three "Parity" checks fail with a connection error; nothing else is affected.
+
+### GitHub Actions minutes
+
+The repo is private, so its Actions time counts against the account's monthly allowance. A nightly run can take up to 40 minutes (its time limit), so the nightly alone can use up to about 1,200 minutes a month, on top of the checks on every pull request. To see what's been used, and what's included: on github.com, the `pulsebayai` organisation → **Settings → Billing and licensing → Usage**, filtered to Actions. To see how long recent runs took:
+```bash
+cd ~/Documents/pulsebay-command-centre                                   # the project folder
+gh run list -w regression.yml -L 10 --json createdAt,updatedAt,conclusion   # start and end of each run
+```
+
+---
+
 ## Release notes
 
 ### Release 1a, PR 2: settings and reference data (`20261128000003_settings_reference.sql`)
