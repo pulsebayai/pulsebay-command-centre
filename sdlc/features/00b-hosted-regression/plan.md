@@ -647,3 +647,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] Checkbox left for the orchestrator, as with 3a–3b. [Likely] `new URL` of a non-hierarchical scheme gives origin `"null"`; mapped to `""` so `guardBuild` refuses rather than comparing against "null". [Uncertain] none.
 - Next: verifier — full step check.
+
+#### orchestrator · S3 CI and Sankar decision · 2026-12-08
+- CI [48048713281](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48048713281) on head 6931637 (3c, the 3c privacy follow-up b75930d, 3d): all 6 jobs success.
+- **Sankar approved (a) (chat, 2026-12-08):** the two existing 00a reset-check assertions that can print the real bootstrap emails on failure may change **only their failure message** to show a short hash instead of the address. The check itself stays exactly as strict (core rule: no test weakened). Tester does it; verifier confirms the assertion logic is unchanged.
