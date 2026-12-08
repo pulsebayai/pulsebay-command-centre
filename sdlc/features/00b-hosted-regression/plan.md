@@ -609,3 +609,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] Child runs need `web/dist` for the config's preview server (CI="" so a running one is reused); the loop and CI build first. The smoke child is red here partly because the workspace has no Playwright Chrome; it turns green from a load-time refusal, which needs no browser. Port 9 is closed, so the red child runs reach no Supabase.
   - [Uncertain] none.
 - Next: verifier — confirm red for the expected reason (3b): the two commands above, counts 87/33/54 and 377/372/5.
+
+#### verifier · step 3b red check · 2026-12-08
+- Read: verifier role; CLAUDE.md; spec.md FR-3 N3, Test strategy row 3, "AC-3 in detail"; plan.md S3 and "tester · step 3a"; commits a521bd8, a5d6738; `guard.spec.ts`, `playwright.config.ts`, `smoke.spec.ts`, `build-target.test.mjs`.
+- Produced: nothing (read-only).
+  - Scope: a521bd8 = test paths only (build-target.test.mjs, guard.spec.ts, guards/run-tag.spec.ts, guards/scheduled-prices.spec.ts, playwright.config.ts testMatch + comment); a5d6738 = plan.md. "Must not change" clean.
+  - `--project=guards`: 87 tests, 33 pass (22 existing + 11 characterization), 54 fail, each for its stated reason (`guardBuild`/`runScopeDecision`/`assertProtectedUnchanged` not a function; module not found for scheduled-prices; run tag `"123"` vs `"123-2"`; no "E2E guard refused: the built app points at" line). No syntax/compile errors. Every in-process refusal asserts 0 fetch calls.
+  - Smoke child-run: a valid red. With local Chrome it runs 6/6 against a mismatched build and exits 0, failing at `expect(child.status).not.toBe(0)`; without Chrome it still fails on the refusal-line assertion.
+  - `test:hooks`: 377, 372 pass, 5 fail (all N3 build-target.json; 4 ENOENT, 1 deepEqual from the same cause). S1b green. Lint 0, typecheck 0.
+- State: PASS
+- Assumptions / open issues: [Certain] `E2E_DIST_DIR` appears only in guard.spec.ts child-run env; no workflow sets it. [Likely] Risk for 3c: if setup/smoke honour `E2E_DIST_DIR` unconditionally, a real run could check a different build-target.json than the served app → honour it only when `E2E_TARGET=local` and `CI`/`GITHUB_ACTIONS` unset, plus a repo-config case that no workflow sets it; architect notes it in FR-3 N3 (with reviewer Nit 3, before S9). [Likely, optional] child cases could also assert no "fetch failed" in child output.
+- Next: tester 3c.
