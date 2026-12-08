@@ -547,3 +547,12 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] the file is byte-identical to FR-1; no other migration and no test path touched. [Likely] grants.sql checks 0, 1, 5 and 6a turn green and 2, 3, 4, 6b stay green: FR-1 sets exactly the 15 pairs and two functions those checks list, clears the `postgres` defaults check 5 reads, and the existing migrations already keep `anon`/`authenticated` off every relation. [Uncertain] e2e sufficiency (AC-1 bullet 3) is proven only by the PR `e2e` job.
 - Next: orchestrator pushes; verifier — full step check (PR `db`, `e2e`, `all-green`; byte-diff; "Must not change").
+
+#### verifier · step 2b G1 · 2026-12-08
+- Read: verifier role; plan.md S2 and the PR red-check entry; `tests/grants.sql`, `tests/db-junit.mjs`; commit 2c87949; CI [48039087487](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48039087487) (proof/00b-grants-controls, draft PR #13 against the feature branch).
+- Produced: nothing (read-only).
+  - Scope: 2c87949 = `tests/run.sh` only (+6): grants.sql with ON_ERROR_STOP=0, others unchanged, exit 1 if any ERROR. Proof-branch conditions hold.
+  - grants.sql per check (11): **0 FAIL** (permission denied on staff_users); **1 FAIL** (extra REFERENCES/TRIGGER/TRUNCATE on all 22 relations; missing exactly the 15 FR-1 pairs); 2 ok; 3 ok; 4a ok; 4b ok; **5 FAIL** (postgres tables default gives the 3 roles REFERENCES/TRIGGER/TRUNCATE); **6a FAIL** (permission denied); 6b ×3 ok. No MAINTAIN (PG 16.16), no "current transaction is aborted".
+  - 190 existing `ok` lines precede grants.sql, identical to the green run; migrations-twice line prints. db-junit 198 passed, 4 failed, 2 errors, 1 skipped (the "skipped" is db-junit's generic label after a non-zero exit; every check ran).
+- State: PASS — reds exactly 0, 1, 5, 6a.
+- Next: builder — 2c (FR-1); then 2d (green, then G2 on the proof branch).
