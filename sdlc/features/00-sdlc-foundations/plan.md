@@ -1338,3 +1338,17 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] `cd web && export GIT_CONFIG_COUNT=1 && git status` runs with cwd `projDev`, which has a `web/` folder, so the `cd` is valid and only the export can cause the block.
   - [Uncertain] Nothing.
 - Next: verifier, to confirm red for the expected reason (26 × "expected exit 2 (blocked), got 0"). Then builder, to implement in `.claude/hooks/production-gate.mjs` only.
+
+### 2026-12-08
+
+#### verifier · Stage 5 hook edges red check · 2026-12-08
+- Read: `.claude/agents/sdlc-verifier.md`; CLAUDE.md, product.md, architecture.md, roadmap.md; spec.md FR-12 "Same-command variables", R1b (c), R4 (Stage 5 edges), R6, R7, "Stage 5 edges (2026-12-05), must stay allowed"; plan.md "architect · Stage 5 hook edges" and "tester · Stage 5 hook edges"; commits cde06e1, 24b1e8e, b526b58; `tests/hooks/production-gate.test.mjs`.
+- Produced: nothing (read-only).
+  - Scope: 24b1e8e (`test:`) touches only `tests/hooks/production-gate.test.mjs` (+158/−0), add-only: one new `before()` (`b.txt` fixture), two case tables, two `describe` blocks; no existing case changed, removed or skipped. cde06e1 (`arch:`) changes `spec.md` (+16/−6) and appends the architect handoff to `plan.md` (+19/−0). b526b58 changes only `plan.md`.
+  - Case list matches the architect's: block 28 (R1b 8, R6 6, R7 1, R4 13); allow 14 (8 same-command, 6 contents-write; the 7th is already at test line 513).
+  - `npm run test:hooks`: 367 tests, 341 pass, 26 fail, 0 skipped. All 26 are Stage 5 edge block cases (R1b 8, R6 6, R7 1, R4 11), each "expected exit 2 (blocked), got 0". The 325 earlier tests and all 14 new allow cases pass. The min-tests floor did not run (expected on red).
+  - The 2 new block cases already passing are real blocks (R4 message; controls with `feat/x`/`feat/y` exit 0).
+  - `npm run lint`: exit 0. Working tree clean.
+- State: PASS
+- Assumptions / open issues: [Certain] Red for the stated reason (hook ran, exited 0). [Likely] Green should report 367 passed, floor 367 ≥ 300. [Uncertain] None.
+- Next: builder — implement in `.claude/hooks/production-gate.mjs` only; then verifier green check (local loop plus a CI run on the builder's head).
