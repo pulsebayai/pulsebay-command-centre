@@ -1,5 +1,5 @@
 # Product: Pulsebay Command Centre
-Owner: Sankaranand (Sankar) · Mode: existing · Status: approved · Updated: 2026-12-02
+Owner: Sankaranand (Sankar) · Mode: existing · Status: approved · Updated: 2026-12-08
 
 ## Vision
 One internal system that runs every Pulsebay customer from first enquiry to final exit. Every open item has an owner, a next action and a due date, and the home screen is the list of what's due.
@@ -39,7 +39,7 @@ Later releases add customer-master, onboarding and billing-period metrics (PRD v
 - Virtual office (service stopped).
 
 ## Current state
-- **Users:** pre-launch. Only the dev environment exists, with made-up data. Built so far: 01 foundation, 02 settings, 03 leads, all on `main`.
+- **Users:** pre-launch. Only the dev environment exists, with made-up data. Built so far: 01 foundation, 02 settings, 03 leads and 00 checks on every pull request, all on `main`.
 - **Must not break:**
   - two-step sign-in (email code, then authenticator), the fresh-code check and the 60-minute idle sign-out;
   - super-admin team management and the audit log;

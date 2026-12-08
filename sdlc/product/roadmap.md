@@ -1,12 +1,12 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-02 · Architecture lock: none · Schema lock: none
+Updated: 2026-12-08 · Architecture lock: none · Schema lock: none
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | 01 | foundation | Two-step staff sign-in, roles, invites, Team, audit log | — | — | staff_users, invites, audit; layout, ui kit | yes | — | R1a | shipped |
 | 02 | settings | Tariffs, locations, entities and billing, lead lists, follow-up rules, landlords | M1 | 01 | settings tables; Settings | no | — | R1a | shipped |
 | 03 | leads | Leads, contact attempts, duplicates, close-or-extend, short-term enquiries | M1, M2 | 02 | leads, lead_activities, enquiries; Leads, Home | no | — | R1a | shipped |
-| 00 | sdlc-foundations | 00a — checks on every pull request: verification commands, lint and unit tests, e2e for every must-not-break flow and smoke in the repo, PR CI with the full suite and evidence, one manual regression run on dev, release kit, role agents, REVIEW.md, production-gate hook | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | in-progress |
+| 00 | sdlc-foundations | 00a — checks on every pull request: verification commands, lint and unit tests, e2e for every must-not-break flow and smoke in the repo, PR CI with the full suite and evidence, one manual regression run on dev, release kit, role agents, REVIEW.md, production-gate hook | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | shipped |
 | 00b | hosted-regression | Staging (Supabase free + Vercel Preview in the Pro account), nightly regression on dev with the three hosted checks, prod-smoke target, failure emails, Sentry on dev and staging | — | 00 | CI, Vercel, config | no | — | R1a | planned |
 | 04 | approvals-queue | One approvals queue for Sankar and Raja: price exceptions and close-or-extend extensions, each with a reason and audit | M1 | 00b | new approvals table; Home; lead page | no | — | R1a | planned |
 | 05 | proposals | Proposal builder from tariffs: versions, validity, availability note, below-tariff approval through 04, copy or download, outcomes; moves the lead to Proposal sent | M3 | 04 | new proposal tables; leads stage; lead page | no | — | R1a | planned |
@@ -23,7 +23,7 @@ Later: R1b customers, onboarding and KYC (S3, portal, Hub link) · R1c subscript
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
-- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 04, 05, 06, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03 shipped to dev).
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 04, 05, 06, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03 and 00 shipped to dev).
 - R1b — Customers, onboarding and KYC · Status: planned
 - R1c — Subscriptions, agreements and activation · Status: planned
 - R1d — Invoices, landlords, Customer 360 and exit · Status: planned
