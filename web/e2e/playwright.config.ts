@@ -2,7 +2,7 @@
 // timeouts from the Test strategy's flake controls. Tester-owned.
 //
 // Projects:
-//   guards                     guard.ts / reset.ts refusals; Node only, no browser, no dependencies
+//   guards                     guard.ts / reset.ts refusals and guards/*.spec.ts helper cases; Node only, no browser, no dependencies
 //   fixtures -> auth -> e2e    reset (Node, service key) -> authenticator set-up -> journeys (specs/**)
 //   smoke                      read-only checks; no dependencies, no service key
 //
@@ -61,7 +61,8 @@ export default defineConfig({
   projects: [
     {
       name: "guards",
-      testMatch: /[\\/]e2e[\\/]fixtures[\\/]guard\.spec\.ts$/,
+      // fixtures/guard.spec.ts plus the Node-only helper cases in guards/*.spec.ts (00b Test strategy).
+      testMatch: /[\\/]e2e[\\/](fixtures[\\/]guard|guards[\\/][^\\/]+)\.spec\.ts$/,
     },
     {
       name: "fixtures",

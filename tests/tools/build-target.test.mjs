@@ -77,3 +77,68 @@ describe("vite build (characterization, today's vite.config.ts)", () => {
     assert.deepEqual(holders.filter((f) => !/^assets\/[^/]+\.js$/.test(f)), [], "the anon key is in a file that is not a JS asset");
   });
 });
+
+// ── 00b S3a: FR-3 N3, dist/build-target.json (Test strategy "AC-3 in detail").
+// The plugin writes build-target.json into the build's outDir (dist/ by default; the temp
+// --outDir here) as {"supabaseUrl": <origin of VITE_SUPABASE_URL, or "">, "appEnv":
+// <VITE_APP_ENV or "dev">}. Origin only: no path, no query, no key. It never throws.
+// "Unset" is passed as an empty string, not deleted: vite gives process env priority over
+// web/.env.local (present in a developer's checkout), so only an empty value really unsets
+// it there; the app itself treats empty as unset (`|| "dev"` in web/src/shared/supabase.ts).
+// Three more builds, each into its own temp outDir, with dummy values only.
+
+/** Runs one vite build into a fresh temp dir with the given VITE_* values; returns the dir and result. */
+function buildWith(vars) {
+  const dir = mkdtempSync(join(tmpdir(), "build-target-n3-"));
+  const env = { ...process.env, ...vars };
+  const result = spawnSync(process.execPath, [VITE, "build", "--outDir", dir, "--emptyOutDir", "--logLevel", "error"], {
+    cwd: WEB, env, encoding: "utf8", timeout: 55_000,
+  });
+  return { dir, result };
+}
+
+/** build-target.json parsed; throws (ENOENT) when the plugin wrote nothing. */
+function readTarget(dir) {
+  return JSON.parse(readFileSync(join(dir, "build-target.json"), "utf8"));
+}
+
+describe("build-target.json (FR-3 N3)", () => {
+  const builds = {};
+  before(() => {
+    builds.full = buildWith({ VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_ANON_KEY: ANON_KEY, VITE_APP_ENV: "" });
+    builds.unset = buildWith({ VITE_SUPABASE_URL: "", VITE_SUPABASE_ANON_KEY: ANON_KEY, VITE_APP_ENV: "staging" });
+    builds.notUrl = buildWith({ VITE_SUPABASE_URL: "not a url", VITE_SUPABASE_ANON_KEY: ANON_KEY, VITE_APP_ENV: "" });
+  }, { timeout: 170_000 });
+  after(() => { for (const b of Object.values(builds)) rmSync(b.dir, { recursive: true, force: true }); });
+
+  test("each N3 build exits 0 (stays green: the plugin must never throw)", T, () => {
+    for (const [name, b] of Object.entries(builds)) {
+      assert.equal(b.result.status, 0, `vite build (${name}) failed:\n${b.result.stdout}\n${b.result.stderr}`);
+    }
+  });
+
+  test("with a URL that has a path and query, and VITE_APP_ENV unset: exactly the origin and appEnv dev", T, () => {
+    assert.deepEqual(readTarget(builds.full.dir), { supabaseUrl: "https://example.test", appEnv: "dev" });
+  });
+
+  test("the file never contains the anon key", T, () => {
+    for (const [name, b] of Object.entries(builds)) {
+      const text = readFileSync(join(b.dir, "build-target.json"), "utf8");
+      assert.ok(!text.includes(ANON_KEY), `build-target.json (${name}) contains the anon key`);
+    }
+  });
+
+  test("with VITE_SUPABASE_URL unset: supabaseUrl is \"\" and appEnv is passed through", T, () => {
+    assert.deepEqual(readTarget(builds.unset.dir), { supabaseUrl: "", appEnv: "staging" });
+  });
+
+  test("with VITE_SUPABASE_URL=not a url: supabaseUrl is \"\" (guardBuild then refuses)", T, () => {
+    assert.deepEqual(readTarget(builds.notUrl.dir), { supabaseUrl: "", appEnv: "dev" });
+  });
+
+  test("build-target.json sits at the top of the output, next to index.html", T, () => {
+    const files = walk(builds.full.dir);
+    assert.ok(files.includes("index.html"), "index.html is missing");
+    assert.deepEqual(files.filter((f) => f.endsWith("build-target.json")), ["build-target.json"]);
+  });
+});
