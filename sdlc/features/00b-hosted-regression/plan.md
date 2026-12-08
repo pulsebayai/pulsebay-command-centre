@@ -825,3 +825,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] wording only; no behaviour change. [Likely] if P2 (5c) shows `--failed` does not keep attempt 1's artifact, the README sentence "which keeps them" needs the architect's correction (as the architect's entry notes).
 - Next: verifier — full step check
+
+#### tester · step 5c P2 throw · 2026-12-08
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; plan.md step 5c; spec.md FR-3 N2a/N2b/N2c and "AC-2 and N2 in detail" (Proof P2); `web/e2e/specs/prices.spec.ts`.
+- Produced: `web/e2e/specs/prices.spec.ts` on `proof/00b-rerun-leftover` (never merged): 4 added lines, no removals; `if (process.env.GITHUB_RUN_ATTEMPT === "1") throw new Error("P2: deliberate stop after scheduling");` after the save, its service read-back and the History "Scheduled" checks, before this run's cancel. Commit 76f7add, pushed by the orchestrator (no PR). typecheck and lint exit 0.
+- State: done
+- Assumptions / open issues: [Certain] Attempt 1 leaves one scheduled all-locations monthly `dedicated_workstation` version with reason `E2E scheduled price <run id>-1`, created by the super fixture user. [Certain] On attempt 2 the N2b clean-up reason is `E2E cleanup <run id>-2`. [Likely] Serial mode: on attempt 1, "saved staff sign-in" in prices.spec.ts is skipped (one failure plus one skip); both pass on attempt 2. [Uncertain] Not run against dev here; the proof is the D2 dispatch.
+- Next: Sankar — P2 attempt 1; verifier checks it; orchestrator saves the summary; then `gh run rerun <id> --failed`.
