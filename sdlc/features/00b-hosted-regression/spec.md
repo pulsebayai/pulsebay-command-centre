@@ -1,7 +1,19 @@
 # Spec: Hosted regression on dev (00b)
-Intent: ./intent.md · Status: draft · Author: sdlc-architect · Date: 2026-12-08
+Intent: ./intent.md · Status: approved (Sankar, Stage 2 gate, 2026-12-08, with the amendments below) · Author: sdlc-architect · Date: 2026-12-08
 
-> Sections owned here: user stories and ACs (draft, for the planner to check against intent), functional and non-functional requirements, data model, existing code, backward compatibility, API/interfaces, proposed architecture changes, risks, out of scope. "Test strategy" is the tester's. Decisions for Sankar are marked **D1–D6** and listed at the end of "Risks".
+> Sections owned here: user stories and ACs, functional and non-functional requirements, data model, existing code, backward compatibility, API/interfaces, proposed architecture changes, risks, out of scope. "Test strategy" is the tester's. Decisions **D1–D6** were taken at the Stage 2 gate (below); the options are kept at the end of "Risks" for the record.
+
+## Decisions (Sankar, 2026-12-08)
+- **D1 = B:** parity reads dev through a read-only `parity_reader` role and the `DEV_PARITY_DB_URL` secret. **Option A is rejected: no `parity_manifest()` function and no migration `20261208000008_parity_manifest.sql`.** The builder must not add it, even if the pooler connection fails; that failure is logged `Blocked - needs architect` and goes back to Sankar.
+- **D2 = a:** `useLeads` pages through `lead_overview` in 00b (FR-10), characterization test first.
+- **D3 = a:** `regression@pulsebay.in` is invited on dev as a **landlord at HQ**.
+- **D4 = yes:** the grants migration is as FR-1 (it also revokes sequence privileges from `anon`/`authenticated` and clears the default privileges for all three API roles).
+- **D5 = a:** parity proof plants are on the reference side only; dev is never changed (FR-4 "Proof").
+- **D6 = a:** a new fixture user `e2e-speed@example.test` owns the speed leads.
+- **Tester open question 1 approved:** raise `MIN_CHECKS` in `tests/db-junit.mjs` to the new floor, re-capture `pass.txt` from a real green `tests/run.sh` and regenerate `short.txt` as floor − 1 in `tests/tools/db-junit.test.mjs`; every assertion stays as strict, only the number moves up.
+- **Size guardrails:** AC-2 covers only the `guards`, `fixtures`, `auth`, `e2e` and `smoke` projects (00a AC-8's original criterion), so dev is proven green early; the full 11-row nightly counts under AC-4, AC-5 and AC-6. If parity row 2 ("no unrecorded objects") is not green on dev by the end of build day 7, row 2 (its test, summary row and proof) moves to 00c; rows 1 and 3 stay in 00b.
+- **Dev facts (FR-9 step 1, read by Sankar 2026-12-08):** dev is Postgres 17; the shim copies `postgres`'s defaults exactly, with `MAINTAIN` added only on Postgres 17+ (FR-2); CI's `db` job stays on Postgres 16 in 00b; `supabase_admin`'s defaults are compared by parity as informational `platform-default` lines that never fail a row (FR-4); all six migrations are recorded on dev, so no `migration repair` is needed.
+- **Schema lock:** held by 00b for the single grants migration `20261208000007_service_role_grants.sql` (roadmap PR #11). No other migration is allowed in 00b.
 
 ## User stories & acceptance criteria
 Stories: as Sankar, I want hosted dev checked every night against `main`, so that drift, broken hosted settings and slow lists reach me by email before they reach a release. As a role agent, I want one nightly result to read at session start.
@@ -12,8 +24,9 @@ Stories: as Sankar, I want hosted dev checked every night against `main`, so tha
 - Given the migration exists, when the PR `e2e` job runs on the local Supabase stack, then the whole e2e suite passes with `service_role` holding only the FR-1 grants (proof that the grant list is enough).
 - Given Sankar has run `supabase db push --remote` on dev, when the parity check runs, then the "Parity: grants match the migrations" row passes with 0 differences.
 
-**AC-2 First green dev run (intent metric 2; 00a AC-8 in full, and 00a AC-7 for dev).**
-- Given the three `DEV_*` secrets and the migration applied on dev, when Sankar dispatches `regression.yml` with `target=dev` on the feature branch, then `guards`, `fixtures`, `auth`, `e2e`, `smoke`, `speed-data` and `hosted` pass, the before/after hash passes, the run-scope teardown reports "ok", and `regression-evidence-dev` is kept about 30 days with the FR-8 summary.
+**AC-2 First green dev run (intent metric 2; 00a AC-8's original criterion, and 00a AC-7 for dev).**
+- Given the three `DEV_*` secrets and the migration applied on dev, when Sankar dispatches `regression.yml` with `target=dev` on the feature branch, then the `guards`, `fixtures`, `auth`, `e2e` and `smoke` projects pass, the before/after hash passes, the run-scope teardown reports "ok", and `regression-evidence-dev` is kept about 30 days with the FR-8 summary.
+- AC-2 is judged on those five projects' results in the evidence, not on the run's overall conclusion. The `speed-data` and `hosted` projects and the 11 hosted rows may still be red on this run; they are proven under AC-4, AC-5 and AC-6.
 - Smoke against the preview built for dev sends no POST/PUT/PATCH/DELETE to the dev Supabase host and passes FR-8 of 00a.
 - Given that run, when Sankar clicks "Re-run all jobs" (attempt 2), then attempt 2 also passes, its rows carry the tag `<run id>-2`, and its evidence is uploaded as `regression-evidence-dev-attempt-2` (N2).
 
@@ -24,8 +37,11 @@ Stories: as Sankar, I want hosted dev checked every night against `main`, so tha
 
 **AC-4 Parity (intent metric 4).**
 - Given dev matches the migrations, when the nightly runs, then the three parity rows pass: every migration applied, no unrecorded objects, grants match.
-- Given a never-merged proof branch with three planted differences (FR-4 "Proof"): a migration file not applied on dev, an object on dev that the migrations don't create, and a grant on dev that the migrations don't make, when it is dispatched against dev, then each parity row fails and names its difference (file name, object line, grant line).
+- Given a never-merged proof branch with three differences planted on the reference side (FR-4 "Proof"; dev is never changed): a migration file not applied on dev, an object on dev that the reference lacks (simulating an unrecorded object), and a grant on dev that the reference lacks, when it is dispatched against dev, then each parity row fails and names exactly its planted difference(s) (file name, index lines, grant line) and nothing else.
 - The comparator's own cases (each difference class, empty input, missing file) pass in the `guards` project on every PR.
+- **Fallback (agreed):** if row 2 is not green on dev by the end of build day 7, row 2's test, summary row and proof move to 00c, and AC-4 is met by rows 1 and 3 (the summary then passes 10 `--hosted-row` names).
+
+**AC-4/5/6 together: the full nightly.** Given dev after FR-9 and the feature branch's final code, when one dispatch of `regression.yml` runs, then every suite row and all 11 hosted rows of FR-8 pass on that same run (10 under the AC-4 fallback), and the summary shows them. This is the closing evidence that 00a AC-8's full scope runs on dev; AC-2 does not depend on it.
 
 **AC-5 Hosted-only checks (intent metric 5).**
 - Given dev, when the nightly runs, then the summary has one pass/fail row for each of: public sign-up off, email code on, authenticator (TOTP) on, `admin` function deployed, RLS with real tokens, SMTP sign-in email accepted.
@@ -34,7 +50,8 @@ Stories: as Sankar, I want hosted dev checked every night against `main`, so tha
 
 **AC-6 Speed (intent metric 6).**
 - Given dev holds 2,000 leads `E2E Speed Co 0001`…`2000` owned by `e2e-speed@example.test`, when the nightly runs, then "Speed: leads list under 3 s" and "Speed: Home under 3 s" each pass with the median of 3 browser loads under 3,000 ms, and the detail shows all three times and the row counts.
-- The leads list response holds every lead visible to the signed-in staff fixture. A truncated response fails the row with "list truncated: <n> of <m> rows" (see D2).
+- The leads list responses together hold every lead visible to the signed-in staff fixture. A truncated list fails the row with "list truncated: <n> of <m> rows", checked before the ready wait (FR-6), so it never shows as a timeout.
+- Given more than 1,000 leads, `useLeads` returns every lead exactly once in the FR-10 order (unit test; D2 = a).
 - Given the 2,000 leads already exist, when `speed-data` runs again, then it creates 0 leads and 0 activities.
 
 **AC-7 Nightly and failure email (intent metric 7; after merge).**
@@ -111,23 +128,40 @@ Other `service_role` users, checked:
 - **RLS helper functions** (`is_aal2`, `is_staff`, …): `service_role` bypasses RLS, so policies are not evaluated for it. Unaffected.
 - **No other caller** of the service key exists in `web/src` (the app never holds it), `supabase/` or `scripts/`.
 
-Effect by environment: on hosted dev (and later staging and prod) it adds the listed grants and removes `TRUNCATE`, `REFERENCES`, `TRIGGER` (and `MAINTAIN` on Postgres 17) from `service_role`. On the local CLI stack it removes the default full access. In the CI shim it reaches the same end state. Rollback: none needed (privileges only, no data); if ever required, a new migration re-grants.
+Effect by environment: on hosted dev (and later staging and prod) it adds the listed grants and removes `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` from `service_role` (confirmed on dev, Postgres 17, 2026-12-08). It does not touch `supabase_admin`'s default privileges, which `postgres` can't change (FR-4 "Platform defaults"). On the local CLI stack it removes the default full access. In the CI shim it reaches the same end state. Rollback: none needed (privileges only, no data); if ever required, a new migration re-grants.
 
 ### FR-2 Shim and DB check (tester)
-- **`tests/shim.sql`** mimics the hosted default privileges so CI fails the way dev did. Add after the existing lines:
+- **`tests/shim.sql`** mimics dev's default privileges exactly, so CI fails the way dev did. Dev's values were read by Sankar on 2026-12-08 (FR-9 step 1, query 2) for `defaclrole = postgres`, namespace `public`:
+  - tables `r`: `{postgres=arwdDxtm/postgres,anon=Dxtm/postgres,authenticated=Dxtm/postgres,service_role=Dxtm/postgres}`;
+  - sequences `S`: `{postgres=rwU/postgres}` (owner only, the same as Postgres's built-in default);
+  - functions `f`: `{postgres=X/postgres}` (EXECUTE revoked from PUBLIC).
+
+  Add exactly these lines after the existing ones (the tester's commit body quotes the three rows above):
   ```sql
   alter role service_role bypassrls;   -- reset.sh creates the roles without it
   grant usage on schema public to service_role;
-  -- Hosted default privileges for objects postgres creates in public (pulsebay-cc-dev, read <date>):
+  -- Hosted default privileges for objects postgres creates in public (pulsebay-cc-dev, read 2026-12-08, FR-9 step 1 query 2):
+  --   r {postgres=arwdDxtm/postgres,anon=Dxtm/postgres,authenticated=Dxtm/postgres,service_role=Dxtm/postgres}
+  --   S {postgres=rwU/postgres}  (built-in default: nothing to copy)
+  --   f {postgres=X/postgres}    (EXECUTE revoked from PUBLIC)
   alter default privileges for role postgres in schema public grant truncate, references, trigger on tables to anon, authenticated, service_role;
-  alter default privileges for role postgres in schema public grant update on sequences to anon, authenticated, service_role;
-  alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated, service_role;
+  do $$ begin
+    if current_setting('server_version_num')::int >= 170000 then   -- MAINTAIN exists from Postgres 17 (hosted dev); CI's db container is 16
+      execute 'alter default privileges for role postgres in schema public grant maintain on tables to anon, authenticated, service_role';
+    end if;
+  end $$;
+  alter default privileges for role postgres in schema public revoke execute on functions from public;
   ```
-  The three `alter default privileges` lines are the documented hosted defaults (Supabase changelog 45329: new projects revoke select/insert/update/delete on tables and usage/select on sequences). Before the tester writes them, Sankar runs the read-only query in FR-9 step 1 on dev; the shim copies what dev shows for `defaclrole = postgres` in `public` (Postgres 16 has no `MAINTAIN`, so it is left out). A differing result goes to the architect, not into the shim silently.
-- **`tests/grants.sql`** (new file, added to the loop in `tests/run.sh` after `tests/leads.sql`; `MIN_CHECKS` in `tests/db-junit.mjs` raised by the number of new checks). Checks, each one `_t` line:
+  The draft's `grant update on sequences` and `grant execute on functions` lines are withdrawn: dev shows no such defaults. `supabase_admin`'s defaults in `public` (full access for the three API roles) are **not** copied: no migration object is created by `supabase_admin`, and `postgres` can't change that role's defaults. If the shim alone turns any existing DB check red, stop and route to the architect (it would mean dev differs from CI in a way that matters), never edit the check.
+- **`MAINTAIN` across Postgres 16 and 17 (decided 2026-12-08).** Hosted dev and the local reference stack (`major_version = 17`) are Postgres 17; CI's `db` job and `tests/run.sh` stay on Postgres 16 in 00b (`ci.yml` unchanged). Handling:
+  - the shim adds `MAINTAIN` only on 17+, as above, so it copies dev exactly wherever `MAINTAIN` exists;
+  - `tests/grants.sql` needs no exclusion: FR-1's `revoke all` removes `MAINTAIN` on 17 and there is none on 16, so "exactly the 15 pairs" and "no default grants" hold on both. Before FR-1, the red lists name `MAINTAIN` only on 17;
+  - parity compares reference (17) with dev (17), so `MAINTAIN` is compared exactly, with no exclusion. On 16 the manifest runs only for its determinism line (AC-4), never compared with dev;
+  - moving the CI `db` job to Postgres 17 is proposed as known debt for a later item (below), not done in 00b, because it changes `ci.yml` and the release policy text.
+- **`tests/grants.sql`** (new file, added to the loop in `tests/run.sh` after `tests/leads.sql`; `MIN_CHECKS` in `tests/db-junit.mjs` raised by the number of new checks, with `pass.txt`/`short.txt` re-captured in `tests/tools/db-junit.test.mjs`, as Sankar approved). Checks, each one `_t` line:
   1. `service_role`'s privileges on relations in `public` (from `aclexplode(coalesce(relacl, acldefault('r', relowner)))`, relkinds `r, p, v, m, f`) equal exactly the 15 pairs of FR-1, and none elsewhere. On failure the message lists the extra and missing pairs.
   2. `service_role` has no privilege on any sequence in `public`.
-  3. `service_role` can execute exactly `apply_staff_invite(uuid, text)` and `apply_invite_for_existing(text)` among functions in `public` (direct grants, not via PUBLIC; plus `parity_manifest()` only if D1 = A).
+  3. `service_role` can execute exactly `apply_staff_invite(uuid, text)` and `apply_invite_for_existing(text)` among functions in `public` (direct grants, not via PUBLIC; D1 = B, so no other function).
   4. `anon` has no privilege on any relation or sequence in `public`; `authenticated` has only SELECT on relations and nothing on sequences.
   5. `pg_default_acl` rows for `defaclrole = 'postgres'` in `public` grant nothing to `anon`, `authenticated` or `service_role`.
   6. Behaviour as `service_role` (`set role service_role`): `update staff_users` on one row succeeds and writes an `audit_events` row with `actor` null; `delete from tariffs` and `update audit_events` are refused with "permission denied"; `insert into leads` is refused.
@@ -160,17 +194,18 @@ Effect by environment: on hosted dev (and later staging and prod) it adds the li
 | | `function <name>(<identity args>) returns <result> lang=<l> secdef=<t/f> volatility=<v> config=<proconfig> owner=<role> body=<md5(prosrc)>` |
 | | `trigger <schema>.<table>.<name> enabled=<tgenabled> md5=<md5(pg_get_triggerdef)>` (non-internal) · `type <name> kind=<typtype> labels=<enum labels in order>` |
 | grants | `grant <relation|sequence|function|schema> <name> to <grantee|PUBLIC>: <privilege>` from `aclexplode(coalesce(acl, acldefault(<kind>, owner)))`, every grantee except the owner |
-| | `default <tables|sequences|functions> in public for postgres to <grantee>: <privilege>` from `pg_default_acl` |
+| | `default <tables|sequences|functions> in public for postgres to <grantee|PUBLIC>: <privilege>` from `pg_default_acl` (`defaclrole = postgres`, namespace `public`); a revoke from PUBLIC shows as the absence of the PUBLIC line |
+| platform | `platform-default <tables|sequences|functions> in public for <role> to <grantee|PUBLIC>: <privilege>` for every other `defaclrole` in `public` (today only `supabase_admin`) |
 
 Bodies, view and policy expressions are hashed (`md5`), so the evidence carries no source text. No row data is read except migration versions.
 
 **Reference.** In the regression job, a throwaway local Supabase (`supabase/setup-cli` pinned as in `ci.yml`, CLI 3.5.0, `[db] major_version = 17` like dev, same `-x` list as `ci.yml`) is started in the background at the job's start. It applies the migrations and `seed.sql`. Then `psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -At -f tests/parity/manifest.sql > web/test-results/parity/reference.txt`. `supabase/migrations/*.sql` versions are listed into `web/test-results/parity/files.txt`.
 
-**Dev side: catalog access route (D1).** The service key can't read the catalog through REST. Options:
+**Dev side: catalog access route (D1 = B, decided).** The service key can't read the catalog through REST. The options as weighed at the gate (A and C rejected; kept for the record):
 
-| | A. Read-only RPC | **B. Read-only database role (recommended)** | C. Management API / CLI token |
+| | A. Read-only RPC (**rejected**) | **B. Read-only database role (chosen)** | C. Management API / CLI token (rejected) |
 |---|---|---|---|
-| How | Migration `20261208000008_parity_manifest.sql`: `public.parity_manifest() returns setof text`, plpgsql, `stable security definer set search_path = public`, body = the manifest query (with `to_regclass` guarding `supabase_migrations`); `revoke all … from public, anon, authenticated; grant execute … to service_role`. `hosted/parity.spec.ts` calls it with `service()`. | Sankar creates `parity_reader` once per environment (FR-9 step 4): `login`, read-only by default, `statement_timeout 30s`, `usage` on `supabase_migrations` + `select` on `schema_migrations` only. Catalogs are readable by any role. The workflow runs the same `manifest.sql` with `psql "$DEV_PARITY_DB_URL"` through the Supavisor session pooler (IPv4; the direct host is IPv6-only on free projects). | A personal access token (`SUPABASE_ACCESS_TOKEN`): `supabase migration list --remote`, `db diff`, or `POST /v1/projects/{ref}/database/query`. |
+| How | (Rejected; must not be built.) A second migration adding a `security definer` `public.parity_manifest()` RPC callable by `service_role`. | Sankar creates `parity_reader` once per environment (FR-9 step 4): `login`, read-only by default, `statement_timeout 30s`, `usage` on `supabase_migrations` + `select` on `schema_migrations` only. Catalogs are readable by any role. The workflow runs the same `manifest.sql` with `psql "$DEV_PARITY_DB_URL"` through the Supavisor session pooler (IPv4; the direct host is IPv6-only on free projects). | A personal access token (`SUPABASE_ACCESS_TOKEN`): `supabase migration list --remote`, `db diff`, or `POST /v1/projects/{ref}/database/query`. |
 | New secret | none (uses `DEV_SUPABASE_SERVICE_ROLE_KEY`) | `DEV_PARITY_DB_URL` (reads catalog and migration history; no table data, no writes) | `SUPABASE_ACCESS_TOKEN`: account-wide, can run any SQL as `postgres`, change auth settings, delete projects |
 | Ships to prod | a function that lists the schema to `service_role` (low sensitivity) | nothing; the role is created by hand where wanted | nothing |
 | Schema lock | a second migration: the lock text must be widened | none beyond FR-1 | none |
@@ -179,25 +214,27 @@ Bodies, view and policy expressions are hashed (`md5`), so the evidence carries 
 | Self-trust | the function reports on itself (an edit on dev shows as its own body hash) | none | none |
 | Risk | low | low; [Likely] Supavisor accepts `parity_reader.<ref>`, proven by the first dispatch | high: rejected for the same reason as 00a option 4 |
 
-**Recommendation: B.** Least power for the new secret, no prod-shipped function, no second migration, and it can later prove prod parity without the prod service key. **Fallback: A** if the pooler connection fails on the first dispatch (log `Blocked - needs architect`). C is not recommended.
+**Decision: B.** Least power for the new secret, no prod-shipped function, no second migration, and it can later prove prod parity without the prod service key. If the pooler connection fails on the first dispatch, the builder logs `Blocked - needs architect` with the psql error (no URL); there is **no automatic fallback to A**. Any route change goes back to Sankar, and A would also need the schema lock widened.
 
-With B, a workflow step (FR-7) writes `web/test-results/parity/dev.txt`; on a connection failure it writes the error to `dev.error.txt` and continues, so the parity rows fail with the reason. With A, `parity.spec.ts` writes `dev.txt` itself.
+A workflow step (FR-7) writes `web/test-results/parity/dev.txt`; on a connection failure it writes the error to `dev.error.txt` and continues, so the parity rows fail with the reason.
 
 **Comparison** (tester): `web/e2e/helpers/parity.ts` (pure, no network) and `web/e2e/hosted/parity.spec.ts` (project `hosted`, reads `E2E_PARITY_DIR`, default `test-results/parity`). Three tests, titled exactly as the summary rows:
 1. **"Parity: every migration applied"**: dev `migration` lines equal `files.txt`. Names each file "not applied on dev" and each version "applied on dev but has no file".
 2. **"Parity: no unrecorded objects"**: dev object lines equal the reference's. Names each line "on dev only" (unrecorded) or "missing on dev".
 3. **"Parity: grants match the migrations"**: same for `grant` and `default` lines.
 
+**Platform defaults (`platform-default` lines; decided 2026-12-08).** `supabase_admin`'s default privileges in `public` give `anon`, `authenticated` and `service_role` full access (dev: `r arwdDxtm`, `S rwU`, `f X`). They are set by the platform, not by any migration, and `postgres` can't change them; FR-1 deliberately leaves them alone. They are **compared but never fail a row**: the comparator puts any `platform-default` difference in row 3's detail annotation as `platform defaults: <n> differences (informational)` and lists them in the evidence, and row 3's pass/fail depends only on `grant` and `default` lines. What they would affect is already caught: any object in `public` that `supabase_admin` created would appear in row 2 (unrecorded object) and its grants in row 3. A non-zero informational count on dev is logged in the session log for the architect; it does not block.
+
 Each failure lists up to 20 differences plus the total. A missing or empty input file fails all three with its reason. The detail annotation holds the counts ("7 of 7 migrations"; "0 differences in 612 lines"). The comparator's cases (each class missing/extra, ordering-insensitive, empty, missing file) run in the `guards` project (no browser, no network).
 
-**Proof (AC-4)**, on a never-merged branch based on the feature branch, dispatched against dev, then closed. Every plant is on the reference side, so dev is never changed:
-1. **A migration file not applied:** add `supabase/migrations/20991231000099_parity_proof.sql` (`create table if not exists public.zz_parity_proof (id int);`). The reference applies it; dev doesn't. Row 1 names the file; row 2 names the table as "missing on dev". Sankar must never `db push` from this branch.
-2. **An unrecorded object on dev:** a proof-only step drops `public.norm_company(text)` from the local reference before the manifest, so dev appears to carry an extra function. Row 2 names it.
-3. **An extra grant on dev:** a proof-only step revokes `select on public.audit_events from service_role` on the reference. Row 3 names the grant as "on dev only".
+**Proof (AC-4; D5 = a)**, on a never-merged branch based on the feature branch, dispatched against dev, then closed. Every plant is on the reference side, so dev is never changed. The plants are **indexes**, which carry no privileges, so each plant shows in exactly one row (settles tester question 3):
+1. **A migration file not applied:** add `supabase/migrations/20991231000099_parity_proof.sql` containing only `create index if not exists zz_parity_proof_idx on public.holidays (name);`. The reference applies it; dev doesn't. Row 1 names `20991231000099` "not applied on dev"; row 2 names the `index holidays.zz_parity_proof_idx …` line "missing on dev". No grant line changes. Sankar must never `db push` from this branch.
+2. **An unrecorded object on dev (simulated):** a proof-only workflow step runs `drop index public.business_events_type_idx;` on the local reference before the manifest, so dev appears to carry an index the migrations don't create. Row 2 names the `index business_events.business_events_type_idx …` line "on dev only". This simulates an unrecorded object; nothing is created on dev (D5 = a, accepted).
+3. **An extra grant on dev (simulated):** the same step runs `revoke select on public.audit_events from service_role;` on the reference. Row 3 names `grant relation audit_events to service_role: SELECT` "on dev only".
 
-If Sankar prefers a real plant on dev (D5), he adds and later removes a harmless object and grant in the SQL editor (`create function public.zz_probe() returns int language sql as 'select 1'`; `grant select on public.holidays to service_role`), never a grant to `anon` or `authenticated`.
+Expected result, exactly: row 1 one difference; row 2 two differences (the two index lines above); row 3 one difference. Any other line in any row is a finding for the architect, not an accepted extra. (The earlier `norm_company(text)` drop is withdrawn: it also removed that function's grant lines from row 3.)
 
-**Fallback (intent):** if parity runs long, the planner may move row 2 ("no unrecorded objects") to 00c. Rows 1 and 3 stay in 00b. The manifest query is written in full either way; only row 2's test and proof move.
+**Fallback (agreed at the gate):** if row 2 ("no unrecorded objects") is not green on dev by the end of build day 7, its test, summary row and proof move to 00c. Rows 1 and 3 stay in 00b. The manifest query is written in full either way.
 
 ### FR-5 Hosted-only checks (tester; `web/e2e/hosted/hosted.spec.ts`, project `hosted`)
 None needs a Management API token. Each test title is the summary row name. Anon-key calls use Node `fetch`, never Playwright's `request` fixture.
@@ -212,7 +249,7 @@ None needs a Management API token. Each test title is the summary row name. Anon
 | Hosted: SMTP sign-in email accepted | `POST {url}/auth/v1/otp` `{email: "regression@pulsebay.in", create_user: false}` (anon key) → 200. GoTrue sends synchronously through the dev SMTP (SES) and answers 500 if sending fails | anon | yes: proof branch uses an address with no account (422) |
 
 - `regression@pulsebay.in` is a Pulsebay-owned alias (intent decision 9), not a fixture. It is never in `users.ts` and never touched with the service key. The run-scope rules and the before/after hash cover its `staff_users` row (unchanged).
-- The account comes from Sankar's super-admin invite on dev (FR-9 step 3). Role: **D3**, recommended landlord at HQ (least privilege; the nightly code lands in a shared mailbox).
+- The account comes from Sankar's super-admin invite on dev (FR-9 step 3). Role: **landlord at HQ (D3 = a, decided)** (least privilege; the nightly code lands in a shared mailbox).
 - One email a night stays far below the hosted email limits. No `.test` address is ever emailed: the sign-in OTP interception stays as in 00a.
 
 ### FR-6 Speed (tester; projects `speed-data` and `hosted`)
@@ -228,9 +265,10 @@ None needs a Management API token. Each test title is the summary row name. Anon
 
 **Measurement** (`web/e2e/hosted/speed.spec.ts`, project `hosted`, depends on `speed-data`; staff storageState):
 - Two tests, **"Speed: leads list under 3 s"** (`/leads`) and **"Speed: Home under 3 s"** (`/`). Each does 3 loads, each in a new page, with no clock install.
-- Timer: in the page, `performance.now()` at the first animation frame where the ready condition holds (`page.waitForFunction(…, { polling: "raf" })`), which is milliseconds from navigation start. Ready for `/leads`: the "All open (<N>)" control shows N = the service count of open leads. Ready for Home: the overdue, today and flagged counts show digits (not "–").
-- Completeness: a `page.on("response")` listener counts the rows in the `rest/v1/lead_overview` response; it must equal the service count of all leads. If not, the test fails with "list truncated: <n> of <m> rows" (D2).
-- Pass: median of the 3 loads < 3,000 ms. Detail annotation: `median 1,840 ms (1,790 / 1,840 / 2,100); 2,014 rows`.
+- **Order within each load (settles tester question 5):**
+  1. **Completeness first.** Before waiting for the ready condition, await the `rest/v1/lead_overview` list response(s) of that load (with FR-10 paging, every page up to and including the short page), assert each is HTTP 200, and sum their rows. The sum must equal the service count of all leads; if not, the test fails at once with `list truncated: <n> of <m> rows`. A truncated list therefore fails as "list truncated", never as a ready-condition timeout.
+  2. **Then the timer:** in the page, `performance.now()` at the first animation frame where the ready condition holds (`page.waitForFunction(…, { polling: "raf" })`), which is milliseconds from navigation start. Ready for `/leads`: the "All open (<N>)" control shows N = the service count of open leads. Ready for Home: the overdue, today and flagged counts show digits (not "–"). Waiting on the responses first does not change the measurement, because the timer is read inside the page from navigation start.
+- Pass: median of the 3 loads < 3,000 ms (strictly). Detail annotation, **times in load order, not sorted** (settles tester question 4): `median 1,840 ms (1,790 / 2,100 / 1,840); 2,014 rows`.
 - Measured from a GitHub-hosted runner, so network latency to dev's region is included (pessimistic for users in India; see Risks).
 
 ### FR-7 Regression workflow (builder; `.github/workflows/regression.yml`)
@@ -275,7 +313,7 @@ None needs a Management API token. Each test title is the summary row name. Anon
    select defaclrole::regrole, defaclnamespace::regnamespace, defaclobjtype, defaclacl from pg_default_acl order by 1, 2, 3;
    select version, name from supabase_migrations.schema_migrations order by 1;
    ```
-   If the third query doesn't list all six migrations (some were pasted into the SQL editor), Sankar records them with `supabase migration repair --status applied <version> --remote` before the first parity run.
+   **Done 2026-12-08** (output with the orchestrator, folded into FR-2 and FR-4): dev is Postgres 17; `service_role` holds only `MAINTAIN`, `REFERENCES`, `TRIGGER`, `TRUNCATE` on all 22 relations, `authenticated` only `SELECT`, `anon` nothing; `postgres`'s defaults are as FR-2 quotes; all six migrations are recorded, so **no `migration repair` is needed** (the repair branch of this step is closed).
 2. **After FR-1 is reviewed:** `supabase db push --remote` on dev from the feature branch. From then on the file can never be edited.
 3. **Invite `regression@pulsebay.in`** on dev from the Team page (role per D3). Set up the alias so its mail reaches a Pulsebay mailbox.
 4. **D1 = B:** generate a password in Terminal (`openssl rand -base64 32`, never pasted into chat), then in dev's SQL editor:
@@ -289,6 +327,17 @@ None needs a Management API token. Each test title is the summary row name. Anon
    Then `gh secret set DEV_PARITY_DB_URL` with the session pooler URL from the dashboard's Connect panel, user `parity_reader.jaqwsprupfztbsondmpc`, `?sslmode=require`. The role is deliberately outside the migrations (a password can't live in the repo); roles are outside parity's scope.
 5. **GitHub email:** github.com → Settings → Notifications → Actions: Email on, "Only notify for failed workflows". Scheduled-run emails go to the user who last changed the cron line, so Sankar's merge of this PR makes him the recipient. Dispatched runs notify the user who dispatched them.
 6. Dispatches: the first green run, attempt 2, the proof branch, and `prove_failure_email=true` after merge.
+
+### FR-10 Leads list paging (builder; D2 = a; settles tester question 9)
+File: `web/src/staff/leads/data.ts`, `useLeads` only. Characterization test first (tester, `web/src/staff/leads/data.test.ts`), then the paging case red, then this change.
+- **Method: offset paging with a unique tie-break**, which the tester's fake PostgREST supports. Each page is
+  `supabase.from("lead_overview").select("*").order("next_followup", { ascending: true, nullsFirst: false }).order("id", { ascending: true }).range(from, from + LEADS_PAGE - 1)`,
+  which supabase-js sends as `order=next_followup.asc.nullslast,id.asc&offset=<from>&limit=<LEADS_PAGE>`. `id` (uuid primary key of `leads`) is the unique tie-break, so the order is total and pages neither overlap nor skip. Keyset paging is not used (the fake would need `gt` filters).
+- `LEADS_PAGE = 1000` (a module constant, equal to PostgREST's default max rows). Pages are fetched **one after another**, from 0, and the loop stops after the first page that returns fewer than `LEADS_PAGE` rows (including 0). No `count=exact` request (it would scan the view twice).
+- Any page's error rejects the query with that error's message, as `must()` does today. Rows are concatenated in page order and de-duplicated by `id`, keeping the first occurrence (a lead whose `next_followup` changes between two page requests could otherwise appear twice in one load).
+- Unchanged: query key `["leads"]` (Home and the leads page share the cache), `select("*")`, the return type `Lead[]`, `useLead`, `useActivities` and every other hook. No screen, copy or flow changes; Home needs no change.
+- **Invariant:** each environment's PostgREST "Max rows" must be at least 1,000 (the default on hosted and local; `config.toml` sets none). A lower value would end the loop early; the nightly completeness check (FR-6) is what catches that on dev. Raising Max rows above 1,000 is harmless.
+- **Accepted limit:** a lead created or re-dated while the pages load may be missed for that one load; the next refetch shows it.
 
 ## Non-functional requirements
 - **Duration:** typical nightly ≤ 25 minutes (estimate 15–20: about 3 minutes of setup with the local stack overlapping, 8–10 minutes of e2e against dev, about 2 minutes for hosted and speed). The first `speed-data` run adds 5–10 minutes. Job timeout 40.
@@ -308,7 +357,7 @@ None needs a Management API token. Each test title is the summary row name. Anon
 ## Data model changes
 Needs the schema lock (held by 00b: "service_role grants migration").
 - **`20261208000007_service_role_grants.sql`** (FR-1): privileges only. No tables, columns, RLS or policies change, and no data.
-- **Only if D1 = A:** `20261208000008_parity_manifest.sql`, adding `public.parity_manifest() returns setof text` (FR-4). The orchestrator must then widen the roadmap's lock text with Sankar's OK.
+- **No other migration.** D1 = B, so `20261208000008_parity_manifest.sql` (option A) is rejected and must not be written. The `parity_reader` role is created by hand on dev (FR-9 step 4), outside the migrations.
 - No change to `lead_overview`, so it is not recreated.
 
 ## Existing code affected
@@ -316,6 +365,7 @@ Needs the schema lock (held by 00b: "service_role grants migration").
 |---|---|---|---|
 | `supabase/migrations/20261208000007_service_role_grants.sql` | new | builder | new `tests/grants.sql` |
 | `tests/shim.sql`, `tests/run.sh`, `tests/db-junit.mjs` (`MIN_CHECKS`), `tests/grants.sql` | mod / new | tester | DB checks run twice |
+| `tests/tools/db-junit.test.mjs` (`MIN_CHECKS` constant; `pass.txt` re-captured, `short.txt` = floor − 1) | mod, approved by Sankar 2026-12-08; assertions unchanged | tester | itself |
 | `tests/parity/manifest.sql` | new | tester | proof run + comparator cases |
 | `web/e2e/helpers/run-tag.ts` | N2a | tester | every e2e journey |
 | `web/e2e/specs/prices.spec.ts` | N2b clean-up (assertions unchanged, never loosened) | tester | itself |
@@ -326,13 +376,13 @@ Needs the schema lock (held by 00b: "service_role grants migration").
 | `.github/workflows/regression.yml` | FR-7 | builder | `repo-config.test.mjs` (checkout credentials); dispatch runs |
 | `scripts/regression-summary.mjs`, `tests/tools/regression-summary.test.mjs` | FR-8 | builder / tester | tool tests |
 | `README.md` (setup and regression sections: FR-9, nightly, failure emails, `parity_reader`) | mod | builder | `repo-config.test.mjs` reads README |
-| `web/src/staff/leads/data.ts` | **only if D2 = a**: `useLeads` pages through `lead_overview` | builder | none today: a characterization unit test first (tester) |
+| `web/src/staff/leads/data.ts` | `useLeads` pages through `lead_overview` (FR-10; D2 = a) | builder | none today: `data.test.ts` characterization first (tester) |
 | `.claude/hooks/*`, `ci.yml`, `supabase/config.toml`, `seed.sql` | none | — | — |
 
 **Hook (item 7): no change.** `allowed-supabase-refs` already holds dev, and staging is 00c's. The gate only sees Claude's Bash commands; CI is not hooked. Sankar runs `db push`, `migration repair` and the SQL himself. If Claude ever needed `psql` to the dev pooler, R9 already allows the dev ref (it doesn't need to: no Supabase access from the workspace).
 
 ## Backward compatibility & data migration
-- **Users:** none affected; no screen, copy or flow changes (with D2 = a, the leads list shows every lead past 1,000 instead of silently stopping, and nothing else changes).
+- **Users:** none affected; no screen, copy or flow changes (FR-10: the leads list and Home count every lead past 1,000 instead of silently stopping, and nothing else changes).
 - **The app:** never uses the service key. The `admin` function is unaffected (FR-1).
 - **Hosted:** dev gets the migration (by Sankar), about 2,000 tagged leads with 2,000 activities, the `e2e-speed` fixture, the `regression@pulsebay.in` account and, with D1 = B, the `parity_reader` role. Staging and prod get the same migration when they exist (intent decision 2). Prod's `service_role` gains the FR-1 table access and loses its platform defaults.
 - **Developers:** `supabase start` locally gives `service_role` only the FR-1 grants; any local script that reads other tables with the service key must use an RPC or a new grant migration. `tests/run.sh` gains `grants.sql`.
@@ -346,6 +396,7 @@ Needs the schema lock (held by 00b: "service_role grants migration").
 - **Fixture users:** the four from 00a, plus `e2e-speed@example.test` (D6).
 - **Workflow:** `regression.yml` inputs `target`, `prove_failure_email`; schedule `30 20 * * *`; concurrency `regression-dev`; artifacts `regression-evidence-dev` and `regression-evidence-dev-attempt-<n>`.
 - **Secrets:** `DEV_SUPABASE_URL`, `DEV_SUPABASE_ANON_KEY`, `DEV_SUPABASE_SERVICE_ROLE_KEY` (existing); `DEV_PARITY_DB_URL` (new, D1 = B).
+- **`useLeads`:** same signature, query key and return type; internally pages per FR-10 (`order=next_followup.asc.nullslast,id.asc`, `offset`/`limit`, page size 1,000).
 - **Summary CLI:** `--hosted-row "<name>"` (repeatable). The 11 row names in FR-8 are a fixed interface.
 - **Parity line format** (FR-4): a fixed interface between `manifest.sql` and the comparator.
 
@@ -488,14 +539,23 @@ New cases in `tests/hooks/repo-config.test.mjs`, reusing its step-block parser:
 
 ### Open questions from the tester (architect or planner to settle before the tests are written)
 1. **`MIN_CHECKS` and `db-junit.test.mjs`:** raising the floor changes an existing test's constant and its `pass.txt`/`short.txt` captures (see AC-1). Proposal above; needs Sankar's OK.
+   - **Settled (Sankar, 2026-12-08):** approved as proposed; assertions stay as strict.
 2. **The shim waits on FR-9 step 1.** The shim lines can't be written until Sankar pastes dev's default-ACL output. Step 1 of the test-first order is blocked until then.
+   - **Acknowledged (architect, 2026-12-08):** owner step done; the exact shim lines are now in FR-2 (Postgres 17 `MAINTAIN` handled by a version check).
 3. **P1 plant on the reference:** dropping `norm_company(text)` also removes its grant lines, so row 3 shows them as well as the `audit_events` plant. Either accept that (the verifier lists them), or choose a plant function with no grants. Also, FR-4 says "an object on dev that the migrations don't create"; the reference-side drop simulates that, it doesn't create it on dev (D5).
+   - **Settled (architect, 2026-12-08):** cleaner plants. All three plants are indexes, which carry no grants (FR-4 "Proof"): the file plant creates `zz_parity_proof_idx` on `holidays`, the reference-side drop removes `business_events_type_idx`, and the grant plant revokes `select on audit_events` from `service_role`. Expected: row 1 one line, row 2 exactly the two index lines, row 3 exactly the `audit_events` line; anything else is a finding. The simulation (not a real object on dev) is accepted under D5 = a.
 4. **Speed detail order:** FR-6's example `(1,790 / 1,840 / 2,100)` could be load order or sorted. The tests assume load order. Say if sorted is meant.
+   - **Settled (architect, 2026-12-08):** load order, not sorted. FR-6's example now reads `(1,790 / 2,100 / 1,840)`.
 5. **Speed ready condition vs truncation:** FR-6 waits for "All open (N)" = the service count. With a truncated list that never holds, so the row would time out rather than say "list truncated". The test checks completeness first (AC-6 above); the FR text should say so.
+   - **Settled (architect, 2026-12-08):** FR-6 now says so: completeness (HTTP 200 on every `lead_overview` page, summed rows = service count) before the ready wait, failing with `list truncated: <n> of <m> rows`.
 6. **Scheduled-run failure email:** the `prove_failure_email` dispatch proves the email to the person who dispatched it, not the scheduled route. AC-7's "a deliberately failing run reaches Sankar" is met by the dispatch; the scheduled route has only `git log -L` evidence until a real scheduled run fails. Accept, or add a one-off scheduled proof after merge (a temporary cron edit, which needs a PR).
+   - **Acknowledged (architect, 2026-12-08):** accepted limit; the dispatch plus `git log -L` is the evidence, and the first real scheduled failure is logged when it happens. No temporary cron edit.
 7. **SMTP red proof is weak** (AC-5 "Limit"): non-200 is proven to fail; an SMTP fault giving non-200 is not. Sankar's arrival confirmation covers it.
+   - **Acknowledged (architect, 2026-12-08):** accepted limit; Sankar's one-time arrival confirmation in the session log is the evidence.
 8. **AC-8 bullet 2 coverage:** today's before/after hash is around the reset only. The tests add an end-of-run re-hash so "unchanged by any run" is actually tested. Flag if that is not wanted.
+   - **Acknowledged (architect, 2026-12-08):** the tester's end-of-run re-hash is adopted as AC-8 bullet 2's test.
 9. **D2 (a) paging interface:** the unit test's fake PostgREST supports offset/limit and `Range` paging with a unique tie-break. If the builder needs keyset paging, the fake is extended first.
+   - **Settled (architect, 2026-12-08):** offset paging, FR-10: `order=next_followup.asc.nullslast,id.asc`, `offset`/`limit` via supabase-js `.range()`, page size 1,000, sequential, stop after the first short page (incl. 0 rows), de-duplicate by `id`. The fake must honour the two-key order (with `id` as the unique tie-break); no keyset paging.
 
 ### If Sankar decides otherwise
 - **D1 = A (RPC):** `grants.sql` check 3 adds `parity_manifest()` for service_role, plus checks that `anon` and `authenticated` can't execute it and that it returns the same lines as `manifest.sql` on `cctest`. `hosted/parity.spec.ts` writes `dev.txt` itself. The repo-config `DEV_PARITY_DB_URL` case is replaced by "no such secret". The shim's `schema_migrations` table is still needed.
@@ -536,28 +596,31 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
 1. **Auth & permissions model:** add "`service_role` has no default access in `public`. Its table, sequence and function privileges are granted explicitly in migrations and asserted by `tests/grants.sql`. Objects `postgres` creates in `public` give the API roles nothing by default, so every migration grants what it needs."
 2. **Release & regression policy, item 2:**
    - "Nightly at 02:00 IST" becomes "Nightly at 02:00 IST (`30 20 * * *` UTC, from `main`), plus manual dispatch, in one lane per target."
-   - (a) add: "compared line by line with a reference built from the migrations on a local Supabase stack, through `tests/parity/manifest.sql` and a read-only `parity_reader` role" (or "the `parity_manifest()` RPC" if D1 = A).
+   - (a) add: "compared line by line with a reference built from the migrations on a local Supabase stack, through `tests/parity/manifest.sql` and a read-only `parity_reader` role".
    - (b) add: "2,000 tagged leads `E2E Speed Co NNNN` owned by `e2e-speed@example.test` on dev, created once through `create_lead`; median of 3 browser loads, from a GitHub runner, with a completeness check."
    - (c) add: "read without a Management API token: `/auth/v1/settings`, the `admin` function, REST with fixture tokens, and one nightly sign-in email to `regression@pulsebay.in`."
    - Add: "Failures email Sankar through GitHub's built-in Actions notifications."
 3. **Known debt:**
    - mark "Hosted `service_role` grants" covered by 00b (`tests/grants.sql`);
-   - add "Leads list loads every lead in one request; PostgREST's max rows (1,000 by default) truncates it silently | high | 00b speed completeness check | page the request or filter server-side before 07's import" (closed instead if D2 = a);
-   - add "2,000 speed-test leads on dev | low | — | 06's scheduler and digest must skip `@example.test` owners and `.test` emails".
+   - add "Leads list pages through `lead_overview` 1,000 rows at a time and loads every lead | low | `data.test.ts`, nightly completeness check | each environment's PostgREST Max rows stays ≥ 1,000; filter server-side if lead volume grows past about 10,000";
+   - add "2,000 speed-test leads on dev | low | — | 06's scheduler and digest must skip `@example.test` owners and `.test` emails";
+   - add "CI's DB tests run Postgres 16; hosted and the local reference stack run 17 | low | shim adds `MAINTAIN` on 17+ only | move the `db` job and `tests/run.sh` to Postgres 17 in a later small item (changes `ci.yml` and this policy's 'Postgres 16' text)";
+   - add "`supabase_admin`'s default privileges in `public` give the API roles full access | low | parity `platform-default` lines (informational) | never create objects in `public` as `supabase_admin`; migrations run as `postgres`".
 4. **Decision log (dated at merge):**
    - Option 1 targeted `service_role` grants; prod carries them; no CI job holds the prod key;
    - default privileges in `public` revoked for the API roles;
-   - parity route (D1);
+   - parity through a hand-created read-only `parity_reader` role and `DEV_PARITY_DB_URL` (D1 = B); no parity RPC, no Management API token;
+   - the leads list pages with a unique tie-break (D2 = a);
    - SMTP proven by a nightly sign-in email to `regression@pulsebay.in`;
    - failure emails through GitHub's built-in notifications to Sankar;
    - evidence per run attempt.
 5. **Environments:** the dev row gains "nightly regression at 02:00 IST keeps it awake".
 
-**roadmap.md** (orchestrator): if D1 = A, widen the schema lock text to "(service_role grants and parity manifest migrations)". If D2 = b, add a small item before 07.
+**roadmap.md** (orchestrator): no change needed from D1–D6 (the schema lock stays "service_role grants migration"). If parity row 2 moves under the day-7 fallback, add it to 00c's scope.
 
 ## Risks & areas of concern
-- **Leads list cap (high).** `useLeads` (`web/src/staff/leads/data.ts`) selects all of `lead_overview` with no paging, and Home uses the same query. PostgREST's max rows (1,000 by default on hosted and local) cuts the response silently. With 2,000 speed leads, both the leads list and Home's counts would be wrong, and a speed check without the completeness test would pass while showing half the data. [Likely] dev's "Max rows" is 1,000 (Dashboard → Settings → API). This conflicts with intent metric 6 together with "no app-code changes". **D2.**
-- **Platform defaults are partly unknown.** The documented hosted change covers tables and sequences; functions and Postgres 17's `MAINTAIN` are inferred. FR-1 makes the end state independent of the defaults; FR-9 step 1 confirms the shim before it is written. [Uncertain] a grant on our objects whose grantor is `supabase_admin` would survive `postgres`'s revoke (with a warning). Parity row 3 would show it.
+- **Leads list cap (high).** `useLeads` (`web/src/staff/leads/data.ts`) selects all of `lead_overview` with no paging, and Home uses the same query. PostgREST's max rows (1,000 by default on hosted and local) cuts the response silently. With 2,000 speed leads, both the leads list and Home's counts would be wrong, and a speed check without the completeness test would pass while showing half the data. [Likely] dev's "Max rows" is 1,000 (Dashboard → Settings → API). **Resolved by D2 = a (FR-10)**; residual risk is a Max rows below 1,000 in some environment, caught on dev by the completeness check.
+- **Platform defaults (now read from dev, 2026-12-08).** FR-2 copies `postgres`'s defaults exactly; FR-1 makes the end state independent of them. [Uncertain] the local CLI stack's own defaults (for example whether EXECUTE on functions is revoked from PUBLIC) may differ from dev's; for objects the migrations already grant or revoke explicitly this doesn't matter, but any function that relied on a default would show in row 3 on the first dispatch. That is `Blocked - needs architect`, never an allowlist without Sankar's OK. [Uncertain] a grant on our objects whose grantor is `supabase_admin` would survive `postgres`'s revoke (with a warning). Parity row 3 would show it.
 - **Reference vs dev catalog details.** [Likely] the local CLI stack applies migrations as `postgres`, like `db push`, so `owner=` matches. [Likely] the same Postgres major deparses defaults, views and policies identically. If the first dispatch shows owner-only or deparse-only differences on every line, the builder logs `Blocked - needs architect`; never an allowlist without Sankar's OK.
 - **Migration history on dev.** If migrations were ever pasted into the SQL editor, `schema_migrations` lacks them and row 1 fails on the first run. The fix is `migration repair` by Sankar (FR-9 step 1), not a code change.
 - **The migration is permanent once pushed.** FR-9 step 2 pushes from the feature branch before merge, so reviewer eyes go on FR-1's file before that push.
@@ -567,9 +630,10 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
 - **Free dev pause:** a missed night is harmless. The nightly keeps the project awake; "Check dev is up" fails early with the restore message.
 - **Actions minutes:** about 1,100 of 2,000 a month (inference). Exhausted minutes stop PR CI too. Check usage before merge and monthly.
 - **Future scheduler (06)** will see 2,000 open leads owned by a `.test` fixture. 06 must skip them or rely on its `.test` guard (Known debt).
-- **Scope and size:** FR-4 carries most of the uncertainty, as the intent expected. The parity fallback (row 2 to 00c) is pre-agreed.
+- **Scope and size:** FR-4 carries most of the uncertainty, as the intent expected. The parity fallback (row 2 to 00c if not green on dev by the end of build day 7) is agreed. AC-2 no longer waits on `hosted`/`speed-data`, so dev is proven green early.
+- **Pooler connection (D1 = B):** unproven until the first dispatch. A failure is `Blocked - needs architect`, never a switch to option A by the builder.
 
-**Decisions for Sankar**
+**Decisions taken at the gate (Sankar, 2026-12-08): D1 = B, D2 = a, D3 = a (landlord at HQ), D4 = as FR-1, D5 = a, D6 = a.** The options as presented, for the record:
 - **D1 Parity route:** A read-only RPC (migration) · **B read-only `parity_reader` role + `DEV_PARITY_DB_URL` (recommended)** · C Management API token (not recommended). Risk of B: the pooler connection is unproven until the first dispatch. Safer fallback: A.
 - **D2 Leads list cap:** **(a) fix `useLeads` paging in 00b (recommended; about half a day, characterization test first, no visible change)** · (b) a separate small item before 07, with the speed rows red every night until then · (c) raise dev's Max rows in the dashboard (not recommended: it hides the bug, is unrecorded drift, and must match on prod).
 - **D3 `regression@pulsebay.in` role on dev:** **landlord at HQ (recommended, least privilege)** · staff.
@@ -581,4 +645,4 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
 - Everything the intent moves to 00c: staging, Vercel and the header/CSP checks, `target=staging` and `target=prod`, prod smoke and its guard, remote `E2E_BASE_URL` targets (FR-3 refuses them for now), Sentry.
 - Parity for extensions, Supabase-managed schemas, roles, auth settings beyond FR-5, storage and edge-function source.
 - A dev purge tool; customer volume in the speed check (R1b); SES or any outbox step; branch protection; the PRD 14.1 foundation gate.
-- Reviewer residuals N1 and N4, the React Compiler advisories, and app refactors (except D2 = a, if chosen).
+- Reviewer residuals N1 and N4, the React Compiler advisories, and app refactors (except FR-10, D2 = a).

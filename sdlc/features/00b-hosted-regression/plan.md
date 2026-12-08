@@ -31,3 +31,15 @@ Spec: ./spec.md · Status: stub (the planner fills this at Stage 3a)
   - [Uncertain] The SMTP row's red proof only shows that a non-200 fails; Sankar's arrival confirmation is the real evidence (open question 7).
   - D2 = b would conflict with AC-2 ("`hosted` passes").
 - Next: planner (check ACs; take the test-first order into "Tests first:" lines) · architect: open questions 3, 4, 5, 9 · orchestrator: open questions 1, 2, 6, 8 with D1–D6 at the Stage 2 gate.
+
+#### architect · Stage 2 gate amendments · 2026-12-08
+- Read: `.claude/agents/sdlc-architect.md`; spec.md (draft 7800b8b + tester 7cc2b36, incl. "Open questions from the tester"); this session log; `supabase/migrations/*` (indexes, function revokes, `leads` columns); `web/src/staff/leads/data.ts`; `tests/shim.sql`; FR-9 step 1 output from dev (Sankar, 2026-12-08, held by the orchestrator in the session scratchpad as `dev-fr9-step1.md`).
+- Produced: spec.md Status approved; new "Decisions (Sankar, 2026-12-08)" list (D1 = B with option A and `20261208000008` rejected, D2 = a, D3 = landlord at HQ, D4 = as FR-1, D5 = a, D6 = a, MIN_CHECKS approval, size guardrails, dev facts, schema lock); AC-2 reworded to the five projects; AC-4 fallback and an "AC-4/5/6 together" full-nightly AC; AC-6 paging bullet; FR-2 exact shim lines from dev (MAINTAIN only on Postgres 17+; withdrawn sequence/function default grants; PUBLIC EXECUTE default revoked); FR-4 D1 decided, cleaner index-only P1 plants with exact expected rows, `platform-default` lines (informational, never fail); FR-6 completeness before the ready wait and load-order detail; FR-9 step 1 done, no `migration repair`; new FR-10 (`useLeads` offset paging, `id` tie-break); data model, code affected, API, proposed architecture changes and risks aligned; tester questions 1–9 marked settled or acknowledged. Commit: this `arch:` commit.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Indexes carry no privileges, so the P1 plants each show in exactly one parity row.
+  - [Certain] With the shim copying dev, pre-FR-1 CI checks 2 (sequences), 3 (functions) and 4 (anon/authenticated) pass already; only checks 0, 1, 5 and 6a are red before FR-1.
+  - [Likely] supabase-js `.range()` sends `offset`/`limit`, which the tester's fake supports; the fake must honour a two-key `order`.
+  - [Uncertain] The local CLI stack's own default ACLs match dev's for functions (PUBLIC EXECUTE); a mismatch shows in row 3 on the first dispatch → `Blocked - needs architect`.
+  - CI `db` stays Postgres 16 in 00b; moving it to 17 is proposed as known debt.
+- Next: tester — update the Test strategy body (AC-1 expected-red list, P1 expected rows, platform-default comparator cases, FR-10 paging fake, speed detail example), then write tests first · planner — plan.md steps from the approved spec.
