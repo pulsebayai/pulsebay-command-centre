@@ -11,14 +11,16 @@
 //       heads/main, refs/heads/main, any refspec with *, the bare : refspec
 //   R1b git -c / --config-env with push.default, remote.*.push, branch.*.merge
 //       (before push) or alias.* (any subcommand); GIT_CONFIG_* variables on
-//       a git command; git config writes of those keys
+//       a git command, or set earlier in the same command line; git config
+//       writes of those keys
 //   R2  git push --all / --mirror
 //   R3  bare git push, git push <remote>, git push <remote> HEAD, when the
 //       current branch is main or its upstream is <remote>/main; with no
 //       refspec, also push.default=matching or a remote.<r>.push to main
 //   R4  gh pr merge; gh api paths ending /merge or /merges; GraphQL merge and
 //       ref mutations (inline or -F query=@file); non-GET gh api writes to
-//       git/refs/heads/main, branches/main/**, contents/* on main
+//       git/refs/heads/main, branches/main/**, contents/* unless a body
+//       branch field names a usable branch other than main
 //   R5  vercel / vc with --prod / --production, or promote, rollback, alias
 //   R6  supabase db push, migration repair, functions deploy/delete,
 //       secrets set/unset, unless the allowed-ref condition holds
@@ -34,6 +36,9 @@
 // The linked ref is found by walking up from the tracked cwd to the first
 // directory with supabase/config.toml or supabase/.temp/project-ref, falling
 // back to "$CLAUDE_PROJECT_DIR"/supabase/.temp/project-ref.
+// Same-command variables: names set by export/declare/typeset/local/readonly
+// or a stand-alone NAME=v earlier in the command line count for every later
+// command (one add-only set per hook run).
 // The hook only decides; it never runs the command. Node built-ins only.
 
 import { existsSync, readFileSync, writeSync } from 'node:fs';
@@ -485,6 +490,10 @@ function checkGitConfig(rest) {
 function checkGit(args, ctx, assigns) {
   const gitConfigVar = assigns.find((v) => v.startsWith('GIT_CONFIG_'));
   if (gitConfigVar) return `a git command with ${gitConfigVar} set, which can change where a push goes (rule R1b)`;
+  const earlierVar = [...ctx.setVars].find((v) => v.startsWith('GIT_CONFIG_'));
+  if (earlierVar) {
+    return `a git command after ${earlierVar} was set earlier in the same command, which can change where a push goes (rule R1b)`;
+  }
 
   let dir = ctx.cwd;
   const configKeys = [];
@@ -575,12 +584,13 @@ function checkGh(args, ctx) {
   let endpoint = null;
   let input = false;
   const fields = []; // "name=value" strings
+  const typed = []; // per field: true for -F / --field, whose values gh converts
   for (let k = 0; k < apiArgs.length; k++) {
     const a = apiArgs[k];
-    if (FIELD_FLAGS.has(a)) { fields.push(apiArgs[++k] ?? ''); continue; }
-    if (a.startsWith('--field=')) { fields.push(a.slice('--field='.length)); continue; }
-    if (a.startsWith('--raw-field=')) { fields.push(a.slice('--raw-field='.length)); continue; }
-    if (/^-[fF]./.test(a)) { fields.push(a.slice(2)); continue; }
+    if (FIELD_FLAGS.has(a)) { fields.push(apiArgs[++k] ?? ''); typed.push(a === '-F' || a === '--field'); continue; }
+    if (a.startsWith('--field=')) { fields.push(a.slice('--field='.length)); typed.push(true); continue; }
+    if (a.startsWith('--raw-field=')) { fields.push(a.slice('--raw-field='.length)); typed.push(false); continue; }
+    if (/^-[fF]./.test(a)) { fields.push(a.slice(2)); typed.push(a[1] === 'F'); continue; }
     if (a === '-X' || a === '--method') { method = apiArgs[++k] ?? ''; continue; }
     if (a.startsWith('--method=')) { method = a.slice('--method='.length); continue; }
     if (/^-X./.test(a)) { method = a.slice(2); continue; }
@@ -625,15 +635,28 @@ function checkGh(args, ctx) {
   }
   if (/^repos\/[^/]+\/[^/]+\/contents\/.+/.test(epPath)) {
     if (input) return `a ${method} to repository contents with --input, so the gate can't see the branch (rule R4)`;
-    const branches = [];
-    for (const f of fields) if (f.startsWith('branch=')) branches.push(f.slice('branch='.length));
-    for (const pair of epQuery.split('&')) {
-      if (!pair.startsWith('branch=')) continue;
-      const v = pair.slice('branch='.length);
-      try { branches.push(decodeURIComponent(v)); } catch { branches.push(v); }
+    const onMain = `a ${method} to repository contents that may land on main through the GitHub API ("${endpoint}") (rule R4)`;
+    // Only a body field named exactly `branch` can name another branch; a query branch can only add a block.
+    const bodyBranches = [];
+    fields.forEach((f, k) => {
+      const eq = f.indexOf('=');
+      if ((eq === -1 ? f : f.slice(0, eq)) === 'branch') bodyBranches.push({ v: eq === -1 ? '' : f.slice(eq + 1), typed: typed[k] });
+    });
+    if (bodyBranches.length === 0) return onMain;
+    const unusable = (v) => ['main', 'heads/main', 'refs/heads/main'].includes(v) || v.trim() === '' || v.startsWith('@');
+    for (const { v, typed: t } of bodyBranches) {
+      if (unusable(v)) return onMain;
+      if (t && /^(true|false|null|[+-]?\d+)$/.test(v)) return onMain; // gh -F sends these as non-strings
     }
-    const onMain = branches.length === 0 || branches.some((b) => b === 'main' || b === 'refs/heads/main');
-    if (onMain) return `a ${method} to repository contents on main through the GitHub API ("${endpoint}") (rule R4)`;
+    for (const pair of epQuery.split('&')) {
+      const eq = pair.indexOf('=');
+      let key = eq === -1 ? pair : pair.slice(0, eq);
+      try { key = decodeURIComponent(key); } catch { /* compare as given */ }
+      if (key !== 'branch') continue;
+      let v;
+      try { v = decodeURIComponent(eq === -1 ? '' : pair.slice(eq + 1)); } catch { return onMain; }
+      if (unusable(v)) return onMain;
+    }
   }
   return null;
 }
@@ -730,6 +753,8 @@ function checkSupabase(args, ctx, assigns) {
   if (flagValues(args, '--workdir').length) problems.push("it uses --workdir, so the gate can't check the linked project");
   const supaVar = assigns.find((v) => v.startsWith('SUPABASE_'));
   if (supaVar) problems.push(`${supaVar} is set, which can point the CLI at another project`);
+  const earlierVar = [...ctx.setVars].find((v) => v.startsWith('SUPABASE_'));
+  if (earlierVar) problems.push(`${earlierVar} was set earlier in the same command, which can point the CLI at another project`);
   const linked = ctx.linkedRef();
   if (!linked) problems.push('no Supabase project is linked');
   else if (!ctx.allowed.has(linked)) problems.push(`the linked project ${linked} is not an allowed project`);
@@ -753,15 +778,31 @@ function analyseScript(script, ctx, depth) {
   return null;
 }
 
+// Same-command variables: export/declare/typeset/local/readonly operands, whatever the flags.
+const DECLARERS = new Set(['export', 'declare', 'typeset', 'local', 'readonly']);
+
 function analyseCommand(cmd, ctx, depth) {
   const { words, scripts, assigns } = unwrap(cmd.words);
   for (const s of scripts) {
     const what = analyseScript(s, ctx, depth + 1);
     if (what) return what;
   }
-  if (!words.length) return null;
+  if (!words.length) {
+    // A stand-alone NAME=v command: the names count for every later command.
+    for (const v of assigns) ctx.setVars.add(v);
+    return null;
+  }
   const prog = progName(words[0]);
   const args = words.slice(1);
+
+  if (DECLARERS.has(prog)) {
+    for (const a of args) {
+      if (a.startsWith('-') || a.startsWith('+')) continue;
+      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(a);
+      if (m) ctx.setVars.add(m[0]);
+    }
+    return null;
+  }
 
   if (SHELLS.has(prog)) {
     const k = args.findIndex((a) => /^-[A-Za-z]*c[A-Za-z]*$/.test(a));
@@ -802,6 +843,7 @@ function main() {
   const ctx = {
     cwd: typeof input.cwd === 'string' && isAbsolute(input.cwd) ? input.cwd : process.cwd(),
     allowed: readAllowedRefs(),
+    setVars: new Set(), // names set earlier in this command line (add-only)
     linkedRef() {
       if (!linkedCache.has(this.cwd)) linkedCache.set(this.cwd, readLinkedRef(this.cwd));
       return linkedCache.get(this.cwd);
