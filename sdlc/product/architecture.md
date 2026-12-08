@@ -1,9 +1,10 @@
 # Architecture: Pulsebay Command Centre
-Status: approved · Updated: 2026-12-02
+Status: approved · Updated: 2026-12-08
 Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Coworking project; see `docs/README.md`). This file holds the rules every session needs.
 
 ## Stack (as built)
 - **Web:** React 19.3, Vite 8.3, TypeScript 7, Tailwind 4.3, TanStack Query 5, React Router 7, lucide-react. Same as Pulsebay Hub, so one way of working.
+- **Tests:** oxlint 1.96 (lint; typescript-eslint doesn't support TS 7), Vitest 5 + jsdom + Testing Library (unit), Playwright 1.65 (e2e, smoke), `node --test` (hook and tool tests), Postgres DB checks with JUnit output.
 - **Backend:** Supabase. Postgres with row-level security; Auth with email code and authenticator app; Deno edge functions (`admin`); pg_cron and pg_net for timed rules (from 06).
 - **Hosting:** Vercel, one project, root `web/`. One app serves `cc.pulsebay.in` (staff) and `onboard.pulsebay.in` (portal) by hostname.
 - **Email:** Amazon SES, Mumbai region, from `hi@mail.pulsebay.in`.
@@ -67,10 +68,10 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
    - The full suite runs in GitHub Actions, and a PR merges only when green. The PR carries the AC → test → result table.
    - Jobs run in parallel with a target of about 10 minutes.
    - DB tests use a Postgres 16 service container built only from `tests/shim.sql` plus the migration files, and every migration is run twice.
-   - E2E tests use their own ephemeral Supabase built from the migrations, so no shared database or secrets are needed.
+   - E2E tests use their own ephemeral Supabase built from the migrations, so no shared database or secrets are needed. It is started by Supabase CLI 3.5.0 in GitHub Actions; `config.toml` auth settings are for that stack only (never `supabase config push`).
    - A schema change that only works on dev fails CI, by design.
 2. **Nightly at 02:00 IST, plus manual dispatch:** the full suite against dev, with failures emailed to Sankar. It also covers what PR CI can't prove:
-   - (a) **migration parity:** dev has every migration file applied and no unrecorded objects (a pending-migrations check plus a schema-object comparison);
+   - (a) **migration parity:** dev has every migration file applied and no unrecorded objects or grant differences (a pending-migrations check plus a schema-object and role-grant comparison for `anon`, `authenticated` and `service_role`);
    - (b) **speed:** key lists under 3 s on a realistic made-up volume (300 customers, 2,000 leads; NFR-02);
    - (c) **hosted-only behaviour:** public sign-up off, email code and TOTP enabled, SMTP sending, the `admin` function deployed, and RLS with real tokens.
 
@@ -80,13 +81,18 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 
 **Release sign-off:** Sankar · **Evidence retention:** 30 days (full results), summaries permanently · **Regulated data never in fixtures:** Aadhaar (any form), PAN, GSTIN, CIN or bank details of real people or firms, KYC documents, real customer or lead names and contacts. Fixtures use made-up names and `@example.test` emails, and the app never sends email to `.test` addresses.
 
-**Test paths** (tester only; builder never edits): `tests/**`, `web/e2e/**`, `web/src/**/*.test.ts(x)`, `**/fixtures/**`.
+**Test paths** (tester only; builder never edits): `tests/**`, `web/e2e/**`, `web/src/**/*.test.ts(x)`, `**/fixtures/**`. `web/e2e/playwright.config.ts`, `tests/db-junit.mjs`, `tests/hooks/**` and `tests/tools/**` are tester-owned.
 
 ## Known debt & fragile areas
 | Area | Risk | Coverage | Rule |
 |---|---|---|---|
-| No CI; checks run only in Claude's workspace | high | 191 DB checks, local | 00 adds CI |
-| Browser checks outside the repo | high | ad-hoc scripts | 00 brings them in as e2e |
+| ~~No CI~~ | covered by 00a | full suite on every PR | — |
+| ~~Browser checks outside the repo~~ | covered by 00a | e2e for every must-not-break flow | — |
+| Hosted `service_role` grants | high | none until 00b | Hosted projects don't grant `service_role` table access on `public`, while the local stack and CI do. Any `service_role` table access must be granted explicitly in a migration and covered by a DB check (fix in 00b) |
+| No CSP header in `vercel.json` | medium | — | add in 00b or 1b |
+| No code guard against emailing `.test` addresses | medium | — | the 06 outbox must add one |
+| Production-gate hook is a guard against mistakes, not a security boundary | medium | `tests/hooks/production-gate.test.mjs` | Residual bypasses (interpreters and script files, runtime-built commands, existing aliases, `export` in an earlier call, `builtin`/`command export`, `pg_restore`/`pg_dump` to hosted hosts, R9's substring match) are listed in the 00 spec, FR-12. Never the only control: no prod secrets in Claude's workspace, Sankar's explicit OK for merges and deploys, prod migrations run only by Sankar. A new bypass found in review gets a hook test and a fix, or a line here |
+| 5 React Compiler advisories, lint rules off | low | — | revisit when touching those files |
 | RLS, `aal2`, `mfa_fresh`, `require` helpers (migration 1) | high | DB tests | DB tests first for any change |
 | Version guard and audit triggers | high | DB tests | never bypass; new migration only |
 | `lead_overview` is `select l.*` | medium | DB tests | adding lead columns means recreating the view in the same migration |
@@ -107,3 +113,10 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 | 2026-12-01 | Evidence retention 30 days for full results; release summaries kept in the repo permanently | Owner decision, below the 90-day default; summaries outlive the artifacts | 00 |
 | 2026-12-01 | No GitHub branch protection (free plan, private repo). Sankar explicitly OKs every merge, and the production-gate hook blocks pushes to `main` | Cost; the risk is accepted with these controls | 00 |
 | 2026-12-01 | Hosted checks (dev, staging, prod smoke) run in GitHub Actions | Claude's workspace has no Docker and can't reach Supabase | 00 |
+| 2026-12-02 | oxlint instead of ESLint | typescript-eslint doesn't support TS 7 | 00 |
+| 2026-12-02 | E2E email codes via `generateLink` plus request interception; TOTP via the "type a key" secret; clock control for the 60- and 10-minute rules | No inbox needed; deterministic sign-in | 00 |
+| 2026-12-02 | Dev fixture super admin via the bootstrap list | Super admins can't be made in the app | 00 |
+| 2026-12-02 | Dev regression: one lane, writes only from CI, no purge (a clean dev means a rebuild) | History is append-only | 00 |
+| 2026-12-02 | The production-gate hook also blocks `supabase config push` | Hosted auth settings are set by hand, not from the local `config.toml` | 00 |
+| 2026-12-05 | The hook blocks `supabase link` to any non-allowed ref, and `supabase projects delete` always | Simpler than tracking a linked ref across commands; keeps `.temp/project-ref` safe for Sankar's Terminal | 00 |
+| 2026-12-05 | The dev regression run (AC-8) moves to 00b | Hosted `service_role` lacks table grants; the fix needs a migration, which 00a forbids | 00 |

@@ -9,11 +9,12 @@ Process: the AI-Native SDLC skill in `.claude/skills/ai-native-sdlc/`. The PRD v
 Determined by branch: a branch containing `<NN-slug>` (default `feat/<NN-slug>`) → `sdlc/features/<NN-slug>/`. At session start read its plan.md (checkboxes, the latest session log and the last handoff). On `main`: product-level work only.
 
 ## Verification commands (must all pass before a step is done)
-- `cd web && npm run lint` → 0 errors *(added in 00-sdlc-foundations)*
-- `cd web && npx tsc -b` → 0 errors
-- `cd web && npm test` → all pass *(added in 00-sdlc-foundations)*
-- `tests/run.sh` → all `ok`, ending with "every migration ran a second time without error" (Postgres 16 on `/tmp:5433`; CI uses a service container)
-- `cd web && npm run test:e2e` → all pass *(added in 00-sdlc-foundations)*
+- `cd web && npm run lint` → 0 errors
+- `cd web && npm run typecheck` → 0 errors
+- `cd web && npm test` → all pass
+- `cd web && npm run test:hooks` → all pass (at least 300 tests)
+- `cd web && npm run test:db` → ≥ 191 passed, ending with "every migration ran a second time without error" (Postgres 16; runs in CI, as this Mac has no Postgres)
+- `cd web && npm run test:e2e` → all pass (CI only: no Docker in Claude's workspace)
 - `cd web && npm run build` → exits 0
 
 ## Role orchestration
