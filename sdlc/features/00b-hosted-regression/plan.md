@@ -182,7 +182,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
     Check each with `cmp` before committing. If the scratchpad copy of attempt 1 has gone, rebuild it from the job log (strip the leading timestamp from each line, starting at `## Regression summary: dev`, 47 lines) and say so in the commit body.
   - **Tick 5b** when both copies are committed: every other proof item passed in "verifier · step 5b attempt-2 evidence".
   - Tests first: none — re-run evidence for N2a/N2c.
-- [ ] **5c · tester `test:`, orchestrator, then Sankar · D2, proof P2 (`proof/00b-rerun-leftover`, never merged).** Orchestrator: branch from the feature head. Tester: in `prices.spec.ts`, throw `"P2: deliberate stop after scheduling"` right after "Scheduled" shows, only when `GITHUB_RUN_ATTEMPT === "1"`. Orchestrator: push (no PR). Sankar:
+- [x] **5c · tester `test:`, orchestrator, then Sankar · D2, proof P2 (`proof/00b-rerun-leftover`, never merged).** Orchestrator: branch from the feature head. Tester: in `prices.spec.ts`, throw `"P2: deliberate stop after scheduling"` right after "Scheduled" shows, only when `GITHUB_RUN_ATTEMPT === "1"`. Orchestrator: push (no PR). Sankar:
   ```bash
   cd ~/Documents/pulsebay-command-centre                                  # the project folder
   git fetch origin                                                         # get the proof branch
@@ -861,3 +861,19 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · P2 attempt-1 evidence saved · 2026-12-08
 - `evidence/P2-48104539320-attempt-1-summary.md` committed; `cmp` identical to the download, sha256 f88d6746…, no `@`, `eyJ`, `sb_` or `supabase.co`.
 - Next: Sankar — `gh run rerun 48104539320 --failed`; then verifier — attempt-2 check, including whether artifact 16187748578 is still listed.
+
+#### verifier · step 5c P2 attempt 2 · 2026-12-08
+- Read: CLAUDE.md (and imports); plan.md 5c (as amended), "verifier · step 5c P2 attempt 1", "orchestrator · P2 attempt-1 evidence saved"; spec.md FR-3 N2a/N2b/N2c and "AC-2 and N2 in detail" (P2). Run [48104539320](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48104539320) via REST (run_attempt 2; job 147634899288 and its log); the run's artifacts list; `GET /actions/artifacts/16187748578`; artifact `regression-evidence-dev-attempt-2` (ID 16191665992); attempt 1's trace.
+- Produced: nothing (read-only). Counts: guards 123, fixtures 1, auth 3, e2e 23, smoke 6. Total 156 passed, 0 failed, 0 skipped, 0 flaky.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] Attempt 2: head 76f7add, conclusion success. `prices.spec.ts:135` (super) and `:216` (staff) passed with retry 0.
+  - [Certain] The N2b clean-up ran: the foreign-version check passed, then `Fill "E2E cleanup 48104539320-2"`, then "the leftover scheduled version 261b4597-… is gone". That ID is attempt 1's row with reason `E2E scheduled price 48104539320-1`, from 2036-12-05. Exactly one leftover cancelled. Proof from the report's step data, not a dev query.
+  - [Certain] "Run scope: ok, 7 row(s) … (run id 48104539320-2)". "Protected rows: unchanged … sha256 f9eecffd…db63; bootstrap list kept", same as attempt 1.
+  - [Certain] Artifact ID 16191665992, expires 2027-01-07T16:54:43Z. summary.md sha256 c90f18d2…c400, has `- Run attempt: 2`, no `@`, `eyJ`, `sb_` or `supabase.co`.
+  - [Certain] Record: after `gh run rerun --failed`, attempt 1's `regression-evidence-dev` (ID 16187748578) is still listed and returns 200. The 5d README sentence holds for this one-job workflow; nothing for the architect.
+- Next: orchestrator — commit the attempt-2 summary, tick 5c, delete the proof branch.
+
+#### orchestrator · 5c done; S5 complete · 2026-12-08
+- `evidence/P2-48104539320-attempt-2-summary.md` committed (`cmp` identical, sha256 c90f18d2…, no `@`, `eyJ`, `sb_` or `supabase.co`). 5c ticked. `proof/00b-rerun-leftover` deleted on origin and its local worktree removed.
+- S5 (5a–5d) done. Next: tester 6a (parity tests, red), per the plan.
