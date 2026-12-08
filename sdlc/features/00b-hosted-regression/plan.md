@@ -148,7 +148,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: 4a's repo-config cases — seen turning green by: `npm run test:hooks`.
 - [x] **4d · builder · `build:`.** `README.md`: FR-9 owner steps in plain English (the dev push, the regression mailbox, `parity_reader` and how to rotate its password, the GitHub email setting), the nightly at 02:00 IST, who receives scheduled-run emails (whoever last changed the cron line), and Actions minutes (how to check usage). Existing repo-config README cases stay green.
   - Tests first: none new — docs; the existing README cases in `repo-config.test.mjs` stay green; the reviewer reads the wording at Stage 5.
-- [ ] **4e · verifier, green check [CI].** Loop + [CI] run green + scope checks.
+- [x] **4e · verifier, green check [CI].** Loop + [CI] run green + scope checks.
   - Tests first: none new — green check of 4a's cases after 4b–4d.
 
 ### S5 First green dev run (AC-2) and re-run proofs [hosted] (build days 4–5)
@@ -725,3 +725,22 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] `E2E_TARGET` stays the literal `dev` ("unchanged env"), not `$TARGET`; fine while the only option is `dev`. 00c should switch it when staging is added.
   - [Uncertain] The GitHub billing menu path in the README ("Settings → Billing and licensing → Usage" for the `pulsebayai` organisation) and the notification path ("Settings → Notifications → System → Actions", taken from S0b) follow GitHub's current UI as far as I know. The reviewer should check the wording at Stage 5.
 - Next: verifier — 4e (loop + [CI] run + scope checks).
+
+#### verifier · step 4e green check · 2026-12-08
+- Read: CLAUDE.md, architecture.md; spec.md FR-7, FR-8, N2c, AC-7, "AC-7 in detail", open question 6; plan.md "Files that change", "Must not change", S4, the log from "verifier · step 4a red check" to "builder · steps 4b–4d"; commits 7aeb645, 6e8531b, 6f78577, 9324feb; PR CI run [48085618643](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48085618643) (headSha 9324feb).
+- Produced: nothing (read-only).
+  - **Local loop:** lint 0; typecheck 0; `npm test` 18/18; `test:hooks` 405/405; build exit 0; `--project=guards` 123/123 (built first, `E2E_BASE_URL` unset).
+  - **CI 48085618643:** success. changes, web, db, e2e, summary and all-green all green. ci-summary: unit 18, hooks 405, db 202, guards 123, fixtures 1, auth 3, e2e 23, smoke 6, 0 failed. The db log ends "every migration ran a second time without error", then "db-junit: 202 passed". About 5m23s. No infrastructure failures.
+  - **Scope:** `git diff --name-only 58502b1..HEAD` lists only regression.yml, README.md, scripts/regression-summary.mjs and plan.md. Each build commit touches one step file and no test path. `ci.yml` has no diff against main, and has no `secrets.`. Must-not-change clean. No test weakened, skipped or deleted.
+  - **regression.yml against FR-7 1, 3, 4, 7, 8, 9 and N2c:** matches. No reference stack or parity step yet (S6c).
+  - **Byte-identical:** old (58502b1) and new script outputs match byte for byte on the golden inputs and two more sets covering every summary fixture plus a missing JSON, with attempt unset or 1. With attempt 2, the only difference is `- Run attempt: 2`.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] With `prove_failure_email=true`, the `always()` summary step also fails (no checkout) and the upload warns that no files were found. Consistent with AC-7: the first failing step is the deliberate one, no secret is read, and the run fails. Optional clean-up `always() && !inputs.prove_failure_email` would need the 4a repo-config cases (lines 930, 942) changed.
+  - [Likely] `E2E_PARITY_DIR` is not read by any test yet; the S6 helpers will use it.
+- Next: orchestrator — tick 4e; then S5a (Sankar's dispatch D1 on dev).
+
+#### orchestrator · S4 done · 2026-12-08
+- 4e PASS; 4a–4e ticked. Pushed (head 9324feb + this log).
+- Decision (technical pre-approval): **no change** to the `always()` summary/upload conditions. The second failure annotation on a `prove_failure_email` run is harmless; S12a's evidence notes it. The 4a tests stay as they are.
+- Next: Sankar — 5a, dispatch D1 on dev. Then verifier checks the AC-2 evidence; then 5b (re-run as attempt 2).
