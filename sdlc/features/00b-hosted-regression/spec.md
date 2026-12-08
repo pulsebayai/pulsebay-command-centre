@@ -13,6 +13,7 @@ Intent: ./intent.md · Status: approved (Sankar, Stage 2 gate, 2026-12-08, with 
 - **Tester open question 1 approved:** raise `MIN_CHECKS` in `tests/db-junit.mjs` to the new floor, re-capture `pass.txt` from a real green `tests/run.sh` and regenerate `short.txt` as floor − 1 in `tests/tools/db-junit.test.mjs`; every assertion stays as strict, only the number moves up.
 - **Size guardrails:** AC-2 covers only the `guards`, `fixtures`, `auth`, `e2e` and `smoke` projects (00a AC-8's original criterion), so dev is proven green early; the full 11-row nightly counts under AC-4, AC-5 and AC-6. If parity row 2 ("no unrecorded objects") is not green on dev by the end of build day 7, row 2 (its test, summary row and proof) moves to 00c; rows 1 and 3 stay in 00b.
 - **Dev facts (FR-9 step 1, read by Sankar 2026-12-08):** dev is Postgres 17; the shim copies `postgres`'s defaults exactly, with `MAINTAIN` added only on Postgres 17+ (FR-2); CI's `db` job stays on Postgres 16 in 00b; `supabase_admin`'s defaults are compared by parity as informational `platform-default` lines that never fail a row (FR-4); all six migrations are recorded on dev, so no `migration repair` is needed.
+- **Stage 3a plan review (architect, 2026-12-08), within the approved scope:** FR-4 row detail annotations fixed (the tester's row-3 wording accepted); FR-9 step 4 password made with `openssl rand -hex 32`, plus its rotation.
 - **Schema lock:** held by 00b for the single grants migration `20261208000007_service_role_grants.sql` (roadmap PR #11). No other migration is allowed in 00b.
 
 ## User stories & acceptance criteria
@@ -223,9 +224,18 @@ A workflow step (FR-7) writes `web/test-results/parity/dev.txt`; on a connection
 2. **"Parity: no unrecorded objects"**: dev object lines equal the reference's. Names each line "on dev only" (unrecorded) or "missing on dev".
 3. **"Parity: grants match the migrations"**: same for `grant` and `default` lines.
 
-**Platform defaults (`platform-default` lines; decided 2026-12-08).** `supabase_admin`'s default privileges in `public` give `anon`, `authenticated` and `service_role` full access (dev: `r arwdDxtm`, `S rwU`, `f X`). They are set by the platform, not by any migration, and `postgres` can't change them; FR-1 deliberately leaves them alone. They are **compared but never fail a row**: the comparator puts any `platform-default` difference in row 3's detail annotation as `platform defaults: <n> differences (informational)` and lists them in the evidence, and row 3's pass/fail depends only on `grant` and `default` lines. What they would affect is already caught: any object in `public` that `supabase_admin` created would appear in row 2 (unrecorded object) and its grants in row 3. A non-zero informational count on dev is logged in the session log for the architect; it does not block.
+**Platform defaults (`platform-default` lines; decided 2026-12-08).** `supabase_admin`'s default privileges in `public` give `anon`, `authenticated` and `service_role` full access (dev: `r arwdDxtm`, `S rwU`, `f X`). They are set by the platform, not by any migration, and `postgres` can't change them; FR-1 deliberately leaves them alone. They are **compared but never fail a row**: the comparator counts any `platform-default` difference in row 3's detail annotation as `platform defaults: <k> differences (informational)` (exact format under "Detail annotations" below) and lists them in the evidence, and row 3's pass/fail depends only on `grant` and `default` lines. What they would affect is already caught: any object in `public` that `supabase_admin` created would appear in row 2 (unrecorded object) and its grants in row 3. A non-zero informational count on dev is logged in the session log for the architect; it does not block.
 
-Each failure lists up to 20 differences plus the total. A missing or empty input file fails all three with its reason. The detail annotation holds the counts ("7 of 7 migrations"; "0 differences in 612 lines"). The comparator's cases (each class missing/extra, ordering-insensitive, empty, missing file) run in the `guards` project (no browser, no network).
+Each failure lists up to 20 differences plus the total. A missing or empty input file fails all three with its reason.
+
+**Detail annotations** (a fixed interface between `helpers/parity.ts`, the summary and the evidence; settled at the Stage 3a plan review, 2026-12-08). Each row sets one `detail` annotation, on pass and on fail:
+- **Row 1:** `<a> of <f> migrations`, where `<f>` is the number of versions in `files.txt` and `<a>` the number of those recorded on dev. Pass: `7 of 7 migrations`.
+- **Rows 2 and 3:** `<d> differences in <n> lines`, where `<d>` counts differences in both directions ("on dev only" plus "missing on dev") and `<n>` is the number of that row's lines in `reference.txt` (row 2: object lines; row 3: `grant` and `default` lines only, never `platform-default`). Pass: `0 differences in 612 lines`.
+- **Row 3 suffix:** when `<k>` > 0, append `; platform defaults: <k> differences (informational)`, where `<k>` counts `platform-default` differences in both directions. Example: `0 differences in 612 lines; platform defaults: 2 differences (informational)`. No suffix when `<k>` = 0. A failing row 3 keeps the suffix, and platform lines are never counted in `<d>` or listed among its differences.
+- **Wording:** numbers are plain integers (no thousands separator); a noun is singular when its count is exactly 1 (`1 difference`, `1 of 1 migration`).
+- **Missing, empty or `dev.error.txt` input:** no count annotation; the summary detail falls back to the error's first line (FR-8).
+
+The comparator's cases (each class missing/extra, ordering-insensitive, empty, missing file) run in the `guards` project (no browser, no network).
 
 **Proof (AC-4; D5 = a)**, on a never-merged branch based on the feature branch, dispatched against dev, then closed. Every plant is on the reference side, so dev is never changed. The plants are **indexes**, which carry no privileges, so each plant shows in exactly one row (settles tester question 3):
 1. **A migration file not applied:** add `supabase/migrations/20991231000099_parity_proof.sql` containing only `create index if not exists zz_parity_proof_idx on public.holidays (name);`. The reference applies it; dev doesn't. Row 1 names `20991231000099` "not applied on dev"; row 2 names the `index holidays.zz_parity_proof_idx …` line "missing on dev". No grant line changes. Sankar must never `db push` from this branch.
@@ -316,7 +326,7 @@ None needs a Management API token. Each test title is the summary row name. Anon
    **Done 2026-12-08** (output with the orchestrator, folded into FR-2 and FR-4): dev is Postgres 17; `service_role` holds only `MAINTAIN`, `REFERENCES`, `TRIGGER`, `TRUNCATE` on all 22 relations, `authenticated` only `SELECT`, `anon` nothing; `postgres`'s defaults are as FR-2 quotes; all six migrations are recorded, so **no `migration repair` is needed** (the repair branch of this step is closed).
 2. **After FR-1 is reviewed:** `supabase db push --remote` on dev from the feature branch. From then on the file can never be edited.
 3. **Invite `regression@pulsebay.in`** on dev from the Team page (role per D3). Set up the alias so its mail reaches a Pulsebay mailbox.
-4. **D1 = B:** generate a password in Terminal (`openssl rand -base64 32`, never pasted into chat), then in dev's SQL editor:
+4. **D1 = B:** generate a password in Terminal with `openssl rand -hex 32` (64 characters, letters a–f and digits only; settled at the Stage 3a plan review: `-base64` can produce `/`, `+` and `=`, which break the connection URL unless percent-encoded). Never paste it into chat. Then in dev's SQL editor:
    ```sql
    create role parity_reader login password '<generated>';
    alter role parity_reader set default_transaction_read_only = on;
@@ -325,6 +335,8 @@ None needs a Management API token. Each test title is the summary row name. Anon
    grant select on supabase_migrations.schema_migrations to parity_reader;
    ```
    Then `gh secret set DEV_PARITY_DB_URL` with the session pooler URL from the dashboard's Connect panel, user `parity_reader.jaqwsprupfztbsondmpc`, `?sslmode=require`. The role is deliberately outside the migrations (a password can't live in the repo); roles are outside parity's scope.
+   - **Rotation:** a new `openssl rand -hex 32` password, `alter role parity_reader with password '<new>';` in dev's SQL editor, then `gh secret set DEV_PARITY_DB_URL` with the new URL.
+   - `default_transaction_read_only` is defence in depth only (a session can switch it off); the real limit is that the role holds no privilege beyond what every role gets (catalog reads) plus `select` on `schema_migrations`.
 5. **GitHub email:** github.com → Settings → Notifications → Actions: Email on, "Only notify for failed workflows". Scheduled-run emails go to the user who last changed the cron line, so Sankar's merge of this PR makes him the recipient. Dispatched runs notify the user who dispatched them.
 6. Dispatches: the first green run, attempt 2, the proof branch, and `prove_failure_email=true` after merge.
 
