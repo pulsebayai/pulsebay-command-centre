@@ -1,0 +1,193 @@
+## tests/foundation.sql
+ok  both bootstrap emails become super admins
+ok  anyone else who signs in gets no account
+ok  whoami works before the authenticator step
+ok  email code alone reads nothing (no aal2)
+ok  email code alone sees no locations
+ok  email code alone cannot invite  [refused: Only a super admin can invite people.]
+ok  after the authenticator step, super admin reads the team
+ok  inviting needs the authenticator code in the last 10 minutes  [refused: Enter your authenticator code again to continue.]
+ok  super admin invites a staff member as KYC verifier
+ok  super admin invites a staff member
+ok  super admin invites the ECR landlord
+ok  super admin cannot be granted from the app  [refused: Super admins are added by the owners, not from the app.]
+ok  a landlord needs at least one location  [refused: Pick the landlord's locations.]
+ok  a landlord cannot be a KYC verifier  [refused: Only Pulsebay staff can be KYC verifiers.]
+ok  cannot invite someone who already has an account  [refused: This person already has an account.]
+ok  three open invites
+ok  invites become accounts on first sign-in
+ok  Meera is a KYC verifier
+ok  landlord got the ECR location
+ok  staff see the whole team
+ok  staff see every location
+ok  staff cannot see invites
+ok  staff cannot read the audit log
+ok  Celine is not a KYC verifier
+ok  staff cannot invite  [refused: Only a super admin can invite people.]
+ok  Meera is a KYC verifier
+ok  landlord sees only their location
+ok  landlord sees only their own account
+ok  landlord location check
+ok  a stranger is not known
+ok  a stranger sees nothing even with two-step
+ok  super admin makes Celine a KYC verifier
+ok  a change needs a reason  [refused: Give a reason for the change.]
+ok  a super admin cannot be demoted from the app  [refused: Super admins are changed by the owners, not from the app.]
+ok  you cannot disable yourself  [refused: You can't change your own access.]
+ok  audit log records the verifier change with before, after and reason
+ok  audit log records invites
+ok  nobody can edit the audit log  [refused: permission denied for table audit_events]
+ok  nobody can delete the audit log  [refused: permission denied for table audit_events]
+ok  the browser cannot write tables directly  [refused: permission denied for table staff_users]
+ok  a disabled account loses access at once
+ok  even the database owner cannot delete audit rows through normal SQL  [refused: The audit log can't be changed or deleted]
+ok  no business events yet
+ok  super admin invites Kavitha
+ok  super admin may create the account for an open invite
+ok  a used invite cannot create another account  [refused: This invite was already used or withdrawn.]
+ok  a super admin cannot reset their own authenticator  [refused: Ask the other super admin to reset your authenticator.]
+ok  one super admin can reset the other's authenticator
+ok  an authenticator reset needs a reason  [refused: Give a reason for the reset.]
+ok  authenticator reset is logged with the reason given
+ok  staff cannot reset authenticators  [refused: Only a super admin can do this.]
+ok  only the server can apply an invite to an existing login  [refused: permission denied for function apply_invite_for_existing]
+ok  Kavitha's invite applied
+ok  account created from an invite is logged against the super admin who invited them
+## tests/settings.sql
+ok  meeting rooms are named by people attending, as on pulsebay.in
+ok  White Town is a proprietorship
+ok  a dedicated workstation is ₹4,000 a month with a 1-month deposit
+ok  custom space is ₹5,000 a seat, minimum 5 seats, 1-year commitment
+ok  every location has a billing model
+ok  White Town is partner-billed
+ok  location details came from the tariff sheet
+ok  the nine lost reasons are listed
+ok  "Other" asks for remarks
+ok  a landlord sees no tariffs, entities, lists or landlords
+ok  a landlord still sees their own location
+ok  a landlord gets no price through the lookup either
+ok  nothing is readable before the authenticator step
+ok  staff cannot set a tariff  [refused: Only a super admin can set tariffs.]
+ok  staff cannot change locations  [refused: Only a super admin can change locations.]
+ok  staff cannot change the lists  [refused: Only a super admin can change these lists.]
+ok  staff cannot change follow-up settings  [refused: Only a super admin can change settings.]
+ok  nobody writes tables directly from the browser  [refused: permission denied for table tariffs]
+ok  a tariff change needs a fresh authenticator code  [refused: Enter your authenticator code again to continue.]
+ok  a tariff change needs a reason  [refused: Give a reason for the change.]
+ok  a price can't start in the past  [refused: A new price can start today or later, not in the past.]
+ok  a months deposit needs the number of months  [refused: Enter how many months of deposit.]
+ok  super admin sets a new cabin price from today
+ok  the new price applies today
+ok  yesterday's price is still ₹13,000
+ok  the old version ended yesterday
+ok  two versions can't start on the same day  [refused: A price change already starts on or after that date for this service.]
+ok  a future price can be scheduled
+ok  today's price holds until the scheduled one starts
+ok  every version is kept
+ok  White Town has its own workstation price
+ok  other locations keep the standard price
+ok  a price can't end in the past  [refused: The last day can be today or later, not in the past.]
+ok  ending the White Town price today brings back the standard one tomorrow
+ok  a price that hasn't started is cancelled, not ended  [refused: Give a reason for the change.]
+ok  cancelling next month's price keeps today's price going
+ok  a price already in use can't be cancelled  [refused: Give a reason for the change.]
+ok  the registration desk is ₹4,000 a month with a fixed ₹18,000 deposit
+ok  a new price can be scheduled with a fixed deposit
+ok  the virtual office is no longer offered
+ok  a service that is no longer offered can't get a new price  [refused: Pick an active service.]
+ok  even the database owner can't rewrite a saved price  [refused: A saved version can't be changed. Start a new version instead.]
+ok  saved prices can't be deleted  [refused: Past versions are kept. End this version instead of deleting it.]
+ok  tariff changes are in the audit log with the reason
+ok  a cancelled price stays in the audit log
+ok  a wrong GSTIN is refused  [refused: That GSTIN doesn't look right. It has 15 characters, like 34AAACP1234A1Z5.]
+ok  an entity can't be confirmed without GSTIN, PAN and bank details  [refused: Add the GSTIN and PAN before confirming.]
+ok  GSTIN, PAN and IFSC are tidied to capitals and the account number loses its spaces
+ok  super admin confirms the entity
+ok  changing only the notes keeps the confirmation
+ok  changing the bank details needs a fresh confirmation
+ok  a location can't move to an unconfirmed entity  [refused: Confirm this entity's legal and bank details first.]
+ok  a billing change can't start in the past  [refused: The change can start today or later, not in the past.]
+ok  Boulevard is switched from tomorrow
+ok  Boulevard is still partner-billed today
+ok  the old billing model ends today and both are kept
+ok  cancelling the scheduled switch leaves Boulevard partner-billed
+ok  a billing change needs a fresh authenticator code  [refused: Enter your authenticator code again to continue.]
+ok  super admin adds a landlord for ECR
+ok  the landlord is linked to ECR
+ok  a landlord needs a proper name and email  [refused: Enter the landlord's name.]
+ok  a reason that needs details must say what to ask  [refused: Say what staff should be asked for, e.g. "Which space?"]
+ok  super admin adds a lost reason
+ok  a list label can be renamed
+ok  the renamed item keeps its code
+ok  aggregator names are unique  [refused: There is already one with that name.]
+ok  super admin adds a property consultant
+ok  Saturday + 1 working day skips Sunday
+ok  and skips a holiday
+ok  a holiday isn't a working day
+ok  removing the holiday makes it a working day again
+ok  follow-up days are sorted and repeats dropped
+ok  follow-up days must be between 1 and 90  [refused: That value isn't allowed for this setting.]
+ok  a day count must be a number  [refused: That value isn't allowed for this setting.]
+ok  the super admin list can't be changed from the app  [refused: This setting can't be changed from the app.]
+ok  a settings change needs a reason  [refused: Give a reason for the change.]
+ok  super admin changes proposal validity
+ok  a new location needs a proper short code  [refused: Give the location a short code of 2–6 capital letters or digits, like HQ.]
+ok  map links must be https  [refused: The map link must start with https://]
+ok  super admin adds a location
+## tests/leads.sql
+ok  a lead needs at least a name, mobile, email or aggregator reference  [refused: Enter at least a name, mobile, email or aggregator reference.]
+ok  AC-01: a lead can't be saved without a next follow-up date  [refused: Set the next follow-up date.]
+ok  the follow-up can't be in the past  [refused: The next follow-up can be today or later.]
+ok  an aggregator lead needs the aggregator  [refused: Pick the aggregator or consultant.]
+ok  the source must be from the list  [refused: Pick where the lead came from.]
+ok  a short mobile number is refused  [refused: The mobile number should have 10 digits (or include the country code).]
+ok  an expansion lead names the existing client  [refused: For an expansion, say which existing client it is.]
+ok  staff add a lead with contact, requirement and follow-up
+ok  it gets an LD- reference, Meera as owner, stage New, WhatsApp copied from mobile
+ok  LEAD_CREATED is recorded
+ok  the same mobile in another format is a match
+ok  the email matches regardless of capitals
+ok  the company matches without Pvt Ltd
+ok  a different lead has no matches
+ok  a likely duplicate is stopped until someone checks the matches  [refused: This looks like a lead we already have. Check the matches first.]
+ok  after checking, staff can still add it
+ok  a call needs an outcome  [refused: Say how the call went.]
+ok  the next follow-up can't be in the past  [refused: The next follow-up can be today or later.]
+ok  logging a call moves the next follow-up
+ok  one unanswered attempt is counted
+ok  AC-04: four unanswered attempts flag the lead "close or extend"
+ok  AC-04: the flagged lead stays open
+ok  a reply clears the flag
+ok  AC-04: 30 days of silence also flag it
+ok  the browser can't edit activity  [refused: permission denied for table lead_activities]
+ok  even the database owner can't rewrite activity history  [refused: Activity history can't be changed. Add a new note instead.]
+ok  activity history can't be deleted  [refused: Activity history can't be changed. Add a new note instead.]
+ok  staff move a lead to Requirement understood
+ok  "Proposal sent" is only set by sending a proposal  [refused: That stage is set by other actions.]
+ok  Won has its own action  [refused: That stage is set by other actions.]
+ok  a landlord can't own a lead  [refused: Pick an owner from the Pulsebay team.]
+ok  the owner can be changed
+ok  the owner change is in the audit log
+ok  losing to another space needs its name  [refused: Chose another space: Which space? is needed.]
+ok  the lost reason must be from the list  [refused: Pick why the lead was lost.]
+ok  the check-back date must be in the future  [refused: The check-back date must be in the future.]
+ok  a lost lead keeps its reason and check-back date
+ok  a closed lead must be reopened first  [refused: This lead is closed. Reopen it first.]
+ok  reopening needs a follow-up date  [refused: Set the next follow-up date.]
+ok  a lost lead can be reopened
+ok  winning needs a note  [refused: Say what they signed up for.]
+ok  staff mark the lead won
+ok  a won lead still counts for the duplicate check
+ok  stage, owner, lost, reopen and won are all in the lead's history
+ok  a landlord sees no leads, not even through the duplicate check
+ok  a landlord can't add a lead  [refused: Only the Pulsebay team can add leads.]
+ok  nothing is visible before the authenticator step
+ok  super admins see every lead
+ok  an enquiry needs a name, mobile or email  [refused: Enter at least a name, mobile or email.]
+ok  staff record a meeting-room enquiry
+ok  an enquiry doesn't create a lead or customer by itself
+ok  the outcome is recorded
+ok  an enquiry can be turned into a long-term lead
+ok  the lead keeps the enquiry's contact and source
+ok  an enquiry becomes a lead only once  [refused: This enquiry is already a lead.]
+ok  every migration ran a second time without error

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="db" tests="8" failures="1" errors="0" skipped="1" time="1.292">
+  <testsuite name="db" tests="8" failures="1" errors="0" skipped="1" time="1.292">
+    <testcase classname="tests/foundation.sql" name="both bootstrap emails become super admins"/>
+    <testcase classname="tests/foundation.sql" name="email code alone reads nothing (no aal2)"/>
+    <testcase classname="tests/settings.sql" name="a tariff version cannot be edited"/>
+    <testcase classname="tests/settings.sql" name="a billing model version cannot be edited"/>
+    <testcase classname="tests/leads.sql" name="an open lead needs an owner"/>
+    <testcase classname="tests/leads.sql" name="lead history is append-only"/>
+    <testcase classname="tests/leads.sql" name="db check that fails on purpose"><failure message="FAIL db check that fails on purpose">FAIL db check that fails on purpose</failure></testcase>
+    <testcase classname="tests/leads.sql" name="checks after the first failure did not run"><skipped/></testcase>
+  </testsuite>
+</testsuites>

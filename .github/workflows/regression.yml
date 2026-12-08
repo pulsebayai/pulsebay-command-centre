@@ -1,4 +1,10 @@
+# Regression (FR-10). The full Playwright suite (guards, fixtures, auth, e2e, smoke) against a
+# preview built for the hosted dev project. Dispatch only; schedule, staging and prod come in 00b.
+# This is the only workflow that reads secrets. The service key is set only in the E2E tests
+# step's environment: never at job level, in the build or in any VITE_* variable.
+# The SQL checks never run against dev; the summary says so.
 name: Regression
+
 on:
   workflow_dispatch:
     inputs:
@@ -7,12 +13,87 @@ on:
         required: true
         type: choice
         options: [dev]
-permissions: {}
+
+# One lane per target (N=1): runs queue rather than cancel each other.
+concurrency:
+  group: regression-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
-  placeholder:
+  regression:
+    name: regression (${{ inputs.target }})
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - run: |
-          echo "::error::The regression workflow lands with 00a. Until then, dispatch it with --ref feat/00-sdlc-foundations."
-          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Check dev is up
+        env:
+          DEV_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          DEV_SUPABASE_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+        run: |
+          if ! curl -sf "$DEV_SUPABASE_URL/auth/v1/health" -H "apikey: $DEV_SUPABASE_ANON_KEY" > /dev/null; then
+            echo "::error::Dev is unreachable or paused. Restore it in the Supabase dashboard and re-run."
+            exit 1
+          fi
+          echo "Dev auth health check passed."
+
+      - name: Build
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+          VITE_APP_ENV: dev
+        run: npm run build
+
+      - name: E2E tests
+        working-directory: web
+        env:
+          CI: "true"
+          E2E_TARGET: dev
+          E2E_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
+          E2E_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+          E2E_SERVICE_ROLE_KEY: ${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run test:e2e
+
+      # FR-11 summary, from the repo root. The B2 job row records that the SQL checks never
+      # run against dev. The script always exits 0.
+      - name: Summary
+        if: always()
+        run: >-
+          node scripts/regression-summary.mjs --target dev --base-url http://127.0.0.1:4173
+          --out web/test-results/summary.md
+          --playwright-json web/test-results/e2e/results.json
+          --job "db=not run (SQL checks never run against dev)"
+
+      - name: Upload regression-evidence-dev
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-evidence-dev
+          path: |
+            web/test-results/e2e/junit.xml
+            web/test-results/e2e/results.json
+            web/playwright-report/
+            web/test-results/summary.md
+          retention-days: 30

@@ -103,6 +103,8 @@ Everyone else is invited from **Team** in the app.
     "Condition": { "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" } } }] }
   ```
 
+**Don't create the Vercel project until 00b.** A new Vercel project deploys every push to `main` straight to production. 00b sets the project up with production auto-deploy turned off, so nothing reaches `cc.pulsebay.in` until a build has passed on staging and Sankar promotes it. The steps below are for then.
+
 **Vercel.** Create one project from this repo with **Root directory `web`** and the **Vite** framework preset. Under **Settings → Environment Variables**, add:
 
 | Variable | Production | Preview |
@@ -180,6 +182,22 @@ tests/run.sh      # fresh database → every migration → every check → every
 
 The run ends with `ok  every migration ran a second time without error`. Any `FAIL` line stops the release.
 
+The same checks, and the rest of the suite, run as npm scripts from `web/` (after `npm ci`):
+
+```bash
+cd web
+npm run lint         # oxlint: 0 problems
+npm run typecheck    # tsc for the app and for the e2e tests: 0 errors
+npm test             # unit tests (Vitest)
+npm run test:hooks   # production-gate hook and repo config tests (node:test)
+npm run test:db      # tests/run.sh on Postgres 16 at /tmp:5433, with a JUnit file
+npm run build        # production build
+npm run test:e2e     # browser journeys (Playwright); runs in GitHub Actions, which has Docker
+npm run test:smoke   # read-only smoke checks (Playwright)
+```
+
+Results land in `web/test-results/` and `web/playwright-report/`, which git ignores.
+
 ---
 
 ## Release notes
@@ -214,7 +232,8 @@ To release: run `supabase db push --remote`. The function hasn't changed.
 
 ## Releasing a change
 
-1. Migrations are **additive** and safe to run twice. Never edit a migration that has run in production. Add a new one.
-2. Apply to **dev**, then **staging** (`supabase db push`), and try the change there with test data.
-3. Merge to `main`. Vercel deploys production. Then run `supabase db push` against production.
-4. If the change touches the `admin` function, deploy it to each project.
+1. **Every change goes through a pull request.** It is merged only when its `all-green` check is green, and Sankar does the merge.
+2. **Merging to `main` is not a release.** There is no production project yet. From 00b, production is reached only by `vercel promote` after the release gate (see `sdlc/releases/README.md`).
+3. **Migrations reach staging and prod only when Sankar runs `supabase db push --remote` for that project** (see "Updating Supabase from Terminal" above). Migrations are additive and safe to run twice. Never edit one once it has run on a hosted project; add a new one.
+4. **`admin` function changes** are deployed to each project as part of the release.
+5. **Never run `supabase config push`.** The auth settings in `supabase/config.toml` are for the local test stack only.

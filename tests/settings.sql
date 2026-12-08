@@ -13,7 +13,7 @@ insert into auth.users (email) values ('kumar@landlord.in');
 set role authenticated;
 
 -- ── Starting data ─────────────────────────────────────────────────────────
-select _as('ramya@pulsebay.in', 'aal2');
+select _as('meera@pulsebay.in', 'aal2');
 select _t((select count(*) = 16 from current_tariffs), 'the 15 prices from the tariff sheet and the registration desk price are current');
 select _t((select name = 'Meeting room, 5–8 people' from services where code = 'meeting_room_8'), 'meeting rooms are named by people attending, as on pulsebay.in');
 select _t((select kind = 'proprietorship' from operating_entities where code = 'WTC'), 'White Town is a proprietorship');
@@ -34,11 +34,11 @@ select _t((select count(*) = 0 from tariffs) and (select count(*) = 0 from opera
           and (select count(*) = 0 from landlords), 'a landlord sees no tariffs, entities, lists or landlords');
 select _t((select count(*) = 1 from locations), 'a landlord still sees their own location');
 select _t((select tariff_on('closed_cabin', null, 'month')) is null, 'a landlord gets no price through the lookup either');
-select _as('ramya@pulsebay.in', 'aal1');
+select _as('meera@pulsebay.in', 'aal1');
 select _t((select count(*) = 0 from tariffs), 'nothing is readable before the authenticator step');
 
 -- ── Only super admins change things ───────────────────────────────────────
-select _as('ramya@pulsebay.in', 'fresh');
+select _as('meera@pulsebay.in', 'fresh');
 select _fails($$select set_tariff('closed_cabin', null, 'month', 1200000, 'months', 2, null, 2, 0, 1, '', 18, today_ist(), 'Cheaper')$$, 'staff cannot set a tariff');
 select _fails($$select save_location((select id from locations where code = 'HQ'), null, 'HQ', '', null, null, '', '', '{}', true)$$, 'staff cannot change locations');
 select _fails($$select save_ref_item('lost_reason', null, 'Too far', false, '', true)$$, 'staff cannot change the lists');
@@ -175,5 +175,5 @@ select _fails($$select save_location(null, 'h q', 'Bad', '', null, null, '', '',
 select _fails($$select save_location((select id from locations where code = 'HQ'), null, 'HQ — Shanmugapuram', '388 Vazhudavur Main Road', 'http://maps', null, '', '', '{}', true)$$,
               'map links must be https');
 select _t(save_location(null, 'ANX', 'Annex — Shanmugapuram', '392 Vazhudavur Main Road, Shanmugapuram, Pondicherry 605009', 'https://maps.app.goo.gl/x', null,
-          'Ramya', '9360408452', array['Air-conditioned'], true) is not null, 'super admin adds a location');
+          'Meera', '9000000001', array['Air-conditioned'], true) is not null, 'super admin adds a location');
 reset role;

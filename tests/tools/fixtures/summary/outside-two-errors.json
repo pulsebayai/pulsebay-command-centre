@@ -1,0 +1,126 @@
+{
+  "config": {
+    "configFile": "/work/web/e2e/playwright.config.ts",
+    "rootDir": "/work/web/e2e",
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalTimeout": 720000,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "e2e",
+        "name": "e2e",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      }
+    ],
+    "reporter": [
+      [
+        "json",
+        null
+      ]
+    ],
+    "reportSlowTests": null,
+    "quiet": false,
+    "shard": null,
+    "updateSnapshots": "missing",
+    "version": "1.57.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "specs/leads.spec.ts",
+      "file": "specs/leads.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "a new lead gets an owner and a follow-up date",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "e2e",
+              "projectName": "e2e",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "status": "passed",
+                  "duration": 1200,
+                  "errors": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T09:00:00.000Z",
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "id-20",
+          "file": "specs/example.spec.ts",
+          "line": 20,
+          "column": 1
+        },
+        {
+          "title": "lead list shows the new lead fails on purpose",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "e2e",
+              "projectName": "e2e",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "status": "failed",
+                  "duration": 1200,
+                  "errors": [],
+                  "retry": 0,
+                  "startTime": "2026-12-05T09:00:00.000Z",
+                  "attachments": []
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "id-60",
+          "file": "specs/example.spec.ts",
+          "line": 60,
+          "column": 1
+        }
+      ],
+      "suites": []
+    }
+  ],
+  "errors": [
+    {
+      "message": "\n\u001b[31mError: webServer exited early with code 1\u001b[39m\nmore detail on the second line"
+    },
+    {
+      "value": "Error: globalTeardown timed out zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    }
+  ],
+  "stats": {
+    "startTime": "2026-12-05T09:00:00.000Z",
+    "duration": 9000,
+    "expected": 1,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

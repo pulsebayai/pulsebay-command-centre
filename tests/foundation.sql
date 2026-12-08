@@ -33,16 +33,16 @@ select _as('sankar@pulsebay.in', 'aal1');
 select _t((whoami() ->> 'role') = 'super_admin' and not (whoami() ->> 'aal2')::boolean, 'whoami works before the authenticator step');
 select _t((select count(*) from staff_users) = 0, 'email code alone reads nothing (no aal2)');
 select _t((select count(*) from locations) = 0, 'email code alone sees no locations');
-select _fails($$select invite_staff('ramya@pulsebay.in', 'Ramya', 'staff')$$, 'email code alone cannot invite');
+select _fails($$select invite_staff('meera@pulsebay.in', 'Meera', 'staff')$$, 'email code alone cannot invite');
 
 select _as('sankar@pulsebay.in', 'aal2');
 select _t((select count(*) = 2 from staff_users), 'after the authenticator step, super admin reads the team');
-select _fails($$select invite_staff('ramya@pulsebay.in', 'Ramya', 'staff')$$, 'inviting needs the authenticator code in the last 10 minutes');
+select _fails($$select invite_staff('meera@pulsebay.in', 'Meera', 'staff')$$, 'inviting needs the authenticator code in the last 10 minutes');
 
 -- ── Invites ──────────────────────────────────────────────────────────────
 select _as('sankar@pulsebay.in', 'fresh');
-select _t(invite_staff('Ramya@Pulsebay.in ', 'Ramya', 'staff', true) is not null, 'super admin invites a staff member as KYC verifier');
-select _t(invite_staff('delphine@pulsebay.in', 'Delphine', 'staff') is not null, 'super admin invites a staff member');
+select _t(invite_staff('Meera@Pulsebay.in ', 'Meera', 'staff', true) is not null, 'super admin invites a staff member as KYC verifier');
+select _t(invite_staff('celine@pulsebay.in', 'Celine', 'staff') is not null, 'super admin invites a staff member');
 select _t(invite_staff('vignesh@landlord.in', 'Vignesh', 'landlord', false,
           array[(select id from locations where code = 'ECR')]) is not null, 'super admin invites the ECR landlord');
 select _fails($$select invite_staff('x@pulsebay.in', 'X Person', 'super_admin')$$, 'super admin cannot be granted from the app');
@@ -52,24 +52,24 @@ select _fails($$select invite_staff('rajak@pulsebay.in', 'Raja', 'staff')$$, 'ca
 select _t((select count(*) = 3 from staff_invites where accepted_at is null), 'three open invites');
 reset role;
 
-insert into auth.users (email) values ('ramya@pulsebay.in'), ('delphine@pulsebay.in'), ('vignesh@landlord.in');
+insert into auth.users (email) values ('meera@pulsebay.in'), ('celine@pulsebay.in'), ('vignesh@landlord.in');
 select _t((select count(*) = 3 from staff_users where role in ('staff', 'landlord')), 'invites become accounts on first sign-in');
-select _t((select kyc_verifier from staff_users where email = 'ramya@pulsebay.in'), 'Ramya is a KYC verifier');
+select _t((select kyc_verifier from staff_users where email = 'meera@pulsebay.in'), 'Meera is a KYC verifier');
 select _t((select count(*) = 1 from staff_user_locations l join staff_users s using (user_id) where s.email = 'vignesh@landlord.in'), 'landlord got the ECR location');
 
 set role authenticated;
 
 -- ── Who sees what ────────────────────────────────────────────────────────
-select _as('delphine@pulsebay.in', 'aal2');
+select _as('celine@pulsebay.in', 'aal2');
 select _t((select count(*) = 5 from staff_users), 'staff see the whole team');
 select _t((select count(*) = 5 from locations), 'staff see every location');
 select _t((select count(*) = 0 from staff_invites), 'staff cannot see invites');
 select _t((select count(*) = 0 from audit_events), 'staff cannot read the audit log');
-select _t(not is_kyc_verifier(), 'Delphine is not a KYC verifier');
+select _t(not is_kyc_verifier(), 'Celine is not a KYC verifier');
 select _fails($$select invite_staff('a@pulsebay.in', 'A Person', 'staff')$$, 'staff cannot invite');
 
-select _as('ramya@pulsebay.in', 'aal2');
-select _t(is_kyc_verifier(), 'Ramya is a KYC verifier');
+select _as('meera@pulsebay.in', 'aal2');
+select _t(is_kyc_verifier(), 'Meera is a KYC verifier');
 
 select _as('vignesh@landlord.in', 'aal2');
 select _t((select count(*) = 1 from locations), 'landlord sees only their location');
@@ -83,9 +83,9 @@ select _t((select count(*) from locations) = 0, 'a stranger sees nothing even wi
 
 -- ── Changes and the audit log ────────────────────────────────────────────
 select _as('rajak@pulsebay.in', 'fresh');
-select update_staff((select user_id from staff_users where email = 'delphine@pulsebay.in'), 'Delphine Mary', 'staff', true, null, 'Doing onboarding checks');
-select _t((select kyc_verifier and full_name = 'Delphine Mary' from staff_users where email = 'delphine@pulsebay.in'), 'super admin makes Delphine a KYC verifier');
-select _fails($$select update_staff((select user_id from staff_users where email = 'delphine@pulsebay.in'), null, 'staff', false, null, '')$$, 'a change needs a reason');
+select update_staff((select user_id from staff_users where email = 'celine@pulsebay.in'), 'Celine Mary', 'staff', true, null, 'Doing onboarding checks');
+select _t((select kyc_verifier and full_name = 'Celine Mary' from staff_users where email = 'celine@pulsebay.in'), 'super admin makes Celine a KYC verifier');
+select _fails($$select update_staff((select user_id from staff_users where email = 'celine@pulsebay.in'), null, 'staff', false, null, '')$$, 'a change needs a reason');
 select _fails($$select update_staff((select user_id from staff_users where email = 'sankar@pulsebay.in'), null, 'staff', false, null, 'demote')$$, 'a super admin cannot be demoted from the app');
 select _fails($$select set_staff_status((select user_id from staff_users where email = 'rajak@pulsebay.in'), 'disabled', 'test')$$, 'you cannot disable yourself');
 select set_staff_status((select user_id from staff_users where email = 'vignesh@landlord.in'), 'disabled', 'Left the partnership');
@@ -94,7 +94,7 @@ select _t((select count(*) = 1 from audit_events where entity = 'staff_users' an
 select _t((select count(*) >= 3 from audit_events where entity = 'staff_invites'), 'audit log records invites');
 select _fails($$update audit_events set reason = 'x'$$, 'nobody can edit the audit log');
 select _fails($$delete from audit_events$$, 'nobody can delete the audit log');
-select _fails($$update staff_users set role = 'super_admin' where email = 'ramya@pulsebay.in'$$, 'the browser cannot write tables directly');
+select _fails($$update staff_users set role = 'super_admin' where email = 'meera@pulsebay.in'$$, 'the browser cannot write tables directly');
 
 select _as('vignesh@landlord.in', 'aal2');
 select _t(my_role() is null and (select count(*) = 0 from locations), 'a disabled account loses access at once');
@@ -106,20 +106,20 @@ select _t((select count(*) = 0 from business_events), 'no business events yet');
 -- ── Account creation and authenticator resets (used by the admin function) ──
 set role authenticated;
 select _as('sankar@pulsebay.in', 'fresh');
-select _t(invite_staff('nivetha@pulsebay.in', 'Nivetha', 'staff') is not null, 'super admin invites Nivetha');
-select _t(check_invite_for_account((select id from staff_invites where email = 'nivetha@pulsebay.in')) = 'nivetha@pulsebay.in', 'super admin may create the account for an open invite');
-select _fails($$select check_invite_for_account((select id from staff_invites where email = 'ramya@pulsebay.in'))$$, 'a used invite cannot create another account');
+select _t(invite_staff('kavitha@pulsebay.in', 'Kavitha', 'staff') is not null, 'super admin invites Kavitha');
+select _t(check_invite_for_account((select id from staff_invites where email = 'kavitha@pulsebay.in')) = 'kavitha@pulsebay.in', 'super admin may create the account for an open invite');
+select _fails($$select check_invite_for_account((select id from staff_invites where email = 'meera@pulsebay.in'))$$, 'a used invite cannot create another account');
 select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'sankar@pulsebay.in'), 'Test')$$, 'a super admin cannot reset their own authenticator');
 select _t(check_authenticator_reset((select user_id from staff_users where email = 'rajak@pulsebay.in'), 'New phone') = 'rajak@pulsebay.in', 'one super admin can reset the other''s authenticator');
 select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'rajak@pulsebay.in'), ' ')$$, 'an authenticator reset needs a reason');
 select _t((select count(*) = 1 from audit_events where action = 'authenticator_reset' and reason = 'New phone'), 'authenticator reset is logged with the reason given');
-select _as('ramya@pulsebay.in', 'fresh');
-select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'delphine@pulsebay.in'), 'Test')$$, 'staff cannot reset authenticators');
-select _fails($$select apply_invite_for_existing('nivetha@pulsebay.in')$$, 'only the server can apply an invite to an existing login');
+select _as('meera@pulsebay.in', 'fresh');
+select _fails($$select check_authenticator_reset((select user_id from staff_users where email = 'celine@pulsebay.in'), 'Test')$$, 'staff cannot reset authenticators');
+select _fails($$select apply_invite_for_existing('kavitha@pulsebay.in')$$, 'only the server can apply an invite to an existing login');
 reset role;
-insert into auth.users (email) values ('nivetha@pulsebay.in');
-select _t((select role = 'staff' from staff_users where email = 'nivetha@pulsebay.in'), 'Nivetha''s invite applied');
+insert into auth.users (email) values ('kavitha@pulsebay.in');
+select _t((select role = 'staff' from staff_users where email = 'kavitha@pulsebay.in'), 'Kavitha''s invite applied');
 select _t((select count(*) = 1 from audit_events a join staff_users s on s.user_id = a.actor
-            where a.entity = 'staff_users' and a.action = 'insert' and a.entity_id = (select user_id::text from staff_users where email = 'nivetha@pulsebay.in')
+            where a.entity = 'staff_users' and a.action = 'insert' and a.entity_id = (select user_id::text from staff_users where email = 'kavitha@pulsebay.in')
               and s.email = 'sankar@pulsebay.in' and a.reason = 'Account created from invite'),
           'account created from an invite is logged against the super admin who invited them');

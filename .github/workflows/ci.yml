@@ -1,0 +1,385 @@
+# PR CI (FR-9). The full suite runs on every pull request and on every push to main.
+# No secrets: the DB checks use a Postgres 16 service container built from tests/shim.sql
+# plus the migrations, and nothing here talks to a hosted Supabase project.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Docs-only skip: a change touching only sdlc/**, docs/** or *.md gives code=false and
+  # the suites are skipped. predicate-quantifier "every" means a file counts as code only
+  # if it matches '**' and none of the exclusions.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # On pull_request, paths-filter lists the PR's files through the GitHub API, which
+    # needs pull-requests: read. Job-level only; every other job keeps contents: read.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: filter
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!sdlc/**'
+              - '!docs/**'
+              - '!**/*.md'
+
+  web:
+    name: web
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    outputs:
+      lint: ${{ steps.lint.outcome }}
+      typecheck: ${{ steps.typecheck.outcome }}
+      build: ${{ steps.build.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - id: install
+        run: npm ci
+
+      # Each check runs even if an earlier one failed, so one failure doesn't hide
+      # the others. The job still fails if any of them failed.
+      - id: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+
+      - id: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+
+      - id: test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+
+      - id: hooks
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:hooks
+
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+
+      - name: Upload results-web
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-web
+          path: |
+            web/test-results/unit
+            web/test-results/hooks
+          retention-days: 30
+
+  db:
+    name: db
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+
+      - name: psql client
+        run: psql --version || sudo apt-get install -y postgresql-client
+
+      # tests/run.sh via the FR-2 JUnit wrapper: shim + every migration + seed on a fresh
+      # database, every check, then every migration a second time.
+      - name: DB checks
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+        run: node tests/db-junit.mjs --out web/test-results/db/junit.xml
+
+      - name: Upload results-db
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-db
+          path: web/test-results/db
+          retention-days: 30
+
+  # E2E on a throwaway local Supabase built only from supabase/migrations and seed.sql
+  # (FR-5 stack, FR-9). config.toml is unchanged. The stack starts in the background first,
+  # so its image pulls overlap npm ci and the Playwright install. The service key stays in
+  # the test step's environment only: never in VITE_*, the build or the browser.
+  e2e:
+    name: e2e
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1 (v1.7.3)
+        with:
+          version: 3.5.0
+
+      - name: Start Supabase (background)
+        run: |
+          # The step shell runs with -e, so the exit code is captured with || rather than $?.
+          (
+            rc=0
+            supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta || rc=$?
+            echo "$rc" > "$RUNNER_TEMP/supabase-start.exit"
+          ) > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
+          echo "supabase start running in the background"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+
+      - name: Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+
+      - name: Install Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for Supabase
+        run: |
+          log="$RUNNER_TEMP/supabase-start.log"
+          exit_file="$RUNNER_TEMP/supabase-start.exit"
+          for i in $(seq 1 360); do
+            if [ -f "$exit_file" ]; then
+              code=$(cat "$exit_file")
+              if [ "$code" = "0" ]; then
+                echo "Supabase is up after about ${i}s of waiting."
+                exit 0
+              fi
+              echo "::error::supabase start exited with $code."
+              cat "$log"
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error::Supabase did not start within 6 minutes."
+          cat "$log"
+          exit 1
+
+      # Key names as the spec states them for `supabase status -o json`: API_URL, ANON_KEY,
+      # SERVICE_ROLE_KEY. A missing key fails here, listing the key names (never values).
+      - id: keys
+        name: Keys from supabase status
+        run: |
+          supabase status -o json > "$RUNNER_TEMP/status.json"
+          for k in API_URL ANON_KEY SERVICE_ROLE_KEY; do
+            if [ -z "$(jq -r --arg k "$k" '.[$k] // empty' "$RUNNER_TEMP/status.json")" ]; then
+              echo "::error::supabase status -o json has no $k. Keys present: $(jq -r 'keys | join(", ")' "$RUNNER_TEMP/status.json")"
+              exit 1
+            fi
+          done
+          anon=$(jq -r '.ANON_KEY' "$RUNNER_TEMP/status.json")
+          service=$(jq -r '.SERVICE_ROLE_KEY' "$RUNNER_TEMP/status.json")
+          echo "::add-mask::$anon"
+          echo "::add-mask::$service"
+          {
+            echo "api_url=$(jq -r '.API_URL' "$RUNNER_TEMP/status.json")"
+            echo "anon_key=$anon"
+            echo "service_role_key=$service"
+          } >> "$GITHUB_OUTPUT"
+          rm -f "$RUNNER_TEMP/status.json"
+
+      - name: Check the admin function
+        env:
+          API_URL: ${{ steps.keys.outputs.api_url }}
+        run: |
+          for i in $(seq 1 30); do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "$API_URL/functions/v1/admin" || true)
+            if [ "$status" = "200" ]; then
+              echo "OPTIONS $API_URL/functions/v1/admin -> 200"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::OPTIONS $API_URL/functions/v1/admin returned $status, expected 200."
+          exit 1
+
+      - name: Build
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: ${{ steps.keys.outputs.api_url }}
+          VITE_SUPABASE_ANON_KEY: ${{ steps.keys.outputs.anon_key }}
+          VITE_APP_ENV: dev
+        run: npm run build
+
+      - name: E2E tests
+        working-directory: web
+        env:
+          E2E_TARGET: local
+          E2E_SUPABASE_URL: ${{ steps.keys.outputs.api_url }}
+          E2E_ANON_KEY: ${{ steps.keys.outputs.anon_key }}
+          E2E_SERVICE_ROLE_KEY: ${{ steps.keys.outputs.service_role_key }}
+        run: npm run test:e2e
+
+      - name: Upload results-e2e
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-e2e
+          path: |
+            web/test-results/e2e
+            web/playwright-report
+          retention-days: 30
+
+  # FR-11 summary of this run, as the job summary page and the ci-summary artifact (gh can't
+  # read a summary page). Runs whatever happened to the suites; the script always exits 0 and
+  # reports a missing results file as "missing — counted as failed". Not part of all-green.
+  summary:
+    name: summary
+    if: always()
+    needs: [changes, web, db, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+
+      # No name, so every artifact of this run lands in artifacts/<artifact name>/, each
+      # keeping the paths below its upload root: results-web/{unit,hooks}/junit.xml,
+      # results-db/junit.xml, results-e2e/test-results/e2e/results.json.
+      # continue-on-error: an artifact that was never uploaded shows up in the summary instead.
+      - name: Download results
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Summary
+        if: ${{ needs.changes.outputs.code == 'true' }}
+        env:
+          LINT: ${{ needs.web.outputs.lint || 'not run' }}
+          TYPECHECK: ${{ needs.web.outputs.typecheck || 'not run' }}
+          BUILD: ${{ needs.web.outputs.build || 'not run' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          node scripts/regression-summary.mjs --target local --base-url http://127.0.0.1:4173
+          --out summary/summary.md
+          --junit unit=artifacts/results-web/unit/junit.xml
+          --junit hooks=artifacts/results-web/hooks/junit.xml
+          --junit db=artifacts/results-db/junit.xml
+          --playwright-json artifacts/results-e2e/test-results/e2e/results.json
+          --job "lint=$LINT" --job "typecheck=$TYPECHECK" --job "build=$BUILD"
+
+      - name: Summary (docs-only)
+        if: ${{ needs.changes.outputs.code == 'false' }}
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          node scripts/regression-summary.mjs --target local --base-url http://127.0.0.1:4173
+          --out summary/summary.md
+          --job web=skipped --job db=skipped --job e2e=skipped
+
+      - name: Upload ci-summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-summary
+          path: summary/summary.md
+          retention-days: 30
+          # No summary file (e.g. changes failed, so neither summary step ran) fails the job.
+          if-no-files-found: error
+
+  # The one check a PR merges on. Passes only if changes succeeded and either every suite
+  # succeeded (code=true) or every suite was skipped (code=false). Anything else, including
+  # a failed, cancelled or partly skipped suite, fails it.
+  all-green:
+    name: all-green
+    if: always()
+    needs: [changes, web, db, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          SUITES: >-
+            web=${{ needs.web.result }}
+            db=${{ needs.db.result }}
+            e2e=${{ needs.e2e.result }}
+        run: |
+          echo "changes=$CHANGES code=$CODE $SUITES"
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error::changes did not succeed ($CHANGES)."
+            exit 1
+          fi
+          case "$CODE" in
+            true) want=success ;;
+            false) want=skipped ;;
+            *) echo "::error::changes gave no code output ('$CODE')."; exit 1 ;;
+          esac
+          bad=0
+          for pair in $SUITES; do
+            if [ "${pair#*=}" != "$want" ]; then
+              echo "::error::${pair%%=*} is ${pair#*=}; expected $want (code=$CODE)."
+              bad=1
+            fi
+          done
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          if [ "$CODE" = "false" ]; then echo "Docs-only change: suites skipped."; fi
+          echo "All green."

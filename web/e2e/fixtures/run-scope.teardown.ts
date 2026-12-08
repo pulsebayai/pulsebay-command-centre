@@ -1,0 +1,206 @@
+// Run scope: spec 00-sdlc-foundations, Test strategy row 8 "Run scope" and FR-5
+// (guard, fixtures, E2E_RUN_ID). Tester-owned. Wired as `globalTeardown` in
+// playwright.config.ts. Read-only: it never inserts, updates or deletes.
+//
+// Run start comes from the database, not the runner clock. fixtures.setup.ts calls
+// recordRunStart() after guard() and before the reset: it reads, per table, the
+// latest creation time already stored (a watermark taken from the database's own
+// now() values) and writes them, with the run id and Supabase URL, to
+// test-results/e2e/run-scope.json. A row created after that read has a later
+// creation time than its table's watermark, whatever the runner's clock says.
+//
+// The teardown then reads every row created after the watermark in staff_users,
+// staff_invites, leads, lead_activities (`at`) and tariffs. Each must be:
+//   staff_users      a fixture user (users.ts email);
+//   staff_invites    for a fixture email, or for an @example.test email and sent by a fixture user;
+//   leads            run-tagged: company "E2E Test Co <run id>" or starting "E2E Test Co <run id> ";
+//   lead_activities  on a run-tagged lead;
+//   tariffs          created by a fixture user.
+// Anything else fails the run, naming each row (table, id, identifying field).
+//
+// It does nothing, and makes no network call, when it must not run:
+//   - E2E_TARGET is not local or dev (smoke, prod, unset);
+//   - this run recorded no run start (the fixtures project didn't run or was refused
+//     by the guard, e.g. `--project=guards`, `--project=smoke`, or guard.spec's child
+//     `--project=fixtures` run against the .invalid host);
+//   - the recorded run start belongs to another run id or another Supabase URL.
+// Otherwise guard() runs before any network call, and the service key stays in Node.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { guard } from "./guard";
+import { makeServiceClient } from "./reset";
+import { fixtureEmails } from "./users";
+import { runId } from "../helpers/run-tag";
+
+const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+export const RUN_SCOPE_FILE = path.join(webDir, "test-results", "e2e", "run-scope.json");
+
+const FIXTURE_DOMAIN = "@example.test";
+const PAGE = 1000;
+
+/** Each checked table and the column that holds its creation time. */
+export const SCOPED_TABLES = {
+  staff_users: "created_at",
+  staff_invites: "created_at",
+  leads: "created_at",
+  lead_activities: "at",
+  tariffs: "created_at",
+} as const;
+export type ScopedTable = keyof typeof SCOPED_TABLES;
+
+export type RunStart = {
+  runId: string;
+  supabaseUrl: string;
+  /** Per table: the latest creation time before the reset, as the database returned it (null: the table was empty). */
+  watermarks: Record<ScopedTable, string | null>;
+};
+
+const tables = Object.keys(SCOPED_TABLES) as ScopedTable[];
+
+/**
+ * Called by fixtures.setup.ts after guard() and before the reset. Reads the
+ * database's own latest creation time per table and writes run-scope.json.
+ * The timestamps are kept as the database's strings, so no precision is lost.
+ */
+export async function recordRunStart(db: SupabaseClient, supabaseUrl: string): Promise<RunStart> {
+  const watermarks = {} as Record<ScopedTable, string | null>;
+  for (const table of tables) {
+    const col = SCOPED_TABLES[table];
+    const { data, error } = await db.from(table).select(col).order(col, { ascending: false }).limit(1);
+    if (error) throw new Error(`Run scope: reading the latest ${table}.${col} failed: ${error.message}`);
+    const row = (data ?? [])[0] as Record<string, unknown> | undefined;
+    watermarks[table] = row ? String(row[col]) : null;
+  }
+  const start: RunStart = { runId: runId(), supabaseUrl, watermarks };
+  mkdirSync(path.dirname(RUN_SCOPE_FILE), { recursive: true });
+  writeFileSync(RUN_SCOPE_FILE, JSON.stringify(start, null, 2) + "\n");
+  return start;
+}
+
+function readRunStart(): RunStart | null {
+  let text: string;
+  try {
+    text = readFileSync(RUN_SCOPE_FILE, "utf8");
+  } catch {
+    return null;
+  }
+  const parsed = JSON.parse(text) as RunStart;
+  if (!parsed || typeof parsed.runId !== "string" || typeof parsed.supabaseUrl !== "string" || !parsed.watermarks) {
+    throw new Error(`Run scope: ${RUN_SCOPE_FILE} is not a run-start record`);
+  }
+  return parsed;
+}
+
+/** Rows created after the table's watermark (all rows if it was empty), every page. */
+async function createdSince(db: SupabaseClient, table: ScopedTable, columns: string, watermark: string | null): Promise<Record<string, unknown>[]> {
+  const col = SCOPED_TABLES[table];
+  const rows: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let q = db.from(table).select(columns);
+    if (watermark !== null) q = q.gt(col, watermark);
+    const { data, error } = await q.order(col, { ascending: true }).range(from, from + PAGE - 1);
+    if (error) throw new Error(`Run scope: reading new ${table} rows failed: ${error.message}`);
+    const page = (data ?? []) as unknown as Record<string, unknown>[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return rows;
+}
+
+export function isRunTagged(company: unknown, id: string): boolean {
+  const tag = `E2E Test Co ${id}`;
+  return typeof company === "string" && (company === tag || company.startsWith(`${tag} `));
+}
+
+const q = (v: unknown) => JSON.stringify(v ?? null);
+
+/** Every row created since run start that isn't fixture or run-tagged, one line each. */
+export async function findOffenders(db: SupabaseClient, start: RunStart): Promise<{ offenders: string[]; checked: number }> {
+  const id = start.runId;
+  const emails = new Set(fixtureEmails());
+  const offenders: string[] = [];
+  let checked = 0;
+
+  // Fixture user ids (every fixture that has a staff_users row now).
+  const fx = await db.from("staff_users").select("user_id, email").in("email", [...emails]);
+  if (fx.error) throw new Error(`Run scope: reading the fixture users failed: ${fx.error.message}`);
+  const fixtureIds = new Set((fx.data ?? []).map((r) => String(r.user_id)));
+
+  const users = await createdSince(db, "staff_users", "user_id, email, created_at", start.watermarks.staff_users);
+  checked += users.length;
+  for (const r of users) {
+    if (!emails.has(String(r.email).toLowerCase())) offenders.push(`staff_users user_id=${r.user_id} email=${q(r.email)}`);
+  }
+
+  const invites = await createdSince(db, "staff_invites", "id, email, invited_by, created_at", start.watermarks.staff_invites);
+  checked += invites.length;
+  for (const r of invites) {
+    const email = String(r.email).toLowerCase();
+    const ok = emails.has(email) || (email.endsWith(FIXTURE_DOMAIN) && fixtureIds.has(String(r.invited_by)));
+    if (!ok) offenders.push(`staff_invites id=${r.id} email=${q(r.email)}`);
+  }
+
+  const leads = await createdSince(db, "leads", "id, ref, company, created_at", start.watermarks.leads);
+  checked += leads.length;
+  for (const r of leads) {
+    if (!isRunTagged(r.company, id)) offenders.push(`leads id=${r.id} ref=${q(r.ref)} company=${q(r.company)}`);
+  }
+
+  const acts = await createdSince(db, "lead_activities", "id, lead_id, kind, at", start.watermarks.lead_activities);
+  checked += acts.length;
+  const leadIds = [...new Set(acts.map((a) => String(a.lead_id)))];
+  const leadById = new Map<string, { ref: unknown; company: unknown }>();
+  for (let i = 0; i < leadIds.length; i += 100) {
+    const res = await db.from("leads").select("id, ref, company").in("id", leadIds.slice(i, i + 100));
+    if (res.error) throw new Error(`Run scope: reading the leads of new lead_activities failed: ${res.error.message}`);
+    for (const l of res.data ?? []) leadById.set(String(l.id), { ref: l.ref, company: l.company });
+  }
+  for (const r of acts) {
+    const lead = leadById.get(String(r.lead_id));
+    if (!lead || !isRunTagged(lead.company, id)) {
+      offenders.push(`lead_activities id=${r.id} kind=${q(r.kind)} lead=${q(lead?.ref ?? r.lead_id)} company=${q(lead?.company)}`);
+    }
+  }
+
+  const tariffs = await createdSince(db, "tariffs", "id, service_code, reason, created_by, created_at", start.watermarks.tariffs);
+  checked += tariffs.length;
+  for (const r of tariffs) {
+    if (!fixtureIds.has(String(r.created_by))) {
+      offenders.push(`tariffs id=${r.id} service_code=${q(r.service_code)} reason=${q(r.reason)}`);
+    }
+  }
+
+  return { offenders, checked };
+}
+
+export default async function runScopeTeardown(): Promise<void> {
+  const target = process.env.E2E_TARGET;
+  if (target !== "local" && target !== "dev") {
+    console.log(`Run scope: skipped (E2E_TARGET is ${target === undefined ? "unset" : JSON.stringify(target)}, not local or dev)`);
+    return;
+  }
+  const start = readRunStart();
+  const url = (process.env.E2E_SUPABASE_URL ?? "").replace(/\/+$/, "");
+  const id = runId();
+  if (!start || start.runId !== id || start.supabaseUrl !== url) {
+    console.log("Run scope: skipped (the fixtures project recorded no run start for this run)");
+    return;
+  }
+
+  // Guard first: no client, no fetch before this line.
+  guard({ supabaseUrl: url, emails: fixtureEmails() });
+  const key = process.env.E2E_SERVICE_ROLE_KEY;
+  if (!key) throw new Error("Run scope: missing E2E_SERVICE_ROLE_KEY");
+  const db = makeServiceClient(url, key);
+
+  const { offenders, checked } = await findOffenders(db, start);
+  if (offenders.length > 0) {
+    throw new Error(
+      `Run scope: ${offenders.length} row(s) created since run start are not fixture or run-tagged (run id ${id}):\n` +
+        offenders.map((o) => `  ${o}`).join("\n"),
+    );
+  }
+  console.log(`Run scope: ok, ${checked} row(s) created since run start, all fixture or run-tagged (run id ${id})`);
+}
