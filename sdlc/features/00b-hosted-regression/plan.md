@@ -639,3 +639,11 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Uncertain] none.
 - Next: verifier: 3c scope and results (guards 95/95, test:hooks 378/373/5), then builder 3d.
 - Follow-up (coordinator, privacy), `test:` commit SHA in git log after 3449e76: the run-start record stores only digests (non-fixture staff_users hash and count, the bootstrap list's sha256 and count), and the teardown compares the digests. Offender lines show non-`.test` emails as a short sha256. The dev regression-account label names no address. +10 guard cases, red first. guards 105/105, test:hooks 378/373/5, lint 0, typecheck 0. Open: two existing 00a setup assertions (the bootstrap `toEqual` and `toContain` around the reset) would print the list on failure; they are unchanged, and changing them needs Sankar's OK.
+
+#### builder · step 3d · 2026-12-08
+- Read: `.claude/agents/sdlc-builder.md`; CLAUDE.md (product, architecture, roadmap); spec.md FR-3 N3; plan.md S3 step 3d, "tester · step 3c" and its follow-up; `web/vite.config.ts`; `tests/tools/build-target.test.mjs` (read-only).
+- Produced: `web/vite.config.ts` only: inline plugin `pulsebay-build-target` (`apply: "build"`) reads the resolved `config.env` (process env over `.env*`, as vite resolves it) and, in `generateBundle`, emits the asset `build-target.json` at the top of the configured outDir (so a custom `--outDir` is honoured) as `{"supabaseUrl": <new URL(...).origin, or "" when unset, unparsable or an opaque "null" origin>, "appEnv": <VITE_APP_ENV || "dev">}`. The URL parse is in a try/catch; it never throws. `manualChunks` and everything else unchanged. Commit: this `build:` commit.
+  - Lint 0; typecheck 0; `npm test` 18/18; `test:hooks` **378/378** (the 5 N3 cases now green; S1b's 4 characterization cases green); `npm run build` exit 0, `dist/build-target.json` = the dev project's origin with `appEnv` `dev`; `--project=guards` **105/105**.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] Checkbox left for the orchestrator, as with 3a–3b. [Likely] `new URL` of a non-hierarchical scheme gives origin `"null"`; mapped to `""` so `guardBuild` refuses rather than comparing against "null". [Uncertain] none.
+- Next: verifier — full step check.
