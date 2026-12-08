@@ -1380,3 +1380,14 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] `-F branch=-5` (signed integer) also blocks; fail-closed, not an issue.
   - [Uncertain] `builtin export …` / `command export …` may not be recognised as declarers; not probed, not in the residual list. Not a blocker; one line for the architect if the list should be complete.
 - Next: verifier — read CI run 47999417920 (head de37e9e): all-green, `results-db` ≥ 191, hooks 367.
+
+#### verifier · Stage 5 hook edges green check (CI) · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; plan.md from "verifier · Stage 5 green check" (2026-12-05); CI runs [47999417920](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/47999417920) (head de37e9e), 47478322063 (head 588abdf), 47474362750 (head 47b4eda): jobs, logs, artifacts.
+- Produced: nothing (read-only).
+  - Run 47999417920 (pull_request, attempt 1, head de37e9e, tested merge commit a166a9a onto `main` 75298d5): all 6 jobs success; "Filter code = true"; db/web/e2e started together at 06:06:11Z; duration **5:26**.
+  - unit 14/14; hooks 367/367, floor "367 … (floor 300)"; db "191 passed, 0 failed", then "every migration ran a second time without error"; Playwright 55 expected, 0 unexpected, 0 flaky, 0 skipped (guards 22, fixtures 1, auth 3, e2e 23, smoke 6); no "outside tests" row; lint/typecheck/build success. ci-summary "Tested commit: a166a9a…", "PR head: de37e9e…".
+  - Artifacts results-web, results-db, results-e2e, ci-summary expire 2027-01-07 (30 days).
+  - Last 3 code runs: 5:26, 5:43, 5:27 → **median 5:27** (≤ 10:00). No test changed result across them (hooks grew 212 → 325 → 367, all passing).
+- State: PASS
+- Assumptions / open issues: [Certain] The run was for de37e9e. [Likely] Later plan.md-only commits are docs-only; this run stays the evidence until the next code commit. [Uncertain] `builtin export` / `command export` (carried over, not a blocker).
+- Next: orchestrator — Stage 5 gate: update the PR body (AC → test → result, run URLs), mark it ready, and ask Sankar to review and merge.
