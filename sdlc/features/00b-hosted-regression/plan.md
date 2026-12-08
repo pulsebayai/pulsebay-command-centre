@@ -80,10 +80,10 @@ Exactly one, under the 00b schema lock (roadmap PR #11 on `main`; S0a brings it 
 
 ### S1 Characterization of untested code (workspace; build day 1)
 Both files the builder changes in 00b have no tests today. These lock today's behaviour before any change, and are committed green.
-- [ ] **1a · tester · `test:`.** Write `web/src/staff/leads/data.test.ts` with the fake PostgREST (stubbed `globalThis.fetch`, dummy Supabase env via `vi.stubEnv` before a dynamic import; honours `select=*`, `offset`/`limit` and `Range`, a multi-key `order` including `nullslast`, at most 1,000 rows per response, `[]` past the end, deterministic shuffling of tied rows per request, records URLs, headers and in-flight count). Only the **characterization** cases now: reads `lead_overview` with `select=*`; rows ordered by `next_followup` ascending, nulls last; a PostgREST error rejects with its message; query key `["leads"]`.
+- [x] **1a · tester · `test:`.** Write `web/src/staff/leads/data.test.ts` with the fake PostgREST (stubbed `globalThis.fetch`, dummy Supabase env via `vi.stubEnv` before a dynamic import; honours `select=*`, `offset`/`limit` and `Range`, a multi-key `order` including `nullslast`, at most 1,000 rows per response, `[]` past the end, deterministic shuffling of tied rows per request, records URLs, headers and in-flight count). Only the **characterization** cases now: reads `lead_overview` with `select=*`; rows ordered by `next_followup` ascending, nulls last; a PostgREST error rejects with its message; query key `["leads"]`.
   - Verifier: `cd web && npm test` passes on today's `data.ts`. Non-vacuity, in a throwaway `/tmp` worktree of `HEAD` with `node_modules` symlinked: change `ascending: true` to `false` → the order case fails; remove `must(...)` → the error case fails. Log both exit codes; the real checkout stays clean.
   - Tests first: `web/src/staff/leads/data.test.ts` (characterization only) — **green today by design**; its proof is the two worktree mutations above failing. — seen by: `cd web && npm test`.
-- [ ] **1b · tester · `test:`.** Write `tests/tools/build-target.test.mjs` (node:test, 60 s timeout, `vite build` once into a temp `--outDir`) with only the **characterization** cases now: the build exits 0; the output has `index.html`, one `assets/supabase-*.js` and one `assets/vendor-*.js` chunk referenced from `index.html`; the `VITE_SUPABASE_URL` value given is inlined in a JS asset; the anon key value appears nowhere except a JS asset.
+- [x] **1b · tester · `test:`.** Write `tests/tools/build-target.test.mjs` (node:test, 60 s timeout, `vite build` once into a temp `--outDir`) with only the **characterization** cases now: the build exits 0; the output has `index.html`, one `assets/supabase-*.js` and one `assets/vendor-*.js` chunk referenced from `index.html`; the `VITE_SUPABASE_URL` value given is inlined in a JS asset; the anon key value appears nowhere except a JS asset.
   - Verifier: `cd web && npm run test:hooks` passes. Non-vacuity in a `/tmp` worktree: delete `manualChunks` → the chunk case fails. Log it.
   - Tests first: `tests/tools/build-target.test.mjs` (characterization only) — green today; proof is the `manualChunks` mutation failing. — seen by: `cd web && npm run test:hooks`.
 
@@ -503,3 +503,15 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] Plan Risks line "Speed rows on dev never shown red for truncation" (planner's text) now describes a spec row that no longer exists. It is harmless and left for the planner.
   - [Uncertain] none.
 - Next: verifier — confirm 1a and 1b are green and run the three mutations above (each should be red for the stated case) · orchestrator — tick 1a/1b.
+
+#### verifier · steps 1a–1b · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; plan.md (Must not change, How every step runs, S1, Stage 3a gate, tester 1a–1b handoff); spec.md Test strategy; commits 0b48040, bf8a897, 666ba05, ef04ac5; `data.ts`, `vite.config.ts`.
+- Produced: nothing (read-only).
+  - Scope: 0b48040 = `web/src/staff/leads/data.test.ts` only; bf8a897 = `tests/tools/build-target.test.mjs` only; 666ba05 = plan.md (6a, 6b, 6c, 9a, Proof of done AC-4; gate item (a), accepted by Sankar) + spec.md AC-6 Test strategy row (gate item (b)); ef04ac5 = session log. No source, config, migration or workflow change. "Must not change" commands print nothing.
+  - Loop: lint 0; typecheck 0; `npm test` 18/18; `test:hooks` 371 (floor 300); build 0; guards 22/22.
+  - Non-vacuity (throwaway worktree, removed): `ascending` flip → order case fails (exit 1); `must(...)` removed → error case fails, order case too (expected); `manualChunks` removed → chunk case fails. Real checkout clean.
+  - Build test writes nothing in the repo (`git status --porcelain --ignored` identical before/after).
+- State: PASS
+- Assumptions / open issues: [Likely] the fake's paging and tie-shuffle are first exercised in S8a. CI on these commits follows the push.
+- Next: tester — S2a.
+
