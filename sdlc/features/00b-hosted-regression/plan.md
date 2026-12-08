@@ -583,3 +583,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - Nit 4: run-twice proven on PG 16 only (known debt).
 - Next: Sankar 2f (dev push).
 
+
+#### orchestrator · Sankar decision on reviewer Nit 2 · 2026-12-08
+- Told Sankar the exact service_role scope (read 9 tables; write staff_users, staff_invites, staff_user_locations, settings; a prod service-key holder could make a super admin without `require()`/`mfa_fresh`, audited with actor null; offset: the key already has auth-admin power, no CI job holds the prod key, and TRUNCATE/TRIGGER are removed). **Sankar chose (a): proceed with Option 1 as approved.** The architect records the exact scope in architecture.md's decision log at merge (flag for architecture.md).
+- Next: Sankar 2f (dev push). Orchestrator pauses edits on this branch until he reports.
