@@ -527,3 +527,15 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] The shim changes no existing check: every function in migrations 1–6 has an explicit grant or revoke, all 22 relations are revoked/granted explicitly for `anon`/`authenticated`, and no existing check uses `service_role` or `anon`. If an existing check turns red: `Blocked - needs architect`.
   - [Uncertain] none.
 - Next: verifier — confirm red for the expected reason in the PR `db` job (check 0, after 191 `ok`); then G1 (tester commits the `ON_ERROR_STOP=0` `run.sh` change on `proof/00b-grants-controls`).
+
+#### verifier · step 2b red check (PR) · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; spec.md FR-1, FR-2, AC-1 Test strategy; `dev-fr9-step1.md`; plan.md S2; commits 83e86d9, 53eabd7; `tests/shim.sql`, `tests/grants.sql`, `tests/run.sh`; migrations 1–2 (`audit_row`); CI 48037396562 (head 53eabd7) and 48036460203 (previous green).
+- Produced: nothing (read-only).
+  - Scope: test paths only plus the spec Test strategy 6a line and the plan log. Shim lines match the FR-2 block byte for byte. "Must not change" prints nothing.
+  - 6a deviation (`set updated_at = now()`) is sound: `audit_row()` skips no-op updates, so the spec's version would stay red after FR-1; actor is null as 6a expects.
+  - CI [48037396562](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48037396562): db failed at `psql:tests/grants.sql:13: ERROR:  permission denied for table staff_users` (check 0); web, e2e, summary green; all-green red (accepted interim red S2a–S2c). Postgres 16.16.
+  - 190 `ok` lines precede the error (foundation 54, settings 81, leads 55), identical to the green run's first 190. The 191st (`every migration ran a second time without error`) prints after the loop, so it can't precede check 0. No existing check red.
+  - Loop: lint 0; `test:hooks` 371/371.
+- State: PASS
+- Assumptions / open issues: [Certain] "191 ok lines before the error" in the plan/spec wording should read 190 (the migrations-twice line comes last); intent met. [Certain] grants.sql is statement-isolated; safe under ON_ERROR_STOP=0. G1 will show about 6 ERROR lines for 4 red checks (0 and 6a print two each); count by check. [Likely] checks 2, 3, 4a, 4b green in G1.
+- Next: orchestrator — create `proof/00b-grants-controls`; tester — `ON_ERROR_STOP=0` run.sh change there; G1.
