@@ -1391,3 +1391,9 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] The run was for de37e9e. [Likely] Later plan.md-only commits are docs-only; this run stays the evidence until the next code commit. [Uncertain] `builtin export` / `command export` (carried over, not a blocker).
 - Next: orchestrator — Stage 5 gate: update the PR body (AC → test → result, run URLs), mark it ready, and ask Sankar to review and merge.
+
+#### orchestrator · Stage 5 gate and merge · 2026-12-08
+- Done: Stage 5 hook edges (red check c653771, build 0b04ffb, local and CI green checks; CI [47999417920](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/47999417920), last head [48000544674](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48000544674) full suite green). PR #6 body updated (timing median 5:27, AC-9/10/11 evidence, Stage 5 changes, 00b items) and marked ready. **Sankar merged PR #6 on 2026-12-08 (merge 93485e1); `main` CI green.**
+- Post-merge (approved by Sankar 2026-12-08, docs PR #9): roadmap 00 → shipped; product.md "Built so far"; CLAUDE.md verification commands; architecture.md stack Tests line, policy items 1 and 2(a), tester-owned files, known debt (incl. hosted `service_role` grants and hook residuals), 7 decision-log rows.
+- Carried to 00b: S13 dev regression run (AC-8) after the `service_role` grants fix (architect options 1–4, Option 1 recommended, Sankar decides at 00b spec); N2, N3; dev smoke run (AC-7); nightly "Run scope: skipped"; grant parity in the nightly; CSP header (or 1b).
+- Next: 00b on `main` — mark in-progress, branch `feat/00b-hosted-regression`, planner drafts intent.md (Stage 1).
