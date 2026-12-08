@@ -128,7 +128,8 @@ jobs:
           --hosted-row "Hosted: SMTP sign-in email accepted"
 
       # FR-3 N2c: regression-evidence-dev on attempt 1, regression-evidence-dev-attempt-<n>
-      # after, so a re-run keeps attempt 1's evidence.
+      # after, so attempts never share a name. "Re-run all jobs" still deletes earlier
+      # attempts' artifacts; each attempt's job log (with the summary) is kept 90 days.
       - name: Upload regression evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -204,7 +204,7 @@ Results land in `web/test-results/` and `web/playwright-report/`, which git igno
 
 The whole browser suite runs against the dev project every night at **02:00 IST** (the workflow `.github/workflows/regression.yml`, scheduled for 20:30 UTC). It builds the app for dev, runs every journey, checks that dev's database matches the migrations, times the leads list and Home, and checks the hosted settings (public sign-up off, email code and authenticator on, the `admin` function, row-level security, and that a sign-in email is accepted). It only ever writes made-up test data to dev, and never touches real people's rows.
 
-Each run keeps its results for 30 days as the artifact `regression-evidence-dev` (on a re-run, `regression-evidence-dev-attempt-2` and so on, so the first attempt's results are kept). The run page shows a summary table with a line for each check.
+Each run keeps its results for 30 days as the artifact `regression-evidence-dev` (`regression-evidence-dev-attempt-2` and so on for a re-run). **Re-run all jobs** deletes the earlier attempt's results, so download anything you need from them first. Re-run a failed run with `gh run rerun <run ID> --failed` (GitHub's **Re-run failed jobs**), which keeps them. Every attempt's log, which includes the summary table, is kept for 90 days. The run page shows a summary table with a line for each check.
 
 Only one regression run against dev happens at a time. A dispatched run and the nightly run queue behind each other rather than overlap.
 
