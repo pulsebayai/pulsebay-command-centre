@@ -3,7 +3,8 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 ./tests/reset.sh >/dev/null
-for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql; do
+# proof G2 (never merged): zz-neg-controls.sql adds four forbidden grants after every migration, just before grants.sql
+for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/zz-neg-controls.sql tests/grants.sql; do
   if [ "$TESTS_FILE_MARKERS" = 1 ]; then echo "## $f"; fi
   if [ "$f" = tests/grants.sql ]; then
     # proof G1 (never merged): run every grants.sql check, print each ok/FAIL line, remember any ERROR
