@@ -1,5 +1,5 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-08 · Architecture lock: none · Schema lock: none
+Updated: 2026-12-08 · Architecture lock: none · Schema lock: 00b (service_role grants migration)
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -7,7 +7,7 @@ Updated: 2026-12-08 · Architecture lock: none · Schema lock: none
 | 02 | settings | Tariffs, locations, entities and billing, lead lists, follow-up rules, landlords | M1 | 01 | settings tables; Settings | no | — | R1a | shipped |
 | 03 | leads | Leads, contact attempts, duplicates, close-or-extend, short-term enquiries | M1, M2 | 02 | leads, lead_activities, enquiries; Leads, Home | no | — | R1a | shipped |
 | 00 | sdlc-foundations | 00a — checks on every pull request: verification commands, lint and unit tests, e2e for every must-not-break flow and smoke in the repo, PR CI with the full suite and evidence, one manual regression run on dev, release kit, role agents, REVIEW.md, production-gate hook | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | shipped |
-| 00b | hosted-regression | Hosted `service_role` grants fix, first green dev regression run and dev smoke, nightly regression on dev at 02:00 IST with the three hosted checks (parity incl. grants, speed, hosted-only settings), failure emails to Sankar and Raja | — | 00 | migration (service_role grants), CI, `regression.yml`, e2e harness | no | — | R1a | in-progress |
+| 00b | hosted-regression | Hosted `service_role` grants fix, first green dev regression run and dev smoke, nightly regression on dev at 02:00 IST with the three hosted checks (parity incl. grants, speed, hosted-only settings), failure emails to Sankar | — | 00 | migration (service_role grants), CI, `regression.yml`, e2e harness | no | — | R1a | in-progress |
 | 00c | staging-and-release-path | Staging (Supabase free + Vercel Preview in the Pro account), header and CSP checks, prod-smoke target, Sentry (free) on dev and staging | — | 00b | CI, Vercel, `vercel.json`, app start-up | no (unless CSP or Sentry needs one) | — | R1a | planned |
 | 04 | approvals-queue | One approvals queue for Sankar and Raja: price exceptions and close-or-extend extensions, each with a reason and audit | M1 | 00b | new approvals table; Home; lead page | no | — | R1a | planned |
 | 05 | proposals | Proposal builder from tariffs: versions, validity, availability note, below-tariff approval through 04, copy or download, outcomes; moves the lead to Proposal sent | M3 | 04 | new proposal tables; leads stage; lead page | no | — | R1a | planned |
