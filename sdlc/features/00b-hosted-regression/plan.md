@@ -567,3 +567,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: PASS
 - Assumptions / open issues: [Certain] MIN_CHECKS target for S6g: 202 now, 203 with the manifest line. [Certain] Minor process gap: 387aed2 and 91bdc9a were pushed with 36e166b (plan.md only), so run 48040234032 is the evidence for both.
 - Next: G2 on the proof branch (verifier second half of 2d); then reviewer 2e.
+
+#### orchestrator · step 2d G2 · 2026-12-08
+- G2: tester commit 73a2ebb on `proof/00b-grants-controls` (`tests/zz-neg-controls.sql` with the four control grants, run before grants.sql). CI [48041371477](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48041371477): db red with exactly 5 FAILs, as expected — check 1 (`extra: tariffs.DELETE; missing: none`), the sequences check (`found: lead_ref_seq.USAGE`), the functions check (`extra: norm_company(text)`), the anon check (`found: holidays.INSERT`), and 6b tariffs (`got: Past versions are kept…` instead of permission denied). All other checks ok; migrations-twice line prints; db-junit 197 passed, 5 failed. web and e2e green. The "already green" checks 2, 3, 4 and 6b are shown able to fail.
+- PR #13 closed with `--delete-branch`; proof worktree removed. Never merged.
+- Next: reviewer 2e (running), then Sankar 2f (dev push).
