@@ -1365,3 +1365,18 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
   - [Likely] Two small fail-closed readings inside the spec's wording: the `@` prefix check also applies to query `branch` values ("any branch value"), and a query key is percent-decoded before comparing with `branch` (so `?br%61nch=main` still counts). Neither changes any allow case.
   - [Uncertain] Nothing.
 - Next: verifier — green check (local loop, 367/367 and floor, scope = one hook file) and a CI run on the builder's head after the orchestrator pushes.
+
+#### verifier · Stage 5 hook edges green check (local) · 2026-12-08
+- Read: verifier role; CLAUDE.md and product docs; spec.md FR-12 (allowed-ref condition, Same-command variables, R1b (c), R4 Stage 5 edges, R6, R7, allow lists, residual bypasses); plan.md from "architect · Stage 5 hook edges"; commits 0b04ffb, de37e9e; diff of `.claude/hooks/production-gate.mjs`.
+- Produced: nothing (read-only).
+  - Scope: 0b04ffb (`build:`) touches only `.claude/hooks/production-gate.mjs` (+56/−14); `.sh` wrapper and `allowed-supabase-refs` unchanged. de37e9e touches only plan.md (append-only). AC-12 prints nothing. Tree clean.
+  - Loop (`web/`, Node v26.13.1): lint 0; `npx tsc -b` 0; `npm test` 14/14; `test:hooks` 367/367, 70 suites, min-tests 367 ≥ 300; build 0. DB and smoke not run locally (CI is the evidence).
+  - Direct hook runs (scratch projects linked to dev and to another ref, removed afterwards): 42/42 block cases exit 2 (all 28 spec edges plus fail-closed variants and controls) with the right rule in the message; 50/50 allow cases exit 0, including `git push origin feat/00-sdlc-foundations`, bare `git push` on a tracking feature branch, `git status`, `npm test`, `export FOO=1 && git push origin feat/x`, `gh pr view`, `supabase db push --remote` linked to dev, and all Stage 5 edge allow cases.
+  - Regression probes (all exit 0): unrelated names set earlier (`FOO`, `PATH`, `NODE_ENV`, `CI`, `E2E_*`, `VITE_*`, `DEV_SUPABASE_URL`, `GIT_CONFIGX`, `MY_GIT_CONFIG_COUNT`); gated names before tools they don't gate; plain-text `-f branch=123`, `-f branch=release-123`, `-F sha=123`.
+- State: PASS (local)
+- Assumptions / open issues:
+  - [Certain] The builder's two readings fit the spec: the `@` check on query branch values ("any branch value, in a field or the query"), and percent-decoded query keys (can only add blocks).
+  - [Certain] A same-command name applies only to later commands (`git push origin feat/x && export GIT_CONFIG_COUNT=1` stays allowed).
+  - [Likely] `-F branch=-5` (signed integer) also blocks; fail-closed, not an issue.
+  - [Uncertain] `builtin export …` / `command export …` may not be recognised as declarers; not probed, not in the residual list. Not a blocker; one line for the architect if the list should be complete.
+- Next: verifier — read CI run 47999417920 (head de37e9e): all-green, `results-db` ≥ 191, hooks 367.
