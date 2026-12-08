@@ -1,5 +1,5 @@
 # Plan: Hosted regression on dev (00b)
-Spec: ./spec.md · Intent: ./intent.md · Status: draft (sdlc-planner, Stage 3a, 2026-12-08) · Schema lock: 00b (`20261208000007_service_role_grants.sql` only)
+Spec: ./spec.md · Intent: ./intent.md · Status: approved (Sankar, 2026-12-08) · Schema lock: 00b (`20261208000007_service_role_grants.sql` only)
 
 ## Files that change
 | Path | New/mod | Why | Owner |
@@ -69,7 +69,7 @@ Exactly one, under the 00b schema lock (roadmap PR #11 on `main`; S0a brings it 
 - [ ] **0a · orchestrator.** The merge of `origin/main` (roadmap PR #11, schema lock 00b) is already done (7eb7ebf). Push `feat/00b-hosted-regression`. If no 00b PR exists, open it as a draft: `gh pr create --draft --base main --title "00b hosted regression on dev"` (Sankar's OK at the plan gate covers this).
   - Proof: `head -2 sdlc/product/roadmap.md` on the branch shows `Schema lock: 00b (service_role grants migration)`; the PR's first CI run is the docs-only path (`changes` `code=false`, `all-green` green).
   - Tests first: none — branch hygiene; proved by the roadmap header and the docs-only run.
-- [ ] **0b · Sankar (owner; any time before S5a).** Invite `regression@pulsebay.in` on dev and switch on GitHub's failure emails (FR-9 steps 3 and 5). Neither needs any code.
+- [x] **0b · Sankar (owner; any time before S5a).** Invite `regression@pulsebay.in` on dev and switch on GitHub's failure emails (FR-9 steps 3 and 5). Neither needs any code.
   1. Open the dev app (`npm run dev` on your laptop, or however you normally open dev) and sign in as yourself.
   2. **Team → Invite**: email `regression@pulsebay.in`, name "Regression mailbox", role **Landlord**, location **HQ** only. Save, enter your authenticator code when asked.
   3. Check the `regression@pulsebay.in` mailbox: the invite email should arrive. You don't need to finish the sign-in; the invite already creates the account the nightly needs. Never use that account for anything else.
@@ -477,3 +477,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   4. 3c's `regression@pulsebay.in` snapshot assertion has no PR-time case (it runs only on `E2E_TARGET=dev`); its proof is D1. Acceptable; noting it.
 - Assumptions / open issues: [Certain] every step has a "Tests first:" line; each tester step names exact files and its red reason; each builder step names the tests that turn green. [Likely] the 8a moved-lead case is green today (single request); logged as found at 8b either way. [Uncertain] whether supabase-js sends `offset`/`limit` or `Range` for `.range()`; the fake accepts both.
 - Next: verifier — none until S1; orchestrator — the planner items above, then the Stage 3a gate with Sankar · tester — S1a/S1b characterization once the plan is approved.
+
+#### orchestrator · Stage 3a gate · 2026-12-08
+- **Sankar approved plan.md (chat, 2026-12-08).** Tester's annotation items for the planner are accepted: (a) the "`hosted` only on dev" case of `playwright-projects.test.mjs` moves into 6a (tester owns it); (b) the spec AC-6 Test strategy row's pre-paging "list truncated" dev dispatch is removed at the tester's next spec touch; (c) noted: 3c's `regression@pulsebay.in` snapshot assertion is proved only by D1.
+- **0b done (Sankar, 2026-12-08).** `regression@pulsebay.in` invited on dev as Landlord at HQ, account created from Team ("Create account"), first sign-in completed (email code received, authenticator set up; the landlord correctly sees "Only super admins can manage the team" on /team). GitHub Actions failure emails on ("Only notify for failed workflows").
+  - Correction to 0b step 3: Command Centre sends **no invite email**. An invite becomes an account only when a super admin clicks **Create account** on Team (the `admin` function's `create_account`, `email_confirm: true`); the first email is the sign-in code. README/FR-9 wording should say this (builder, S4).
+- Next: orchestrator 0a (push, draft PR), then tester 1a and 1b.
+
