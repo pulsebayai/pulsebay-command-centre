@@ -1,11 +1,16 @@
-# Regression (FR-10). The full Playwright suite (guards, fixtures, auth, e2e, smoke) against a
-# preview built for the hosted dev project. Dispatch only; schedule, staging and prod come in 00b.
+# Regression (00a FR-10, 00b FR-7). The full Playwright suite (guards, fixtures, auth, e2e,
+# smoke, and on dev the speed-data and hosted projects) against a preview built for the
+# hosted dev project. Nightly at 20:30 UTC (02:00 IST the next day), or dispatched by hand.
+# Scheduled runs have no inputs, so every read of the target input falls back to 'dev'.
 # This is the only workflow that reads secrets. The service key is set only in the E2E tests
-# step's environment: never at job level, in the build or in any VITE_* variable.
+# step's environment: never at workflow or job level, in the build or in any VITE_* variable.
 # The SQL checks never run against dev; the summary says so.
+# Scheduled-run failure emails go to whoever last changed the cron line below.
 name: Regression
 
 on:
+  schedule:
+    - cron: "30 20 * * *"
   workflow_dispatch:
     inputs:
       target:
@@ -13,21 +18,38 @@ on:
         required: true
         type: choice
         options: [dev]
+      prove_failure_email:
+        description: Fail at the first step on purpose, to prove the failure email arrives
+        required: false
+        type: boolean
+        default: false
 
-# One lane per target (N=1): runs queue rather than cancel each other.
+# One lane per target (N=1): runs queue rather than cancel each other. The fallback puts a
+# scheduled run (no inputs) in the same group as a dispatch.
 concurrency:
-  group: regression-${{ inputs.target }}
+  group: regression-${{ inputs.target || 'dev' }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
+env:
+  TARGET: ${{ inputs.target || 'dev' }}
+
 jobs:
   regression:
-    name: regression (${{ inputs.target }})
+    # The job name can't read env, so it repeats the fallback.
+    name: regression (${{ inputs.target || 'dev' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
+      # FR-7 step 1: before checkout, so no secret and no code is read.
+      - name: Deliberate failure (prove_failure_email)
+        if: ${{ inputs.prove_failure_email }}
+        run: |
+          echo "::error::Deliberate failure to prove the failure email"
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -42,6 +64,12 @@ jobs:
       - name: npm ci
         working-directory: web
         run: npm ci
+
+      - name: Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
       - name: Install Chromium
         working-directory: web
@@ -74,26 +102,42 @@ jobs:
           E2E_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
           E2E_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
           E2E_SERVICE_ROLE_KEY: ${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_PARITY_DIR: test-results/parity
         run: npm run test:e2e
 
-      # FR-11 summary, from the repo root. The B2 job row records that the SQL checks never
-      # run against dev. The script always exits 0.
+      # FR-11 / 00b FR-8 summary, from the repo root. The B2 job row records that the SQL
+      # checks never run against dev. The 11 hosted rows are a fixed interface: each name is
+      # a test title in the hosted project. The script always exits 0.
       - name: Summary
         if: always()
         run: >-
-          node scripts/regression-summary.mjs --target dev --base-url http://127.0.0.1:4173
+          node scripts/regression-summary.mjs --target "$TARGET" --base-url http://127.0.0.1:4173
           --out web/test-results/summary.md
           --playwright-json web/test-results/e2e/results.json
           --job "db=not run (SQL checks never run against dev)"
+          --hosted-row "Parity: every migration applied"
+          --hosted-row "Parity: no unrecorded objects"
+          --hosted-row "Parity: grants match the migrations"
+          --hosted-row "Speed: leads list under 3 s"
+          --hosted-row "Speed: Home under 3 s"
+          --hosted-row "Hosted: public sign-up off"
+          --hosted-row "Hosted: email code on"
+          --hosted-row "Hosted: authenticator (TOTP) on"
+          --hosted-row "Hosted: admin function deployed"
+          --hosted-row "Hosted: RLS with real tokens"
+          --hosted-row "Hosted: SMTP sign-in email accepted"
 
-      - name: Upload regression-evidence-dev
+      # FR-3 N2c: regression-evidence-dev on attempt 1, regression-evidence-dev-attempt-<n>
+      # after, so a re-run keeps attempt 1's evidence.
+      - name: Upload regression evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: regression-evidence-dev
+          name: regression-evidence-${{ env.TARGET }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
             web/test-results/e2e/junit.xml
             web/test-results/e2e/results.json
             web/playwright-report/
             web/test-results/summary.md
+            web/test-results/parity/*.txt
           retention-days: 30
