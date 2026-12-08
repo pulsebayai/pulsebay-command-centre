@@ -1352,3 +1352,16 @@ Resolved by architect, 2026-12-02 (see the architect handoff):
 - State: PASS
 - Assumptions / open issues: [Certain] Red for the stated reason (hook ran, exited 0). [Likely] Green should report 367 passed, floor 367 ≥ 300. [Uncertain] None.
 - Next: builder — implement in `.claude/hooks/production-gate.mjs` only; then verifier green check (local loop plus a CI run on the builder's head).
+
+#### builder · Stage 5 hook edges · 2026-12-08
+- Read: `.claude/agents/sdlc-builder.md`; CLAUDE.md, product.md, architecture.md, roadmap.md; spec.md FR-12 ("Same-command variables", allowed-ref condition, R1b (c), R4 branch values, R6, R7, "Stage 5 edges (2026-12-05), must stay allowed", residual bypasses); plan.md "verifier · Stage 5 green check", "architect · Stage 5 hook edges", "tester · Stage 5 hook edges", "verifier · Stage 5 hook edges red check"; `tests/hooks/production-gate.test.mjs` (read-only).
+- Produced: 0b04ffb (`build:`), `.claude/hooks/production-gate.mjs` only; `.sh` wrapper, tests and every other file unchanged.
+  - Same-command variables: one add-only `ctx.setVars` per hook run, shared through `analyseScript` (so across `&&`/`;`/`|`/newlines, subshells, `bash -c`, `eval`). Names come from operands of `export`/`declare`/`typeset`/`local`/`readonly` (words starting `-` or `+` are flags; the leading identifier of each other word is the name) and from stand-alone `NAME=v` commands. They are added after the current command is checked, so they only affect later commands. `checkGit` blocks any `git` when a `GIT_CONFIG_*` name is in the set (R1b (c)); `checkSupabase` adds an allowed-ref problem for gated R6/R7 commands when a `SUPABASE_*` name is in the set.
+  - R4 contents writes: fields now record whether they came from `-F`/`--field` (typed). A write blocks when no body field has the key `branch` exactly, or when any body `branch` value is `main`/`heads/main`/`refs/heads/main`, empty or only spaces, starts with `@`, or (typed only) is `true`/`false`/`null`/an integer; and when any query `branch` value can't be percent-decoded or decodes to one of those. Query-only `?branch=feat/x` now blocks.
+- Loop: `npm run lint` 0; `npx tsc -b` 0; `npm test` 14/14; `npm run test:hooks` 367/367, min-tests 367 ≥ 300; `npm run build` 0. DB and e2e not run locally (no Postgres/Docker); they run in CI.
+- State: done · fix attempts used: 0 (all 26 reds went green on the first build)
+- Assumptions / open issues:
+  - [Certain] No deviation from plan. Main values are compared exactly as given (no trimming), as the spec says.
+  - [Likely] Two small fail-closed readings inside the spec's wording: the `@` prefix check also applies to query `branch` values ("any branch value"), and a query key is percent-decoded before comparing with `branch` (so `?br%61nch=main` still counts). Neither changes any allow case.
+  - [Uncertain] Nothing.
+- Next: verifier — green check (local loop, 367/367 and floor, scope = one hook file) and a CI run on the builder's head after the orchestrator pushes.
