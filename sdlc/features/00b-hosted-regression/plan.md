@@ -152,7 +152,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new — green check of 4a's cases after 4b–4d.
 
 ### S5 First green dev run (AC-2) and re-run proofs [hosted] (build days 4–5)
-- [ ] **5a · Sankar (owner) · dispatch D1.** Needs 2f (grants on dev), 0b (mailbox invited), S3 and S4 pushed. The three `DEV_*` secrets from 00a stay as they are.
+- [x] **5a · Sankar (owner) · dispatch D1.** Needs 2f (grants on dev), 0b (mailbox invited), S3 and S4 pushed. The three `DEV_*` secrets from 00a stay as they are.
   ```bash
   cd ~/Documents/pulsebay-command-centre                                  # the project folder
   git fetch origin                                                         # get the latest branches
@@ -744,3 +744,20 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - 4e PASS; 4a–4e ticked. Pushed (head 9324feb + this log).
 - Decision (technical pre-approval): **no change** to the `always()` summary/upload conditions. The second failure annotation on a `prove_failure_email` run is harmless; S12a's evidence notes it. The 4a tests stay as they are.
 - Next: Sankar — 5a, dispatch D1 on dev. Then verifier checks the AC-2 evidence; then 5b (re-run as attempt 2).
+
+#### verifier · step 5a D1 evidence · 2026-12-08
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; plan.md 5a (Verifier proof AC-2) and "orchestrator · S4 done"; spec.md AC-2, FR-3 N2a/N2c, "AC-2 and N2 in detail"; `web/e2e/smoke/smoke.spec.ts`, `web/e2e/fixtures.setup.ts`, `scripts/regression-summary.mjs`, `.github/workflows/regression.yml`; run [48089940294](https://github.com/pulsebayai/pulsebay-command-centre/actions/runs/48089940294) (attempt 1, head 68fb363 = origin/feat/00b-hosted-regression); artifact `regression-evidence-dev` (ID 16181083764) and its 4 files; job log.
+- Produced: nothing (read-only). Counts: guards 123/0, fixtures 1/0, auth 3/0, e2e 23/0, smoke 6/0 (156 passed, 0 failed/flaky/skipped).
+- State: PASS
+- Evidence: workflow_dispatch on feat/00b-hosted-regression, headSha 68fb363, run_attempt 1; `regression-evidence-dev` expires 2027-01-07T15:13:15Z (30 days); fixtures before/after hash passed; "Protected rows: unchanged since run start (5 non-fixture staff_users row(s) …; bootstrap list kept)"; "Run scope: ok, 12 row(s) created since run start, all fixture or run-tagged (run id 48089940294-1)"; smoke write listener passed on all 5 checks plus its self-test against the dev-built preview; summary has "## Hosted checks (dev)" with 11 rows "missing — counted as failed" and no "- Run attempt" line.
+- Assumptions / open issues:
+  - [Certain] Conclusion 'success' is as designed: the Playwright config has only the 5 projects (hosted/speed-data arrive in S6/S9); the E2E step exited 0; `regression-summary.mjs` always exits 0 and only reports. Not a masked failure.
+  - [Certain] Privacy: no JWTs, sb_ keys, TOTP secrets or bootstrap/@pulsebay.in emails in the summary or artifact. Playwright's gitCommit metadata carries the commit author email and the co-author line (same as git history), and the report names the dev host (ref already public in architecture.md). Neither is a breach.
+  - [Certain] Node 20 annotation (actions/cache, checkout, setup-node, upload-artifact @v4): warning only, already run on forced Node 24. No risk to 00b. Version bumps are a later chore for the planner to place.
+  - [Likely] `gh run view --json attempt` isn't supported by this gh version; read `run_attempt` via the REST API. S5b's proof uses the same.
+- Next: orchestrator — tick 5a; Sankar — 5b.
+
+#### orchestrator · 5a done · 2026-12-08
+- 5a ticked; AC-2 evidence is run 48089940294.
+- Flag for the planner at merge (roadmap, on `main`): bump the four `@v4` GitHub actions to their Node-24 majors as a debt line or a 00c item.
+- Next: Sankar — 5b (re-run D1 as attempt 2); then verifier checks the attempt-2 evidence.
