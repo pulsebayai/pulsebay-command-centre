@@ -51,3 +51,9 @@ Reading (orchestrator): for objects postgres creates in public — tables give a
 | 20261201000006 | stop_virtual_office |
 
 All six migration files in supabase/migrations/ are recorded as applied; no `migration repair` needed.
+
+# After the grants push (S2f), query 1 again — 2026-12-08, Sankar, read-only
+Sankar pushed `20261208000007_service_role_grants.sql` to dev (`supabase db push --remote`, CLI 3.4.0). Query 1 then shows:
+- service_role, exactly 15: audit_events SELECT; lead_activities SELECT; leads SELECT; locations SELECT; settings SELECT, UPDATE; staff_invites INSERT, SELECT, UPDATE; staff_user_locations DELETE, INSERT, SELECT; staff_users SELECT, UPDATE; tariffs SELECT. No MAINTAIN, TRUNCATE, REFERENCES or TRIGGER.
+- authenticated: SELECT on all 22 relations (unchanged).
+- anon: nothing (unchanged).

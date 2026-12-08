@@ -99,7 +99,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new — G2 is the negative control for the "already green" checks 2, 3, 4 and 6b. — seen by: [CI] G2's `db` log.
 - [x] **2e · reviewer (read-only).** Before the push to dev, read the migration file against FR-1 and the `web/e2e/**` derivation table, and confirm nothing grants to `anon`/`authenticated` and no write can bypass the version-guard, append-only or audit triggers. Verdict in the session log. An "Important" finding stops 2f and goes to the architect.
   - Tests first: none — review gate before a permanent action.
-- [ ] **2f · Sankar (owner) · push the grants migration to dev (FR-9 step 2).** Only after 2e passes and Claude says "ready for the dev push".
+- [x] **2f · Sankar (owner) · push the grants migration to dev (FR-9 step 2).** Only after 2e passes and Claude says "ready for the dev push".
   ```bash
   cd ~/Documents/pulsebay-command-centre                  # the project folder
   git fetch origin                                         # get the latest branches from GitHub
@@ -587,3 +587,9 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · Sankar decision on reviewer Nit 2 · 2026-12-08
 - Told Sankar the exact service_role scope (read 9 tables; write staff_users, staff_invites, staff_user_locations, settings; a prod service-key holder could make a super admin without `require()`/`mfa_fresh`, audited with actor null; offset: the key already has auth-admin power, no CI job holds the prod key, and TRUNCATE/TRIGGER are removed). **Sankar chose (a): proceed with Option 1 as approved.** The architect records the exact scope in architecture.md's decision log at merge (flag for architecture.md).
 - Next: Sankar 2f (dev push). Orchestrator pauses edits on this branch until he reports.
+
+#### orchestrator · step 2f (Sankar's dev push) · 2026-12-08
+- Sankar ran the 2f sequence and pushed `20261208000007_service_role_grants.sql` to dev (`supabase db push --remote`; local CLI 3.4.0, an update notice only). From now on the file can never be edited.
+- Read-only query 1 afterwards (recorded in `dev-fr9-step1.md`): service_role holds exactly the 15 FR-1 pairs and nothing else (no MAINTAIN/TRUNCATE/REFERENCES/TRIGGER); authenticated SELECT on all 22 relations; anon nothing. Matches the 2f proof line. Parity row 3 confirms later (S6).
+- Next: tester S3a.
+
