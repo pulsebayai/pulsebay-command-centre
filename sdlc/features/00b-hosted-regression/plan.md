@@ -300,10 +300,10 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: `web/src/staff/leads/data.test.ts` (FR-10 cases) — red today: 2,014 rows → **`expected 1000 to be 2014`**; exactly 2,000 → **`expected 1000 to be 2000`**; order/limit → the URL lacks `id.asc` and `limit=1000`; second-page error → resolves instead of rejecting. Green today **by design** (single request) and kept as guards on the paged code: 999 → 1 request, 0 → 1 request and `[]`, no `Prefer: count`, at most 1 in flight; their non-vacuity is checked in 8d by mutation. The moved-lead case depends on a second request, so its pre-8c result is logged as found (red or green) and its non-vacuity is the 8d de-dup mutation. — seen failing by: `cd web && npm test`.
 - [x] **8b · verifier, red check.** Exact messages above; S1a cases still green.
   - Tests first: as 8a — the four red cases fail with exactly those reasons; the green-by-design cases are listed by name in the log.
-- [ ] **8c · builder · `build:`.** `useLeads` only, per FR-10: `LEADS_PAGE = 1000`, sequential `.range()` pages with the two-key order, stop after the first short page, de-dup by `id` keeping the first, errors through `must()`. Query key, `select("*")`, return type and every other hook unchanged.
+- [x] **8c · builder · `build:`.** `useLeads` only, per FR-10: `LEADS_PAGE = 1000`, sequential `.range()` pages with the two-key order, stop after the first short page, de-dup by `id` keeping the first, errors through `must()`. Query key, `select("*")`, return type and every other hook unchanged.
   - Proof: loop green; [CI] `e2e` journeys unchanged and green; `git diff main...HEAD -- web/src | grep -v test` touches only `useLeads`.
   - Tests first: 8a's cases — seen turning green by: `cd web && npm test`.
-- [ ] **8d · verifier, green check [CI].**
+- [x] **8d · verifier, green check [CI].**
   - Tests first: none new — 8a's cases green. Non-vacuity of the green-by-design cases, in a `/tmp` worktree of the 8c head: drop the stop-after-short-page rule → the 999 case fails; fetch pages with `Promise.all` → the in-flight case fails; remove the `id` de-dup → the moved-lead case fails. Log each exit code; the real checkout stays clean.
 
 ### S9 Speed data and measurement (build day 9)
@@ -1150,3 +1150,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - Sankar pasted (dev SQL editor, read-only): `20261128000001 foundation statements=85 has_reset_reason=true`; `20261128000002 audit_actor_and_reset_reason statements=8 has_reset_reason=true`.
 - Reading per FR-9 7(a): `000002` ran with its reset-reason text, and dev was **changed by hand afterwards** (not the architect's [Likely] "recorded without running"). The fix (E1) is the same; Sankar proceeds with 6h step 2.
 - Open for the architect after 6i: how dev was changed by hand (e.g. part of `000001` re-run in the SQL editor), and whether a guard or note is needed so staging and prod are only ever built by `db push`.
+
+#### verifier · step 8d · 2026-12-09
+- Read: CLAUDE.md and product docs; spec.md FR-10; plan.md Must not change, S8, tester 8a, verifier 8b, builder 8c; commit c916f47; CI 48227827294 (c916f47, cancelled in e2e by a later push), 48228436798 (26c2d6d, cancelled), 48228831042 (69a662b, cancelled), 48228958413 (53c9e3b, success; only plan.md and spec.md changed since c916f47).
+- Produced: nothing (read-only). Scope: c916f47 = `data.ts` (`LEADS_PAGE` + `useLeads` only) + plan.md log; no test path; query key, `select("*")`, `Lead[]`, other hooks unchanged. Must-not-change as expected. Loop: lint 0, typecheck 0, `npm test` 27/27, build 0, test:hooks 417/417, guards 236. Mutations (scratch worktree, removed): (a) stop only on empty page → fails 999-row, moved-lead; (b) `Promise.all` → fails 2,000, 999, 0-row, in-flight; (c) no de-dup → fails moved-lead; (d, extra) `count: "exact"` → fails no-count. Every green-by-design case fails under at least one mutation. CI 48228958413: all jobs success; unit 27, hooks 417, db 203, guards 236, fixtures 1, auth 3, e2e 23, smoke 6.
+- State: PASS
+- Assumptions / open issues: [Certain] the green run is on 53c9e3b, a docs-only descendant of c916f47. [Likely] cancellations came from the PR concurrency group on each push. Process: the orchestrator now batches log commits and pushes them only when no code run is in flight.
+- Next: orchestrator — tick 8c, 8d (S8 done).
