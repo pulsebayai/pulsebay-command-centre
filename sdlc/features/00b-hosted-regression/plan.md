@@ -1673,3 +1673,24 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] The batch-timing assertions (`maxInFlight` = 3, `answeredBefore` `[[], [], []]` for the first batch) depend on supabase-js calling `fetch` for all three pages before the fake's first `setTimeout(0)` fires; true on the reference implementation 6/6. If the builder's correct code fails only there, route `needs tester`.
   - [Uncertain] None.
 - Next: verifier — 9m red check (each case fails for the stated reason; green-by-design cases by name; diff scope test paths and spec.md only); then tester — the `listVerdict` helper and `collectList` in a second `test:` commit.
+
+#### verifier · step 9m red check · 2026-12-09
+- Read: CLAUDE.md, product.md, architecture.md; spec.md AC-10, FR-6 (offset-order amendment), FR-10 (as amended), Test strategy row 10 and "AC-10 in detail" incl. "Tester adjustments in 9l"; plan.md S9 intro, 9l–9o, "Files that change", "Must not change", the orchestrator AC-10 rewrite entry and tester 9l; commit d8872b1 (full diff against 6769f86); CI run 48338211540 (headSha d8872b1).
+- Produced: nothing (read-only).
+  - Scope: d8872b1 = data.test.ts, guards/speed.spec.ts, spec.md Test strategy only, plan.md log only. "Must not change" commands print only the allowed lines. PASS.
+  - `npm test` 13 failed / 23 passed, all 13 in data.test.ts as assertions matching the commit body; 9 green-by-design cases pass. Guards 14 failed / 269 passed, all `listVerdict is not a function`. lint 0; typecheck 0; test:hooks 424/424.
+  - Strictness audit: only 5 existing cases changed (select=* → exact 18 columns; 999 rows 1 → 3 requests; 0 rows 1 → 3; in-flight 1 → exactly 3 with batch ordering on 3,500 rows; moved lead 2 → 3 with page and id checks). Every replacement equal or tighter; no assertion loosened.
+  - Flakiness: data.test.ts ×10 identical; reference FR-10 implementation ×10 and ×10 under full CPU load → 22/22; an alternative valid shape ×10 → 22/22.
+  - Non-vacuity (scratch worktree, removed): sequential 12 fail; arrival-order join 2; first-arriving error wins 2; no de-dup 1; append whole batch then stop 2; pipelined window 8; 17 columns 1. **Stop at the first short page in ARRIVAL order (errors still in offset order): 0 fail — gap.** Demonstrated fix: in the stop-rule case make offset 2000 answer before short page 1000 (`ticksAt: (o) => (o === 1000 ? 2 : 0)`); the mutant then fails (`expected 1015 to be 1010`), reference still 22/22.
+  - [CI] 48338211540: changes, db, summary success; web fails (the 13 unit reds), e2e fails (the 14 guard reds); all-green fails as expected; db 362/0, e2e 23/0.
+- State: FAIL (one non-vacuity gap; everything else PASS)
+- Assumptions / open issues: [Certain] The stop-rule case doesn't distinguish offset-order from arrival-order stopping; AC-10 forbids the latter and 9o names it. [Certain] No assertion loosened. [Certain] Orchestrator decision stands: a counted non-200 page keeps `lead_overview page <i> answered HTTP <status>`; FR-6 needs a one-line architect alignment (non-blocking). [Likely] "Sent together" assertions stable for both natural correct shapes.
+- Next: tester — fix the stop-rule case (offset 2000 answers before short page 1000; assert `fake.answered` = `[0, 2000, 1000]`), keeping every assertion; then the planned helper commit (`listVerdict` in helpers/speed.ts, `collectList` in hosted/speed.spec.ts).
+
+#### orchestrator · Sankar's process speed-ups · 2026-12-09
+- Sankar approved three process changes, effective now (to be written into CLAUDE.md / the SDLC skill notes in the 12c docs PR on `main`):
+  1. **Local checks; GitHub at checkpoints.** Verifiers check in-between steps with the full local loop (lint, typecheck, unit, hooks, guards, smoke, test:db in a Postgres 16 container; local e2e once the local Supabase stack works). A full green GitHub PR run is required only at checkpoints: before any dev dispatch, before the reviewer, and before merge. Every PR still runs the full suite.
+  2. **Group steps.** One tester pass, one builder pass and one verifier pass per group of related steps.
+  3. **No separate verifier red check for low-risk steps.** The tester's red evidence (exact messages) suffices; the verifier's green check also confirms the reds were genuine (scope, strictness, non-vacuity). Security rules, RLS, grants, migrations, money and auth keep the separate red check and the reviewer's security review.
+- Unchanged: tests first; tests never loosened; builder never edits tests; tester never edits source; security review before database changes; Sankar merges and owns staging and prod. Builder stays on Opus 5.5 (Sonnet not chosen).
+- Applied to 9m–9q: tester fixes the stop-rule gap and adds the helpers (one pass); builder 9n; one verifier pass for 9m re-check + 9o locally, then GitHub green at the 9p/9q checkpoint; reviewer 9p; orchestrator dispatches D4 attempt 3 (9q).
