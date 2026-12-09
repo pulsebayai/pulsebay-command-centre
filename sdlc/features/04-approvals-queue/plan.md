@@ -11,3 +11,10 @@ This file holds only the session log until Stage 3a.
 - State: done (waiting at the intent gate)
 - Assumptions / open issues: [Certain] There is no extend action today; the flag is derived in `lead_overview` and only "Lost" clears it. [Certain] roadmap.md still lists the schema lock as 00b; it must move to 04 on `main` with Sankar's OK. [Likely] The tariff hint ("Deposits and notice follow the tariff unless Sankar or Raja approve otherwise") means price exceptions cover price, deposit and notice. [Uncertain] Whether PRD 4.3 / 6.2 / 6.3 / 7 already settle questions 2, 5, 6 or 7 differently.
 - Next: Sankar — answer the 13 "Questions for Sankar" in intent.md (or confirm the recommendations) at the intent gate; then orchestrator moves the schema lock to 04 on `main` and dispatches Stage 2 (architect and designer).
+
+#### planner · Stage 1 intent revised against PRD v1.2 · 2026-12-09
+- Read: PRD v1.2 facts relayed by the orchestrator (§4.3 permissions and scope rule, §6.1 Home queue, §6.2/6.3 close-or-extend and price exception, data model ApprovalRequest, email table, risk table, R1a acceptance); intent.md (first draft).
+- Produced: intent.md revised. PRD quotes added; a "Settled by PRD v1.2" section (who approves, rejected price, approval scope and voiding, R1a types, notifications); questions cut from 13 to 9; Q7 now recommends (b), extension end to end with price/deposit types defined for 05; notice period is an open question; deposit change is in R1a scope.
+- State: done (waiting at the intent gate)
+- Assumptions / open issues: [Certain] A price approval is tied to one proposal version (§4.3), so it can't be wired before 05. [Likely] Notice belongs with 05's proposal approval. [Uncertain] Whether the PRD wants a reason on extension decisions (§4.3 says only "Approve").
+- Next: Sankar answers or confirms the 9 questions in intent.md; then the orchestrator moves the schema lock to 04 on `main` and dispatches Stage 2.

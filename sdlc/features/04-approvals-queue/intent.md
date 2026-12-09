@@ -1,92 +1,164 @@
 # Intent: Approvals queue (04)
 Author: Sankar (drafted by sdlc-planner) · Status: draft · Date: 2026-12-09
-Roadmap item: 04-approvals-queue · Release: R1a · Moves product metric: M1 (indirectly: stale leads get a decision instead of sitting flagged), and is the gate for M3's proposals in 05
+Roadmap item: 04-approvals-queue · Release: R1a · Moves product metric: M1 (indirectly: a flagged lead gets a decision instead of staying flagged), and it is the approval gate that 05 needs for M3
 
-Sources: the repo only. The PRD v1.2 and technical design are Claude Docs and weren't reachable from this session, so anything below marked "(PRD?)" should be checked against PRD sections 4.3, 6.2, 6.3 and 7 at the gate.
+Sources: the repo, plus PRD v1.2 facts read from Claude Docs by the orchestrator (quoted as "PRD v1.2 §…").
 
 ## Problem
-Two kinds of decision belong to Sankar and Raja, and today the system has no place for either.
+Some decisions belong only to Sankar and Raja, and the system has nowhere to ask for them or record them.
 
-1. **Prices below tariff go out without approval.** product.md names this as a core problem. Staff quote by hand (WhatsApp, email, calls), and nothing records who agreed to a lower price, a smaller deposit or a shorter notice period, or why. The tariff screen already promises "Deposits and notice follow the tariff unless Sankar or Raja approve otherwise", but there is no way to ask or approve. 05 (proposals) must not ship without this: the R1a acceptance says a below-tariff proposal can't go out unapproved.
-2. **Flagged leads have no way out except "Lost".** Since 03, a lead is flagged "Close or extend" after 4 unanswered attempts or 30 days of silence (settings `close_or_extend_attempts`, `close_or_extend_silent_days`; worked out in `lead_overview.close_or_extend`). The lead page tells staff "Super-admin extensions arrive with the approvals queue". Until then a lead worth keeping stays flagged for ever, so the flag stops meaning anything, and Home's "Close or extend" count can't be cleared.
+1. **Prices below tariff go out without approval** (product.md, core problem). Staff quote by hand, and nothing records who agreed to a lower price or a different deposit, or why. The tariff screen already says "Deposits and notice follow the tariff unless Sankar or Raja approve otherwise". R1a is accepted only when "no below-tariff proposal goes out without approval" (PRD v1.2, R1a acceptance), and 05 can't meet that without an approval step.
+2. **Flagged leads can only be closed.** Since 03, a lead is flagged "Close or extend" after 4 unanswered attempts or 30 days of silence (`lead_overview.close_or_extend`). The PRD says "It never closes automatically: the owner closes it with a lost reason, or a super admin approves an extension" (PRD v1.2 §6.2). There is no extension yet, so a lead worth keeping stays flagged for good, and Home's "Close or extend" count stops meaning anything.
 
-Cost today: pre-launch, made-up data only, so no lost money yet. Without 04, 05 can't ship and the close-or-extend rule is only half built.
+The PRD names the risk "Approvals slow down deals". Its mitigation: instant approval emails, approvals on the phone dashboard, and either founder can approve (PRD v1.2, risk table).
+
+Cost today: none so far (pre-launch, made-up data). Without 04, though, 05 can't ship and the close-or-extend rule is only half built.
 
 ## Proposed outcome
-One queue where Sankar and Raja see every request waiting for them and decide each one with a recorded reason.
+There is one Approvals queue, and both super admins see it (PRD v1.2 §6.1, §4.3).
 
-- **Request an extension** (staff, from a flagged lead): a reason and how long to keep going. Approved: the flag clears for the agreed period. Declined: the lead stays flagged and the owner closes it or asks again.
-- **Request a price exception** (staff, from a lead): service, location, the price (and deposit or notice terms) being asked for, with the tariff shown next to it, and a reason. Approved: valid for that lead and those terms for a set time, and 05 uses it. Declined: the tariff stands.
-- **The queue** (super admins only): waiting requests, oldest first, with lead, requester, what's asked versus the rule or tariff, and the reason. Approve or decline, each with a note. A history of decided requests.
-- **Requester's view:** the request's status on the lead page and a "My requests" count on Home.
-- **Audit:** every request and decision is append-only, in `audit_events` with its reason, and logged as a business event. Decisions also appear in the lead's activity history.
-- Works on phones (principle 5: approvals are one of the three phone-aware screens).
+- **Generic request record**, following the PRD's ApprovalRequest: approval_id, type, target record and version, approved amounts, requested_by, reason, commercial effect, decided_by, decision, decided_at and voided_at. A request is voided when the approved version changes. 04 builds the record and the queue so that later types plug in without needing a new queue.
+- **Lead extension, end to end:**
+  - A staff user asks from a flagged lead and gives a reason.
+  - Sankar or Raja approves it, or rejects it.
+  - Once approved, the flag clears for the agreed period.
+- **Price exception and deposit change** (both in R1a scope, because proposals carry prices and a deposit; PRD v1.2 §4.3):
+  - These two types are defined in the schema, with a "commercial effect" such as "₹4,000 → ₹3,500 per seat, 12.5% below tariff" (PRD v1.2 §6.1).
+  - 05 connects them to proposal versions (see question 7).
+- **The queue (super admins only):**
+  - Waiting requests, oldest first. Each shows the request, the reason, the requester and the commercial effect (PRD v1.2 §6.1).
+  - Each request can be approved or rejected, with a reason.
+  - A history of past decisions.
+- **Requester's view:** the request's status and the decision reason on the lead page, plus a "My requests" tile on Home.
+- **Audit:** the audit log records every request and every decision (PRD v1.2, data model). Decisions can't be edited, and each one also appears in the lead's activity history.
+- **Phones:** the queue works on phones (PRD v1.2 §6.1, NFR).
 
 ## Users & systems affected
-- **Super admins (Sankar, Raja):** decide requests; new queue page and Home tile.
-- **Staff:** raise and withdraw requests; see outcomes on the lead page and Home.
-- **Landlords:** no change; they never see requests, leads or prices beyond what they see today.
-- **Systems:** a new migration (new table or tables, request/decide functions, RLS); possibly `lead_overview` (the flag must respect an approved extension; the view is `select l.*`, so it may need recreating in the same migration, per the known debt); `web/src/staff/leads/LeadDetail.tsx`, `web/src/staff/pages/Home.tsx`, a new approvals page and nav entry; DB checks, unit tests and e2e; the 00b parity reference and DB check-count floor pick up the new objects.
+- **Super admins (Sankar, Raja):** either one can approve (PRD v1.2 §4.3). They get a new queue page and a Home tile.
+- **Staff:** they raise requests and see the outcomes. Staff "can't approve anything in 4.3" (PRD v1.2 §4.3).
+- **Landlords:** no change. They never see requests, leads or prices.
+- **Systems affected:**
+  - one new migration: the request table, the request and decision functions, and RLS;
+  - `lead_overview`, so that the flag respects an approved extension. The view is `select l.*`, so it may have to be recreated in the same migration (known debt);
+  - the screens: `web/src/staff/leads/LeadDetail.tsx`, `web/src/staff/pages/Home.tsx`, a new approvals page and a navigation entry;
+  - tests: DB checks, unit tests and e2e;
+  - 00b's parity reference and the DB check-count floor, which pick up the new objects.
 
 ## Success metrics
-Checked before the feature closes (pre-launch, so the baselines are "none"):
-1. **Nothing decided without a trace:** DB checks prove every request and decision has a requester, a decider, a time and a non-empty reason or note; decisions can't be edited or deleted; a decision without a fresh authenticator code is refused; a requester can't decide their own request; a staff user or landlord can't decide anything.
-2. **The flag means something:** DB checks prove a flagged lead with an approved extension isn't flagged until the extension ends, and is flagged again afterwards if still silent; a declined or withdrawn request leaves it flagged.
-3. **Price exceptions are exact:** an approved exception covers only its lead, service, location, unit and terms (or terms closer to the tariff) until it expires; 05's spec can rely on one documented check ("is this price approved for this lead today?").
-4. **End to end:** an e2e test has a staff user request an extension and a price exception, a super admin approve one and decline the other, and the staff user see both outcomes, on desktop and a phone-size viewport.
-5. **After launch (reported at the R1a review, not a close-out gate):** median time from request to decision is under 1 working day, and no open lead is flagged for more than 5 working days without being closed, extended or having a request pending.
-6. **No regressions:** the full suite stays green with no test edited to pass; every migration still runs twice; PR CI median stays at or under 10 minutes.
+These are checked before the feature closes. The product is pre-launch, so there is no baseline.
+1. **Nothing is decided without a trace.** DB checks prove that:
+   - every request has a requester, a reason and a time;
+   - every decision has a decider, a time and a reason;
+   - decisions can't be edited or deleted;
+   - staff and landlords can't decide anything;
+   - the rules from questions 1 and 6 hold.
+2. **The flag means something.** DB checks prove that:
+   - a flagged lead with an approved extension isn't flagged until the extension ends;
+   - it is flagged again after that if it is still silent;
+   - a rejected or withdrawn request leaves it flagged.
+3. **Ready for 05.** The request record holds every PRD field (type, target and version, approved amounts, commercial effect, voided_at). A DB check proves that a voided approval no longer counts. 05's spec can rely on one documented check: "is this version approved?"
+4. **End to end.** In an e2e test, a staff user requests an extension, a super admin rejects it with a reason, and the staff user sees the reason. A second request is then approved, and the flag clears. The test runs at desktop size and at phone size.
+5. **After launch (reported at the R1a review, not a close-out gate):**
+   - the median time from request to decision is under 1 working day;
+   - no open lead stays flagged for more than 5 working days without being closed, extended or having a request waiting.
+6. **No regressions.** The full suite stays green, with no test edited to make it pass. Every migration still runs twice, and the PR CI median stays at 10 minutes or less.
 
 ## Constraints
-- **Schema lock.** 04 adds a table, so it needs the schema lock. roadmap.md still shows 00b holding it; 00b is merged, so the orchestrator should move the lock to 04 on `main` with Sankar's OK before Stage 2 ends.
-- **Size:** about 1.5–2 weeks (inference): table, functions and DB checks 3–4 days; queue page, lead-page panel and Home tiles 3–4 days; e2e and phone layout 2 days. Building the price-exception request form now (question 9, option a) is about 2 days of that; leaving it to 05 brings 04 nearer 1.5 weeks.
-- **Must fit 05 and 06 without rework:** 05 links proposals to approved exceptions; 06 adds email (new request, decision, reminders) and the daily digest. 04 sends no email.
-- **Existing rules apply:** writes only through `security definer` functions with `require()`; the restrictive `aal2` policy on every new table; `mfa_fresh` for sensitive actions (`Reverify.tsx` already names approvals as one); money in paise; India dates; append-only history; plain-English copy; empty, loading and error states on every list; no colour-only meaning.
-- **Fixtures:** made-up names and `@example.test` emails only. No data-writing test against prod.
-- **Owner actions (Sankar):** schema-lock OK on `main`; `supabase db push --remote` on dev after Stage 5; merge OK.
+- **Schema lock.** 04 adds a table. roadmap.md still lists 00b as holding the lock, and 00b has merged, so the orchestrator moves the lock to 04 on `main` once Sankar OKs it.
+- **Size** (estimate):
+  - about 1.5 weeks with question 7 answered (b): table, functions and DB checks take 3–4 days; the queue, lead-page panel and Home tiles take 3 days; e2e and the phone layout take 1–2 days;
+  - about 2 weeks with (a).
+- **05 and 06 must fit without rework:**
+  - 05 stores an approval reference on each proposal version, and it raises `PROPOSAL_APPROVED` (PRD v1.2 §6.3, data model).
+  - 06 sends the "Approval request" and "Approval decided" emails (PRD v1.2, email table). Until 06 there is no email, only in-app signals. That fits the sequence, because 06 is also in R1a.
+- **Existing rules apply:**
+  - every write goes through `security definer` functions with `require()`;
+  - every new table gets the restrictive `aal2` policy;
+  - money is in paise, and dates are India dates;
+  - history is append-only;
+  - copy is plain English, every list has empty, loading and error states, and nothing relies on colour alone.
+- **Fixtures:** made-up names and `@example.test` emails only. No data-writing test ever runs against prod.
+- **Owner actions (Sankar):**
+  - the schema-lock OK on `main`;
+  - `supabase db push --remote` on dev after Stage 5;
+  - the merge OK.
 
 ## Behaviour that must not change
 - Two-step sign-in, the fresh-code check and the 60-minute idle sign-out.
-- Lead rules: an owner and next follow-up date on every open lead, the duplicate check, append-only activity history, and the flag **never closes a lead by itself**.
-- Staff can still close a flagged lead as lost (with a reason) without any approval, and can still log attempts and move follow-ups on it.
-- The close-or-extend thresholds stay as set in Settings; a lead without an approved extension is flagged exactly as today.
-- Tariffs and billing models stay versioned and never edited; an approved exception never changes a tariff.
-- Super-admin team management and the audit log; landlords never see leads, settings, prices or KYC.
+- **Lead rules:**
+  - every open lead has an owner and a next follow-up date;
+  - the duplicate check;
+  - append-only activity history;
+  - the flag never closes a lead by itself.
+- Staff can still close a flagged lead as lost, with a reason and without any approval. They can still log attempts on it and move its follow-ups.
+- The close-or-extend thresholds stay as set in Settings. A lead without an approved extension is flagged exactly as it is today.
+- Tariffs and billing models stay versioned and are never edited. An approval never changes a tariff.
+- Super-admin team management and the audit log. Landlords never see leads, settings, prices or KYC.
 
 ## Out of scope
-- Proposals, the proposal builder and linking a proposal to an exception (05).
-- Any email or reminder about requests, and the daily digest (06's outbox).
-- Escalation by timer (06's scheduler); 04 only shows how long a request has waited.
-- Other approval types (refunds, deposit waivers on agreements, KYC exceptions) until R1b–R1d need them; the design should allow new types without a new queue.
-- Editing a request after it's sent (withdraw and send a new one instead).
-- Approving with changes (approve or decline only; see question 10).
+- Proposals, and the link from a proposal version to its approval (05).
+- Every email, including the instant approval email and the decision email (06's outbox). The same goes for escalation timers (06's scheduler); 04 only shows how long a request has been waiting.
+- Deposit deferral or waiver, KYC exceptions, commercial clause edits, and activation or exit exceptions, which come in 1b and 1c (PRD v1.2 §4.3). The record allows them to be added later.
+- Editing a request after it has been sent. Instead, the requester withdraws it and sends a new one.
+- Approving with changes: a decision is approve or reject only.
+
+## Settled by PRD v1.2 (no longer questions)
+- **Who approves:** "Approval requests show up in both super admins' approval queue, and either can approve" (§4.3). Staff can't approve anything (§4.3).
+- **A rejected price exception:** "it can't be sent until Sankar or Raja approves. Rejection returns it to the owner with the reason" (§6.3).
+- **What a price approval covers:** "one version of one proposal or subscription at the approved amounts. Any later change to a priced line, the deposit or a commercial clause cancels it, and a new approval is needed" (§4.3). So there is no lead-wide allowance, and approvers can't change the terms.
+- **What needs approval in R1a:** a price below tariff, and a deposit that differs from the tariff default (§4.3). "Any line below tariff makes the proposal a price exception" (§6.3).
+- **Notifications:** email for new requests and decisions (email table), delivered by 06. Until then, signals are in-app only.
 
 ## Questions for Sankar
-Functional decisions only. A recommendation is given for each so you can just confirm.
+These are the functional decisions the PRD leaves open. Each one has a recommendation, so you can simply confirm it.
 
-1. **Who can approve?** (a) either super admin, one approval is enough; (b) both must approve; (c) only Sankar. **Recommend (a).** Two people, and the queue shouldn't stall when one is away.
-2. **Can someone approve their own request?** **Recommend: never.** A staff request is decided by Sankar or Raja. When a super admin needs an exception themselves (for example quoting a lower price on their own lead), they still file it and the other super admin decides it. If the other is away, the request waits; no self-approval. Alternative: a super admin's own request is recorded as "approved by self" with a reason, which is faster but has no second pair of eyes.
-3. **What happens when a request is declined?** **Recommend:** the decider must give a reason; the request closes as declined; the requester sees the reason. For an extension, the lead stays flagged and the owner closes it or asks again with a new reason. For a price, the tariff stands and the requester may ask again with different terms. No limit on asking again; the history shows every attempt.
-4. **What happens to a request nobody answers?** **Recommend:** it never approves itself and never expires on its own. It shows how long it has waited, and after 3 working days (the existing `escalation_working_days` setting) it is marked overdue in the queue and on Home. The requester can withdraw it at any time. If the lead is won or lost while a request is waiting, the request closes as "no longer needed".
-5. **How long does an approved extension last?** **Recommend:** the requester proposes a date up to 30 days ahead (the `close_or_extend_silent_days` setting), and the approver accepts it or declines. Until that date the lead isn't flagged, and unanswered attempts count again from the approval. After it, the normal rule applies. The owner must still keep a next follow-up date. No limit on the number of extensions; the lead page shows how many it has had.
-6. **How long is an approved price exception valid, and for what?** **Recommend:** for that lead only, for the service, location and unit asked, at the approved terms or any terms closer to the tariff, for 30 days from approval (the existing `proposal_validity_days` setting). After that, ask again.
-7. **What counts as an exception to the tariff?** **Recommend:** a monthly (or hourly or daily) price below the tariff on the day asked, a deposit below the tariff's deposit, or a notice period shorter than the tariff's. Anything else (free days, lock-ins, extra seats) goes in the reason text and is out of scope for 04. (PRD? check 6.3 for the full list.)
-8. **Who sees a request's status?** **Recommend:** every staff user sees requests and decisions on the lead's page (all staff can see all leads already); the queue page and the approve/decline buttons are for super admins only; the requester gets a "My requests" tile on Home showing waiting and recently decided ones. Landlords see nothing.
-9. **How are price exceptions requested before 05 exists?** (a) a "Ask for a price exception" form on the lead page now, which 05's proposal builder later fills in for you; (b) build only the queue and the extension type now, and add price exceptions with 05. **Recommend (a).** Staff quote prices by hand today, so it closes the "below tariff without approval" gap now, and 05 inherits a tested approval step. It adds about 2 days.
-10. **Can an approver change the terms (for example approve a different price)?** **Recommend: no.** Approve or decline with a note ("I'd accept 7,500"); the requester sends a new request. This keeps "who asked for what" and "who agreed to what" the same record.
-11. **Notifications before 06 sends email?** **Recommend:** in-app only. Super admins see a "Waiting for your approval (n)" tile on Home and a count in the navigation; requesters see outcomes on Home and the lead page. 06 adds email for new requests, decisions and the 09:00 digest.
-12. **Must an approver re-enter the authenticator code?** **Recommend: yes, for every approve and decline** (the same 10-minute fresh-code rule as inviting people). On a phone that means entering the code once per 10-minute session.
-13. **Can a staff user withdraw a request, and can someone other than the requester raise one?** **Recommend:** the requester (or a super admin) can withdraw a waiting request, with a reason. Any staff user may raise a request on any lead, not just its owner, because leads can be worked by a teammate; the queue shows both the requester and the lead owner.
+1. **Can a super admin approve their own request?** For example, Raja wants a lower price on a lead he owns.
+   - **Recommend: no.** The other super admin decides it, and the request waits if they are away.
+   - The alternative is "approved by self" with a reason. It is faster, but nobody checks it.
+2. **Rejecting an extension, and reasons on every decision.** The PRD asks for a reason when a price is approved or rejected (§4.3), but doesn't say so for extensions.
+   - **Recommend: every approve and every reject carries a reason**, for all types.
+   - A rejected extension leaves the lead flagged. The owner then closes it, or asks again with a new reason. There is no limit on asking again, and the history keeps every attempt.
+3. **What happens to a request nobody answers?** **Recommend:**
+   - It never approves itself and never expires.
+   - It shows how long it has been waiting. After 3 working days (the existing `escalation_working_days` setting), it is marked overdue in the queue and on Home.
+   - If the lead is won or lost while a request is waiting, the request closes as "no longer needed".
+4. **How long does an approved extension last?** **Recommend:**
+   - The requester proposes an end date up to 30 days ahead (the `close_or_extend_silent_days` setting). The approver approves it or rejects it.
+   - Until that date the lead isn't flagged, and unanswered attempts are counted again from the approval date.
+   - The lead still needs a next follow-up date.
+   - Extensions are unlimited, and the lead page shows how many the lead has had.
+5. **Who sees a request's status?** **Recommend:**
+   - All staff see requests and decisions on the lead's page. All staff can already see all leads.
+   - The queue page, and the approve and reject buttons, are for super admins only.
+   - The requester gets a "My requests" tile on Home.
+   - Super admins get a "Waiting for your approval (n)" tile and a count in the navigation.
+   - Landlords see nothing.
+6. **Must an approver re-enter the authenticator code?** **Recommend: yes, for every approve and every reject.** This is the same 10-minute rule as inviting people. On a phone it means entering the code once per 10 minutes.
+7. **Price exceptions and deposit changes before 05 exists?** The PRD ties a price approval to a proposal version (§4.3), and proposal versions only arrive with 05.
+   - (a) A stand-alone request on the lead page now, which 05 later replaces. It would need its own rules for when an approval stops counting, which goes against §4.3.
+   - (b) 04 builds the generic queue and record with lead extensions working end to end. The price-exception and deposit-change types are defined in the schema, and their commercial-effect display is built and tested with made-up data. 05 connects them to proposal versions.
+   - **Recommend (b).** It follows §4.3 exactly, keeps 04 at about 1.5 weeks, and 05 inherits a tested queue. Until 05, quotes made by hand stay outside the system, as they are today.
+8. **Notice period.** §4.3 names prices and deposits, but not notice. The tariff screen says notice "follows the tariff unless Sankar or Raja approve otherwise".
+   - Should a notice period shorter than the tariff's also need approval?
+   - **Recommend: yes, as part of 05's proposal approval**, so 04 only adds it as an allowed type. If you'd rather leave notice out of R1a, the tariff hint should be changed in 05.
+9. **Withdrawing a request, and who can raise one.** **Recommend:**
+   - The requester, or a super admin, can withdraw a waiting request, with a reason.
+   - Any staff user can request an extension on any open, flagged lead, not just the owner.
+   - The queue shows both the requester and the lead owner.
 
 ## Technical points for the architect (not decided here)
-- **Schema lock request** for 04 (moved from 00b on `main` by the orchestrator, with Sankar's OK).
-- **Table design:** one generic requests table with a type and per-type details, or one table per type; how decisions are stored (a separate append-only decisions table so status is worked out from events, per principle 2, versus a status column with a guard trigger); how a type is added later without a new queue.
-- **RLS:** a restrictive `aal2` policy and staff-only read policies on every new table, with helpers wrapped as `(select public.fn())` per migration `20261209000008`; no insert, update or delete grants to browsers; who may read the details (no landlord access).
-- **`lead_overview`:** how the flag takes an approved extension into account, and whether the view must be recreated in the same migration (`select l.*` debt); keep the leads list under 3 s on 2,000 leads (00b speed row).
-- **05 interface:** the one check 05 will call to ask "is this price approved for this lead today?", and how an exception links to a proposal line later.
-- **Concurrency:** two super admins deciding the same request at once; the first decision wins and the second sees "already decided".
-- **Hosted grants:** new tables get no `service_role` access by default since 00b; decide whether the e2e harness needs any, granted explicitly and covered by a DB check; update the parity reference and the DB check-count floor.
-- **Events:** which `business_events` types (for 06's digest and later reports) and what the audit reason text holds.
-
-## Open questions (non-functional)
-- PRD v1.2 wasn't reachable here. The orchestrator or Sankar should confirm PRD 4.3 / 6.2 / 6.3 / 7 don't already settle questions 2, 5, 6 or 7 differently.
+- **Schema lock** for 04. The orchestrator moves it from 00b on `main`, with Sankar's OK.
+- **Table design**, starting from the PRD's ApprovalRequest fields:
+  - how decisions are stored: as an append-only decisions table, so that status is worked out from events (principle 2), or as a status column with a guard trigger;
+  - how voiding works (`voided_at` when the target version changes);
+  - how a new type is added later;
+  - whether the commercial effect is stored or worked out.
+- **RLS:**
+  - a restrictive `aal2` policy on every new table;
+  - staff-only read policies, with helpers wrapped as `(select public.fn())` as in migration `20261209000008`;
+  - no browser insert, update or delete grants, and no landlord access.
+- **`lead_overview`:** how the flag takes an approved extension into account, and whether the view has to be recreated (`select l.*` debt). The leads list must stay under 3 s with 2,000 leads (00b's speed row).
+- **05 interface:** the one check that 05 calls ("is this version approved?"), the `approval_id` on the proposal row, and `PROPOSAL_APPROVED`.
+- **Concurrency:** if both super admins decide at once, the first decision wins, and the second person sees "already decided".
+- **Hosted grants:** since 00b, new tables get no `service_role` access. If the e2e harness needs access, grant it explicitly and cover it with a DB check. Update the parity reference and the DB check-count floor.
+- **Events:** which `business_events` types 04 adds (for example a lead extension requested or decided), and what the audit reason text holds.
