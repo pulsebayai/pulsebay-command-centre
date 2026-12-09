@@ -1249,3 +1249,80 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · Sankar OK: local-tooling docs update after merge · 2026-12-09
 - Sankar approved: after 00b merges, fold into the 12c docs PR on `main` the Ubuntu move: CLAUDE.md paths (`~/projects/pulsebay-command-centre`, not `~/Documents/...`), DB tests runnable locally (Postgres 16 in Docker; "this Mac has no Postgres" removed), architecture.md "Claude's workspace can't run Docker" corrected (still no Supabase hosted access or prod secrets here). Sankar merges that PR as usual.
 - Local tooling (no repo change): Sankar to run `sudo npx playwright install --with-deps chromium`; orchestrator to prove local `test:e2e` with the Supabase stack after D4.
+
+#### architect · D4 speed failure · 2026-12-09
+- Read: CLAUDE.md (product, architecture, roadmap); spec.md Decisions (schema lock), FR-6, FR-10, NFRs, Data model changes, Risks; plan.md Migrations, S8–S11, Risks R1, Proof of done, log from verifier 9c; evidence `D4-48261372947-attempt-1-summary.md`; D4 trace network summary (orchestrator's `net.py`); migrations 1 (`jwt_claims`, `is_aal2`, `my_role`, `is_staff`, policies), 3 (policy loop), 4 (`leads`, `lead_activities`, indexes, `setting_int`, `lead_overview`, policies); `tests/run.sh`, `tests/reset.sh`, `tests/shim.sql`, `tests/foundation.sql` (`_as`), `tests/leads.sql` head.
+- Method (local, nothing in the repo changed): a throwaway `postgres:16` container on 127.0.0.1:5434, built by `tests/reset.sh` (shim + 7 migrations + seed). Made-up data inserted as `postgres`: staff `e2e-staff@example.test`, owner `e2e-speed@example.test`, landlord `e2e-landlord@example.test`; 2,018 leads `E2E Speed Co NNNN` / `speed-N@example.test`, one `call`/`no_answer` activity each (D4's shape); `analyze`. Then `set role authenticated`, `request.jwt.claims` = aal2 staff, and the exact page query `select * from lead_overview order by next_followup asc nulls last, id asc offset N limit 1000`, plus a PostgREST-shaped `json_agg` form. Candidate fixes were tested inside rolled-back transactions. Container removed afterwards.
+- Measured (per page, local):
+  | Case | 2,018 leads / 2,018 activities | 5,999 leads / 17,946 activities |
+  |---|---|---|
+  | Today's policies, aal2 staff | 1,308–1,315 ms (EXPLAIN ANALYZE 1,521 ms) | 22,267–22,607 ms |
+  | Same query as `postgres` (RLS bypassed) | 47 ms | — |
+  | Fix A (helpers wrapped in `(select …)`) | 48–55 ms; PostgREST `json_agg` form 51–68 ms | 171 ms; `json_agg` form 186 ms |
+  - Dev comparison: D4's last page (18 rows, 19 KB) waited 2,334–2,617 ms with a ~270 ms round trip (`rpc/whoami`), so ~2.1–2.3 s of database time against 1.31 s locally. Dev's database is ~1.6–1.8× slower than this machine.
+- Root cause [Certain]: the hypothesis was partly right. The policy helpers are evaluated per row, but that direct cost is small. The damage is what they do to the planner:
+  - `is_aal2()` inlines to a jsonb comparison, and `is_staff()` inlines to that plus `my_role()`, which is `security definer` so it can't be inlined, and the planner can't estimate it.
+  - So the RLS filter on `leads` and on `lead_activities` is estimated at **rows=1** (actual 2,018).
+  - On that estimate the planner joins `leads` to the `act` CTE (GROUP BY over all of `lead_activities`) with a **nested loop that re-runs the aggregate once per lead**: "loops=2018" and "Rows Removed by Join Filter: 2,035,153". That accounts for ~1.36 s of the 1.52 s.
+  - The cost grows with leads × leads: 1.3 s at 2k rows, 22.5 s at 6k rows. Every page pays it, including the 18-row last page, because the sort sits above the join.
+  - Not material: the two correlated `unanswered_attempts` subqueries (~8 ms per page; index scans), `setting_int`/`today_ist` (all computed columns for 6k rows in ~5 ms), and the `act` CTE itself once it is hashed (~2 ms). Paging and `select=*` are not the database problem.
+- Proposed fix (Fix A; smallest; no view, table, grant or app change):
+  - One new migration, `supabase/migrations/<YYYYMMDD>000008_rls_policy_initplans.sql`, dated the day it is written (next free number; not the R1 `service_role_grants_fix` slug).
+  - Inside `begin; … commit;`, `alter policy` (keeps each policy's name, permissive/restrictive, command and roles; idempotent) on **all 38 `public` policies of the 19 RLS tables**, changing only the `using` expression:
+    - `require_aal2` on all 19 tables → `using ((select public.is_aal2()))`;
+    - `staff_read` (12 tables), `settings_read` and `business_events_read` → `using ((select public.is_staff()))`;
+    - `staff_invites_read` and `audit_events_read` → `using ((select public.is_super()))`;
+    - `staff_users_read` and `staff_user_locations_read` → `using ((select public.is_staff()) or user_id = (select auth.uid()))`;
+    - `locations_read` → `using ((select public.is_staff()) or public.can_see_location(id))` (`can_see_location` takes a column, so it stays per row).
+  - Semantics are identical:
+    - all four helpers are `stable` and read only the request's JWT GUC and a `staff_users` lookup, so one value per statement equals the per-row value;
+    - each helper is evaluated as an InitPlan, once per statement, and the planner then estimates correctly (Hash Join, HashAggregate run once);
+    - no function, grant, view or `lead_overview` column changes, so the `select l.*` rule is untouched.
+  - Covering every table, not just the lead path, means one rule everywhere and no mixed state.
+  - Re-run safety: on `run.sh`'s second pass, migrations 1/3/4 recreate the old policies, then `000008` re-wraps them.
+  - Checked locally:
+    - all 201 checks in `foundation.sql`, `settings.sql`, `leads.sql` and `grants.sql` pass with the scratch version of this migration applied (the manifest and run-twice lines make 203);
+    - the full migration set runs a second time without error;
+    - 38 of 38 policies show the `SELECT` form;
+    - spot checks: landlord reads 0 from `lead_overview` and `leads` and only its own `staff_users` row; aal1 reads 0.
+- Expected D4 after Fix A (estimate):
+  - Basis: dev's database time per page ≈ 80–120 ms; each 1 MB page ≈ 270 ms round trip + ~100 ms database + ~250 ms receive; the last page ≈ 0.4 s; three sequential pages ≈ 1.6–1.7 s; plus `whoami` (~0.3 s) and app start (~0.45 s from navigation start, from the trace gap).
+  - Projected median ≈ **2.3–2.6 s** for both rows: under 3 s, but with only ~0.4–0.7 s of headroom. The remaining time is network from the US runner, not the database.
+  - Further levers, not proposed now: each changes FR-10 or a hosted setting, so each needs its own decision.
+    - (1) select only the columns the list and Home use: about half the bytes, ~0.25 s per full page;
+    - (2) raise PostgREST "Max rows" in every environment and `LEADS_PAGE` to 2,500: one request instead of three, ~0.7 s;
+    - (3) [Uncertain] whether dev's API gateway compresses responses.
+  - The 3 s threshold stays as it is.
+- Scope recommendation: **inside 00b**, as a new step between S9d and S10.
+  - Why: AC-6 (and AC-4/5/6 together, D6) can't pass without it; 00b already holds the schema lock and the D4 setup; the change is one mechanical migration with test-first DB checks (~1 build day).
+  - A separate item would leave 00b unable to close.
+  - It needs Sankar to widen 00b's schema lock from "the single grants migration" to "plus `000008_rls_policy_initplans`". Spec Decisions "No other migration is allowed in 00b", plan line 2 and line 56, and the roadmap header text all change; the roadmap edit is the orchestrator's, on `main`.
+  - The size guardrail (parity row 2 by day 7) is unaffected.
+- Tests first (tester), to add to `tests/` (DB) when the plan is amended:
+  1. **Semantics characterization, green before and after:** a persona × table row-count matrix over all 19 RLS tables plus `lead_overview`, `current_tariffs` and `current_billing_models`. Personas: no claims, aal1 staff, aal2 super, aal2 staff, aal2 landlord (one location), aal2 disabled staff, aal2 sub not in `staff_users`. Expected counts come from the rules (super all; staff all but `staff_invites`/`audit_events`; landlord own `staff_users` row, own `staff_user_locations`, own `locations`, nothing else; aal1, unknown and disabled nothing). Also the write side: `authenticated` still has no insert/update/delete on any `public` table (already in `grants.sql`; restate if needed). Committed green on today's migrations, so it proves the change keeps them.
+  2. **Shape check, red first:** every policy on a `public` table calls `is_aal2`/`is_staff`/`is_super`/`is_landlord`/`auth.uid` only inside `( SELECT … )` (`pg_policies.qual` regex). Red today: 0 of 38. Green after: 38 of 38. It also guards future tables (04's approvals table).
+  3. **Plan check, red first:** in a rolled-back block, ~2,000 made-up leads with one activity each (`@example.test`), then as aal2 staff `explain (analyze, format json)` the FR-10 page query. Assert no plan node over `lead_activities` runs more than once (loops = 1 for the `act` aggregate). Red today: loops = 2,018. Optional loose time bound (e.g. < 500 ms: today ~1.3 s, after ~50 ms on this machine); the tester decides whether a timing bound is stable on CI. Made-up data only.
+  - The hosted proof is D4 attempt 2 on dev (both speed rows < 3,000 ms), then D6.
+- Plan steps to add (planner, after Sankar's decision):
+  - **9e tester** — tests 1–3 above (`test:`), with the local `test:db` run.
+  - **9f verifier** — red check: 1 green, 2 and 3 red for the stated reasons.
+  - **9g builder** — the migration exactly as above (`feat:` or `fix:`).
+  - **9h verifier** — green check: `test:db` ≥ 206 (203 + the new checks), run-twice line, full PR CI green.
+  - **9i reviewer** — security review of the policy diff.
+  - **9j Sankar** — `supabase db push --remote` to dev, with the R1-style stop-on-error rule; `migration list --remote` shows `000008` on both sides.
+  - **9k Sankar** — D4 attempt 2. The verifier records both medians, and the three parity rows must read `8 of 8 migrations` and zero differences.
+  - Knock-on text changes:
+    - S10 P1 row 1 `7 of 8` → `8 of 9 migrations`, and its "Must not change" diff allows `000008`;
+    - S11a/D6 and Proof of done AC-4 `7 of 7` → `8 of 8`;
+    - spec Data model changes, Existing code affected and the FR-4 example detail;
+    - `tests/tools/regression-summary.test.mjs` uses `7 of 7` only as fixture text (no change needed).
+  - Architecture (after merge, on `main`, with Sankar's OK; I'll draft it under the spec's "Proposed architecture changes" once he decides):
+    - a rule: "RLS policies call helper functions as `(select public.fn())` so they run once per statement; only column-taking helpers such as `can_see_location(id)` run per row";
+    - a Known-debt row for `lead_overview`'s O(n) full sort per page (fine to ~10k leads at ~0.2–0.3 s; keyset paging if it grows);
+    - a decision-log line.
+- State: blocked (needs Sankar's decision)
+- Assumptions / open issues: [Certain] measured numbers and plans above (Postgres 16.16; dev is Postgres 17, where InitPlans and pseudoconstant gating behave the same [Likely]). [Likely] the projected 2.3–2.6 s on D4 attempt 2; the D4 runs themselves varied by about ±0.3 s. [Uncertain] response compression on dev. No repo file changed except this log entry.
+- Next: Sankar decides:
+  - (a) widen 00b's schema lock to the new policy migration and fix it inside 00b (recommended), or move it to its own item before 04;
+  - (b) fix the database only and re-measure, adding lever (1) or (2) only if D4 attempt 2 has a median ≥ 2,500 ms on either row (recommended), or add one of those levers now for more headroom.
+  - Then planner amends spec and plan; tester 9e.
