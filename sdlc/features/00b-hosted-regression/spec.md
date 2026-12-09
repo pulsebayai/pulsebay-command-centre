@@ -17,6 +17,12 @@ Intent: ./intent.md · Status: approved (Sankar, Stage 2 gate, 2026-12-08, with 
 - **Evidence after a re-run (architect, 2026-12-08, under Sankar's technical pre-approval; 5b blocker):** "Re-run all jobs" deletes earlier attempts' artifacts, so FR-3 N2c no longer promises to keep them. No workflow or test change: per-attempt names stay; earlier attempts are evidenced by their job logs (90 days) and by summary copies committed to `evidence/` before any re-run; failed runs are re-run with `--failed`. AC-2's wording on the 30-day artifact is clarified to match (an evidence detail, not a functional change). Two false sentences (README, a `regression.yml` comment) are corrected in plan 5d.
 - **Schema lock:** held by 00b for exactly two migrations: the grants migration `20261208000007_service_role_grants.sql` (roadmap PR #11) and, from 2026-12-09 (Sankar's D4 speed decision), the RLS policy migration `20261209000008_rls_policy_initplans.sql` (FR-11). No other migration is allowed in 00b. The roadmap's lock wording ("service_role grants migration") is widened by the orchestrator in the 12c docs PR on `main`.
 - **D4 speed fix (Sankar, 2026-12-09; after D4 attempt 1, run 48261372947, failed both speed rows).** (1) The RLS policy InitPlan problem is fixed inside 00b with the second migration, FR-11 (AC-9). (2) Database fix only; then D4 attempt 2 re-measures. A second improvement (fewer columns in the leads query, or one larger request through a higher PostgREST Max rows) is added **only if either speed row's median is ≥ 2,500 ms** on D4 attempt 2; it would be an app or hosted-setting change, never another migration. The 3 s threshold is unchanged.
+- **D4 second improvement (Sankar, 2026-12-09; after D4 attempt 2, run 48327420852: both rows passed, but at 2,784 / 2,563 ms, ≥ 2,500).** Sankar took the architect's recommendation: **parallel page batches of three, plus the 18 list columns**, both in `useLeads` (FR-10 as amended; AC-10).
+  - App only: no migration, no hosted setting, Max rows stays at 1,000.
+  - Home keeps reading the full list through the shared `["leads"]` query (option a2, "Home reads only my open leads", declined), so Home's speed row still reads every lead.
+  - Rejected: a larger request through a higher Max rows (silent truncation in any environment left at 1,000), and fewer columns on their own (too little headroom).
+  - The 3 s threshold and the GitHub-hosted runner are unchanged.
+  - D4 attempt 3 is a new dispatch by the orchestrator (Sankar's OK, 2026-12-09, for Claude to start dev regression runs).
 - **D3 parity drift (architect, 2026-12-09; owner steps await Sankar).** D3 (run 48226846456) found real drift on dev, not a comparator or manifest defect: dev's `audit_row()`, `apply_staff_invite(uuid, text)` and `check_authenticator_reset(uuid)` are byte for byte the bodies in `20261128000001_foundation.sql` (md5 of each `$$` body matches dev's hash exactly), so none of `20261128000002_audit_actor_and_reset_reason.sql`'s effects are on dev although its version is recorded. Separately, dev carries the platform's "auto-enable RLS" function `public.rls_auto_enable()`, which no migration creates. Fix: **no new migration** (the files are right; dev is wrong). FR-9 step 7 re-runs `20261128000002` on dev through `migration repair --status reverted` then `db push --remote --include-all` (E1); FR-9 step 8 drops `rls_auto_enable` and its event trigger on dev (E2, recommended) instead of teaching parity to ignore it (an allowlist, which needs Sankar's explicit OK). Both are Sankar's owner steps on dev only.
 
 ## User stories & acceptance criteria
@@ -74,6 +80,34 @@ Stories: as Sankar, I want hosted dev checked every night against `main`, so tha
 - **Plan (red first).** Given about 2,000 made-up leads with one activity each (inside a rolled-back block), when an aal2 staff persona runs FR-10's first page query on `lead_overview` under `explain (analyze, format json)`, then the `act` aggregate over `lead_activities` runs exactly once (actual loops = 1). Today it runs once per lead (loops ≈ 2,000).
 - **No regression.** Every existing DB check still passes, `ok  every migration ran a second time without error` still prints, and `tests/grants.sql` is unchanged and green (FR-11 changes no privilege).
 - **Hosted.** Given Sankar has pushed the migration to dev, D4 attempt 2 (a new dispatch) passes both speed rows (median < 3,000 ms) and parity row 1 reads `8 of 8 migrations` with rows 2 and 3 at 0 differences. The medians decide the follow-up rule (Decisions, D4 speed fix: ≥ 2,500 ms on either row → one further improvement).
+
+**AC-10 Leads list reads 18 columns in parallel batches (FR-10 as amended 2026-12-09; Sankar's second speed improvement; serves intent metric 6).**
+- **Columns (red first).** Given more than 0 leads, every `lead_overview` list request from `useLeads` carries `select=` exactly the FR-10 column list: 18 names, in that order, comma-separated, no spaces. `useLead` (the lead page) still sends `select=*`.
+- **Batches (red first).**
+  - `useLeads` sends list pages three at a time (offsets 3b × 1,000, then +1,000, then +2,000); at most 3 requests are in flight.
+  - The next batch starts only after every page of the current batch has answered, and only if all three were full (1,000 rows).
+  - Exact request counts:
+
+    | Leads | Requests |
+    |---|---|
+    | 0 | 3 (offsets 0, 1000, 2000) |
+    | 999 | 3 |
+    | 2,000 | 3 |
+    | 2,014 | 3 |
+    | 3,000 | 6 (second batch 3000, 4000, 5000) |
+    | 3,001 | 6 |
+- **Same result as before (green before and after, apart from the column projection).**
+  - The rows come back in `next_followup` ascending, nulls last, then `id` order, each id once (the 2,014-row case with 300 ties and 14 nulls).
+  - Rows after the first short page in offset order are ignored.
+  - A lead moved between two page requests appears once (first occurrence kept).
+  - The query key stays `["leads"]`.
+  - No request carries `Prefer: count=…`.
+- **Errors.** If any page of a batch fails, the query rejects with the error message of the failing page with the lowest offset. It doesn't return partial rows, and it starts no later batch.
+- **No false truncation (FR-6).** The hosted speed check sums a load's list pages in offset order, up to and including the first short page. It waits until every page at a lower offset has answered, so a short page that arrives before a full one can't fail the row as "list truncated".
+- **Hosted (D4 attempt 3, a new dispatch by the orchestrator on the final 9n code).** Both speed rows pass, each median < 3,000 ms on 2,000+ rows. Every other suite row and all hosted rows pass, and parity row 1 reads `8 of 8 migrations`.
+  - Expected (estimate, not a gate): about 1.4–1.6 s for the leads list and 1.2–1.4 s for Home.
+  - A median from 2,500 to 2,999 ms passes, and is logged for the architect as a non-blocking finding; no further improvement goes into 00b without Sankar.
+  - A median ≥ 3,000 ms stops the step: `Blocked - needs architect`.
 
 ## Functional requirements
 
@@ -296,6 +330,18 @@ None needs a Management API token. Each test title is the summary row name. Anon
 - Two tests, **"Speed: leads list under 3 s"** (`/leads`) and **"Speed: Home under 3 s"** (`/`). Each does 3 loads, each in a new page, with no clock install.
 - **Order within each load (settles tester question 5):**
   1. **Completeness first.** Before waiting for the ready condition, await the `rest/v1/lead_overview` list response(s) of that load (with FR-10 paging, every page up to and including the short page), assert each is HTTP 200, and sum their rows. The sum must equal the service count of all leads; if not, the test fails at once with `list truncated: <n> of <m> rows`. A truncated list therefore fails as "list truncated", never as a ready-condition timeout.
+     - **Pages in offset order, not arrival order (amended 2026-12-09, AC-10; tester, `collectList` in `hosted/speed.spec.ts` and a pure helper in `helpers/speed.ts`).** With FR-10's parallel batches, a short page can answer before a full one, so "the first short response to arrive" no longer marks the end of the load. The listener records each list request when it is sent (Playwright `request` event: GET, path ends `/rest/v1/lead_overview`, no `id` parameter) and keys its response by the `offset` parameter (a missing `offset` counts as 0).
+     - The load's list is **settled** when one of these holds:
+       - (a) there is a response at some offset k that is an error (status ≠ 200) or short (< 1,000 rows), and every page sent at an offset below k has answered;
+       - (b) the existing in-page "settled" fallback fires (`__speedSettled`), as today.
+     - At that point, the pages counted are those at offsets 0, 1000, … up to and including the first error or short page in offset order. Pages above it are ignored: the app ignores them too, and they normally hold 0 rows. Completeness passes only if every counted page is HTTP 200, the counted offsets are consecutive from 0 with no gap, and their rows sum to the service count. Otherwise the row fails with `list truncated: <n> of <m> rows` (n = rows summed over the counted pages, or over the consecutive answered pages from 0 under (b)).
+     - Pure helper contract, for guard cases in `guards/speed.spec.ts`; the tester names it. It takes `{offset, status, rows}[]` in arrival order plus the offsets sent, and returns `settled` and, once settled, `{pass, rows, message}`. Cases:
+       - offsets 2000 (18 rows) then 0 (1,000) then 1000 (1,000), all sent → not settled after the first two, settled and passing with 2,018 after the third;
+       - 0 (1,000), 1000 (18), 2000 (0) → passes with 1,018, the empty page above the short one ignored;
+       - 0 (1,000), 1000 (500, status 500) → settled, fails;
+       - 1000 (1,000) and 2000 (18) answered but 0 never answered → not settled;
+       - exactly 2,000 leads: 0 (1,000), 1000 (1,000), 2000 (0) → passes with 2,000;
+       - the existing `list truncated: 1000 of 2014 rows` message is unchanged.
   2. **Then the timer:** in the page, `performance.now()` at the first animation frame where the ready condition holds (`page.waitForFunction(…, { polling: "raf" })`), which is milliseconds from navigation start. Ready for `/leads`: the "All open (<N>)" control shows N = the service count of open leads. Ready for Home: the overdue, today and flagged counts show digits (not "–"). Waiting on the responses first does not change the measurement, because the timer is read inside the page from navigation start.
 - Pass: median of the 3 loads < 3,000 ms (strictly). Detail annotation, **times in load order, not sorted** (settles tester question 4): `median 1,840 ms (1,790 / 2,100 / 1,840); 2,014 rows`.
 - Measured from a GitHub-hosted runner, so network latency to dev's region is included (pessimistic for users in India; see Risks).
@@ -386,13 +432,43 @@ None needs a Management API token. Each test title is the summary row name. Anon
    - **Alternative (E2b, needs Sankar's explicit OK: an allowlist):** keep it and have the tester classify `rls_auto_enable` as a platform object (manifest or comparator, by exact name and body hash), reported like `platform-default` lines and never failing a row. Not recommended: it exempts a `security definer` function in the API schema from the drift check, and staging and prod would need the same exemption.
 
 ### FR-10 Leads list paging (builder; D2 = a; settles tester question 9)
-File: `web/src/staff/leads/data.ts`, `useLeads` only. Characterization test first (tester, `web/src/staff/leads/data.test.ts`), then the paging case red, then this change.
+Files: `web/src/staff/leads/data.ts` (`useLeads`, the new `LeadRow` type and two constants), plus prop types only in `LeadsPage.tsx` and `Home.tsx` (amended 2026-12-09, AC-10). Tests first (tester, `web/src/staff/leads/data.test.ts`), then this change. The original sequential version (D2 = a) shipped in S8. The 2026-12-09 amendment (Sankar's second speed improvement) changes the select list and the request schedule only; order, de-duplication, errors and the stop rule keep their meaning.
 - **Method: offset paging with a unique tie-break**, which the tester's fake PostgREST supports. Each page is
-  `supabase.from("lead_overview").select("*").order("next_followup", { ascending: true, nullsFirst: false }).order("id", { ascending: true }).range(from, from + LEADS_PAGE - 1)`,
-  which supabase-js sends as `order=next_followup.asc.nullslast,id.asc&offset=<from>&limit=<LEADS_PAGE>`. `id` (uuid primary key of `leads`) is the unique tie-break, so the order is total and pages neither overlap nor skip. Keyset paging is not used (the fake would need `gt` filters).
-- `LEADS_PAGE = 1000` (a module constant, equal to PostgREST's default max rows). Pages are fetched **one after another**, from 0, and the loop stops after the first page that returns fewer than `LEADS_PAGE` rows (including 0). No `count=exact` request (it would scan the view twice).
-- Any page's error rejects the query with that error's message, as `must()` does today. Rows are concatenated in page order and de-duplicated by `id`, keeping the first occurrence (a lead whose `next_followup` changes between two page requests could otherwise appear twice in one load).
-- Unchanged: query key `["leads"]` (Home and the leads page share the cache), `select("*")`, the return type `Lead[]`, `useLead`, `useActivities` and every other hook. No screen, copy or flow changes; Home needs no change.
+  `supabase.from("lead_overview").select(LEADS_COLUMNS).order("next_followup", { ascending: true, nullsFirst: false }).order("id", { ascending: true }).range(from, from + LEADS_PAGE - 1)`,
+  which supabase-js sends as `select=<LEADS_COLUMNS>&order=next_followup.asc.nullslast,id.asc&offset=<from>&limit=<LEADS_PAGE>`. `id` (uuid primary key of `leads`) is the unique tie-break, so the order is total and pages neither overlap nor skip. Keyset paging is not used (the fake would need `gt` filters).
+- **Columns (exact, in this order; a module constant `LEADS_COLUMNS`, one comma-separated string, no spaces):**
+  `id,ref,kind,contact_name,company,mobile,whatsapp,email,aggregator_ref,source,owner_id,owner_name,stage,next_followup,closed_at,is_open,followup_state,close_or_extend`
+  - These are exactly what the leads list renders, filters, searches and sorts on, and what Home counts. Home uses `owner_id`, `is_open`, `followup_state` and `close_or_extend`. `FollowupDate` uses `is_open`, `followup_state` and `next_followup`.
+  - New exported type `LeadRow = Pick<Lead, <the same 18 keys>>`. `useLeads` returns `LeadRow[]`. Typecheck then refuses any list or Home code that reads a column outside the 18; the builder must not widen the type or cast around it.
+  - Adding a column to the list later means adding it to `LEADS_COLUMNS`, `LeadRow` and the test's exact list together.
+- **Schedule: batches of three, in parallel.**
+  - `LEADS_PAGE = 1000` (a module constant, equal to PostgREST's default max rows); `LEADS_BATCH = 3` (a module constant).
+  - For batch b = 0, 1, 2, …, send the pages at offsets `(3b)·1000`, `(3b+1)·1000` and `(3b+2)·1000` together, so at most 3 requests are in flight.
+  - Wait until all three have answered (settled, not first-to-fail).
+  - Then walk them **in offset order**:
+    - if a page is an error, reject the query with that page's PostgREST error message, as `must()` does. This is the lowest-offset failing page: an error at a higher offset is not reported when a lower page also failed. No rows are returned and no later batch is sent;
+    - otherwise append its rows;
+    - if it has fewer than `LEADS_PAGE` rows (including 0), **stop**: ignore every later page of this batch, whatever it holds, and send no further batch.
+  - If all three pages were full, send batch b + 1.
+  - Exact request counts this implies: 0, 999, 2,000 or 2,014 leads → 3 requests; 3,000 or 3,001 leads → 6.
+  - Pseudo-code, for the builder (shape, not literal code):
+    ```
+    for (let b = 0; ; b++) {
+      const offs = [0, 1, 2].map(i => (b * LEADS_BATCH + i) * LEADS_PAGE);
+      const res = await Promise.allSettled(offs.map(fetchPage));   // fetchPage = the query above with .range(o, o + LEADS_PAGE - 1)
+      for (const r of res) {                                        // offset order
+        if (r.status === "rejected") throw r.reason;                // lowest-offset error wins
+        rows.push(...r.value);
+        if (r.value.length < LEADS_PAGE) return dedupe(rows);
+      }
+    }
+    ```
+    `fetchPage` rejects through `must()` with the PostgREST error message, as today.
+  - No `count=exact` request and no `Prefer: count=…` header.
+- Rows are concatenated in page order and de-duplicated by `id`, keeping the first occurrence (a lead whose `next_followup` changes between two page requests could otherwise appear twice in one load).
+- Unchanged: query key `["leads"]` (Home and the leads page share the cache, and Home still reads every lead: option a2 declined), `useLead` (still `select("*")`: the lead page reads every column), `useActivities` and every other hook. No screen, copy or flow changes.
+- **Prop types (builder):** `FollowupDate` in `LeadsPage.tsx` takes `{ lead: LeadRow }`. `LeadDetail` passes a full `Lead`, which is assignable to `LeadRow`. Any `Lead` annotation on list rows in `LeadsPage.tsx` becomes `LeadRow`. `Home.tsx` needs a change only if typecheck asks for one (it uses inferred types today).
+- **Server cost:** each request still sorts the whole view (offset paging). At 2,018 leads that is ~50 ms locally per request, three at a time. Below 2,000 leads, a load makes up to two extra requests that return `[]`.
 - **Invariant:** each environment's PostgREST "Max rows" must be at least 1,000 (the default on hosted and local; `config.toml` sets none). A lower value would end the loop early; the nightly completeness check (FR-6) is what catches that on dev. Raising Max rows above 1,000 is harmless.
 - **Accepted limit:** a lead created or re-dated while the pages load may be missed for that one load; the next refetch shows it.
 
@@ -480,13 +556,18 @@ commit;
 - **Privacy:** made-up data only; `@example.test` for every fixture, including `e2e-speed` and the `speed-NNNN` lead emails; the only real address is the Pulsebay alias, which receives a sign-in code and nothing else; no mobiles in speed data.
 - **Reliability:** `retries: 0`; one lane per target; hosted verifications per run stay about 15–20 (FR-5 adds none; `/otp` counts against the email limit, not verifications).
 - **Accessibility / UX:** none (no user-facing change).
-- **Performance (FR-11, NFR-02):** each `lead_overview` page costs O(leads) database time, not O(leads²): the `act` aggregate runs once per statement. Local measure at 2,018 leads: ~50 ms per page (was ~1.3 s); at 6,000 leads ~170 ms (was ~22 s). Expected on dev (estimate, D4 attempt 2): median 2.3–2.6 s for both speed rows, most of it network from the US runner.
+- **Performance (FR-11, NFR-02):** each `lead_overview` page costs O(leads) database time, not O(leads²): the `act` aggregate runs once per statement. Local measure at 2,018 leads: ~50 ms per page (was ~1.3 s); at 6,000 leads ~170 ms (was ~22 s). Expected on dev (estimate, D4 attempt 2): median 2.3–2.6 s for both speed rows, most of it network from the US runner. **Measured on D4 attempt 2:** 2,784 ms (leads list) and 2,563 ms (Home).
+- **Performance (FR-10 as amended, AC-10):**
+  - What D4 attempt 2 showed: the remaining time was three sequential requests, each with a ~270 ms round trip from the US runner to Mumbai, plus ~0.45 s of transfer per full 1,000-row page (dev already gzips: 87 KB on the wire per page).
+  - The 18 columns cut each page from ~1,060 KB to ~440 KB unpacked (an estimated 40–50% fewer bytes on the wire) and cut server time ~15–25%. Parallel batches turn three waits into one.
+  - Expected on dev (estimate, D4 attempt 3): about 1.4–1.6 s for the leads list and 1.2–1.4 s for Home.
+  - Real leads carry notes and other text that speed data doesn't, so the saving from fewer columns is larger in production than in this test.
 
 ## Data model changes
 Needs the schema lock (held by 00b for two migrations, FR-1 and FR-11; widened 2026-12-09).
 - **`20261208000007_service_role_grants.sql`** (FR-1): privileges only. No tables, columns, RLS or policies change, and no data.
 - **`20261209000008_rls_policy_initplans.sql`** (FR-11): RLS policy expressions only. The 38 `public` policies keep their names, tables, commands, permissive/restrictive flags and roles; only `USING` changes (helpers wrapped as `(select …)`). Who sees which row is unchanged. No tables, columns, functions, grants, views or data change; `lead_overview` is not recreated.
-- **No other migration.** D1 = B, so `20261208000008_parity_manifest.sql` (option A) is rejected and must not be written. The `parity_reader` role is created by hand on dev (FR-9 step 4), outside the migrations. A second speed improvement after D4 attempt 2 (Decisions) is an app or hosted-setting change, not a migration.
+- **No other migration.** D1 = B, so `20261208000008_parity_manifest.sql` (option A) is rejected and must not be written. The `parity_reader` role is created by hand on dev (FR-9 step 4), outside the migrations. A second speed improvement after D4 attempt 2 (Decisions) is an app or hosted-setting change, not a migration. The chosen one (FR-10 as amended, AC-10) is app-only: no migration and no hosted setting.
 - No change to `lead_overview`, so it is not recreated.
 - **D3 drift (2026-12-09): still no new migration.** Dev is brought back to the files by re-running the existing `20261128000002` (FR-9 step 7) and dropping a platform object (FR-9 step 8). A follow-up migration re-creating the three functions was considered and not chosen: it would be a permanent no-op everywhere except dev and would need the schema-lock text widened on `main`. If Sankar prefers it anyway, it is `<date>000009_reapply_audit_actor_and_reset_reason.sql` (the `000008` number now belongs to FR-11): a two-line header comment, then lines 5–66 of `20261128000002_audit_actor_and_reset_reason.sql` byte for byte (`begin;` … `commit;`), so every body hash matches the reference.
 
@@ -508,13 +589,16 @@ Needs the schema lock (held by 00b for two migrations, FR-1 and FR-11; widened 2
 | `.github/workflows/regression.yml` | FR-7 | builder | `repo-config.test.mjs` (checkout credentials); dispatch runs |
 | `scripts/regression-summary.mjs`, `tests/tools/regression-summary.test.mjs` | FR-8 | builder / tester | tool tests |
 | `README.md` (setup and regression sections: FR-9, nightly, failure emails, `parity_reader`) | mod | builder | `repo-config.test.mjs` reads README |
-| `web/src/staff/leads/data.ts` | `useLeads` pages through `lead_overview` (FR-10; D2 = a) | builder | none today: `data.test.ts` characterization first (tester) |
+| `web/src/staff/leads/data.ts` | `useLeads` pages through `lead_overview` (FR-10; D2 = a). Amended 2026-12-09 (AC-10): `LEADS_COLUMNS` (the 18 columns), `LEADS_BATCH = 3`, parallel batches, new exported type `LeadRow`, `useLeads` returns `LeadRow[]`. `useLead` keeps `select("*")` (the lead page reads every column) | builder | `data.test.ts` (characterization, FR-10 cases); AC-10 cases red first (tester) |
+| `web/src/staff/leads/LeadsPage.tsx` | prop type only (AC-10): `FollowupDate` takes `LeadRow`; list rows typed `LeadRow`. No markup, copy or behaviour change | builder | e2e leads journeys; typecheck |
+| `web/src/staff/pages/Home.tsx` | none expected (inferred types); a `LeadRow` annotation only if typecheck asks | builder | e2e Home; typecheck |
+| `web/e2e/hosted/speed.spec.ts` (`collectList`), `web/e2e/helpers/speed.ts` (offset-order completeness helper), `web/e2e/guards/speed.spec.ts` (its cases) | FR-6 amendment (AC-10): pages summed in offset order | tester | `guards` cases; D4 attempt 3 |
 | `.claude/hooks/*`, `ci.yml`, `supabase/config.toml`, `seed.sql` | none | — | — |
 
 **Hook (item 7): no change.** `allowed-supabase-refs` already holds dev, and staging is 00c's. The gate only sees Claude's Bash commands; CI is not hooked. Sankar runs `db push`, `migration repair` and the SQL himself. If Claude ever needed `psql` to the dev pooler, R9 already allows the dev ref (it doesn't need to: no Supabase access from the workspace).
 
 ## Backward compatibility & data migration
-- **Users:** none affected; no screen, copy or flow changes (FR-10: the leads list and Home count every lead past 1,000 instead of silently stopping, and nothing else changes).
+- **Users:** none affected; no screen, copy or flow changes (FR-10: the leads list and Home count every lead past 1,000 instead of silently stopping, and nothing else changes). The AC-10 amendment changes only how the list is fetched (18 columns, three pages at a time), so the lists appear sooner; the lead page still loads every field.
 - **The app:** never uses the service key. The `admin` function is unaffected (FR-1).
 - **Hosted:** dev gets the two migrations (by Sankar; FR-11 after its review, before D4 attempt 2), about 2,000 tagged leads with 2,000 activities, the `e2e-speed` fixture, the `regression@pulsebay.in` account and, with D1 = B, the `parity_reader` role. Staging and prod get the same migrations when they exist (intent decision 2). Prod's `service_role` gains the FR-1 table access and loses its platform defaults. FR-11 changes no visible row for any user; lists are faster.
 - **Developers:** `supabase start` locally gives `service_role` only the FR-1 grants; any local script that reads other tables with the service key must use an RPC or a new grant migration. `tests/run.sh` gains `grants.sql`.
@@ -528,7 +612,7 @@ Needs the schema lock (held by 00b for two migrations, FR-1 and FR-11; widened 2
 - **Fixture users:** the four from 00a, plus `e2e-speed@example.test` (D6).
 - **Workflow:** `regression.yml` inputs `target`, `prove_failure_email`; schedule `30 20 * * *`; concurrency `regression-dev`; artifacts `regression-evidence-dev` and `regression-evidence-dev-attempt-<n>`.
 - **Secrets:** `DEV_SUPABASE_URL`, `DEV_SUPABASE_ANON_KEY`, `DEV_SUPABASE_SERVICE_ROLE_KEY` (existing); `DEV_PARITY_DB_URL` (new, D1 = B).
-- **`useLeads`:** same signature, query key and return type; internally pages per FR-10 (`order=next_followup.asc.nullslast,id.asc`, `offset`/`limit`, page size 1,000).
+- **`useLeads`:** same signature and query key `["leads"]`; internally pages per FR-10 (`select=<LEADS_COLUMNS>`, `order=next_followup.asc.nullslast,id.asc`, `offset`/`limit`, page size 1,000, batches of 3 in parallel). **Return type changes (AC-10) from `Lead[]` to `LeadRow[]`** (`Pick<Lead, …18 keys>`, exported from `data.ts`); its only users are `LeadsPage.tsx` and `Home.tsx`. `useLead` is unchanged (`Lead`, `select=*`).
 - **Summary CLI:** `--hosted-row "<name>"` (repeatable). The 11 row names in FR-8 are a fixed interface.
 - **Parity line format** (FR-4): a fixed interface between `manifest.sql` and the comparator.
 
@@ -556,6 +640,7 @@ Every AC has a test or a named CI run as its evidence. No existing check in `tes
 | 7 Nightly, failure email | `tests/hooks/repo-config.test.mjs` (new `regression.yml` cases); `prove_failure_email` dispatch; 3 scheduled runs after merge | static + CI-run evidence | config cases: yes | n/a | Config cases red today: no `schedule`, concurrency group is `regression-${{ inputs.target }}`, no `prove_failure_email`, `timeout-minutes: 20`. |
 | 8 No regressions | all existing suites; `tests/tools/db-junit.test.mjs`; `tests/tools/regression-summary.test.mjs` (FR-8); fixtures before/after + new end-of-run re-hash; verifier diff checks | unit + DB + e2e + CI-run evidence | yes | smoke only | FR-8 summary cases red until `--hosted-row` exists. End-of-run re-hash: pure comparison case red until written. |
 | 9 RLS InitPlans (FR-11; drafted by the architect 2026-12-09, confirmed and adjusted by the tester in S9e) | `tests/rls.sql` (new; after `tests/grants.sql` in `tests/run.sh`; one transaction ending in `rollback`, `ON_ERROR_ROLLBACK on`, every `set role` with its own `reset role`, made-up `@example.test` personas and data only); `MIN_CHECKS` re-capture (9h); Sankar's dev push; D4 attempt 2 | DB + CI-run evidence | yes | no; SQL never runs against hosted | **Check 1, green before** FR-11 (characterization) and unchanged after: 156 `ok` lines = 1 non-vacuity line (all 22 relations hold rows; the landlord and the disabled staff member each own a `staff_user_locations` row) + 154 persona × relation lines (`ok  who sees what: <persona> sees <every row / no row / only its own rows / only its linked rows> in <relation>`; expected counts from the rules, counted as `postgres`) + `ok  public holds exactly the 38 policies of FR-11 (name, table, command, kind, roles; no WITH CHECK)`. The disabled staff persona expects its own `staff_users` and `staff_user_locations` rows (FR-11 item 1; plan 9e's "disabled nothing" is the shorthand). Negative control (local, 2026-12-09): `alter policy staff_read on public.leads using (true)` in a throwaway migration → `FAIL: who sees what: aal2 landlord; leads: expected 0 (no row), got 3` (also the disabled and no-staff-account rows); in a full `run.sh` `leads.sql:97` stops first, so the control runs `rls.sql` with `ON_ERROR_STOP=0`. **Check 2, red:** `FAIL: every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 0 of 38 (bare: aggregators.require_aal2, … tariffs.staff_read)` (all 38 named, sorted); `run.sh` stops here. **Check 3, red** (seen with `ON_ERROR_STOP=0`): the fixture tops `leads` up to exactly 2,018 (one `call`/`no_answer` activity per made-up lead), then `ok  lead page plan: aal2 staff reads a full first page of 1000 out of 2018 leads` (guards against a vacuous 0-row plan) and `FAIL: lead page plan: the act aggregate over lead_activities runs once per statement (Actual Loops = 1) (got 1 act aggregate node(s), loops: 2018; leads: 2018)`. No time bound (plan shape only). **After FR-11** (spec block applied in a scratch copy): checks 2 and 3 `ok` (`38 of 38`, loops 1), check 1's 156 lines byte-identical, 362 `ok` in all (203 + 159; the 9h floor), `ok  every migration ran a second time without error` still prints, `tests/grants.sql` unchanged. Hosted: D4 attempt 2 both speed rows < 3,000 ms, parity row 1 `8 of 8 migrations`. |
+| 10 Leads list: 18 columns, parallel batches (FR-10 as amended, FR-6 amendment; drafted by the architect 2026-12-09, the tester confirms or adjusts in 9l) | `web/src/staff/leads/data.test.ts` (fake PostgREST: already projects a column `select`, records in-flight counts and headers); `web/e2e/helpers/speed.ts` offset-order helper via `web/e2e/guards/speed.spec.ts`; `web/e2e/hosted/speed.spec.ts` `collectList`; D4 attempt 3 | unit + hosted + CI-run evidence | yes | no (writes on first run) | **Red today** (on S8's `data.ts`), each `data.test.ts` case named in "AC-10 in detail": the 18-column `select` (got `*`); 999 rows and 0 rows → 3 requests (got 1); 3,000 rows → 6 requests (got 4); at most 3 in flight and the batch rule (got 1 in flight); the lowest-offset-error case; `LeadRow` type check if the tester adds a compile-time case. **Green before and after** (no expected value edited): 2,014 rows with ties and nulls in order, each id once; 2,000 rows → 3 requests, the third `[]`; `order=` and `limit=1000` on every request; no `Prefer: count`; first occurrence kept for a moved lead; query key `["leads"]`; an error on the second page rejects with that message. **Helper guard cases** red until the offset-order helper exists. Hosted: D4 attempt 3, both speed rows < 3,000 ms. |
 
 ### AC-1 in detail: grants
 **Shim (FR-2).** Exactly FR-2's lines, appended after the existing ones: `bypassrls` and schema usage for `service_role`; the tables default (`truncate, references, trigger` to the three API roles); `maintain` inside the `server_version_num >= 170000` block, so it is added only on Postgres 17 or later; and `revoke execute on functions from public`. No sequence or function grant lines. The commit body quotes dev's three `defaclrole = postgres` rows from `dev-fr9-step1.md` query 2. `supabase_admin`'s rows are not copied. The shim also gains the empty `supabase_migrations.schema_migrations` table for the manifest line (AC-4). `reset.sh` strips only `create role` lines, so these run.
@@ -726,6 +811,28 @@ New cases in `tests/hooks/repo-config.test.mjs`, reusing its step-block parser:
 9. **D2 (a) paging interface:** the unit test's fake PostgREST supports offset/limit and `Range` paging with a unique tie-break. If the builder needs keyset paging, the fake is extended first.
    - **Settled (architect, 2026-12-08):** offset paging, FR-10: `order=next_followup.asc.nullslast,id.asc`, `offset`/`limit` via supabase-js `.range()`, page size 1,000, sequential, stop after the first short page (incl. 0 rows), de-duplicate by `id`. The fake must honour the two-key order (with `id` as the unique tie-break); no keyset paging.
 
+### AC-10 in detail (architect's draft 2026-12-09; the tester owns this section and may adjust it in 9l, keeping every assertion at least as strict)
+- **Changed by Sankar's 2026-12-09 decision (FR-10 amended).** These S8 `data.test.ts` cases encode the old contract and are rewritten to the new one in a `test:` commit. That is a contract change Sankar approved with the decision, not a test weakened to pass:
+  - "reads lead_overview with select=*" → "reads lead_overview with exactly `select=id,ref,kind,contact_name,company,mobile,whatsapp,email,aggregator_ref,source,owner_id,owner_name,stage,next_followup,closed_at,is_open,followup_state,close_or_extend`" (string equality on the decoded `select` parameter of every list request);
+  - "999 rows: exactly 1 request" → "999 rows: exactly 3 requests, at offsets 0, 1000, 2000, sent together; returns 999";
+  - "0 rows: exactly 1 request and []" → "0 rows: exactly 3 requests and []";
+  - "pages are sequential: at most 1 request in flight" → "pages go in batches of 3: at most 3 in flight; the batch at offsets 3000–5000 starts only after all of 0–2000 have answered".
+  - Every other S8 case stays as it is, including the 2,000-row "3 requests, the third returns []" case, which holds under both contracts.
+- **New cases (red first):**
+  - 3,000 rows → exactly 6 requests (offsets 0…5000), 3,000 rows returned;
+  - 3,001 rows → 6 requests, 3,001 rows;
+  - **stop rule:** the fake answers offset 1000 with 10 rows and offset 2000 with 5 (rows that a later page would hold if a lead were inserted mid-load) → 1,010 rows returned; offset 2000's rows ignored; no fourth request;
+  - **error order:** in one batch, the pages at offsets 1000 and 2000 both return PostgREST errors with different messages → the query rejects with offset 1000's message; with only offset 2000 failing and offset 1000 short → resolves with pages 0–1000 (the error lies past the stop);
+  - **no partial result:** an error at offset 0 while 1000 and 2000 succeed → rejects, no data;
+  - **arrival order doesn't matter:** the fake answers the pages of a batch in reverse order (offset 2000 first) → same rows, same order.
+- **`LeadRow` (typecheck, not a test file):** the builder's change must pass `npm run typecheck` with `useLeads` returning `LeadRow[]`. The verifier greps that `LeadRow` is `Pick<Lead, …>` over exactly the 18 keys, matching `LEADS_COLUMNS`.
+- **Speed helper and `collectList`:** the FR-6 amendment's helper cases go in `guards/speed.spec.ts`; `hosted/speed.spec.ts` uses the helper. The existing truncation message and detail-format cases are unchanged.
+- **Hosted proof (D4 attempt 3):**
+  - a new `regression.yml` dispatch on the final 9n code, started by the orchestrator;
+  - every suite row and all 11 hosted rows pass, parity row 1 `8 of 8 migrations`, `speed-data` `created 0 leads, 0 activities; 2000 present`;
+  - both speed medians < 3,000 ms, each detail naming 2,000+ rows;
+  - the verifier records both medians and the three load times each. A median from 2,500 to 2,999 ms is logged for the architect (non-blocking).
+
 ### Test-first order (for the planner's "Tests first:" lines)
 Each step's tests are committed red (`test:`, expected reason in the body) and seen red by the verifier before the builder starts. Nothing waits on an owner step any more: FR-9 step 1 is done and the shim lines are fixed in FR-2.
 1. **Grants:** shim (FR-2 lines + empty `schema_migrations`), `grants.sql`, `run.sh` loop → red on exactly checks 0, 1, 5 and 6a (CI `db` job stops at check 0); 2, 3, 4 and 6b green with negative controls. Then FR-1. Then, once green, the `MIN_CHECKS` / `pass.txt` / `short.txt` re-capture (approved).
@@ -735,6 +842,7 @@ Each step's tests are committed red (`test:`, expected reason in the body) and s
 5. **Parity, hosted, speed helpers:** comparator cases (incl. `platform-default` and PUBLIC default lines), `manifest.sql` + the `run.sh` manifest line, hosted-check recorded responses, speed helpers, `playwright-projects.test.mjs`, `fixture-hygiene.test.mjs` → red where a helper is missing; then the hosted specs and `speed-data`.
 6. **Owner and CI-run proofs, in order:** Sankar's `db push --remote` of FR-1 on dev and the other FR-9 steps; the AC-2 dispatch (five projects) and its attempt 2; P2; P1 (index-only plants, exact rows); the AC-4/5/6 full-nightly dispatch (11 rows, or 10 under the fallback); `prove_failure_email`; after merge, 3 scheduled runs.
 6a. **FR-11 (added 2026-12-09, after D4 attempt 1):** the FR-11 DB file → matrix green, form and plan checks red for the stated reasons → FR-11's migration → all green and `MIN_CHECKS` re-captured → reviewer on the policy diff → Sankar's dev push → D4 attempt 2 (a new dispatch). P1 and D6 come after the push.
+6b. **AC-10 (added 2026-12-09, after D4 attempt 2):** `data.test.ts` rewrites and new cases plus the speed helper's guard cases → red for the stated reasons (verifier) → FR-10's amended `useLeads` and the prop types → all green, full PR CI → reviewer → D4 attempt 3 (orchestrator's dispatch). P1 and D6 come after D4 attempt 3 and run on the final code.
 7. **Day-7 check (size guardrail):** if parity row 2 is not green on dev by the end of build day 7, the planner moves row 2's hosted test, summary row and P1 expectation to 00c; the 11-name cases in repo-config, `playwright-projects` and the summary drop to 10 names in a `test:` commit that Sankar approves (a change to an existing test).
 
 ### Fixtures and hygiene
@@ -766,14 +874,14 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
    - Add: "Failures email Sankar through GitHub's built-in Actions notifications."
 3. **Known debt:**
    - mark "Hosted `service_role` grants" covered by 00b (`tests/grants.sql`);
-   - add "Leads list pages through `lead_overview` 1,000 rows at a time and loads every lead | low | `data.test.ts`, nightly completeness check | each environment's PostgREST Max rows stays ≥ 1,000; filter server-side if lead volume grows past about 10,000";
+   - add "Leads list pages through `lead_overview` 1,000 rows at a time, three pages in parallel, reading 18 columns, and loads every lead | low | `data.test.ts`, nightly completeness check | each environment's PostgREST Max rows stays ≥ 1,000; a column the list needs is added to `LEADS_COLUMNS` and `LeadRow` together; filter server-side if lead volume grows past about 10,000";
    - add "2,000 speed-test leads on dev | low | — | 06's scheduler and digest must skip `@example.test` owners and `.test` emails";
    - add "CI's DB tests run Postgres 16; hosted and the local reference stack run 17 | low | shim adds `MAINTAIN` on 17+ only | move the `db` job and `tests/run.sh` to Postgres 17 in a later small item (changes `ci.yml` and this policy's 'Postgres 16' text)";
    - add "`supabase_admin`'s default privileges in `public` give the API roles full access | low | parity `platform-default` lines (informational) | never create objects in `public` as `supabase_admin`; migrations run as `postgres`";
    - add "Hosted history can say a migration ran when it didn't (dev, `20261128000002`, found by parity 2026-12-09) | medium | parity rows 2 and 3 nightly | hosted projects are built and changed only by `supabase db push --remote`; never `migration repair --status applied` without running the file, never paste a migration into the SQL editor; a fix is `repair --status reverted` then `db push --include-all`";
    - add "Supabase's 'auto-enable RLS' option installs `public.rls_auto_enable()` and an event trigger | low | parity rows 2 and 3 | untick it when creating a project, or drop both (FR-9 step 8); every migration enables RLS itself".
    - add (FR-11) "RLS policy helpers called per row made the planner misestimate (1 row) and re-run `lead_overview`'s activity aggregate once per lead: quadratic, 1.3 s per page at 2,000 leads (fixed in 00b, `20261209000008`) | high | FR-11 DB checks: who-sees-what matrix, policy form for every policy, lead-page plan | every policy calls `is_aal2`, `is_staff`, `is_super`, `is_landlord`, `my_role` and `auth.uid` as `(select …)`; new tables follow it, test first";
-   - add (FR-11) "`lead_overview` sorts every lead on each page request (offset paging over the full view) | medium | nightly speed rows | fine to about 10,000 leads (~0.2–0.3 s database time per page); past that, keyset paging or server-side filters. If D4 attempt 2 is ≥ 2,500 ms, 00b adds one improvement (fewer columns, or one larger request)".
+   - add (FR-11) "`lead_overview` sorts every lead on each page request (offset paging over the full view) | medium | nightly speed rows | fine to about 10,000 leads (~0.2–0.3 s database time per page); past that, keyset paging or server-side filters. 00b's D4 attempt 2 (2,784 / 2,563 ms) led to the list reading 18 columns in parallel batches of three (AC-10)".
    - change the existing "RLS, `aal2`, `mfa_fresh`, `require` helpers (migration 1)" row's rule to "DB tests first for any change; policies call helpers as `(select …)` (FR-11 form check)".
 7. **Cross-cutting rules, a new bullet after "Browsers only read…" in Auth & permissions model (FR-11):** "RLS policies call helper functions as `(select public.fn())` (and `(select auth.uid())`), so each runs once per statement as an InitPlan and the planner sees real row counts. Only helpers that take a column, such as `can_see_location(id)`, run per row. Every new table's policies follow this; a DB check asserts it for every `public` policy."
 8. **Decision log (FR-11, dated at merge):** "RLS policies wrap helpers in `(select …)`; one migration re-wraps all 38 existing policies | D4 found a quadratic nested loop from the per-row helpers (1.3 s per page at 2,000 leads; ~50 ms after); same visibility, proven by a who-sees-what matrix green before and after | 00b".
@@ -801,6 +909,23 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
 - **The migrations are permanent once pushed.** FR-9 step 2 pushes FR-1 from the feature branch before merge, and FR-11's push follows its review, so reviewer eyes go on each file before its push.
 - **FR-11 changes every policy (medium; security-relevant).** A wrong expression could widen or narrow who sees what on every table. Mitigation: the copy-exactly block (only `USING`, helpers wrapped, no `to`/`as`/`for`/`with check`), the who-sees-what matrix committed green **before** the migration and green after with no expected value edited, the 38-policy list check, the form check, a reviewer pass on the policy diff, and parity rows 2 and 3 comparing dev's policy hashes with the reference after the push. [Likely] dev's Postgres 17 plans InitPlans and one-time filters as Postgres 16 did locally; D4 attempt 2 is the hosted proof. Rollback: a new migration restoring the old expressions (never an edit of the pushed file).
 - **Speed margin after FR-11 is thin (medium).** The estimate for D4 attempt 2 is a median of **2.3–2.6 s** on both rows: under 3 s, with only about 0.4–0.7 s of headroom, and D4's own runs varied by about ±0.3 s. What remains is mostly network from the US runner (three sequential ~1 MB pages, `whoami`, app start), not the database. **Follow-up rule (Sankar, 2026-12-09):** if either row's median is **≥ 2,500 ms** on D4 attempt 2, 00b adds one improvement (fewer columns in the leads query, about 0.25 s per full page; or one larger request through a higher PostgREST Max rows in every environment and `LEADS_PAGE` 2,500, about 0.7 s), chosen by Sankar on the architect's recommendation; each changes FR-10 or a hosted setting, so it is specified then, tests first. A median ≥ 3,000 ms after that is `Blocked - needs architect`. The 3 s threshold is never loosened silently.
+  - **Outcome (2026-12-09):** D4 attempt 2 measured 2,784 / 2,563 ms, so the follow-up rule applied. Sankar chose parallel batches of three plus the 18 list columns (AC-10).
+- **AC-10 parallel batches and fewer columns (low–medium).**
+  - **A column the list needs is left out:** a blank or wrong value on screen. Mitigation:
+    - `LeadRow` is a `Pick` of exactly the 18 keys, so typecheck refuses a read outside them;
+    - the e2e leads and Home journeys run on every PR;
+    - the lead page keeps `select=*`.
+    - [Certain] the 18 were read from `LeadsPage.tsx`, `Home.tsx` and `FollowupDate` on 2026-12-09; no other component uses `useLeads`.
+  - **Completeness under parallel requests:**
+    - a short page that arrives first could end the list early in the app or fail the speed check falsely. Mitigation: both walk pages in offset order (`data.test.ts` reverse-arrival case; the FR-6 helper cases);
+    - an error on any page rejects the whole load, so no partial list is shown as complete;
+    - the stop rule and the accepted limit (a lead moved during the load may be missed once) are unchanged.
+  - **Load on the database:**
+    - up to three concurrent `lead_overview` statements per page load (~50–100 ms each at 2,000 leads);
+    - below 2,000 leads, up to two extra requests that return `[]`;
+    - [Likely] negligible on dev and prod at Phase 1 volumes; the Known-debt row's ~10,000-lead limit is unchanged.
+  - **Max rows below 1,000 in some environment:** pages come back short and the list stops early, as before. The nightly completeness check catches it on dev; staging is 00c's.
+  - **Estimate risk:** the 1.4–1.6 / 1.2–1.4 s figures come from a model fitted to D4 attempts 1 and 2 (trace headers, ±0.3 s between loads), not from a run. A median ≥ 3,000 ms on D4 attempt 3 is `Blocked - needs architect`; from 2,500 to 2,999 ms it passes with a logged finding.
 - **Speed is measured from GitHub's runners**, mostly in the US, while dev's region and users are in India. Each load carries the round-trip latency for about 2–3 MB of `lead_overview` JSON. A fail may reflect the runner's distance rather than the app. If that happens, Sankar decides whether to keep 3 s or measure from a closer runner; the test is never loosened silently.
 - **Hosted rate limits:** unchanged per run. The concurrency fix (FR-7) is what stops a nightly and a dispatch from overlapping.
 - **Scheduled-run notifications** go to whoever last changed the cron line. If someone else edits it later, emails move to them. Recorded in README.
