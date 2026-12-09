@@ -202,6 +202,166 @@ ok  service_role can update a staff_users row, and the audit log records it with
 ok  service_role still cannot delete tariffs (stays refused)
 ok  service_role still cannot change the audit log (stays refused)
 ok  service_role still cannot insert leads (stays refused)
+## tests/rls.sql
+ok  who sees what: all 22 relations hold rows, and the landlord and the disabled staff member each own rows to see
+ok  who sees what: no claims sees no row in aggregators
+ok  who sees what: no claims sees no row in audit_events
+ok  who sees what: no claims sees no row in business_events
+ok  who sees what: no claims sees no row in current_billing_models
+ok  who sees what: no claims sees no row in current_tariffs
+ok  who sees what: no claims sees no row in holidays
+ok  who sees what: no claims sees no row in landlord_locations
+ok  who sees what: no claims sees no row in landlords
+ok  who sees what: no claims sees no row in lead_activities
+ok  who sees what: no claims sees no row in lead_overview
+ok  who sees what: no claims sees no row in leads
+ok  who sees what: no claims sees no row in location_billing_models
+ok  who sees what: no claims sees no row in locations
+ok  who sees what: no claims sees no row in operating_entities
+ok  who sees what: no claims sees no row in ref_items
+ok  who sees what: no claims sees no row in services
+ok  who sees what: no claims sees no row in settings
+ok  who sees what: no claims sees no row in short_term_enquiries
+ok  who sees what: no claims sees no row in staff_invites
+ok  who sees what: no claims sees no row in staff_user_locations
+ok  who sees what: no claims sees no row in staff_users
+ok  who sees what: no claims sees no row in tariffs
+ok  who sees what: aal1 staff sees no row in aggregators
+ok  who sees what: aal1 staff sees no row in audit_events
+ok  who sees what: aal1 staff sees no row in business_events
+ok  who sees what: aal1 staff sees no row in current_billing_models
+ok  who sees what: aal1 staff sees no row in current_tariffs
+ok  who sees what: aal1 staff sees no row in holidays
+ok  who sees what: aal1 staff sees no row in landlord_locations
+ok  who sees what: aal1 staff sees no row in landlords
+ok  who sees what: aal1 staff sees no row in lead_activities
+ok  who sees what: aal1 staff sees no row in lead_overview
+ok  who sees what: aal1 staff sees no row in leads
+ok  who sees what: aal1 staff sees no row in location_billing_models
+ok  who sees what: aal1 staff sees no row in locations
+ok  who sees what: aal1 staff sees no row in operating_entities
+ok  who sees what: aal1 staff sees no row in ref_items
+ok  who sees what: aal1 staff sees no row in services
+ok  who sees what: aal1 staff sees no row in settings
+ok  who sees what: aal1 staff sees no row in short_term_enquiries
+ok  who sees what: aal1 staff sees no row in staff_invites
+ok  who sees what: aal1 staff sees no row in staff_user_locations
+ok  who sees what: aal1 staff sees no row in staff_users
+ok  who sees what: aal1 staff sees no row in tariffs
+ok  who sees what: aal2 super admin sees every row in aggregators
+ok  who sees what: aal2 super admin sees every row in audit_events
+ok  who sees what: aal2 super admin sees every row in business_events
+ok  who sees what: aal2 super admin sees every row in current_billing_models
+ok  who sees what: aal2 super admin sees every row in current_tariffs
+ok  who sees what: aal2 super admin sees every row in holidays
+ok  who sees what: aal2 super admin sees every row in landlord_locations
+ok  who sees what: aal2 super admin sees every row in landlords
+ok  who sees what: aal2 super admin sees every row in lead_activities
+ok  who sees what: aal2 super admin sees every row in lead_overview
+ok  who sees what: aal2 super admin sees every row in leads
+ok  who sees what: aal2 super admin sees every row in location_billing_models
+ok  who sees what: aal2 super admin sees every row in locations
+ok  who sees what: aal2 super admin sees every row in operating_entities
+ok  who sees what: aal2 super admin sees every row in ref_items
+ok  who sees what: aal2 super admin sees every row in services
+ok  who sees what: aal2 super admin sees every row in settings
+ok  who sees what: aal2 super admin sees every row in short_term_enquiries
+ok  who sees what: aal2 super admin sees every row in staff_invites
+ok  who sees what: aal2 super admin sees every row in staff_user_locations
+ok  who sees what: aal2 super admin sees every row in staff_users
+ok  who sees what: aal2 super admin sees every row in tariffs
+ok  who sees what: aal2 staff sees every row in aggregators
+ok  who sees what: aal2 staff sees no row in audit_events
+ok  who sees what: aal2 staff sees every row in business_events
+ok  who sees what: aal2 staff sees every row in current_billing_models
+ok  who sees what: aal2 staff sees every row in current_tariffs
+ok  who sees what: aal2 staff sees every row in holidays
+ok  who sees what: aal2 staff sees every row in landlord_locations
+ok  who sees what: aal2 staff sees every row in landlords
+ok  who sees what: aal2 staff sees every row in lead_activities
+ok  who sees what: aal2 staff sees every row in lead_overview
+ok  who sees what: aal2 staff sees every row in leads
+ok  who sees what: aal2 staff sees every row in location_billing_models
+ok  who sees what: aal2 staff sees every row in locations
+ok  who sees what: aal2 staff sees every row in operating_entities
+ok  who sees what: aal2 staff sees every row in ref_items
+ok  who sees what: aal2 staff sees every row in services
+ok  who sees what: aal2 staff sees every row in settings
+ok  who sees what: aal2 staff sees every row in short_term_enquiries
+ok  who sees what: aal2 staff sees no row in staff_invites
+ok  who sees what: aal2 staff sees every row in staff_user_locations
+ok  who sees what: aal2 staff sees every row in staff_users
+ok  who sees what: aal2 staff sees every row in tariffs
+ok  who sees what: aal2 landlord sees no row in aggregators
+ok  who sees what: aal2 landlord sees no row in audit_events
+ok  who sees what: aal2 landlord sees no row in business_events
+ok  who sees what: aal2 landlord sees no row in current_billing_models
+ok  who sees what: aal2 landlord sees no row in current_tariffs
+ok  who sees what: aal2 landlord sees no row in holidays
+ok  who sees what: aal2 landlord sees no row in landlord_locations
+ok  who sees what: aal2 landlord sees no row in landlords
+ok  who sees what: aal2 landlord sees no row in lead_activities
+ok  who sees what: aal2 landlord sees no row in lead_overview
+ok  who sees what: aal2 landlord sees no row in leads
+ok  who sees what: aal2 landlord sees no row in location_billing_models
+ok  who sees what: aal2 landlord sees only its linked rows in locations
+ok  who sees what: aal2 landlord sees no row in operating_entities
+ok  who sees what: aal2 landlord sees no row in ref_items
+ok  who sees what: aal2 landlord sees no row in services
+ok  who sees what: aal2 landlord sees no row in settings
+ok  who sees what: aal2 landlord sees no row in short_term_enquiries
+ok  who sees what: aal2 landlord sees no row in staff_invites
+ok  who sees what: aal2 landlord sees only its own rows in staff_user_locations
+ok  who sees what: aal2 landlord sees only its own rows in staff_users
+ok  who sees what: aal2 landlord sees no row in tariffs
+ok  who sees what: aal2 disabled staff sees no row in aggregators
+ok  who sees what: aal2 disabled staff sees no row in audit_events
+ok  who sees what: aal2 disabled staff sees no row in business_events
+ok  who sees what: aal2 disabled staff sees no row in current_billing_models
+ok  who sees what: aal2 disabled staff sees no row in current_tariffs
+ok  who sees what: aal2 disabled staff sees no row in holidays
+ok  who sees what: aal2 disabled staff sees no row in landlord_locations
+ok  who sees what: aal2 disabled staff sees no row in landlords
+ok  who sees what: aal2 disabled staff sees no row in lead_activities
+ok  who sees what: aal2 disabled staff sees no row in lead_overview
+ok  who sees what: aal2 disabled staff sees no row in leads
+ok  who sees what: aal2 disabled staff sees no row in location_billing_models
+ok  who sees what: aal2 disabled staff sees no row in locations
+ok  who sees what: aal2 disabled staff sees no row in operating_entities
+ok  who sees what: aal2 disabled staff sees no row in ref_items
+ok  who sees what: aal2 disabled staff sees no row in services
+ok  who sees what: aal2 disabled staff sees no row in settings
+ok  who sees what: aal2 disabled staff sees no row in short_term_enquiries
+ok  who sees what: aal2 disabled staff sees no row in staff_invites
+ok  who sees what: aal2 disabled staff sees only its own rows in staff_user_locations
+ok  who sees what: aal2 disabled staff sees only its own rows in staff_users
+ok  who sees what: aal2 disabled staff sees no row in tariffs
+ok  who sees what: aal2 user with no staff account sees no row in aggregators
+ok  who sees what: aal2 user with no staff account sees no row in audit_events
+ok  who sees what: aal2 user with no staff account sees no row in business_events
+ok  who sees what: aal2 user with no staff account sees no row in current_billing_models
+ok  who sees what: aal2 user with no staff account sees no row in current_tariffs
+ok  who sees what: aal2 user with no staff account sees no row in holidays
+ok  who sees what: aal2 user with no staff account sees no row in landlord_locations
+ok  who sees what: aal2 user with no staff account sees no row in landlords
+ok  who sees what: aal2 user with no staff account sees no row in lead_activities
+ok  who sees what: aal2 user with no staff account sees no row in lead_overview
+ok  who sees what: aal2 user with no staff account sees no row in leads
+ok  who sees what: aal2 user with no staff account sees no row in location_billing_models
+ok  who sees what: aal2 user with no staff account sees no row in locations
+ok  who sees what: aal2 user with no staff account sees no row in operating_entities
+ok  who sees what: aal2 user with no staff account sees no row in ref_items
+ok  who sees what: aal2 user with no staff account sees no row in services
+ok  who sees what: aal2 user with no staff account sees no row in settings
+ok  who sees what: aal2 user with no staff account sees no row in short_term_enquiries
+ok  who sees what: aal2 user with no staff account sees no row in staff_invites
+ok  who sees what: aal2 user with no staff account sees no row in staff_user_locations
+ok  who sees what: aal2 user with no staff account sees no row in staff_users
+ok  who sees what: aal2 user with no staff account sees no row in tariffs
+ok  public holds exactly the 38 policies of FR-11 (name, table, command, kind, roles; no WITH CHECK)
+ok  every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 38 of 38
+ok  lead page plan: aal2 staff reads a full first page of 1000 out of 2018 leads
+ok  lead page plan: the act aggregate over lead_activities runs once per statement (Actual Loops = 1)
 ## tests/parity/manifest.sql
 ok  parity manifest ran: 666 lines, identical twice, every section present
 ok  every migration ran a second time without error
