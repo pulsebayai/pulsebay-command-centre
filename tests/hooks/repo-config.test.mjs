@@ -4,9 +4,10 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
@@ -987,5 +988,349 @@ describe('00b AC-7 the expression evaluator used above (self-check)', () => {
     assert.equal(ghEval("format('x-{0}-{1}', 'y', 2)", {}), 'x-y-2');
     assert.equal(ghRender("regression-evidence-${{ env.TARGET }}", { env: { TARGET: 'dev' } }), 'regression-evidence-dev');
     assert.throws(() => ghEval('hashFiles(\'x\')', {}), /unsupported function/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00b S6a: the parity step (FR-7 step 6, FR-4 "Reference" and "Dev side"; plan 6c (a)-(c)).
+// Red until the builder adds the step in 6c. Each check is a function returning its
+// problems, so a self-check (green now) can prove it on a synthetic good step and flags
+// each bad variant; the real-file cases then assert no problems on regression.yml.
+//
+// Behaviour is checked by running the step's own `run:` script under bash (as GitHub does:
+// `bash --noprofile --norc -eo pipefail`) in a scratch copy of the paths it reads, with a
+// fake `psql` first on PATH. The fake answers the reference URL, the dev URL it is given,
+// and anything else (an empty or missing URL, which real psql would resolve from PG*
+// variables and local defaults) with a "fallback" manifest, so a false green is visible.
+// Nothing touches the network or a database. Made-up URLs on .test hosts only.
+// ---------------------------------------------------------------------------
+
+const PARITY_SECRET = 'secrets.DEV_PARITY_DB_URL';
+const REFERENCE_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+const PG_VARS = ['PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'DATABASE_URL'];
+const FAKE_DEV_URL = 'postgresql://parity_reader.abcdefghijklmnopqrst:not-a-real-password@pooler.example.test:5432/postgres?sslmode=require';
+
+/** The regression job's steps that read secrets.DEV_PARITY_DB_URL. */
+const parityDevSteps = (text) => stepBlocks(jobLines(text, 'regression')).filter((s) => s.includes(PARITY_SECRET));
+
+/** FR-7 step 6 / spec AC-7: DEV_PARITY_DB_URL only in the parity step's env. */
+function paritySecretProblems(text) {
+  const steps = parityDevSteps(text);
+  if (steps.length === 0) return ['no step in the regression job reads secrets.DEV_PARITY_DB_URL (no parity step)'];
+  const problems = [];
+  if (steps.length > 1) problems.push(`secrets.DEV_PARITY_DB_URL is read in ${steps.length} steps`);
+  const step = steps[0];
+  const env = childOf(step.split('\n'), 'env');
+  const envText = env ? env.lines.join('\n') : '';
+  if (!/^\s*DEV_PARITY_DB_URL:\s*\$\{\{\s*secrets\.DEV_PARITY_DB_URL\s*\}\}\s*$/m.test(envText)) {
+    problems.push('the parity step env has no "DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}" line');
+  }
+  const inStep = step.split(PARITY_SECRET).length - 1;
+  const inEnv = envText.split(PARITY_SECRET).length - 1;
+  if (inStep !== inEnv) problems.push('secrets.DEV_PARITY_DB_URL appears in the parity step outside its env');
+  const total = codeOnly(text).split(PARITY_SECRET).length - 1;
+  const inSteps = steps.reduce((n, s) => n + s.split(PARITY_SECRET).length - 1, 0);
+  if (total !== inSteps) problems.push('secrets.DEV_PARITY_DB_URL appears outside the steps (workflow- or job-level)');
+  const run = childOf(step.split('\n'), 'run');
+  const runText = run ? [run.value, ...run.lines].join('\n') : '';
+  for (const must of ['tests/parity/manifest.sql', 'dev.txt', 'dev.error.txt']) {
+    if (!runText.includes(must)) problems.push(`the parity step's run does not mention ${must}`);
+  }
+  return problems;
+}
+
+/** Plan 6c (b): no PG* or DATABASE_URL at workflow or job level. */
+function pgVarProblems(text) {
+  const problems = [];
+  const key = (l) => /^\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?\s*:/.exec(l)?.[1];
+  const wf = topLevelLines(text, 'env') ?? [];
+  for (const l of wf) if (!isBlankOrComment(l) && PG_VARS.includes(key(l))) problems.push(`${key(l)} in the workflow-level env`);
+  const job = jobLines(text, 'regression');
+  const at = job.findIndex((l) => /^ {4}env:\s*$/.test(l));
+  if (at >= 0) {
+    for (let i = at + 1; i < job.length && (isBlankOrComment(job[i]) || indentOf(job[i]) > 4); i++) {
+      if (!isBlankOrComment(job[i]) && PG_VARS.includes(key(job[i]))) problems.push(`${key(job[i])} in the job-level env`);
+    }
+  }
+  return problems;
+}
+
+/** FR-4 "Reference": a step writes reference.txt from manifest.sql with the full explicit URL. */
+function referenceProblems(text) {
+  const steps = stepBlocks(jobLines(text, 'regression'));
+  const ref = steps.filter((s) => s.includes('reference.txt') && s.includes('tests/parity/manifest.sql'));
+  if (ref.length === 0) return ['no step writes reference.txt from tests/parity/manifest.sql'];
+  if (!ref.some((s) => s.includes(REFERENCE_URL))) return [`the reference psql does not use the full URL ${REFERENCE_URL}`];
+  return [];
+}
+
+/** Plan 6a: the evidence upload includes web/test-results/parity/. */
+function parityUploadProblems(text) {
+  const uploads = stepBlocks(jobLines(text, 'regression')).filter((s) => /^\s*-?\s*uses:\s*actions\/upload-artifact@/m.test(s));
+  if (uploads.length !== 1) return [`expected one upload-artifact step, found ${uploads.length}`];
+  const withBlock = childOf(uploads[0].split('\n'), 'with');
+  const pathBlock = withBlock && childOf(withBlock.lines, 'path');
+  const paths = pathBlock ? [pathBlock.value, ...pathBlock.lines].map((l) => unquote(l)).filter((l) => l && l !== '|') : [];
+  return paths.some((p) => p.startsWith('web/test-results/parity/')) ? [] : ['the upload path does not include web/test-results/parity/'];
+}
+
+/** The step's run script, dedented (a `|` block or a one-line value). */
+function runScript(step) {
+  const run = childOf(step.split('\n'), 'run');
+  assert.ok(run, 'the parity step has no run:');
+  if (!/^\|[-+]?$/.test(run.value)) return unquote(run.value);
+  const body = run.lines.filter((l) => l.trim() !== '');
+  const min = Math.min(...body.map(indentOf));
+  return body.map((l) => l.slice(min)).join('\n') + '\n';
+}
+
+const FAKE_PSQL = `#!/bin/bash
+{ printf '%s\\n' "$@"; printf '%s\\n' '--end--'; } >> "$FAKE_PSQL_LOG"
+for a in "$@"; do [ "$a" = --version ] && { echo "psql (PostgreSQL) 17.0"; exit 0; }; done
+for a in "$@"; do case "$a" in *"$FAKE_REFERENCE_URL"*) echo "relation reference kind=r owner=postgres rls=t force=f"; exit 0;; esac; done
+if [ -n "$FAKE_DEV_URL" ]; then
+  for a in "$@"; do case "$a" in *"$FAKE_DEV_URL"*)
+    if [ "$FAKE_DEV_MODE" = ok ]; then echo "relation dev kind=r owner=postgres rls=t force=f"; exit 0; fi
+    echo "relation partial kind=r owner=postgres rls=t force=f"
+    echo "psql: error: connection to server at \\"pooler.example.test\\" (192.0.2.1), port 5432 failed: FATAL:  password authentication failed for user \\"parity_reader\\"" >&2
+    echo "while connecting with $FAKE_DEV_URL" >&2
+    exit 2;;
+  esac; done
+fi
+echo "relation fallback kind=r owner=postgres rls=t force=f"
+`;
+
+/**
+ * Runs the step's run script with DEV_PARITY_DB_URL = devUrl and the fake psql.
+ * mode: 'ok' (the dev URL answers a manifest) or 'fail' (exit 2, the URL in stderr).
+ */
+function runParityStep(step, devUrl, mode) {
+  const root = mkdtempSync(join(tmpdir(), 'parity-step-'));
+  try {
+    mkdirSync(join(root, 'supabase', 'migrations'), { recursive: true });
+    writeFileSync(join(root, 'supabase', 'migrations', '20261128000001_example.sql'), 'select 1;\n');
+    mkdirSync(join(root, 'tests', 'parity'), { recursive: true });
+    writeFileSync(join(root, 'tests', 'parity', 'manifest.sql'), 'select 1;\n');
+    mkdirSync(join(root, 'web'), { recursive: true });
+    const bin = join(root, '.bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'psql'), FAKE_PSQL);
+    chmodSync(join(bin, 'psql'), 0o755);
+    const log = join(root, '.psql-calls');
+    writeFileSync(log, '');
+    const ctx = { inputs: {}, github: { workspace: root, run_attempt: '1' }, env: { TARGET: 'dev' }, runner: { temp: root } };
+    const env = {
+      PATH: `${bin}:${process.env.PATH}`, HOME: root, LANG: 'C.UTF-8', TMPDIR: root,
+      GITHUB_WORKSPACE: root, RUNNER_TEMP: root, TARGET: 'dev',
+      FAKE_PSQL_LOG: log, FAKE_REFERENCE_URL: REFERENCE_URL, FAKE_DEV_URL: devUrl, FAKE_DEV_MODE: mode,
+    };
+    const stepEnv = childOf(step.split('\n'), 'env');
+    for (const l of stepEnv ? stepEnv.lines : []) {
+      const m = /^\s*([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(l);
+      if (!m) continue;
+      if (m[2].includes(PARITY_SECRET)) env[m[1]] = devUrl;
+      else if (/\bsecrets\./.test(m[2])) env[m[1]] = '';
+      else { try { env[m[1]] = ghRender(m[2], ctx); } catch { env[m[1]] = unquote(m[2]); } }
+    }
+    const wd = stepValue(step, 'working-directory');
+    const cwd = wd ? join(root, ghRender(wd, ctx)) : root;
+    mkdirSync(cwd, { recursive: true });
+    const script = join(root, '.step.sh');
+    writeFileSync(script, ghRender(runScript(step), ctx));
+    const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], { cwd, env, encoding: 'utf8', timeout: 8_000 });
+    const dir = join(root, 'web', 'test-results', 'parity');
+    const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
+    const calls = readFileSync(log, 'utf8').split('--end--\n').filter((c) => c !== '').map((c) => c.replace(/\n$/, '').split('\n'));
+    return {
+      status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}`, calls,
+      devTxt: read('dev.txt'), devError: read('dev.error.txt'),
+      continueOnError: unquote(stepValue(step, 'continue-on-error') ?? '') === 'true',
+    };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/** Plan 6c (a): an empty DEV_PARITY_DB_URL writes dev.error.txt and never runs psql on dev. */
+function emptySecretProblems(step) {
+  const r = runParityStep(step, '', 'ok');
+  const problems = [];
+  if (r.status !== 0 && !r.continueOnError) problems.push(`the step exits ${r.status} with an empty DEV_PARITY_DB_URL (it must continue): ${r.output.trim().slice(0, 300)}`);
+  if (r.devError === null) problems.push('no dev.error.txt with an empty DEV_PARITY_DB_URL');
+  else if (r.devError.trim() !== 'DEV_PARITY_DB_URL is not set') problems.push(`dev.error.txt is "${r.devError.trim()}", not "DEV_PARITY_DB_URL is not set"`);
+  if (r.devTxt !== null) problems.push(`dev.txt was written with an empty DEV_PARITY_DB_URL: "${r.devTxt.trim()}"`);
+  const fallback = r.calls.filter((c) => !c.includes('--version') && !c.some((a) => a.includes(REFERENCE_URL)));
+  if (fallback.length) problems.push(`psql ran without an explicit URL (it would read PG* variables or local defaults): psql ${fallback[0].map((a) => JSON.stringify(a)).join(' ')}`);
+  return problems;
+}
+
+/** Plan 6c (c): psql -X -v ON_ERROR_STOP=1 into a temp file; dev.txt only on exit 0; stderr URL-stripped. */
+function devRunProblems(step) {
+  const problems = [];
+  const ok = runParityStep(step, FAKE_DEV_URL, 'ok');
+  if (ok.status !== 0 && !ok.continueOnError) problems.push(`success: the step exits ${ok.status}`);
+  if (ok.devTxt !== 'relation dev kind=r owner=postgres rls=t force=f\n') problems.push(`success: dev.txt is ${JSON.stringify(ok.devTxt)}, not the dev manifest`);
+  if (ok.devError !== null) problems.push('success: dev.error.txt was written');
+  const devCall = ok.calls.find((c) => c.some((a) => a.includes(FAKE_DEV_URL)));
+  if (!devCall) problems.push('success: psql never ran with DEV_PARITY_DB_URL');
+  else {
+    if (!devCall.includes('-X')) problems.push('the dev psql has no -X');
+    if (!devCall.join(' ').includes('ON_ERROR_STOP=1')) problems.push('the dev psql has no ON_ERROR_STOP=1');
+    if (!devCall.some((a) => a.endsWith('tests/parity/manifest.sql'))) problems.push('the dev psql does not run tests/parity/manifest.sql');
+  }
+  const bad = runParityStep(step, FAKE_DEV_URL, 'fail');
+  if (bad.status !== 0 && !bad.continueOnError) problems.push(`failure: the step exits ${bad.status} (it must continue)`);
+  if (bad.devTxt !== null) problems.push(`failure: dev.txt was written (${JSON.stringify(bad.devTxt)}); it must be moved into place only on exit 0`);
+  if (bad.devError === null) problems.push('failure: no dev.error.txt');
+  else {
+    if (!bad.devError.includes('password authentication failed')) problems.push(`failure: dev.error.txt lacks psql's error: ${JSON.stringify(bad.devError)}`);
+    for (const f of ['postgres://', 'postgresql://', 'not-a-real-password']) {
+      if (bad.devError.toLowerCase().includes(f)) problems.push(`failure: dev.error.txt contains "${f}"`);
+    }
+    if (!bad.devError.includes('<url removed>')) problems.push('failure: dev.error.txt does not say <url removed> where the URL was');
+  }
+  return problems;
+}
+
+/** A parity step written as plan 6c describes it, for the self-checks only. */
+const GOOD_STEP = [
+  '      - name: Parity manifests',
+  '        env:',
+  '          DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}',
+  '        run: |',
+  '          mkdir -p web/test-results/parity',
+  "          ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\\1#' > web/test-results/parity/files.txt",
+  `          psql -X -v ON_ERROR_STOP=1 -At ${REFERENCE_URL} -f tests/parity/manifest.sql > web/test-results/parity/reference.txt`,
+  '          if [ -z "$DEV_PARITY_DB_URL" ]; then',
+  '            echo "DEV_PARITY_DB_URL is not set" > web/test-results/parity/dev.error.txt',
+  '            exit 0',
+  '          fi',
+  '          tmp=$(mktemp)',
+  '          if psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then',
+  '            mv "$tmp" web/test-results/parity/dev.txt',
+  '          else',
+  "            sed -E 's#postgres(ql)?://[^[:space:]]*#<url removed>#g' \"$tmp.err\" > web/test-results/parity/dev.error.txt",
+  '          fi',
+];
+
+/** regression.yml with `stepLines` inserted before the Build step. */
+function withStep(text, stepLines) {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^\s*- name: Build\s*$/.test(l));
+  assert.ok(at > 0, 'mutation anchor "- name: Build" found in regression.yml');
+  return [...lines.slice(0, at), ...stepLines, '', ...lines.slice(at)].join('\n');
+}
+const onlyStep = (text) => {
+  const s = parityDevSteps(text);
+  assert.equal(s.length, 1, 'the synthetic parity step is found');
+  return s[0];
+};
+const replaceLine = (lines, from, to) => {
+  const i = lines.findIndex((l) => l.includes(from));
+  assert.ok(i >= 0, `self-check anchor "${from}"`);
+  return [...lines.slice(0, i), ...[].concat(to), ...lines.slice(i + 1)];
+};
+
+describe('00b S6a regression.yml: the parity step (FR-7 step 6; plan 6c a-c)', () => {
+  test('DEV_PARITY_DB_URL only in the parity step env; no secret at workflow or job level', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.deepStrictEqual(paritySecretProblems(text), []);
+    assert.deepStrictEqual(secretPlacementProblems(text), []);
+  });
+
+  test('an empty DEV_PARITY_DB_URL writes dev.error.txt = "DEV_PARITY_DB_URL is not set" and skips psql on dev', () => {
+    const steps = parityDevSteps(readRepoFile(REGRESSION_YML));
+    assert.equal(steps.length, 1, `exactly one step reads secrets.DEV_PARITY_DB_URL (found ${steps.length}: regression.yml has no parity step)`);
+    assert.deepStrictEqual(emptySecretProblems(steps[0]), []);
+  });
+
+  test('dev psql: -X and ON_ERROR_STOP=1 into a temp file, dev.txt only on exit 0, failure text in dev.error.txt with every URL removed', () => {
+    const steps = parityDevSteps(readRepoFile(REGRESSION_YML));
+    assert.equal(steps.length, 1, `exactly one step reads secrets.DEV_PARITY_DB_URL (found ${steps.length}: regression.yml has no parity step)`);
+    assert.deepStrictEqual(devRunProblems(steps[0]), []);
+  });
+
+  test('no PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE or DATABASE_URL at workflow or job level; the reference uses its full explicit URL', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.deepStrictEqual([...pgVarProblems(text), ...referenceProblems(text)], []);
+  });
+
+  test('the evidence upload includes web/test-results/parity/', () => {
+    // Green on arrival: 4c already lists web/test-results/parity/*.txt. Non-vacuity in the self-check.
+    assert.deepStrictEqual(parityUploadProblems(readRepoFile(REGRESSION_YML)), []);
+  });
+});
+
+describe('00b S6a parity-step checks (self-check on synthetic steps)', () => {
+  // Green on purpose: proves each check above accepts a step written as plan 6c says and
+  // flags each bad variant, so the real-file cases are red only for want of the step.
+  const real = () => readRepoFile(REGRESSION_YML);
+
+  test('a step written as plan 6c says passes every check', () => {
+    const text = withStep(real(), GOOD_STEP);
+    assert.deepStrictEqual(paritySecretProblems(text), []);
+    assert.deepStrictEqual(secretPlacementProblems(text), []);
+    assert.deepStrictEqual(pgVarProblems(text), []);
+    assert.deepStrictEqual(referenceProblems(text), []);
+    assert.deepStrictEqual(emptySecretProblems(onlyStep(text)), []);
+    assert.deepStrictEqual(devRunProblems(onlyStep(text)), []);
+  });
+
+  test('secret placement: the secret also in E2E tests, at job level, inline in run, or in two steps is flagged', () => {
+    const text = real();
+    const lines = withStep(text, GOOD_STEP).split('\n');
+    const e2eEnv = lines.findIndex((l, i) => i > lines.findIndex((x) => /- name: E2E tests\s*$/.test(x)) && /^\s+env:\s*$/.test(l));
+    const jobAt = lines.findIndex((l) => /^ {2}regression:\s*$/.test(l));
+    const insert = (at, add) => [...lines.slice(0, at + 1), ...add, ...lines.slice(at + 1)].join('\n');
+    const mutations = {
+      'also in E2E tests env': insert(e2eEnv, ['          DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}']),
+      'job-level env': insert(jobAt, ['    env:', '      DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}']),
+      'workflow-level env': ['env:', '  DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}', ...lines].join('\n'),
+      'inline in run': replaceLine(lines, 'if psql -X', '          if psql -X -v ON_ERROR_STOP=1 -At "${{ secrets.DEV_PARITY_DB_URL }}" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then').join('\n'),
+      'two steps': withStep(withStep(text, GOOD_STEP), GOOD_STEP.map((l) => l.replace('Parity manifests', 'Parity again'))),
+      'no step at all': text,
+    };
+    for (const [name, mutated] of Object.entries(mutations)) {
+      assert.notDeepStrictEqual(paritySecretProblems(mutated), [], `negative control "${name}" was not flagged`);
+    }
+  });
+
+  test('PG* variables and the reference URL: job- or workflow-level PG* and a reference without the full URL are flagged', () => {
+    const text = withStep(real(), GOOD_STEP);
+    const lines = text.split('\n');
+    const jobAt = lines.findIndex((l) => /^ {2}regression:\s*$/.test(l));
+    const jobEnv = (k) => [...lines.slice(0, jobAt + 1), '    env:', `      ${k}: x`, ...lines.slice(jobAt + 1)].join('\n');
+    for (const k of PG_VARS) {
+      assert.deepStrictEqual(pgVarProblems(jobEnv(k)), [`${k} in the job-level env`], `job-level ${k}`);
+      assert.deepStrictEqual(pgVarProblems(text.replace(/^env:\s*$/m, `env:\n  ${k}: x`)), [`${k} in the workflow-level env`], `workflow-level ${k}`);
+    }
+    const noUrl = replaceLine(GOOD_STEP, REFERENCE_URL, '          psql -X -v ON_ERROR_STOP=1 -At -h 127.0.0.1 -p 54322 -U postgres -f tests/parity/manifest.sql > web/test-results/parity/reference.txt');
+    assert.notDeepStrictEqual(referenceProblems(withStep(real(), noUrl)), [], 'a reference psql without the full URL is flagged');
+    assert.notDeepStrictEqual(referenceProblems(real()), [], 'no reference step is flagged');
+  });
+
+  test('behaviour: no empty check, a direct > dev.txt, unstripped stderr and a failing exit are each flagged', () => {
+    // GOOD_STEP lines 7-10 are the empty-secret if-block; line 9 is its `exit 0`.
+    assert.match(GOOD_STEP[7], /-z "\$DEV_PARITY_DB_URL"/, 'self-check anchor: the empty check');
+    assert.match(GOOD_STEP[9], /^\s+exit 0$/, 'self-check anchor: exit 0');
+    const noEmpty = [...GOOD_STEP.slice(0, 7), ...GOOD_STEP.slice(11)];
+    assert.ok(emptySecretProblems(onlyStep(withStep(real(), noEmpty))).some((p) => p.startsWith('psql ran without an explicit URL')), 'psql "" is flagged');
+    const direct = replaceLine(GOOD_STEP, 'if psql -X', '          if psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > web/test-results/parity/dev.txt 2> "$tmp.err"; then');
+    const directStep = replaceLine(direct, 'mv "$tmp"', '            true');
+    assert.ok(devRunProblems(onlyStep(withStep(real(), directStep))).some((p) => p.startsWith('failure: dev.txt was written')), 'a direct > dev.txt is flagged');
+    const unstripped = replaceLine(GOOD_STEP, '<url removed>', '            cp "$tmp.err" web/test-results/parity/dev.error.txt');
+    assert.ok(devRunProblems(onlyStep(withStep(real(), unstripped))).some((p) => p.includes('contains "postgresql://"')), 'an unstripped URL is flagged');
+    const noX = replaceLine(GOOD_STEP, 'if psql -X', '          if psql -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then');
+    const p = devRunProblems(onlyStep(withStep(real(), noX)));
+    assert.ok(p.includes('the dev psql has no -X') && p.includes('the dev psql has no ON_ERROR_STOP=1'), 'missing -X and ON_ERROR_STOP=1 are flagged');
+    const failing = [...GOOD_STEP.slice(0, 9), '            exit 1', ...GOOD_STEP.slice(10)];
+    assert.ok(emptySecretProblems(onlyStep(withStep(real(), failing))).some((x) => x.startsWith('the step exits 1')), 'a failing exit is flagged');
+  });
+
+  test('upload: dropping web/test-results/parity/ from the upload path is flagged', () => {
+    const text = real();
+    const mutated = text.split('\n').filter((l) => !l.includes('web/test-results/parity/')).join('\n');
+    assert.notEqual(mutated, text, 'mutation anchor found');
+    assert.deepStrictEqual(parityUploadProblems(mutated), ['the upload path does not include web/test-results/parity/']);
   });
 });
