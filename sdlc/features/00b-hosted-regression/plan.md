@@ -9,7 +9,7 @@ Spec: ./spec.md · Intent: ./intent.md · Status: approved (Sankar, 2026-12-08) 
 | `web/vite.config.ts` | mod | FR-3 N3: inline plugin writes `dist/build-target.json` (origin only) | builder |
 | `web/src/staff/leads/data.ts` | mod (`useLeads` only, plus its row type) | FR-10 paging, D2 = a (S8c); from S9n, FR-10 (batch rule and column list): pages in parallel batches of three and the 18 list columns, typed as a `Pick` of `Lead` (Sankar's second speed decision, 2026-12-09). `useLead` (lead page) keeps `select("*")` | builder |
 | `web/src/staff/leads/LeadsPage.tsx` | mod (prop types only, S9n) | rows from `useLeads` are the 18-column type; `FollowupDate` and any row prop accept it (a full `Lead` from the lead page still fits) | builder |
-| `web/src/staff/pages/Home.tsx` | mod (prop types only, S9n) | Home still reads the full list through `useLeads` (option a2 declined); its row types follow the 18-column type | builder |
+| `web/src/staff/pages/Home.tsx` | no change needed (S9n: rows inferred from `useLeads` as `LeadRow`; typecheck covers its columns) | Home still reads the full list through `useLeads` (option a2 declined); its row types follow the 18-column type | builder |
 | `.github/workflows/regression.yml` | mod | FR-7 (schedule, inputs, concurrency, timeout, deliberate-failure step, reference stack, parity step, `--hosted-row` names) and FR-3 N2c (artifact per attempt; 5d comment wording) | builder |
 | `scripts/regression-summary.mjs` | mod | FR-8 `--hosted-row`, hosted section, `- Run attempt: <n>` | builder |
 | `sdlc/features/00b-hosted-regression/evidence/*-summary.md` | new | FR-3 N2c evidence rule: permanent copies of each cited attempt's `summary.md` (5b, 5c, D3, D4 attempts 1, 2 and 3, P1, D6; 12c after merge) | orchestrator |
@@ -54,7 +54,7 @@ git diff --name-only main...HEAD -- supabase/migrations
 # and, from S9g, supabase/migrations/20261209000008_rls_policy_initplans.sql; nothing else
 git diff --name-only main...HEAD -- web/src | grep -vE '\.test\.tsx?$'
 # prints only web/src/staff/leads/data.ts (from S8c),
-# and, from S9n, also web/src/staff/leads/LeadsPage.tsx and web/src/staff/pages/Home.tsx; nothing else
+# and, from S9n, also web/src/staff/leads/LeadsPage.tsx (Home.tsx was allowed but needed no change); nothing else
 # (LeadDetail.tsx and useLead stay unchanged: the lead page keeps reading every column)
 ```
 
@@ -1791,3 +1791,16 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · 11c done; Sankar's Actions budget set · 2026-12-09
 - AC table placed in PR #12's body; 11c ticked. Sankar set the organisation's Actions budget (2026-12-09), so private-repo runs continue past the included minutes. S0–S11 complete.
 - Stage 4 gate: covered by Sankar's standing technical pre-approval (2026-12-08); no separate stop. Next: Stage 5 full review (reviewer), then Sankar's merge OK.
+
+#### reviewer · Stage 5 review · 2026-12-09
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md, REVIEW.md; 00b intent.md, spec.md (FR-1–FR-11, AC-1–AC-10, Test strategy), plan.md ("Files that change", "Must not change", Deviations, session log incl. 6i); `git diff main...HEAD` (90 files), `git log main..HEAD` (144 commits, prefixes checked against files touched); PR #12 body and checks; CI runs 48341649764 (fd96717, last code commit) and 48351042466 (63d1ddf), all jobs green; evidence/*.md and dev-fr9-step1.md scanned for emails, tokens and URLs.
+- Produced: nothing (read-only) · 0 Important, 7 Nit
+- State: PASS
+- Assumptions / open issues: [Certain] Secrets only where intended (DEV_PARITY_DB_URL only in the parity step, service key only in E2E tests, no PG* at workflow or job level); not triggered by pull_request; nothing can target staging or prod; artifacts kept 30 days; cron 20:30 UTC. [Certain] No test weakened, skipped or deleted; no proof branches or plants left; evidence holds no emails, tokens or project URLs. [Certain] Last code commit fd96717 has a full green PR run. [Likely] 6i (success with "missing" hosted rows) is not reachable on the final code without a title change that PR CI catches, so Nit, with N1 as hardening. [Uncertain] What a failed dev connection writes into dev.error.txt (N3). Nits: N1 hosted-row gate step so a "missing"/failed hosted row fails the job (architect → builder); N2 duplicate hosted names in "Failed tests" (architect → tester/builder); N3 mask hosts, IPs and the `.<ref>` user suffix in dev.error.txt (builder/tester); N4 concurrency wording, regression.yml:27 comment and README:209 (builder); N5 README dev push from branch vs the architecture.md flow (architect, 12c); N6 Home.tsx listed but unchanged (planner); N7 pin actions/cache by SHA (builder, optional).
+- Next: orchestrator — decide the Nits; PR #12 out of draft once CI on the head is green; merge only with Sankar's explicit OK; then S12.
+
+#### orchestrator · Stage 5 Nits decided · 2026-12-09
+- Under Sankar's standing technical pre-approval:
+  - **Fixed now (docs/plan only, no re-dispatch needed):** N4 README part and N5 (builder a8e26dd: one run waits per target, a newer waiting run replaces an older one; dev migrations pushed from the feature branch only after that feature's Stage 5 review and with the schema lock); N6 (this plan: Home.tsx "no change needed").
+  - **Deferred to 00c** (touch `regression.yml`, `scripts/regression-summary.mjs` or `web/e2e/**`, so fixing them now would force a D6 repeat; none is reachable on the final code): **N1** hosted-row gate step (most valuable: a silent "missing" row must fail the nightly and email Sankar), **N2** duplicate hosted names in "Failed tests", **N3** masking hosts/IPs/ref suffix in `dev.error.txt`, **N4** `regression.yml:27` comment, **N7** pin `actions/cache` by SHA. Carried into the 12c docs PR as 00c scope lines for the roadmap.
+- D6 stays valid: since fd96717 only README.md, plan.md, spec.md and evidence changed.
