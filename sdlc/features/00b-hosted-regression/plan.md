@@ -430,7 +430,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new.
 - [x] **11b · Sankar (owner) · Actions minutes check before merge.** github.com → the account that owns `pulsebay-command-centre` → **Settings → Billing and licensing → Usage**, filter Actions. Tell Claude this month's total. If the month's projection (about 1,100 of 2,000 by the spec's estimate) looks tight, say so before merging.
   - Tests first: none — owner billing check; no code or test behaviour.
-- [ ] **11c · verifier, then orchestrator · timing and AC table.** Median of the last 3 completed `code=true` PR runs ≤ 10:00 (00a S14 method); `git diff main...HEAD --stat` AC-8 checks; the AC → test → result table with run URLs (and job ids for earlier attempts) into the PR body; the verifier checks every cited attempt has its summary copy in `evidence/` (FR-3 N2c rule 3). The PR stays a draft until the Stage 4 gate, then Stage 5 (reviewer). **Sankar merges.**
+- [x] **11c · verifier, then orchestrator · timing and AC table.** Median of the last 3 completed `code=true` PR runs ≤ 10:00 (00a S14 method); `git diff main...HEAD --stat` AC-8 checks; the AC → test → result table with run URLs (and job ids for earlier attempts) into the PR body; the verifier checks every cited attempt has its summary copy in `evidence/` (FR-3 N2c rule 3). The PR stays a draft until the Stage 4 gate, then Stage 5 (reviewer). **Sankar merges.**
   - If the median is over 10:00: `Blocked - needs architect` with the levers; no silent tuning.
   - Tests first: none — evidence assembly from runs already made (AC-8 timing, AC table).
 
@@ -1775,3 +1775,19 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - Sankar: the `pulsebayai` organisation's "Current metered usage" for December reads $85.35 gross. Billing API (orchestrator, read-only): December Linux minutes 14,213 gross, fully discounted (public repos + included minutes), net $0; storage ≈571 GB-hours, net $0.19 (public repos). **`pulsebay-command-centre`: 1,036 minutes this month (net $0)**; the other private repos 0. Projection for December with the nightly (~20 min/night) plus 04's PR runs: ≈2,000–2,400 of the 2,000 included private minutes, so tight.
 - Sankar's decision: he is fine with an Actions budget, so runs won't stop if the included minutes run out (he sets it in GitHub billing). Making the repo public was considered and advised against (real emails in seed.sql, security design, business data). Orchestrator now pushes in batches at checkpoints to save minutes.
 - 11b ticked.
+
+#### verifier · step 11c · 2026-12-09
+- Read: CLAUDE.md, product.md, architecture.md (Release & regression policy); spec.md AC-1…AC-10, "AC-n in detail", FR-3 N2c; plan.md "Files that change", "Must not change", S5–S11, Proof of done, session log; 00a plan S14 (method); evidence/ (12 files); PR CI runs 48351042466 (head 63d1ddf), 48348686910, 48345391187, 48343660069; regression runs 48089940294, 48104539320, 48226846456, 48229385771, 48261372947, 48327420852, 48343643647, 48345704885, 48347284859 (metadata, artifacts, job logs); PR #12.
+- Produced: nothing (read-only).
+  - Timing (00a S14 method; last 3 completed, non-cancelled, code=true PR runs): 48351042466 6:06; 48348686910 6:45; 48345391187 5:39 → **median 6:06** (≤ 10:00). Head run 48351042466: unit 36, hooks 424, db 362, guards 283, fixtures 1, auth 3, e2e 23, smoke 6, all 0 failed; db log ends with the manifest line, the migrations-twice line and `362 passed, 0 failed`.
+  - Scope (`git diff main...HEAD`, 90 files, +11843/−104): "Must not change" list prints nothing; migrations only 000007 and 000008; web/src (non-test) only data.ts and LeadsPage.tsx; specs diff only prices.spec.ts with 0 removed lines; no proof-branch file; `git ls-remote origin 'refs/heads/proof/*'` empty; since fd96717 every change is under sdlc/, so D4 a3 and D6 tested the final code.
+  - Evidence rule: 12 of 12 cited attempts have a copy in evidence/; 11 byte-identical to their artifact; D1 a1 (artifact deleted by "Re-run all jobs") byte-identical to the summary rebuilt from job 147560528602's log. Missing: none.
+  - Re-checked from artifacts: P1 parity exactly the planted lines; D6 files.txt 8 versions and manifest diff 0 lines; speed-data idempotent on D4 a2/a3 and D6; `Run scope: ok` and the same protected-rows hash `f9eecffd…` on every regression job log read.
+  - AC table: AC-1…AC-6 and AC-8…AC-10 pass; AC-7 config pass, runtime parts after merge (S12). Table placed in the PR #12 body by the orchestrator.
+- State: PASS
+- Assumptions / open issues: [Certain] AC-7 12a/12b only after merge. [Certain] One D3 e2e flake disclosed (dev `admin` function timeout; attempt 2 23/23); watch the nightlies. [Certain] Architect's 6i item (a run with "missing — counted as failed" hosted rows ending `success`) not closed in the log; no longer reachable on the final code (all 11 rows present), carry as a note. [Likely] Speed margin ≈ 0.8–1.0 s; the ≥ 2,500 ms nightly rule covers it.
+- Next: orchestrator — AC table into PR #12, tick 11c; Stage 5 reviewer.
+
+#### orchestrator · 11c done; Sankar's Actions budget set · 2026-12-09
+- AC table placed in PR #12's body; 11c ticked. Sankar set the organisation's Actions budget (2026-12-09), so private-repo runs continue past the included minutes. S0–S11 complete.
+- Stage 4 gate: covered by Sankar's standing technical pre-approval (2026-12-08); no separate stop. Next: Stage 5 full review (reviewer), then Sankar's merge OK.
