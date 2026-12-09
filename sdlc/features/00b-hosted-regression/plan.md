@@ -261,7 +261,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
 ### S7 Hosted-only checks (build day 8)
 - [ ] **7a · tester · `test:`.** Synthetic recorded responses in `web/e2e/fixtures/hosted/*.json` (no real key or token) and `web/e2e/guards/hosted-checks.spec.ts`: each helper passes on the good response and fails on each bad one with its exact message, status asserted before body.
   - Tests first: `web/e2e/guards/hosted-checks.spec.ts` with `web/e2e/fixtures/hosted/*.json` — must fail with module not found: `../helpers/hosted-checks` (every case, including the sign-up-on, email-code-off and TOTP-off recorded responses that prove those three rows can fail). — seen failing by: `--project=guards`.
-- [ ] **7b · verifier, red check.**
+- [x] **7b · verifier, red check.**
   - Tests first: as 7a — every new case fails with module not found (no syntax errors); the existing `guards` cases still pass; count equals the cases written.
 - [ ] **7c · tester · `test:`.** `helpers/hosted-checks.ts` and `web/e2e/hosted/hosted.spec.ts` (six tests titled exactly as the FR-8 rows; Node `fetch` only; the OTP post only for `regression@pulsebay.in` with `create_user: false` and only when `E2E_TARGET=dev`).
   - Tests first: 7a's cases — seen turning green by: `--project=guards`. The hosted rows are proved on D4/D6.
@@ -1014,3 +1014,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Certain] The P1 "staff control expects 0 rows" plant is not a helper option; 7c/S10 decides how hosted.spec plants it. The admin helper takes the function name so P1's message names `admin-parity-proof-missing`.
   - [Certain] Every added file is in "Files that change" (`web/e2e/fixtures/hosted/*.json`, `web/e2e/guards/{…,hosted-checks}.spec.ts`). No source, workflow or config change; no existing test touched.
 - Next: verifier — 7b red check: `--project=guards` 236 / 183 pass / 53 fail, all module not found `../helpers/hosted-checks.ts`.
+
+#### verifier · step 7b red check · 2026-12-09
+- Read: CLAUDE.md, architecture.md, spec.md (FR-5, FR-8, AC-5, "AC-5 in detail", Test strategy row 5), plan.md (Files that change, Must not change, S7, tester 7a); commit f82dc2e; CI run 48223922780 (head f82dc2e).
+- Produced: nothing (read-only). guards 236 = 183 passed + 53 failed, all in hosted-checks.spec.ts, all `Cannot find module '…/web/e2e/helpers/hosted-checks.ts'`; 53 = cases written. lint 0, typecheck 0, test:hooks 417/417. Scope: 24 files, test paths + plan.md log, all in "Files that change"; must-not-change clean. Hygiene: no eyJ/sb_/supabase.co/project ref/pulsebay; only @example.test; only URL `made-up-project.example.test`; no regulated shapes. CI 48223922780: only e2e guards red (53 module-not-found, accepted interim red); unit 18, hooks 417, db 203, fixtures 1, auth 3, e2e 23, smoke 6 green.
+- State: PASS
+- Assumptions / open issues: [Certain] titles, landlord tables, admin OPTIONS-then-POST-401, SMTP status-only, status-before-body all match FR-5/FR-8. [Likely] architect to confirm: strict anon rule (401/403 with code 42501; 200 [] fails). [Uncertain] architect to confirm: combined RLS failure message may exceed FR-8's 200-char cut on the error fallback. [Certain] for 7c: TOTP row also needs "auth project passed" (FR-5); P1 staff-expects-0 plant lives in hosted.spec.ts and must name the count. [Certain] `tests/tools/fixture-hygiene.test.mjs` not written yet (S9a); hygiene checked by hand.
+- Next: architect — confirm the three design calls; then tester 7c.
