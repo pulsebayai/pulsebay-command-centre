@@ -50,9 +50,23 @@ export function whatsappLink(num: string) {
   return `https://wa.me/${d.length === 10 ? "91" + d : d}`;
 }
 
+/** PostgREST's default max rows; useLeads reads lead_overview in pages of this size (FR-10) */
+const LEADS_PAGE = 1000;
 export const useLeads = () => useQuery({
   queryKey: ["leads"],
-  queryFn: async () => must(await supabase.from("lead_overview").select("*").order("next_followup", { ascending: true, nullsFirst: false })) as Lead[],
+  queryFn: async () => {
+    const rows: Lead[] = [];
+    for (let from = 0; ; from += LEADS_PAGE) {
+      const page = must(await supabase.from("lead_overview").select("*")
+        .order("next_followup", { ascending: true, nullsFirst: false }).order("id", { ascending: true })
+        .range(from, from + LEADS_PAGE - 1)) as Lead[];
+      rows.push(...page);
+      if (page.length < LEADS_PAGE) break;
+    }
+    // A lead re-dated between two page requests can appear twice; keep its first occurrence
+    const seen = new Set<string>();
+    return rows.filter((l) => !seen.has(l.id) && !!seen.add(l.id));
+  },
 });
 export const useLead = (id?: string) => useQuery({
   queryKey: ["leads", id],

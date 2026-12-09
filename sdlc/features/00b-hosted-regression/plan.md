@@ -1090,3 +1090,11 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · 6d done; D3 dispatched · 2026-12-09
 - Sankar confirmed "parity reader ready"; `gh secret list` shows `DEV_PARITY_DB_URL` (four `DEV_` names). 6d ticked. 8a and 8b ticked.
 - D3 dispatched by the orchestrator (Sankar's standing OK for dev dispatches): run 48226846456 on head 3074946. Verifier reads it when done; summary copied to `evidence/` before any re-run.
+
+#### builder · step 8c · 2026-12-09
+- Read: `.claude/agents/sdlc-builder.md` brief; CLAUDE.md (product, architecture, roadmap); spec.md FR-10; plan.md S8 and the log entries `tester · step 8a`, `verifier · step 8b red check`; `web/src/staff/leads/data.ts`, `web/src/shared/supabase.ts` (`must`), `web/src/staff/leads/data.test.ts` (read-only).
+- Produced: this `build:` commit. `web/src/staff/leads/data.ts`, `useLeads` only: module constant `LEADS_PAGE = 1000`; pages fetched one after another from offset 0 with `.select("*").order("next_followup", { ascending: true, nullsFirst: false }).order("id", { ascending: true }).range(from, from + LEADS_PAGE - 1)`, each through `must()`; loop stops after the first page with fewer than `LEADS_PAGE` rows (including 0); rows concatenated in page order and de-duplicated by `id`, first occurrence kept. No `count` option. Query key `["leads"]`, return type `Lead[]` and every other hook unchanged.
+- Proof (`cd web`): `npm test` 2 files, 27/27 passed (data.test.ts 13/13; the 5 red 8a cases now green); `npm run lint` exit 0; `npm run typecheck` exit 0; `npm run build` exit 0 (dummy `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`); `npm run test:hooks` 417 passed, 0 failed (floor 300).
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] only `data.ts` and this log changed; no test path touched. [Likely] `LEADS_PAGE` is not exported (spec says a module constant; nothing imports it). [Uncertain] none.
+- Next: verifier — 8d, full step check incl. the three mutations in a `/tmp` worktree.
