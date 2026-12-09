@@ -259,7 +259,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new — floor update; proof is the diff check plus `test:hooks` and [CI] `db`.
 
 ### S7 Hosted-only checks (build day 8)
-- [ ] **7a · tester · `test:`.** Synthetic recorded responses in `web/e2e/fixtures/hosted/*.json` (no real key or token) and `web/e2e/guards/hosted-checks.spec.ts`: each helper passes on the good response and fails on each bad one with its exact message, status asserted before body.
+- [x] **7a · tester · `test:`.** Synthetic recorded responses in `web/e2e/fixtures/hosted/*.json` (no real key or token) and `web/e2e/guards/hosted-checks.spec.ts`: each helper passes on the good response and fails on each bad one with its exact message, status asserted before body.
   - Tests first: `web/e2e/guards/hosted-checks.spec.ts` with `web/e2e/fixtures/hosted/*.json` — must fail with module not found: `../helpers/hosted-checks` (every case, including the sign-up-on, email-code-off and TOTP-off recorded responses that prove those three rows can fail). — seen failing by: `--project=guards`.
 - [x] **7b · verifier, red check.**
   - Tests first: as 7a — every new case fails with module not found (no syntax errors); the existing `guards` cases still pass; count equals the cases written.
