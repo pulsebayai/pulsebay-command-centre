@@ -265,6 +265,11 @@ None needs a Management API token. Each test title is the summary row name. Anon
 - `regression@pulsebay.in` is a Pulsebay-owned alias (intent decision 9), not a fixture. It is never in `users.ts` and never touched with the service key. The run-scope rules and the before/after hash cover its `staff_users` row (unchanged).
 - The account comes from Sankar's super-admin invite on dev (FR-9 step 3). Role: **landlord at HQ (D3 = a, decided)** (least privilege; the nightly code lands in a shared mailbox).
 - One email a night stays far below the hosted email limits. No `.test` address is ever emailed: the sign-in OTP interception stays as in 00a.
+- **Settled at 7b (architect, 2026-12-09):**
+  - **Anon rule is strict:** 401 or 403 **and** body `code` `"42501"`; a 200 (even `[]`) fails, as does any other code. Migrations 1, 4 and 20261208000007 leave `anon` no privilege on any `public` relation (`tests/grants.sql` §4), and PostgREST maps 42501 to 401 for the anon role, 403 for an authenticated one. A 200 `[]` would mean a grant came back with RLS hiding it; a different code (e.g. `PGRST301`) means the request never reached the grant check. Neither proves the row.
+  - **Detail:** each of the six tests pushes one `detail` annotation holding the helper's full `message`, on pass and on fail, then throws `new Error(message)` on fail (as `hosted/parity.spec.ts`). FR-8 uses the annotation uncut; its 200-character cut applies only when no annotation exists (an exception before the helper ran).
+  - **TOTP "the auth project passed":** enforced by the `hosted` project's `dependencies` (`auth`, plus `speed-data` from S9c). If `auth` fails, Playwright skips every `hosted` test and FR-8 counts each skipped row as failed. The test also reads the token through `readAuthFile("staff")`, which throws naming the auth project if no saved sign-in exists.
+  - **P1 test-side plants** are a tester commit on `proof/00b-parity-hosted` only; the merged `hosted.spec.ts` carries no switch, env var or dormant plant. The RLS plant makes the row fail with `P1 plant: staff read <n> lead(s), expected 0`, `<n>` being the real staff count.
 
 ### FR-6 Speed (tester; projects `speed-data` and `hosted`)
 **Data, created once.**
