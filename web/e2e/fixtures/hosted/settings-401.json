@@ -1,0 +1,4 @@
+{
+  "status": 401,
+  "body": { "message": "Invalid API key", "hint": "Double check the provided API key." }
+}

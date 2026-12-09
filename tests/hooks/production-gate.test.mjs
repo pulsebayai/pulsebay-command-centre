@@ -8,7 +8,8 @@
 // "$CLAUDE_PROJECT_DIR"/supabase/.temp/project-ref.
 //
 // Expected: exit 2 with the plain-English block message on stderr, or exit 0.
-// A spawn error or a missing exit status is always a failure, never an allow.
+// A spawn error or a missing exit status is always a failure, never an allow. The one
+// tolerated error is EPIPE on the stdin write when the hook exited early with a status.
 
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -165,7 +166,8 @@ after(() => {
 
 /**
  * Runs the hook. Fails the test on a spawn error or a missing exit status,
- * so a hook that never ran can't pass as exit 0 (or 2).
+ * so a hook that never ran can't pass as exit 0 (or 2). An EPIPE on the stdin write
+ * is accepted only when the hook still returned an exit status (it exited early).
  */
 function runHook({ project, cwd, command: commandOrFn, toolName = 'Bash', toolInput, rawStdin, noNode = false }) {
   // Stage 5: a command may be a function, for cases that name a fixture path made in before().
@@ -189,7 +191,13 @@ function runHook({ project, cwd, command: commandOrFn, toolName = 'Bash', toolIn
       : { ...GIT_ENV, CLAUDE_PROJECT_DIR: projectDir },
   };
   const r = noNode ? spawnSync('/bin/bash', [hook], opts) : spawnSync(hook, [], opts);
-  if (r.error) {
+  // EPIPE on the stdin write only means the hook exited before reading its input (the
+  // "node missing" wrapper exits 2 straight away; whether the write lands first is a race).
+  // That is fine when the hook still ran and returned an exit status: the caller then
+  // asserts that status and stderr exactly as before. Any other error, or EPIPE with no
+  // exit status, still fails below.
+  const earlyExit = r.error?.code === 'EPIPE' && r.status !== null && r.signal === null;
+  if (r.error && !earlyExit) {
     assert.fail(`the hook did not run (${r.error.code ?? r.error.message}): ${hook}`);
   }
   if (r.status === null) {

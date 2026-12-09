@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "body": {
+    "external": { "anonymous_users": false, "apple": false, "azure": false, "email": false, "github": false, "google": false, "phone": false },
+    "disable_signup": true,
+    "mailer_autoconfirm": false,
+    "phone_autoconfirm": false,
+    "sms_provider": "",
+    "saml_enabled": false
+  }
+}

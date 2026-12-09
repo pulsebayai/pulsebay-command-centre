@@ -1,0 +1,4 @@
+{
+  "status": 422,
+  "body": { "code": 422, "error_code": "otp_disabled", "msg": "Signups not allowed for otp" }
+}

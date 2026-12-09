@@ -1,0 +1,4 @@
+{
+  "status": 404,
+  "body": { "code": "NOT_FOUND", "message": "Requested function was not found" }
+}

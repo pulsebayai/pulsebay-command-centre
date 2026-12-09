@@ -50,9 +50,39 @@ export function whatsappLink(num: string) {
   return `https://wa.me/${d.length === 10 ? "91" + d : d}`;
 }
 
+/** PostgREST's default max rows; useLeads reads lead_overview in pages of this size (FR-10) */
+const LEADS_PAGE = 1000;
+/** Pages sent together per batch (FR-10) */
+const LEADS_BATCH = 3;
+/** The list columns useLeads reads (FR-10); the lead page (useLead) still reads every column */
+const LEADS_COLUMNS = "id,ref,kind,contact_name,company,mobile,whatsapp,email,aggregator_ref,source,owner_id,owner_name,stage,next_followup,closed_at,is_open,followup_state,close_or_extend";
+export type LeadRow = Pick<Lead,
+  "id" | "ref" | "kind" | "contact_name" | "company" | "mobile" | "whatsapp" | "email" | "aggregator_ref" | "source" |
+  "owner_id" | "owner_name" | "stage" | "next_followup" | "closed_at" | "is_open" | "followup_state" | "close_or_extend">;
+const leadsPage = (from: number) => supabase.from("lead_overview").select(LEADS_COLUMNS)
+  .order("next_followup", { ascending: true, nullsFirst: false }).order("id", { ascending: true })
+  .range(from, from + LEADS_PAGE - 1);
 export const useLeads = () => useQuery({
   queryKey: ["leads"],
-  queryFn: async () => must(await supabase.from("lead_overview").select("*").order("next_followup", { ascending: true, nullsFirst: false })) as Lead[],
+  queryFn: async () => {
+    const rows: LeadRow[] = [];
+    let done = false;
+    for (let from = 0; !done; from += LEADS_BATCH * LEADS_PAGE) {
+      // Send the batch's pages together, then walk the answers in offset order
+      const starts = Array.from({ length: LEADS_BATCH }, (_, i) => from + i * LEADS_PAGE);
+      const results = await Promise.allSettled(starts.map((s) => leadsPage(s)));
+      for (const r of results) {
+        if (r.status === "rejected") throw r.reason;
+        const page = must(r.value) as LeadRow[];
+        rows.push(...page);
+        // The first short page in offset order ends the read; later pages are ignored
+        if (page.length < LEADS_PAGE) { done = true; break; }
+      }
+    }
+    // A lead re-dated between two page requests can appear twice; keep its first occurrence
+    const seen = new Set<string>();
+    return rows.filter((l) => !seen.has(l.id) && !!seen.add(l.id));
+  },
 });
 export const useLead = (id?: string) => useQuery({
   queryKey: ["leads", id],

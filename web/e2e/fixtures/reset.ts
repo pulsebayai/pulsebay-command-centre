@@ -3,10 +3,14 @@
 // The service key never goes through Playwright's `request` fixture, a browser
 // or a trace. guard() runs first, before any network call.
 //
-// It touches only: the bootstrap list (append only), the four fixture auth
+// It touches only: the bootstrap list (append only), the five fixture auth
 // users and their staff_users / staff_invites / staff_user_locations rows, and
-// the MFA factors of the three role fixtures. The invitee is the only thing
-// deleted.
+// the MFA factors of the three role fixtures and the speed fixture. The invitee
+// is the only thing deleted. The speed fixture (spec 00b FR-6, "E2E Speed Owner",
+// staff, no locations) is created and aligned like the staff fixture: invite, then
+// createUser. It never signs in.
+import { createHash } from "node:crypto";
+import { expect } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
 import { fixtureEmails, fixtureUsers, type FixtureUser, type FixtureUsers } from "./users";
@@ -43,17 +47,19 @@ export async function resetFixtures({ supabaseUrl, serviceRoleKey, ci, users = f
   // 1. The super fixture is on the bootstrap list (append only; write only on change).
   await ensureBootstrap(db, users.super.email);
 
-  const locationIds = await locationIdsByCode(db, [users.super, users.staff, users.landlord].flatMap((u) => u.locationCodes));
+  const locationIds = await locationIdsByCode(db, [users.super, users.staff, users.landlord, users.speed].flatMap((u) => u.locationCodes));
   const authIds = await authUserIds(db, fixtureEmails(users));
 
-  // 2-3. The role fixtures exist with the role, status, KYC flag, name and locations at reset.
+  // 2-3. The role fixtures and the speed fixture exist with the role, status, KYC flag, name
+  // and locations at reset.
   const superId = await ensureFixture(db, users.super, authIds.get(users.super.email), null, locationIds);
-  for (const u of [users.staff, users.landlord]) {
+  for (const u of [users.staff, users.landlord, users.speed]) {
     await ensureFixture(db, u, authIds.get(u.email), superId, locationIds);
   }
 
-  // 4. No MFA factors on the three role fixtures (auth.setup enrols them again).
-  for (const u of [users.super, users.staff, users.landlord]) {
+  // 4. No MFA factors on the three role fixtures (auth.setup enrols them again) or on the
+  // speed fixture (it never signs in, so this only keeps it that way).
+  for (const u of [users.super, users.staff, users.landlord, users.speed]) {
     const id = await authUserId(db, u.email);
     if (!id) throw new Error(`Reset: ${u.email} has no auth user after the reset`);
     await deleteFactors(db, id, u.email);
@@ -222,4 +228,88 @@ async function deleteFactors(db: Db, userId: string, email: string): Promise<voi
     const del = await db.auth.admin.mfa.deleteFactor({ id: f.id, userId });
     if (del.error) fail(`deleting an MFA factor of ${email}`, del.error);
   }
+}
+
+// ── End-of-run re-hash (spec 00b, AC-8 bullet 2; Test strategy "AC-8 in detail") ──
+/** The protected snapshot fields (helpers/service.ts ProtectedSnapshot). */
+export type ProtectedState = { staffUsersHash: string; staffUsersCount: number; bootstrap: string[] };
+
+/**
+ * Pure. The protected rows at run start (stored in the run-start record) against now
+ * (re-hashed by the run-scope teardown). Returns when the non-fixture staff_users count
+ * and hash are the same and the bootstrap list keeps every entry at start, in order,
+ * with only the super fixture appended. Otherwise throws one line per problem.
+ */
+export function assertProtectedUnchanged(atStart: ProtectedState, now: ProtectedState, users: FixtureUsers = fixtureUsers): void {
+  const problems: string[] = [];
+  if (atStart.staffUsersCount !== now.staffUsersCount || atStart.staffUsersHash !== now.staffUsersHash) {
+    problems.push(
+      `staff_users (non-fixture): ${atStart.staffUsersCount} row(s) sha256 ${atStart.staffUsersHash} at run start, ` +
+        `now ${now.staffUsersCount} row(s) sha256 ${now.staffUsersHash}`,
+    );
+  }
+  const kept = now.bootstrap.length >= atStart.bootstrap.length && atStart.bootstrap.every((e, i) => now.bootstrap[i] === e);
+  const added = now.bootstrap.slice(atStart.bootstrap.length);
+  if (!kept || !added.every((e) => e === users.super.email)) {
+    problems.push(`settings.${BOOTSTRAP_KEY}: ${JSON.stringify(atStart.bootstrap)} at run start, now ${JSON.stringify(now.bootstrap)}`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`Protected rows changed during the run:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+  }
+}
+
+// ── Digests for the run-start record (privacy: the record goes into the evidence) ──
+/** What the run-start record stores: counts and sha256 digests, never an address. */
+export type ProtectedDigest = { staffUsersHash: string; staffUsersCount: number; bootstrapHash: string; bootstrapCount: number };
+
+/** sha256 of the JSON of the list in order (a reordered list gives another digest). */
+function listDigest(list: readonly string[]): string {
+  return createHash("sha256").update(JSON.stringify(list)).digest("hex");
+}
+
+export function protectedDigest(s: ProtectedState): ProtectedDigest {
+  return { staffUsersHash: s.staffUsersHash, staffUsersCount: s.staffUsersCount, bootstrapHash: listDigest(s.bootstrap), bootstrapCount: s.bootstrap.length };
+}
+
+/**
+ * Pure. As assertProtectedUnchanged, but against the stored digest: the first
+ * bootstrapCount entries now must hash to bootstrapHash and anything after them must be
+ * the super fixture. Messages carry counts and hashes only, never an address.
+ */
+export function assertProtectedDigestUnchanged(atStart: ProtectedDigest, now: ProtectedState, users: FixtureUsers = fixtureUsers): void {
+  const problems: string[] = [];
+  if (atStart.staffUsersCount !== now.staffUsersCount || atStart.staffUsersHash !== now.staffUsersHash) {
+    problems.push(
+      `staff_users (non-fixture): ${atStart.staffUsersCount} row(s) sha256 ${atStart.staffUsersHash} at run start, ` +
+        `now ${now.staffUsersCount} row(s) sha256 ${now.staffUsersHash}`,
+    );
+  }
+  const kept = now.bootstrap.length >= atStart.bootstrapCount && listDigest(now.bootstrap.slice(0, atStart.bootstrapCount)) === atStart.bootstrapHash;
+  const added = now.bootstrap.slice(atStart.bootstrapCount);
+  if (!kept || !added.every((e) => e === users.super.email)) {
+    problems.push(
+      `settings.${BOOTSTRAP_KEY}: ${atStart.bootstrapCount} entry(ies) sha256 ${atStart.bootstrapHash} at run start, ` +
+        `now ${now.bootstrap.length} entry(ies) sha256 ${listDigest(now.bootstrap)}`,
+    );
+  }
+  if (problems.length > 0) {
+    throw new Error(`Protected rows changed during the run:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+  }
+}
+
+// ── The reset checks on the bootstrap list (fixtures.setup.ts), 00b S4a privacy ──
+// The 00a shapes (toEqual of the list prefix, toContain of the super fixture) printed the
+// whole list, real super-admin addresses included, on failure. These compare a sha256 of
+// the list in order and a boolean, so a failure prints hashes and true/false only. They are
+// exactly as strict: JSON of a string list is one-to-one, and includes() is toContain's
+// array test (guard.spec.ts runs both shapes on the same inputs).
+
+/** The first before.length entries of after equal before, in order. */
+export function expectBootstrapEntriesKept(before: readonly string[], after: readonly string[]): void {
+  expect(listDigest(after.slice(0, before.length)), "existing bootstrap_super_admins entries (sha256 of the list in order)").toBe(listDigest(before));
+}
+
+/** superEmail is an entry of after. */
+export function expectSuperOnBootstrap(after: readonly string[], superEmail: string): void {
+  expect(after.includes(superEmail), "the super fixture is on the bootstrap list").toBe(true);
 }

@@ -6,17 +6,28 @@
 // Supabase host; the permanent self-test at the bottom proves the listener works.
 //
 // Self-contained on purpose: it imports nothing from helpers/ or fixtures/, so it
-// never loads code that reads the service key.
+// never loads code that reads the service key (node:fs, node:path and node:url only).
 //
-// Supabase host = origin of E2E_SUPABASE_URL (CI e2e job, regression run), else of
-// VITE_SUPABASE_URL (workspace loop: http://127.0.0.1:54321). Origin includes the
-// port, so the local stack (127.0.0.1:54321) is told apart from vite preview
-// (127.0.0.1:4173).
+// Supabase host (spec 00b FR-3 N3, AC-3), worked out at load time, before any page opens:
+//   - E2E_BASE_URL unset (the preview of web/dist): the origin in the built app's
+//     build-target.json, written by `vite build`. A missing or unreadable file, or one
+//     with no URL, refuses. If E2E_SUPABASE_URL is also set and its origin differs, smoke
+//     refuses: "E2E guard refused: the built app points at <built>, not <target> …".
+//     The folder is web/dist; the test-only E2E_DIST_DIR is honoured only when
+//     E2E_TARGET=local and CI and GITHUB_ACTIONS are unset (guard.spec's child run),
+//     the same rule as fixtures/guard.ts buildDistDir().
+//   - E2E_BASE_URL set: today's fallback, origin of E2E_SUPABASE_URL, else of
+//     VITE_SUPABASE_URL (00c replaces it with a GET of <base>/build-target.json).
+// Origin includes the port, so the local stack (127.0.0.1:54321) is told apart from
+// vite preview (127.0.0.1:4173).
 //
 // Headers: none checked. FR-8 has no header item and spec "Risks" says "No CSP, so
 // smoke checks no headers in 00a"; the vercel.json header check is 00b
 // (E2E_EXPECT_VERCEL_HEADERS). Strings are copied from web/index.html,
 // web/src/staff/auth/SignIn.tsx and web/src/portal/Portal.tsx.
+import { readFileSync } from "node:fs";
+import nodePath from "node:path";
+import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 
 const TEXT = {
@@ -28,7 +39,58 @@ const TEXT = {
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+const BUILD_REFUSED = "E2E guard refused: the built app points at ";
+const WEB_DIST = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
+
+/** web/dist, or E2E_DIST_DIR on a local, non-CI run only (mirrors fixtures/guard.ts buildDistDir). */
+function distDir(): string {
+  const env = process.env;
+  if (env.E2E_DIST_DIR && env.E2E_TARGET === "local" && !env.CI && !env.GITHUB_ACTIONS) return nodePath.resolve(env.E2E_DIST_DIR);
+  return WEB_DIST;
+}
+
+function originOrNull(raw: string): string | null {
+  try {
+    const o = new URL(raw).origin;
+    return o === "null" ? null : o;
+  } catch {
+    return null;
+  }
+}
+
+/** The origin the built app talks to, from build-target.json; refuses on any doubt. */
+function builtOrigin(): string {
+  const file = nodePath.join(distDir(), "build-target.json");
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw new Error(`${BUILD_REFUSED}an unknown Supabase URL: ${file} is missing (build the app first)`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${BUILD_REFUSED}an unknown Supabase URL: ${file} is not JSON`);
+  }
+  const built = parsed !== null && typeof parsed === "object" ? (parsed as { supabaseUrl?: unknown }).supabaseUrl : undefined;
+  if (typeof built !== "string" || built === "") {
+    throw new Error(`${BUILD_REFUSED}no Supabase URL: ${file} has no supabaseUrl (the build had no VITE_SUPABASE_URL)`);
+  }
+  const origin = originOrNull(built);
+  if (!origin) throw new Error(`${BUILD_REFUSED}${JSON.stringify(built)}, which is not a URL (${file})`);
+  const target = process.env.E2E_SUPABASE_URL;
+  if (target) {
+    const targetOrigin = originOrNull(target);
+    if (targetOrigin !== origin) {
+      throw new Error(`${BUILD_REFUSED}${origin}, not the target ${targetOrigin ?? JSON.stringify(target)} (E2E_SUPABASE_URL; ${file})`);
+    }
+  }
+  return origin;
+}
+
 function supabaseOrigin(): string {
+  if (!process.env.E2E_BASE_URL) return builtOrigin();
   const raw = process.env.E2E_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   if (!raw) {
     throw new Error("Smoke needs the Supabase URL the app was built with, to watch it for writes: set E2E_SUPABASE_URL (or VITE_SUPABASE_URL)");

@@ -5,12 +5,12 @@ import { Badge, Button, Card, Empty, ErrorNote, Input, PageTitle, Pills, Spinner
 import { fmtDate } from "../../shared/format";
 import { useRefItems } from "../settings/data";
 import { useMe } from "../auth/AuthContext";
-import { STAGE_LABEL, STAGE_TONE, leadTitle, useLeads, type Lead } from "./data";
+import { STAGE_LABEL, STAGE_TONE, leadTitle, useLeads, type LeadRow } from "./data";
 import { LeadForm } from "./LeadForm";
 
 type View = "mine" | "open" | "won" | "lost";
 
-export function FollowupDate({ lead }: { lead: Lead }) {
+export function FollowupDate({ lead }: { lead: LeadRow }) {
   if (!lead.is_open) return null;
   const tone = lead.followup_state === "overdue" ? "text-alert font-semibold" : lead.followup_state === "today" ? "text-amber font-semibold" : "text-ink-2";
   return <span className={tone}>{lead.followup_state === "overdue" ? "Overdue · " : lead.followup_state === "today" ? "Today · " : ""}{fmtDate(lead.next_followup)}</span>;

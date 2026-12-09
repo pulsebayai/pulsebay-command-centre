@@ -1,5 +1,7 @@
-// Run tag and India dates for the journeys: spec 00-sdlc-foundations, FR-5 "Run tag". Tester-owned.
-// E2E_RUN_ID is GITHUB_RUN_ID in CI, or local-<epoch>. Every row a journey creates
+// Run tag and India dates for the journeys: spec 00-sdlc-foundations, FR-5 "Run tag", and
+// spec 00b FR-3 N2a (one id per attempt). Tester-owned.
+// E2E_RUN_ID is "<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>" in CI (attempt "1" when unset or
+// empty), or local-<epoch>. An E2E_RUN_ID already set wins. Every row a journey creates
 // carries it: company "E2E Test Co <id>", mobile "+91 98<last 8 digits of id>",
 // email "lead-<id>@example.test". The mobile is never dialled; the app sends no SMS.
 // A lead whose company must not match the leads.spec duplicate check gets a
@@ -8,7 +10,8 @@
 /** The run's ID, fixed for this process on first use. */
 export function runId(): string {
   if (!process.env.E2E_RUN_ID) {
-    process.env.E2E_RUN_ID = process.env.GITHUB_RUN_ID || `local-${Date.now()}`;
+    const ghRun = process.env.GITHUB_RUN_ID;
+    process.env.E2E_RUN_ID = ghRun ? `${ghRun}-${process.env.GITHUB_RUN_ATTEMPT || "1"}` : `local-${Date.now()}`;
   }
   return process.env.E2E_RUN_ID;
 }

@@ -1,0 +1,15 @@
+{
+  "aud": "authenticated",
+  "exp": 1893456000,
+  "iat": 1893452300,
+  "iss": "https://made-up-project.example.test/auth/v1",
+  "sub": "00000000-0000-4000-8000-0000000000a2",
+  "email": "e2e-staff@example.test",
+  "role": "authenticated",
+  "aal": "aal1",
+  "amr": [
+    { "method": "otp", "timestamp": 1893452300 }
+  ],
+  "session_id": "00000000-0000-4000-8000-0000000000d1",
+  "is_anonymous": false
+}

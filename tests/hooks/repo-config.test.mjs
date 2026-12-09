@@ -4,9 +4,10 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
@@ -546,5 +547,860 @@ describe('Stage 5 N9 test:hooks enforces a minimum test count', () => {
     assert.ok(m, `test:hooks does not end with the min-tests floor: ${script}`);
     assert.ok(parts.length - 1 > runner, 'the floor must run after node --test');
     assert.ok(Number(m[1]) >= 300, `floor ${m[1]} is below 300`);
+  });
+});
+
+describe('00b FR-3 N3 E2E_DIST_DIR is a local-only test override', () => {
+  // guard.spec's child runs point the build guard at a temp build-target.json through
+  // E2E_DIST_DIR. fixtures/guard.ts and smoke.spec.ts honour it only when E2E_TARGET=local
+  // and CI and GITHUB_ACTIONS are unset; no workflow or npm script may set it, so a real
+  // run always checks the web/dist the preview serves (verifier 00b step 3b).
+  test('no file in .github/workflows and no web/package.json script mentions E2E_DIST_DIR', () => {
+    const hits = [];
+    for (const f of workflowFiles()) {
+      readRepoFile(join(WORKFLOW_DIR, f)).split(/\r?\n/).forEach((l, i) => {
+        if (l.includes('E2E_DIST_DIR')) hits.push(`${WORKFLOW_DIR}/${f}:${i + 1}`);
+      });
+    }
+    const scripts = JSON.parse(readRepoFile(join('web', 'package.json'))).scripts ?? {};
+    for (const [name, cmd] of Object.entries(scripts)) {
+      if (String(cmd).includes('E2E_DIST_DIR')) hits.push(`web/package.json scripts.${name}`);
+    }
+    assert.deepStrictEqual(hits, [], `E2E_DIST_DIR is set outside the test files: ${hits.join('; ')}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00b AC-7 (step 4a; spec FR-7 and "AC-7 in detail"): the nightly regression workflow.
+// The parity-step cases (DEV_PARITY_DB_URL, dev.error.txt, PG* variables, the parity
+// folder in the upload) come in S6a. Line-based reading as above (no YAML dependency);
+// the artifact name (FR-3 N2c) is worked out with a small evaluator of GitHub's
+// expression syntax, so any equivalent expression shape passes.
+// ---------------------------------------------------------------------------
+
+const REGRESSION_YML = join(WORKFLOW_DIR, 'regression.yml');
+const HOSTED_ROW_NAMES = [
+  'Parity: every migration applied',
+  'Parity: no unrecorded objects',
+  'Parity: grants match the migrations',
+  'Speed: leads list under 3 s',
+  'Speed: Home under 3 s',
+  'Hosted: public sign-up off',
+  'Hosted: email code on',
+  'Hosted: authenticator (TOTP) on',
+  'Hosted: admin function deployed',
+  'Hosted: RLS with real tokens',
+  'Hosted: SMTP sign-in email accepted',
+];
+
+/** The lines under a top-level key (`key:` at column 0), up to the next top-level key. */
+function topLevelLines(text, key) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => new RegExp(`^['"]?${key}['"]?:\\s*(#.*)?$`).test(l));
+  if (start < 0) return null;
+  let end = start + 1;
+  while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > 0)) end++;
+  return lines.slice(start + 1, end);
+}
+
+/** The value on a `key:` line, and the more-indented lines under it, at the shallowest match. */
+function childOf(lines, key) {
+  if (!lines) return null;
+  const re = new RegExp(`^(\\s*)['"]?${key}['"]?:\\s*(.*?)\\s*$`);
+  let best = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (isBlankOrComment(lines[i])) continue;
+    if (re.test(lines[i]) && (best < 0 || indentOf(lines[i]) < indentOf(lines[best]))) best = i;
+  }
+  if (best < 0) return null;
+  const base = indentOf(lines[best]);
+  let end = best + 1;
+  while (end < lines.length && (isBlankOrComment(lines[end]) || indentOf(lines[end]) > base)) end++;
+  return { value: re.exec(lines[best])[2].replace(/\s+#.*$/, ''), lines: lines.slice(best + 1, end) };
+}
+
+const unquote = (v) => v.trim().replace(/^(['"])(.*)\1$/, '$2');
+/** Text with whole-line comments removed (a comment may mention a pattern harmlessly). */
+const codeOnly = (text) => text.split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n');
+
+/** A step's `key:` value (first line only), or null. */
+function stepValue(step, key) {
+  const m = new RegExp(`^\\s*(?:-\\s+)?${key}:\\s*(.*?)\\s*$`, 'm').exec(step);
+  return m ? m[1] : null;
+}
+const stepName = (step) => {
+  const v = stepValue(step, 'name');
+  return v === null ? null : unquote(v);
+};
+
+// --- A small evaluator for GitHub Actions expressions (${{ … }}) ---
+// Literals, contexts (a.b, a['b']), ! && || == != < <= > >=, parentheses and the functions
+// format, contains, startsWith and endsWith. GitHub's rules: && and || return an operand;
+// falsy is false, 0, '', null and NaN; == compares strings case-insensitively and coerces
+// mixed types to numbers.
+function ghTokens(src) {
+  const out = [];
+  const re = /\s*(?:('(?:[^']|'')*')|(\d+(?:\.\d+)?)|(&&|\|\||==|!=|<=|>=|[!<>()[\],.])|([A-Za-z_][\w-]*))/y;
+  let i = 0;
+  while (i < src.length) {
+    if (/^\s*$/.test(src.slice(i))) break;
+    re.lastIndex = i;
+    const m = re.exec(src);
+    if (!m) throw new Error(`cannot read expression at "${src.slice(i)}"`);
+    if (m[1] !== undefined) out.push({ t: 'str', v: m[1].slice(1, -1).replace(/''/g, "'") });
+    else if (m[2] !== undefined) out.push({ t: 'num', v: Number(m[2]) });
+    else if (m[3] !== undefined) out.push({ t: 'op', v: m[3] });
+    else out.push({ t: 'id', v: m[4] });
+    i = re.lastIndex;
+  }
+  return out;
+}
+const ghFalsy = (v) => v === false || v === 0 || v === '' || v === null || v === undefined || Number.isNaN(v);
+const ghNum = (v) => (v === null || v === undefined ? 0 : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' ? v : String(v).trim() === '' ? 0 : Number(v));
+const ghStr = (v) => (v === null || v === undefined ? '' : String(v));
+function ghEq(a, b) {
+  a = a === undefined ? null : a;
+  b = b === undefined ? null : b;
+  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+  if (typeof a === typeof b) return a === b;
+  const x = ghNum(a);
+  const y = ghNum(b);
+  return !Number.isNaN(x) && !Number.isNaN(y) && x === y;
+}
+function ghEval(src, ctx) {
+  const toks = ghTokens(src);
+  let p = 0;
+  const peek = () => toks[p];
+  const isOp = (v) => peek()?.t === 'op' && peek().v === v;
+  const take = (v) => {
+    if (!isOp(v)) throw new Error(`expected "${v}" in ${src}`);
+    p++;
+  };
+  const fns = {
+    format: (f, ...args) => ghStr(f).replace(/\{\{|\}\}|\{(\d+)\}/g, (m, n) => (m === '{{' ? '{' : m === '}}' ? '}' : ghStr(args[Number(n)]))),
+    contains: (a, b) => (Array.isArray(a) ? a.some((x) => ghEq(x, b)) : ghStr(a).toLowerCase().includes(ghStr(b).toLowerCase())),
+    startswith: (a, b) => ghStr(a).toLowerCase().startsWith(ghStr(b).toLowerCase()),
+    endswith: (a, b) => ghStr(a).toLowerCase().endsWith(ghStr(b).toLowerCase()),
+  };
+  function primary() {
+    const tok = toks[p++];
+    if (!tok) throw new Error(`unexpected end of ${src}`);
+    if (tok.t === 'str' || tok.t === 'num') return tok.v;
+    if (tok.t === 'op' && tok.v === '(') {
+      const v = or();
+      take(')');
+      return v;
+    }
+    if (tok.t !== 'id') throw new Error(`unexpected "${tok.v}" in ${src}`);
+    const low = tok.v.toLowerCase();
+    if (low === 'true') return true;
+    if (low === 'false') return false;
+    if (low === 'null') return null;
+    if (isOp('(')) {
+      p++;
+      const args = [];
+      if (!isOp(')')) {
+        args.push(or());
+        while (isOp(',')) { p++; args.push(or()); }
+      }
+      take(')');
+      const fn = fns[low];
+      if (!fn) throw new Error(`unsupported function ${tok.v}() in ${src}`);
+      return fn(...args);
+    }
+    let v = ctx[tok.v];
+    for (;;) {
+      if (isOp('.')) {
+        p++;
+        const k = toks[p++];
+        v = v === null || v === undefined ? null : v[k.v];
+      } else if (isOp('[')) {
+        p++;
+        const k = or();
+        take(']');
+        v = v === null || v === undefined ? null : v[k];
+      } else break;
+    }
+    return v === undefined ? null : v;
+  }
+  function unary() {
+    if (isOp('!')) { p++; return ghFalsy(unary()); }
+    return primary();
+  }
+  function cmp() {
+    let a = unary();
+    while (peek()?.t === 'op' && ['==', '!=', '<', '<=', '>', '>='].includes(peek().v)) {
+      const op = toks[p++].v;
+      const b = unary();
+      if (op === '==') a = ghEq(a, b);
+      else if (op === '!=') a = !ghEq(a, b);
+      else {
+        const x = ghNum(a);
+        const y = ghNum(b);
+        a = op === '<' ? x < y : op === '<=' ? x <= y : op === '>' ? x > y : x >= y;
+      }
+    }
+    return a;
+  }
+  function and() {
+    let a = cmp();
+    while (isOp('&&')) { p++; const b = cmp(); a = ghFalsy(a) ? a : b; }
+    return a;
+  }
+  function or() {
+    let a = and();
+    while (isOp('||')) { p++; const b = and(); a = ghFalsy(a) ? b : a; }
+    return a;
+  }
+  const v = or();
+  if (p !== toks.length) throw new Error(`unread tokens after position ${p} in ${src}`);
+  return v;
+}
+/** A YAML scalar with ${{ }} parts, as GitHub renders it. */
+function ghRender(value, ctx) {
+  return unquote(value).replace(/\$\{\{([\s\S]*?)\}\}/g, (_, e) => ghStr(ghEval(e, ctx)));
+}
+
+/** The env TARGET value as GitHub would set it (workflow- or job-level `TARGET:`), or null. */
+function targetEnv(text, inputs) {
+  const m = /^\s+TARGET:\s*(.+?)\s*$/m.exec(codeOnly(text));
+  return m ? ghRender(m[1], { inputs, github: {}, env: {} }) : null;
+}
+
+describe('00b AC-7 regression.yml: nightly schedule, dispatch inputs and one lane (FR-7)', () => {
+  test('on.schedule holds exactly one cron "30 20 * * *", and 20:30 UTC is 02:00 IST the next day', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const schedule = childOf(topLevelLines(text, 'on'), 'schedule');
+    assert.ok(schedule, 'regression.yml has no on.schedule trigger');
+    const crons = schedule.lines.map((l) => /^\s*-?\s*cron:\s*(.+?)\s*$/.exec(l)).filter(Boolean).map((m) => unquote(m[1]));
+    assert.deepStrictEqual(crons, ['30 20 * * *'], 'exactly one cron line, "30 20 * * *"');
+    const [minute, hour] = crons[0].split(/\s+/).map(Number);
+    const ist = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(Date.UTC(2026, 11, 8, hour, minute)));
+    const part = (t) => ist.find((x) => x.type === t).value;
+    assert.equal(`${part('hour')}:${part('minute')}`, '02:00', 'the cron time is 02:00 in Asia/Kolkata');
+    assert.equal(part('day'), '09', '02:00 IST falls on the next calendar day');
+  });
+
+  test('workflow_dispatch inputs: target a choice of [dev]; prove_failure_email a boolean, default false', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const inputs = childOf(childOf(topLevelLines(text, 'on'), 'workflow_dispatch')?.lines, 'inputs');
+    assert.ok(inputs, 'regression.yml has no on.workflow_dispatch.inputs');
+    const target = childOf(inputs.lines, 'target');
+    assert.ok(target, 'no target input');
+    assert.equal(unquote(childOf(target.lines, 'type')?.value ?? ''), 'choice', 'target type');
+    const options = childOf(target.lines, 'options');
+    assert.ok(options, 'target has no options');
+    const list = options.value
+      ? options.value.replace(/^\[|\]$/g, '').split(',').map(unquote).filter(Boolean)
+      : options.lines.filter((l) => !isBlankOrComment(l)).map((l) => unquote(l.replace(/^\s*-\s*/, '')));
+    assert.deepStrictEqual(list, ['dev'], 'target options');
+    const prove = childOf(inputs.lines, 'prove_failure_email');
+    assert.ok(prove, 'no prove_failure_email input');
+    assert.equal(unquote(childOf(prove.lines, 'type')?.value ?? ''), 'boolean', 'prove_failure_email type');
+    assert.equal(unquote(childOf(prove.lines, 'default')?.value ?? ''), 'false', 'prove_failure_email default');
+  });
+
+  test("concurrency.group is exactly regression-${{ inputs.target || 'dev' }}, cancel-in-progress: false", () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const conc = topLevelLines(text, 'concurrency');
+    assert.ok(conc, 'regression.yml has no top-level concurrency');
+    assert.equal(unquote(childOf(conc, 'group')?.value ?? ''), "regression-${{ inputs.target || 'dev' }}", 'concurrency.group');
+    assert.equal(unquote(childOf(conc, 'cancel-in-progress')?.value ?? ''), 'false', 'cancel-in-progress');
+    // The scheduled run (no inputs) and a dispatch land in the same group.
+    const group = unquote(childOf(conc, 'group').value);
+    assert.equal(ghRender(group, { inputs: {} }), 'regression-dev');
+    assert.equal(ghRender(group, { inputs: { target: 'dev' } }), 'regression-dev');
+  });
+
+  test('the regression job has timeout-minutes: 40', () => {
+    const job = jobLines(readRepoFile(REGRESSION_YML), 'regression');
+    const t = job.map((l) => /^ {4}timeout-minutes:\s*(\S+)\s*$/.exec(l)).filter(Boolean);
+    assert.equal(t.length, 1, 'one job-level timeout-minutes');
+    assert.equal(t[0][1], '40', 'timeout-minutes');
+  });
+
+  test("no inputs.target anywhere without || 'dev' (job name, group, summary target, artifact name)", () => {
+    const code = codeOnly(readRepoFile(REGRESSION_YML));
+    const all = [...code.matchAll(/inputs\.target\b/g)].length;
+    const bare = code
+      .split('\n')
+      .map((l, i) => [l, i])
+      .filter(([l]) => /inputs\.target\b(?!\s*\|\|\s*'dev')/.test(l))
+      .map(([l]) => l.trim());
+    assert.ok(all >= 1, 'regression.yml never reads inputs.target');
+    assert.deepStrictEqual(bare, [], `inputs.target without || 'dev': ${bare.join(' ; ')}`);
+  });
+});
+
+describe('00b AC-7 regression.yml: the deliberate-failure step (FR-7 step 1)', () => {
+  test('the first step runs only on inputs.prove_failure_email, exits 1 with the message, reads no secret, and comes before actions/checkout', () => {
+    const steps = stepBlocks(jobLines(readRepoFile(REGRESSION_YML), 'regression'));
+    assert.ok(steps.length > 0, 'the regression job has no steps');
+    const first = steps[0];
+    const ifValue = stepValue(first, 'if');
+    assert.ok(ifValue && /inputs\.prove_failure_email\b/.test(ifValue), `the first step has no if: on inputs.prove_failure_email:\n${first}`);
+    assert.ok(ghFalsy(ghEval(ifValue.replace(/^\$\{\{|\}\}$/g, ''), { inputs: {} })), 'skipped on a scheduled run (no inputs)');
+    assert.ok(ghFalsy(ghEval(ifValue.replace(/^\$\{\{|\}\}$/g, ''), { inputs: { prove_failure_email: false } })), 'skipped when false');
+    assert.ok(!ghFalsy(ghEval(ifValue.replace(/^\$\{\{|\}\}$/g, ''), { inputs: { prove_failure_email: true } })), 'runs when true');
+    assert.match(first, /Deliberate failure to prove the failure email/, 'the message');
+    assert.match(first, /(^|[\s;&|])exit 1\b/m, 'exit 1');
+    assert.ok(!/\bsecrets\./.test(first), `the first step reads a secret:\n${first}`);
+    assert.ok(!/^\s*-?\s*uses:/m.test(first), 'the first step is a run step, not an action');
+    const checkout = steps.findIndex((s) => /^\s*-?\s*uses:\s*actions\/checkout@/m.test(s));
+    assert.ok(checkout > 0, `actions/checkout comes after the deliberate-failure step (index ${checkout})`);
+  });
+});
+
+/**
+ * Where the dev service key and other secrets may appear. Returns the problems found.
+ * Used on the real file and, as a negative control, on mutated copies.
+ */
+function secretPlacementProblems(text) {
+  const problems = [];
+  const workflowEnv = childOf(topLevelLines(text, 'env') ? ['env:', ...topLevelLines(text, 'env')] : [], 'env');
+  if (workflowEnv && workflowEnv.lines.some((l) => /\bsecrets\./.test(l))) problems.push('a secret in the workflow-level env');
+  const job = jobLines(text, 'regression');
+  const jobEnvStart = job.findIndex((l) => /^ {4}env:\s*$/.test(l));
+  if (jobEnvStart >= 0) {
+    for (let i = jobEnvStart + 1; i < job.length && (isBlankOrComment(job[i]) || indentOf(job[i]) > 4); i++) {
+      if (/\bsecrets\./.test(job[i])) problems.push('a secret in the job-level env');
+    }
+  }
+  const KEY = 'secrets.DEV_SUPABASE_SERVICE_ROLE_KEY';
+  const steps = stepBlocks(job);
+  const total = codeOnly(text).split(KEY).length - 1;
+  let inE2eEnv = 0;
+  for (const step of steps) {
+    const env = childOf(step.split('\n'), 'env');
+    const n = step.split(KEY).length - 1;
+    if (n === 0) continue;
+    if (stepName(step) !== 'E2E tests') problems.push(`the service key in step "${stepName(step) ?? '(unnamed)'}"`);
+    else {
+      const inEnv = env ? env.lines.join('\n').split(KEY).length - 1 : 0;
+      if (inEnv !== n) problems.push('the service key in E2E tests outside its env');
+      inE2eEnv += inEnv;
+    }
+  }
+  if (total === 0) problems.push('the service key is never set');
+  if (total !== inE2eEnv && !problems.length) problems.push('the service key outside the E2E tests step env');
+  const allowedVite = new Map([
+    ['VITE_SUPABASE_URL', '${{ secrets.DEV_SUPABASE_URL }}'],
+    ['VITE_SUPABASE_ANON_KEY', '${{ secrets.DEV_SUPABASE_ANON_KEY }}'],
+  ]);
+  for (const step of steps) {
+    for (const l of step.split('\n')) {
+      const m = /^\s*(VITE_\w+):\s*(.*?)\s*$/.exec(l);
+      if (!m || !/\bsecrets\./.test(m[2])) continue;
+      if (stepName(step) !== 'Build' || allowedVite.get(m[1]) !== unquote(m[2])) problems.push(`${m[1]} reads a secret in step "${stepName(step)}"`);
+    }
+  }
+  return problems;
+}
+
+describe('00b AC-7 regression.yml: where secrets live', () => {
+  // Characterization (green on purpose; plan 4a): locks today's placement before 4c rewrites
+  // the workflow. Non-vacuous by construction: the same check must flag each mutation below.
+  test('the service key only in the E2E tests step env; no secret at workflow or job level; VITE_* secrets only the URL and anon key in Build', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.deepStrictEqual(secretPlacementProblems(text), []);
+    const lines = text.split(/\r?\n/);
+    const jobAt = lines.findIndex((l) => /^ {2}regression:\s*$/.test(l));
+    const buildAt = lines.findIndex((l) => /^\s*- name: Build\s*$/.test(l));
+    const buildEnvAt = lines.findIndex((l, i) => i > buildAt && /^\s+env:\s*$/.test(l));
+    assert.ok(jobAt >= 0 && buildAt > jobAt && buildEnvAt > buildAt, 'mutation anchors found');
+    const insert = (at, add) => [...lines.slice(0, at + 1), ...add, ...lines.slice(at + 1)].join('\n');
+    const pad = ' '.repeat(indentOf(lines[buildEnvAt]) + 2);
+    const mutations = {
+      'job-level env': insert(jobAt, ['    env:', '      KEY: ${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}']),
+      'service key in Build': insert(buildEnvAt, [`${pad}EXTRA: \${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}`]),
+      'service key in a VITE_ variable': insert(buildEnvAt, [`${pad}VITE_SERVICE_KEY: \${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}`]),
+      'workflow-level env': ['env:', '  KEY: ${{ secrets.DEV_SUPABASE_URL }}', text].join('\n'),
+    };
+    for (const [name, mutated] of Object.entries(mutations)) {
+      assert.notDeepStrictEqual(secretPlacementProblems(mutated), [], `negative control "${name}" was not flagged`);
+    }
+  });
+});
+
+describe('00b AC-7 regression.yml: summary and evidence (FR-7 step 9, FR-8, FR-3 N2c)', () => {
+  test('the summary step runs if: always() and passes the 11 --hosted-row names in FR-8 order, character for character', () => {
+    const steps = stepBlocks(jobLines(readRepoFile(REGRESSION_YML), 'regression'));
+    const summary = steps.filter((s) => s.includes('scripts/regression-summary.mjs'));
+    assert.equal(summary.length, 1, 'exactly one step runs scripts/regression-summary.mjs');
+    assert.match(stepValue(summary[0], 'if') ?? '', /^(\$\{\{\s*)?always\(\)(\s*\}\})?$/, 'summary step if: always()');
+    const flags = summary[0].match(/--hosted-row\b/g) ?? [];
+    const names = [...summary[0].matchAll(/--hosted-row\s+(?:"([^"]*)"|'([^']*)')/g)].map((m) => m[1] ?? m[2]);
+    assert.equal(names.length, flags.length, 'every --hosted-row value is quoted');
+    assert.deepStrictEqual(names, HOSTED_ROW_NAMES);
+  });
+
+  test('one upload step: if: always(), retention-days: 30, named regression-evidence-dev on attempt 1 and regression-evidence-dev-attempt-<n> after', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const uploads = stepBlocks(jobLines(text, 'regression')).filter((s) => /^\s*-?\s*uses:\s*actions\/upload-artifact@/m.test(s));
+    assert.equal(uploads.length, 1, 'exactly one upload-artifact step');
+    const step = uploads[0];
+    assert.match(stepValue(step, 'if') ?? '', /^(\$\{\{\s*)?always\(\)(\s*\}\})?$/, 'upload if: always()');
+    assert.equal(unquote(stepValue(step, 'retention-days') ?? ''), '30', 'retention-days');
+    const withBlock = childOf(step.split('\n'), 'with');
+    const name = withBlock && childOf(withBlock.lines, 'name');
+    assert.ok(name, 'the upload has no with.name');
+    const expected = (n) => (n === '1' ? 'regression-evidence-dev' : `regression-evidence-dev-attempt-${n}`);
+    for (const inputs of [{}, { target: 'dev', prove_failure_email: false }]) {
+      for (const attempt of ['1', '2', '3']) {
+        const ctx = { inputs, github: { run_attempt: attempt }, env: { TARGET: targetEnv(text, inputs) } };
+        assert.equal(
+          ghRender(name.value, ctx),
+          expected(attempt),
+          `artifact name for ${Object.keys(inputs).length ? 'a dispatch' : 'a scheduled run'}, attempt ${attempt} (with.name: ${name.value})`,
+        );
+      }
+    }
+  });
+});
+
+describe('00b AC-7 ci.yml stays without a schedule', () => {
+  // Characterization (green on purpose): the nightly belongs in regression.yml only; ci.yml
+  // reads no secret (plan 4c proof). Negative control: the same check flags a mutated copy.
+  const problems = (text) => {
+    const out = [];
+    if (childOf(topLevelLines(text, 'on'), 'schedule')) out.push('ci.yml has an on.schedule trigger');
+    if (/\bsecrets\./.test(codeOnly(text))) out.push('ci.yml reads a secret');
+    return out;
+  };
+  test('ci.yml has no on.schedule and reads no secrets.', () => {
+    const text = readRepoFile(join(WORKFLOW_DIR, 'ci.yml'));
+    assert.deepStrictEqual(problems(text), []);
+    const mutated = text.replace(/^on:\s*$/m, 'on:\n  schedule:\n    - cron: "30 20 * * *"');
+    assert.notEqual(mutated, text, 'mutation anchor "on:" found in ci.yml');
+    assert.deepStrictEqual(problems(mutated), ['ci.yml has an on.schedule trigger']);
+  });
+});
+
+describe('00b AC-7 the expression evaluator used above (self-check)', () => {
+  test('|| and && return operands; == is case-insensitive and coerces numbers; format() fills {n}', () => {
+    assert.equal(ghEval("inputs.target || 'dev'", { inputs: {} }), 'dev');
+    assert.equal(ghEval("inputs.target || 'dev'", { inputs: { target: 'stage' } }), 'stage');
+    assert.equal(ghEval("github.run_attempt == 1 && 'a' || 'b'", { github: { run_attempt: '1' } }), 'a');
+    assert.equal(ghEval("github.run_attempt == '1' && 'a' || 'b'", { github: { run_attempt: '2' } }), 'b');
+    assert.equal(ghEval("github.run_attempt > 1", { github: { run_attempt: '2' } }), true);
+    assert.equal(ghEval("'ABC' == 'abc'", {}), true);
+    assert.equal(ghEval("format('x-{0}-{1}', 'y', 2)", {}), 'x-y-2');
+    assert.equal(ghRender("regression-evidence-${{ env.TARGET }}", { env: { TARGET: 'dev' } }), 'regression-evidence-dev');
+    assert.throws(() => ghEval('hashFiles(\'x\')', {}), /unsupported function/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00b S6a: the parity step (FR-7 step 6, FR-4 "Reference" and "Dev side"; plan 6c (a)-(c)).
+// Red until the builder adds the step in 6c. Each check is a function returning its
+// problems, so a self-check (green now) can prove it on a synthetic good step and flags
+// each bad variant; the real-file cases then assert no problems on regression.yml.
+//
+// Behaviour is checked by running the step's own `run:` script under bash (as GitHub does:
+// `bash --noprofile --norc -eo pipefail`) in a scratch copy of the paths it reads, with a
+// fake `psql` first on PATH. The fake answers the reference URL, the dev URL it is given,
+// and anything else (an empty or missing URL, which real psql would resolve from PG*
+// variables and local defaults) with a "fallback" manifest, so a false green is visible.
+// Nothing touches the network or a database. Made-up URLs on .test hosts only.
+// ---------------------------------------------------------------------------
+
+const PARITY_SECRET = 'secrets.DEV_PARITY_DB_URL';
+const REFERENCE_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+const PG_VARS = ['PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'DATABASE_URL'];
+const FAKE_DEV_URL = 'postgresql://parity_reader.abcdefghijklmnopqrst:not-a-real-password@pooler.example.test:5432/postgres?sslmode=require';
+
+/** The regression job's steps that read secrets.DEV_PARITY_DB_URL. */
+const parityDevSteps = (text) => stepBlocks(jobLines(text, 'regression')).filter((s) => s.includes(PARITY_SECRET));
+
+/** FR-7 step 6 / spec AC-7: DEV_PARITY_DB_URL only in the parity step's env. */
+function paritySecretProblems(text) {
+  const steps = parityDevSteps(text);
+  if (steps.length === 0) return ['no step in the regression job reads secrets.DEV_PARITY_DB_URL (no parity step)'];
+  const problems = [];
+  if (steps.length > 1) problems.push(`secrets.DEV_PARITY_DB_URL is read in ${steps.length} steps`);
+  const step = steps[0];
+  const env = childOf(step.split('\n'), 'env');
+  const envText = env ? env.lines.join('\n') : '';
+  if (!/^\s*DEV_PARITY_DB_URL:\s*\$\{\{\s*secrets\.DEV_PARITY_DB_URL\s*\}\}\s*$/m.test(envText)) {
+    problems.push('the parity step env has no "DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}" line');
+  }
+  const inStep = step.split(PARITY_SECRET).length - 1;
+  const inEnv = envText.split(PARITY_SECRET).length - 1;
+  if (inStep !== inEnv) problems.push('secrets.DEV_PARITY_DB_URL appears in the parity step outside its env');
+  const total = codeOnly(text).split(PARITY_SECRET).length - 1;
+  const inSteps = steps.reduce((n, s) => n + s.split(PARITY_SECRET).length - 1, 0);
+  if (total !== inSteps) problems.push('secrets.DEV_PARITY_DB_URL appears outside the steps (workflow- or job-level)');
+  const run = childOf(step.split('\n'), 'run');
+  const runText = run ? [run.value, ...run.lines].join('\n') : '';
+  for (const must of ['tests/parity/manifest.sql', 'dev.txt', 'dev.error.txt']) {
+    if (!runText.includes(must)) problems.push(`the parity step's run does not mention ${must}`);
+  }
+  return problems;
+}
+
+/** Plan 6c (b): no PG* or DATABASE_URL at workflow or job level. */
+function pgVarProblems(text) {
+  const problems = [];
+  const key = (l) => /^\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?\s*:/.exec(l)?.[1];
+  const wf = topLevelLines(text, 'env') ?? [];
+  for (const l of wf) if (!isBlankOrComment(l) && PG_VARS.includes(key(l))) problems.push(`${key(l)} in the workflow-level env`);
+  const job = jobLines(text, 'regression');
+  const at = job.findIndex((l) => /^ {4}env:\s*$/.test(l));
+  if (at >= 0) {
+    for (let i = at + 1; i < job.length && (isBlankOrComment(job[i]) || indentOf(job[i]) > 4); i++) {
+      if (!isBlankOrComment(job[i]) && PG_VARS.includes(key(job[i]))) problems.push(`${key(job[i])} in the job-level env`);
+    }
+  }
+  return problems;
+}
+
+/** FR-4 "Reference": a step writes reference.txt from manifest.sql with the full explicit URL. */
+function referenceProblems(text) {
+  const steps = stepBlocks(jobLines(text, 'regression'));
+  const ref = steps.filter((s) => s.includes('reference.txt') && s.includes('tests/parity/manifest.sql'));
+  if (ref.length === 0) return ['no step writes reference.txt from tests/parity/manifest.sql'];
+  if (!ref.some((s) => s.includes(REFERENCE_URL))) return [`the reference psql does not use the full URL ${REFERENCE_URL}`];
+  return [];
+}
+
+/** Plan 6a: the evidence upload includes web/test-results/parity/. */
+function parityUploadProblems(text) {
+  const uploads = stepBlocks(jobLines(text, 'regression')).filter((s) => /^\s*-?\s*uses:\s*actions\/upload-artifact@/m.test(s));
+  if (uploads.length !== 1) return [`expected one upload-artifact step, found ${uploads.length}`];
+  const withBlock = childOf(uploads[0].split('\n'), 'with');
+  const pathBlock = withBlock && childOf(withBlock.lines, 'path');
+  const paths = pathBlock ? [pathBlock.value, ...pathBlock.lines].map((l) => unquote(l)).filter((l) => l && l !== '|') : [];
+  return paths.some((p) => p.startsWith('web/test-results/parity/')) ? [] : ['the upload path does not include web/test-results/parity/'];
+}
+
+/** The step's run script, dedented (a `|` block or a one-line value). */
+function runScript(step) {
+  const run = childOf(step.split('\n'), 'run');
+  assert.ok(run, 'the parity step has no run:');
+  if (!/^\|[-+]?$/.test(run.value)) return unquote(run.value);
+  const body = run.lines.filter((l) => l.trim() !== '');
+  const min = Math.min(...body.map(indentOf));
+  return body.map((l) => l.slice(min)).join('\n') + '\n';
+}
+
+const FAKE_PSQL = `#!/bin/bash
+{ printf '%s\\n' "$@"; printf '%s\\n' '--end--'; } >> "$FAKE_PSQL_LOG"
+for a in "$@"; do [ "$a" = --version ] && { echo "psql (PostgreSQL) 17.0"; exit 0; }; done
+for a in "$@"; do case "$a" in *"$FAKE_REFERENCE_URL"*) echo "relation reference kind=r owner=postgres rls=t force=f"; exit 0;; esac; done
+if [ -n "$FAKE_DEV_URL" ]; then
+  for a in "$@"; do case "$a" in *"$FAKE_DEV_URL"*)
+    if [ "$FAKE_DEV_MODE" = ok ]; then echo "relation dev kind=r owner=postgres rls=t force=f"; exit 0; fi
+    echo "relation partial kind=r owner=postgres rls=t force=f"
+    echo "psql: error: connection to server at \\"pooler.example.test\\" (192.0.2.1), port 5432 failed: FATAL:  password authentication failed for user \\"parity_reader\\"" >&2
+    echo "while connecting with $FAKE_DEV_URL" >&2
+    exit 2;;
+  esac; done
+fi
+echo "relation fallback kind=r owner=postgres rls=t force=f"
+`;
+
+/**
+ * Runs the step's run script with DEV_PARITY_DB_URL = devUrl and the fake psql.
+ * mode: 'ok' (the dev URL answers a manifest) or 'fail' (exit 2, the URL in stderr).
+ */
+function runParityStep(step, devUrl, mode) {
+  const root = mkdtempSync(join(tmpdir(), 'parity-step-'));
+  try {
+    mkdirSync(join(root, 'supabase', 'migrations'), { recursive: true });
+    writeFileSync(join(root, 'supabase', 'migrations', '20261128000001_example.sql'), 'select 1;\n');
+    mkdirSync(join(root, 'tests', 'parity'), { recursive: true });
+    writeFileSync(join(root, 'tests', 'parity', 'manifest.sql'), 'select 1;\n');
+    mkdirSync(join(root, 'web'), { recursive: true });
+    const bin = join(root, '.bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'psql'), FAKE_PSQL);
+    chmodSync(join(bin, 'psql'), 0o755);
+    const log = join(root, '.psql-calls');
+    writeFileSync(log, '');
+    const ctx = { inputs: {}, github: { workspace: root, run_attempt: '1' }, env: { TARGET: 'dev' }, runner: { temp: root } };
+    const env = {
+      PATH: `${bin}:${process.env.PATH}`, HOME: root, LANG: 'C.UTF-8', TMPDIR: root,
+      GITHUB_WORKSPACE: root, RUNNER_TEMP: root, TARGET: 'dev',
+      FAKE_PSQL_LOG: log, FAKE_REFERENCE_URL: REFERENCE_URL, FAKE_DEV_URL: devUrl, FAKE_DEV_MODE: mode,
+    };
+    const stepEnv = childOf(step.split('\n'), 'env');
+    for (const l of stepEnv ? stepEnv.lines : []) {
+      const m = /^\s*([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(l);
+      if (!m) continue;
+      if (m[2].includes(PARITY_SECRET)) env[m[1]] = devUrl;
+      else if (/\bsecrets\./.test(m[2])) env[m[1]] = '';
+      else { try { env[m[1]] = ghRender(m[2], ctx); } catch { env[m[1]] = unquote(m[2]); } }
+    }
+    const wd = stepValue(step, 'working-directory');
+    const cwd = wd ? join(root, ghRender(wd, ctx)) : root;
+    mkdirSync(cwd, { recursive: true });
+    const script = join(root, '.step.sh');
+    writeFileSync(script, ghRender(runScript(step), ctx));
+    const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], { cwd, env, encoding: 'utf8', timeout: 8_000 });
+    const dir = join(root, 'web', 'test-results', 'parity');
+    const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : null);
+    const calls = readFileSync(log, 'utf8').split('--end--\n').filter((c) => c !== '').map((c) => c.replace(/\n$/, '').split('\n'));
+    return {
+      status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}`, calls,
+      devTxt: read('dev.txt'), devError: read('dev.error.txt'),
+      continueOnError: unquote(stepValue(step, 'continue-on-error') ?? '') === 'true',
+    };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/** Plan 6c (a): an empty DEV_PARITY_DB_URL writes dev.error.txt and never runs psql on dev. */
+function emptySecretProblems(step) {
+  const r = runParityStep(step, '', 'ok');
+  const problems = [];
+  if (r.status !== 0 && !r.continueOnError) problems.push(`the step exits ${r.status} with an empty DEV_PARITY_DB_URL (it must continue): ${r.output.trim().slice(0, 300)}`);
+  if (r.devError === null) problems.push('no dev.error.txt with an empty DEV_PARITY_DB_URL');
+  else if (r.devError.trim() !== 'DEV_PARITY_DB_URL is not set') problems.push(`dev.error.txt is "${r.devError.trim()}", not "DEV_PARITY_DB_URL is not set"`);
+  if (r.devTxt !== null) problems.push(`dev.txt was written with an empty DEV_PARITY_DB_URL: "${r.devTxt.trim()}"`);
+  const fallback = r.calls.filter((c) => !c.includes('--version') && !c.some((a) => a.includes(REFERENCE_URL)));
+  if (fallback.length) problems.push(`psql ran without an explicit URL (it would read PG* variables or local defaults): psql ${fallback[0].map((a) => JSON.stringify(a)).join(' ')}`);
+  return problems;
+}
+
+/** Plan 6c (c): psql -X -v ON_ERROR_STOP=1 into a temp file; dev.txt only on exit 0; stderr URL-stripped. */
+function devRunProblems(step) {
+  const problems = [];
+  const ok = runParityStep(step, FAKE_DEV_URL, 'ok');
+  if (ok.status !== 0 && !ok.continueOnError) problems.push(`success: the step exits ${ok.status}`);
+  if (ok.devTxt !== 'relation dev kind=r owner=postgres rls=t force=f\n') problems.push(`success: dev.txt is ${JSON.stringify(ok.devTxt)}, not the dev manifest`);
+  if (ok.devError !== null) problems.push('success: dev.error.txt was written');
+  const devCall = ok.calls.find((c) => c.some((a) => a.includes(FAKE_DEV_URL)));
+  if (!devCall) problems.push('success: psql never ran with DEV_PARITY_DB_URL');
+  else {
+    if (!devCall.includes('-X')) problems.push('the dev psql has no -X');
+    if (!devCall.join(' ').includes('ON_ERROR_STOP=1')) problems.push('the dev psql has no ON_ERROR_STOP=1');
+    if (!devCall.some((a) => a.endsWith('tests/parity/manifest.sql'))) problems.push('the dev psql does not run tests/parity/manifest.sql');
+  }
+  const bad = runParityStep(step, FAKE_DEV_URL, 'fail');
+  if (bad.status !== 0 && !bad.continueOnError) problems.push(`failure: the step exits ${bad.status} (it must continue)`);
+  if (bad.devTxt !== null) problems.push(`failure: dev.txt was written (${JSON.stringify(bad.devTxt)}); it must be moved into place only on exit 0`);
+  if (bad.devError === null) problems.push('failure: no dev.error.txt');
+  else {
+    if (!bad.devError.includes('password authentication failed')) problems.push(`failure: dev.error.txt lacks psql's error: ${JSON.stringify(bad.devError)}`);
+    for (const f of ['postgres://', 'postgresql://', 'not-a-real-password']) {
+      if (bad.devError.toLowerCase().includes(f)) problems.push(`failure: dev.error.txt contains "${f}"`);
+    }
+    if (!bad.devError.includes('<url removed>')) problems.push('failure: dev.error.txt does not say <url removed> where the URL was');
+  }
+  return problems;
+}
+
+/** A parity step written as plan 6c describes it, for the self-checks only. */
+const GOOD_STEP = [
+  '      - name: Parity manifests',
+  '        env:',
+  '          DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}',
+  '        run: |',
+  '          mkdir -p web/test-results/parity',
+  "          ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\\1#' > web/test-results/parity/files.txt",
+  `          psql -X -v ON_ERROR_STOP=1 -At ${REFERENCE_URL} -f tests/parity/manifest.sql > web/test-results/parity/reference.txt`,
+  '          if [ -z "$DEV_PARITY_DB_URL" ]; then',
+  '            echo "DEV_PARITY_DB_URL is not set" > web/test-results/parity/dev.error.txt',
+  '            exit 0',
+  '          fi',
+  '          tmp=$(mktemp)',
+  '          if psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then',
+  '            mv "$tmp" web/test-results/parity/dev.txt',
+  '          else',
+  "            sed -E 's#postgres(ql)?://[^[:space:]]*#<url removed>#g' \"$tmp.err\" > web/test-results/parity/dev.error.txt",
+  '          fi',
+];
+
+/** regression.yml with `stepLines` inserted before the Build step. */
+function withStep(text, stepLines) {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^\s*- name: Build\s*$/.test(l));
+  assert.ok(at > 0, 'mutation anchor "- name: Build" found in regression.yml');
+  return [...lines.slice(0, at), ...stepLines, '', ...lines.slice(at)].join('\n');
+}
+const onlyStep = (text) => {
+  const s = parityDevSteps(text);
+  assert.equal(s.length, 1, 'the synthetic parity step is found');
+  return s[0];
+};
+const replaceLine = (lines, from, to) => {
+  const i = lines.findIndex((l) => l.includes(from));
+  assert.ok(i >= 0, `self-check anchor "${from}"`);
+  return [...lines.slice(0, i), ...[].concat(to), ...lines.slice(i + 1)];
+};
+
+describe('00b S6a regression.yml: the parity step (FR-7 step 6; plan 6c a-c)', () => {
+  test('DEV_PARITY_DB_URL only in the parity step env; no secret at workflow or job level', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.deepStrictEqual(paritySecretProblems(text), []);
+    assert.deepStrictEqual(secretPlacementProblems(text), []);
+  });
+
+  test('an empty DEV_PARITY_DB_URL writes dev.error.txt = "DEV_PARITY_DB_URL is not set" and skips psql on dev', () => {
+    const steps = parityDevSteps(readRepoFile(REGRESSION_YML));
+    assert.equal(steps.length, 1, `exactly one step reads secrets.DEV_PARITY_DB_URL (found ${steps.length}: regression.yml has no parity step)`);
+    assert.deepStrictEqual(emptySecretProblems(steps[0]), []);
+  });
+
+  test('dev psql: -X and ON_ERROR_STOP=1 into a temp file, dev.txt only on exit 0, failure text in dev.error.txt with every URL removed', () => {
+    const steps = parityDevSteps(readRepoFile(REGRESSION_YML));
+    assert.equal(steps.length, 1, `exactly one step reads secrets.DEV_PARITY_DB_URL (found ${steps.length}: regression.yml has no parity step)`);
+    assert.deepStrictEqual(devRunProblems(steps[0]), []);
+  });
+
+  test('no PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE or DATABASE_URL at workflow or job level; the reference uses its full explicit URL', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.deepStrictEqual([...pgVarProblems(text), ...referenceProblems(text)], []);
+  });
+
+  test('the evidence upload includes web/test-results/parity/', () => {
+    // Green on arrival: 4c already lists web/test-results/parity/*.txt. Non-vacuity in the self-check.
+    assert.deepStrictEqual(parityUploadProblems(readRepoFile(REGRESSION_YML)), []);
+  });
+});
+
+/**
+ * regression.yml with every parity step removed from the regression job: each step that
+ * reads secrets.DEV_PARITY_DB_URL or writes reference.txt from tests/parity/manifest.sql.
+ * The self-checks insert GOOD_STEP into this base, so they don't depend on whether (or how)
+ * the real file has a parity step. Blank and comment lines after a removed step are kept
+ * (they belong to the next step). Every other line is kept byte for byte.
+ */
+function withoutParitySteps(text) {
+  const lines = text.split(/\r?\n/);
+  const job = lines.findIndex((l) => l === '  regression:' || l.startsWith('  regression: '));
+  assert.ok(job >= 0, 'self-check base: job "regression" found');
+  let jobEnd = job + 1;
+  while (jobEnd < lines.length && (isBlankOrComment(lines[jobEnd]) || indentOf(lines[jobEnd]) > 2)) jobEnd++;
+  const stepsAt = lines.findIndex((l, i) => i > job && i < jobEnd && /^\s*steps:\s*$/.test(l));
+  assert.ok(stepsAt > 0, 'self-check base: the regression job has steps:');
+  const starts = [];
+  let d = -1;
+  for (let i = stepsAt + 1; i < jobEnd; i++) {
+    const l = lines[i];
+    if (isBlankOrComment(l)) continue;
+    if (d < 0) d = indentOf(l);
+    if (indentOf(l) < d) break;
+    if (indentOf(l) === d && /^\s*- /.test(l)) starts.push(i);
+  }
+  assert.ok(starts.length > 0, 'self-check base: the regression job has steps');
+  const drop = new Set();
+  starts.forEach((s, k) => {
+    let end = k + 1 < starts.length ? starts[k + 1] : jobEnd;
+    while (end > s + 1 && isBlankOrComment(lines[end - 1])) end--;
+    const block = lines.slice(s, end).join('\n');
+    const isParity = block.includes(PARITY_SECRET) || (block.includes('reference.txt') && block.includes('tests/parity/manifest.sql'));
+    if (isParity) for (let i = s; i < end; i++) drop.add(i);
+  });
+  return lines.filter((_, i) => !drop.has(i)).join('\n');
+}
+
+describe('00b S6a parity-step checks (self-check on synthetic steps)', () => {
+  // Green on purpose: proves each check above accepts a step written as plan 6c says and
+  // flags each bad variant, so the real-file cases are red only for want of the step.
+  // The base is the real regression.yml with its parity step (if any) removed, so the
+  // checks below see exactly one parity step: the synthetic one they insert.
+  const real = () => {
+    const base = withoutParitySteps(readRepoFile(REGRESSION_YML));
+    assert.deepStrictEqual(parityDevSteps(base), [], 'self-check base: no step reads secrets.DEV_PARITY_DB_URL');
+    assert.deepStrictEqual(referenceProblems(base), ['no step writes reference.txt from tests/parity/manifest.sql'], 'self-check base: no reference step');
+    return base;
+  };
+
+  test('the self-check base removes only the parity step from the real regression.yml', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const base = real();
+    const tl = text.split(/\r?\n/);
+    const bl = base.split('\n');
+    // At most one contiguous block is removed; everything before and after it is unchanged.
+    let i = 0;
+    while (i < bl.length && tl[i] === bl[i]) i++;
+    const k = tl.length - bl.length;
+    assert.ok(k >= 0, 'the base is not longer than the real file');
+    assert.deepStrictEqual(tl.slice(i + k), bl.slice(i), 'only one contiguous block is removed');
+    const removed = tl.slice(i, i + k);
+    // Every other step is still there, in order.
+    const names = (t) => t.split(/\r?\n/).filter((l) => /^\s*- name:/.test(l)).map((l) => l.trim());
+    assert.deepStrictEqual(names(base), names(text).filter((n) => n !== '- name: Parity manifests'));
+    // Whatever was removed is one step block: it starts with its - name: line and reads the secret.
+    if (removed.length) {
+      assert.equal(removed[0].trim(), '- name: Parity manifests');
+      assert.equal(removed.filter((l) => /^\s*- /.test(l)).length, 1, 'exactly one step block is removed');
+      assert.ok(removed.some((l) => l.includes(PARITY_SECRET)), 'the removed block reads the secret');
+    }
+    // A text that already has no parity step is returned unchanged.
+    assert.equal(withoutParitySteps(base), base);
+    // GOOD_STEP inserted into the base is removed again, leaving the base (plus the blank separator).
+    assert.equal(withoutParitySteps(withStep(base, GOOD_STEP)), withStep(base, []));
+  });
+
+  test('a step written as plan 6c says passes every check', () => {
+    const text = withStep(real(), GOOD_STEP);
+    assert.deepStrictEqual(paritySecretProblems(text), []);
+    assert.deepStrictEqual(secretPlacementProblems(text), []);
+    assert.deepStrictEqual(pgVarProblems(text), []);
+    assert.deepStrictEqual(referenceProblems(text), []);
+    assert.deepStrictEqual(emptySecretProblems(onlyStep(text)), []);
+    assert.deepStrictEqual(devRunProblems(onlyStep(text)), []);
+  });
+
+  test('secret placement: the secret also in E2E tests, at job level, inline in run, or in two steps is flagged', () => {
+    const text = real();
+    const lines = withStep(text, GOOD_STEP).split('\n');
+    const e2eEnv = lines.findIndex((l, i) => i > lines.findIndex((x) => /- name: E2E tests\s*$/.test(x)) && /^\s+env:\s*$/.test(l));
+    const jobAt = lines.findIndex((l) => /^ {2}regression:\s*$/.test(l));
+    const insert = (at, add) => [...lines.slice(0, at + 1), ...add, ...lines.slice(at + 1)].join('\n');
+    const mutations = {
+      'also in E2E tests env': insert(e2eEnv, ['          DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}']),
+      'job-level env': insert(jobAt, ['    env:', '      DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}']),
+      'workflow-level env': ['env:', '  DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}', ...lines].join('\n'),
+      'inline in run': replaceLine(lines, 'if psql -X', '          if psql -X -v ON_ERROR_STOP=1 -At "${{ secrets.DEV_PARITY_DB_URL }}" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then').join('\n'),
+      'two steps': withStep(withStep(text, GOOD_STEP), GOOD_STEP.map((l) => l.replace('Parity manifests', 'Parity again'))),
+      'no step at all': text,
+    };
+    for (const [name, mutated] of Object.entries(mutations)) {
+      assert.notDeepStrictEqual(paritySecretProblems(mutated), [], `negative control "${name}" was not flagged`);
+    }
+  });
+
+  test('PG* variables and the reference URL: job- or workflow-level PG* and a reference without the full URL are flagged', () => {
+    const text = withStep(real(), GOOD_STEP);
+    const lines = text.split('\n');
+    const jobAt = lines.findIndex((l) => /^ {2}regression:\s*$/.test(l));
+    const jobEnv = (k) => [...lines.slice(0, jobAt + 1), '    env:', `      ${k}: x`, ...lines.slice(jobAt + 1)].join('\n');
+    for (const k of PG_VARS) {
+      assert.deepStrictEqual(pgVarProblems(jobEnv(k)), [`${k} in the job-level env`], `job-level ${k}`);
+      assert.deepStrictEqual(pgVarProblems(text.replace(/^env:\s*$/m, `env:\n  ${k}: x`)), [`${k} in the workflow-level env`], `workflow-level ${k}`);
+    }
+    const noUrl = replaceLine(GOOD_STEP, REFERENCE_URL, '          psql -X -v ON_ERROR_STOP=1 -At -h 127.0.0.1 -p 54322 -U postgres -f tests/parity/manifest.sql > web/test-results/parity/reference.txt');
+    assert.notDeepStrictEqual(referenceProblems(withStep(real(), noUrl)), [], 'a reference psql without the full URL is flagged');
+    assert.notDeepStrictEqual(referenceProblems(real()), [], 'no reference step is flagged');
+  });
+
+  test('behaviour: no empty check, a direct > dev.txt, unstripped stderr and a failing exit are each flagged', () => {
+    // GOOD_STEP lines 7-10 are the empty-secret if-block; line 9 is its `exit 0`.
+    assert.match(GOOD_STEP[7], /-z "\$DEV_PARITY_DB_URL"/, 'self-check anchor: the empty check');
+    assert.match(GOOD_STEP[9], /^\s+exit 0$/, 'self-check anchor: exit 0');
+    const noEmpty = [...GOOD_STEP.slice(0, 7), ...GOOD_STEP.slice(11)];
+    assert.ok(emptySecretProblems(onlyStep(withStep(real(), noEmpty))).some((p) => p.startsWith('psql ran without an explicit URL')), 'psql "" is flagged');
+    const direct = replaceLine(GOOD_STEP, 'if psql -X', '          if psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > web/test-results/parity/dev.txt 2> "$tmp.err"; then');
+    const directStep = replaceLine(direct, 'mv "$tmp"', '            true');
+    assert.ok(devRunProblems(onlyStep(withStep(real(), directStep))).some((p) => p.startsWith('failure: dev.txt was written')), 'a direct > dev.txt is flagged');
+    const unstripped = replaceLine(GOOD_STEP, '<url removed>', '            cp "$tmp.err" web/test-results/parity/dev.error.txt');
+    assert.ok(devRunProblems(onlyStep(withStep(real(), unstripped))).some((p) => p.includes('contains "postgresql://"')), 'an unstripped URL is flagged');
+    const noX = replaceLine(GOOD_STEP, 'if psql -X', '          if psql -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then');
+    const p = devRunProblems(onlyStep(withStep(real(), noX)));
+    assert.ok(p.includes('the dev psql has no -X') && p.includes('the dev psql has no ON_ERROR_STOP=1'), 'missing -X and ON_ERROR_STOP=1 are flagged');
+    const failing = [...GOOD_STEP.slice(0, 9), '            exit 1', ...GOOD_STEP.slice(10)];
+    assert.ok(emptySecretProblems(onlyStep(withStep(real(), failing))).some((x) => x.startsWith('the step exits 1')), 'a failing exit is flagged');
+  });
+
+  test('upload: dropping web/test-results/parity/ from the upload path is flagged', () => {
+    const text = real();
+    const mutated = text.split('\n').filter((l) => !l.includes('web/test-results/parity/')).join('\n');
+    assert.notEqual(mutated, text, 'mutation anchor found');
+    assert.deepStrictEqual(parityUploadProblems(mutated), ['the upload path does not include web/test-results/parity/']);
   });
 });
