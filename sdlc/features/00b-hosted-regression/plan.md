@@ -338,7 +338,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new — green check of 9e; the floor change is proved by the diff check, `test:hooks` and [CI] `db`.
 - [x] **9i · reviewer (read-only) · security review before the dev push.** Read the `000008` file against FR-11 and the policies it replaces in migrations 1, 3 and 4: every one of the 38 policies keeps its name, restrictive or permissive kind, command and roles; only `using` changes; each helper is wrapped as `(select public.fn())` and `auth.uid()` as `(select auth.uid())`; `can_see_location(id)` stays per row; no `with check` added or dropped; no grant, function, view or table change; one transaction, idempotent on a second run. Confirm 9e's matrix covers every persona, including landlord (never leads, settings or KYC), aal1 and disabled staff. Verdict in the session log. An "Important" finding stops 9j and goes to the architect.
   - Tests first: none — review gate before a permanent action.
-- [ ] **9j · Sankar (owner) · push the policy migration to dev.** Only after 9i passes and Claude says "ready for the dev push". On this Ubuntu box:
+- [x] **9j · Sankar (owner) · push the policy migration to dev.** Only after 9i passes and Claude says "ready for the dev push". On this Ubuntu box:
   ```bash
   cd ~/projects/pulsebay-command-centre                     # the project folder on this computer
   git fetch origin                                           # get the latest branches from GitHub
@@ -1483,3 +1483,6 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 #### orchestrator · 9h done; ready for the dev push · 2026-12-09
 - 9h ticked (CI 48270797664 green). 9e–9i complete; Sankar told "ready for the dev push" (9j).
+
+#### orchestrator · 9j done (Sankar's dev push) · 2026-12-09
+- Sankar pushed `20261209000008_rls_policy_initplans.sql` to dev. His pasted `supabase migration list --remote` shows all eight migrations (20261128000001 … 20261209000008) on both Local and Remote. No error reported. Next: 9k, D4 attempt 2 as a new dispatch on the feature head.
