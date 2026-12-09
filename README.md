@@ -206,7 +206,7 @@ The whole browser suite runs against the dev project every night at **02:00 IST*
 
 Each run keeps its results for 30 days as the artifact `regression-evidence-dev` (`regression-evidence-dev-attempt-2` and so on for a re-run). **Re-run all jobs** deletes the earlier attempt's results, so download anything you need from them first. Re-run a failed run with `gh run rerun <run ID> --failed` (GitHub's **Re-run failed jobs**), which keeps them. Every attempt's log, which includes the summary table, is kept for 90 days. The run page shows a summary table with a line for each check.
 
-Only one regression run against dev happens at a time. A dispatched run and the nightly run queue behind each other rather than overlap.
+Only one regression run against dev happens at a time. If one is running, the next one waits, but only one run can wait: a newer waiting run replaces an older waiting one, which then shows as cancelled and sends no failure email. So don't start a run by hand against dev close to 02:00 IST, or the nightly run (or yours) may be dropped.
 
 ### Running it by hand
 
@@ -241,10 +241,10 @@ If dev has paused (free projects pause after about a week with no use), the run 
 
 Never paste a password, key or connection address into a chat with Claude.
 
-**1. Bring dev's database up to date.** When a pull request adds a migration, run it on dev from that branch after the review, and before the next regression run:
+**1. Bring dev's database up to date.** When a feature adds a migration, run it on dev from that feature's branch only after its Stage 5 review has passed, only if that feature holds the schema lock, and before the next regression run. Wait for the review because once a migration has run on a hosted project its file can never be edited:
 ```bash
 cd ~/Documents/pulsebay-command-centre        # the project folder
-git switch <branch>                           # the pull request's branch
+git switch <branch>                           # the feature's branch
 git pull                                      # bring it up to date
 supabase link --project-ref jaqwsprupfztbsondmpc   # dev
 supabase migration list --remote              # see which migrations dev hasn't had yet
