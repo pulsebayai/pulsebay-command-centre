@@ -1261,10 +1261,80 @@ describe('00b S6a regression.yml: the parity step (FR-7 step 6; plan 6c a-c)', (
   });
 });
 
+/**
+ * regression.yml with every parity step removed from the regression job: each step that
+ * reads secrets.DEV_PARITY_DB_URL or writes reference.txt from tests/parity/manifest.sql.
+ * The self-checks insert GOOD_STEP into this base, so they don't depend on whether (or how)
+ * the real file has a parity step. Blank and comment lines after a removed step are kept
+ * (they belong to the next step). Every other line is kept byte for byte.
+ */
+function withoutParitySteps(text) {
+  const lines = text.split(/\r?\n/);
+  const job = lines.findIndex((l) => l === '  regression:' || l.startsWith('  regression: '));
+  assert.ok(job >= 0, 'self-check base: job "regression" found');
+  let jobEnd = job + 1;
+  while (jobEnd < lines.length && (isBlankOrComment(lines[jobEnd]) || indentOf(lines[jobEnd]) > 2)) jobEnd++;
+  const stepsAt = lines.findIndex((l, i) => i > job && i < jobEnd && /^\s*steps:\s*$/.test(l));
+  assert.ok(stepsAt > 0, 'self-check base: the regression job has steps:');
+  const starts = [];
+  let d = -1;
+  for (let i = stepsAt + 1; i < jobEnd; i++) {
+    const l = lines[i];
+    if (isBlankOrComment(l)) continue;
+    if (d < 0) d = indentOf(l);
+    if (indentOf(l) < d) break;
+    if (indentOf(l) === d && /^\s*- /.test(l)) starts.push(i);
+  }
+  assert.ok(starts.length > 0, 'self-check base: the regression job has steps');
+  const drop = new Set();
+  starts.forEach((s, k) => {
+    let end = k + 1 < starts.length ? starts[k + 1] : jobEnd;
+    while (end > s + 1 && isBlankOrComment(lines[end - 1])) end--;
+    const block = lines.slice(s, end).join('\n');
+    const isParity = block.includes(PARITY_SECRET) || (block.includes('reference.txt') && block.includes('tests/parity/manifest.sql'));
+    if (isParity) for (let i = s; i < end; i++) drop.add(i);
+  });
+  return lines.filter((_, i) => !drop.has(i)).join('\n');
+}
+
 describe('00b S6a parity-step checks (self-check on synthetic steps)', () => {
   // Green on purpose: proves each check above accepts a step written as plan 6c says and
   // flags each bad variant, so the real-file cases are red only for want of the step.
-  const real = () => readRepoFile(REGRESSION_YML);
+  // The base is the real regression.yml with its parity step (if any) removed, so the
+  // checks below see exactly one parity step: the synthetic one they insert.
+  const real = () => {
+    const base = withoutParitySteps(readRepoFile(REGRESSION_YML));
+    assert.deepStrictEqual(parityDevSteps(base), [], 'self-check base: no step reads secrets.DEV_PARITY_DB_URL');
+    assert.deepStrictEqual(referenceProblems(base), ['no step writes reference.txt from tests/parity/manifest.sql'], 'self-check base: no reference step');
+    return base;
+  };
+
+  test('the self-check base removes only the parity step from the real regression.yml', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const base = real();
+    const tl = text.split(/\r?\n/);
+    const bl = base.split('\n');
+    // At most one contiguous block is removed; everything before and after it is unchanged.
+    let i = 0;
+    while (i < bl.length && tl[i] === bl[i]) i++;
+    const k = tl.length - bl.length;
+    assert.ok(k >= 0, 'the base is not longer than the real file');
+    assert.deepStrictEqual(tl.slice(i + k), bl.slice(i), 'only one contiguous block is removed');
+    const removed = tl.slice(i, i + k);
+    // Every other step is still there, in order.
+    const names = (t) => t.split(/\r?\n/).filter((l) => /^\s*- name:/.test(l)).map((l) => l.trim());
+    assert.deepStrictEqual(names(base), names(text).filter((n) => n !== '- name: Parity manifests'));
+    // Whatever was removed is one step block: it starts with its - name: line and reads the secret.
+    if (removed.length) {
+      assert.equal(removed[0].trim(), '- name: Parity manifests');
+      assert.equal(removed.filter((l) => /^\s*- /.test(l)).length, 1, 'exactly one step block is removed');
+      assert.ok(removed.some((l) => l.includes(PARITY_SECRET)), 'the removed block reads the secret');
+    }
+    // A text that already has no parity step is returned unchanged.
+    assert.equal(withoutParitySteps(base), base);
+    // GOOD_STEP inserted into the base is removed again, leaving the base (plus the blank separator).
+    assert.equal(withoutParitySteps(withStep(base, GOOD_STEP)), withStep(base, []));
+  });
 
   test('a step written as plan 6c says passes every check', () => {
     const text = withStep(real(), GOOD_STEP);
