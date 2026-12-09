@@ -1326,3 +1326,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - (a) widen 00b's schema lock to the new policy migration and fix it inside 00b (recommended), or move it to its own item before 04;
   - (b) fix the database only and re-measure, adding lever (1) or (2) only if D4 attempt 2 has a median ≥ 2,500 ms on either row (recommended), or add one of those levers now for more headroom.
   - Then planner amends spec and plan; tester 9e.
+
+#### orchestrator · Sankar's D4 speed decisions · 2026-12-09
+- Q1: fix inside 00b. 00b's schema lock widens to a second migration (`…000008_rls_policy_initplans.sql`, per "architect · D4 speed failure"); roadmap's lock wording updated in the 12c docs PR on `main`.
+- Q2: database fix only, then re-measure on D4 attempt 2. A second improvement (fewer columns, or one larger request) only if either speed row comes in at ≥ 2,500 ms. The 3 s threshold is unchanged.
+- Next: architect — spec amendments (schema lock wording, FR-1/AC/Must-not-change/P1 `8 of 9`, D6 `8 of 8`, the ≥ 2,500 ms follow-up rule); planner — steps 9e–9k in plan.md from the architect's entry.
