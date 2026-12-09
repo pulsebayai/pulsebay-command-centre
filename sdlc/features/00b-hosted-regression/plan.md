@@ -1157,3 +1157,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: PASS
 - Assumptions / open issues: [Certain] the green run is on 53c9e3b, a docs-only descendant of c916f47. [Likely] cancellations came from the PR concurrency group on each push. Process: the orchestrator now batches log commits and pushes them only when no code run is in flight.
 - Next: orchestrator — tick 8c, 8d (S8 done).
+
+#### orchestrator · 6h done; 6i D3 re-run · 2026-12-09
+- Sankar ran 6h: E1 (`migration repair 20261128000002 --status reverted`, `db push --remote --include-all`) and E2 (dropped `rls_auto_enable` and its event trigger) on dev; "dev drift fixed".
+- 6i: D3 run 48229385771 (head 53c9e3b). Attempt 1 (`evidence/D3-48229385771-attempt-1-summary.md`): parity rows 1–3 pass (`7 of 7 migrations`, `0 differences in 558 lines`, `0 differences in 100 lines`); six hosted rows pass; speed rows missing (S9); **e2e `team.spec.ts` step 1 failed** (toast not shown in 10 s; trace: `invite_staff` 200, then `POST /functions/v1/admin` got no response at all within the timeout), 5 serial steps skipped. Re-run with `gh run rerun --failed` after the summary was committed. Attempt 2 (`evidence/D3-48229385771-attempt-2-summary.md`): e2e 23/23, all parity and hosted rows pass.
+- Flake logged (not hidden): dev `admin` function once took > 10 s on `create_account` right after E1. Watch in the nightlies; if it repeats, triage with the function's logs (architect). Not retried into green silently.
