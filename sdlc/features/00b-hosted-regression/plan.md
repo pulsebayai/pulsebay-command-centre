@@ -1657,3 +1657,6 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Uncertain] the expected 1.4–1.6 / 1.2–1.4 s (a model, not a run).
   - plan.md had the planner's uncommitted edits in the working tree; this entry was staged on its own and their edits were left uncommitted.
 - Next: planner — steps 9l–9q against AC-10; tester — 9l (`data.test.ts` rewrites and new cases, the speed helper and `collectList`), red.
+
+#### orchestrator · existing data.test.ts cases rewritten under AC-10 · 2026-12-09
+- The four S8 `data.test.ts` cases (`select=*` → the 18 columns; 999 rows and 0 rows → 3 requests; "at most 1 in flight" → "at most 3, batch by batch") change because Sankar changed the contract (parallel batches + fewer columns). Each is rewritten equally strict to the new FR-10/AC-10 contract, not loosened. This falls under Sankar's standing pre-approval (2026-12-08: an equally strict rewrite of an existing test is a technical decision); no separate OK needed. The verifier checks in 9m that no assertion became looser.
