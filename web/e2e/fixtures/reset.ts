@@ -3,10 +3,12 @@
 // The service key never goes through Playwright's `request` fixture, a browser
 // or a trace. guard() runs first, before any network call.
 //
-// It touches only: the bootstrap list (append only), the four fixture auth
+// It touches only: the bootstrap list (append only), the five fixture auth
 // users and their staff_users / staff_invites / staff_user_locations rows, and
-// the MFA factors of the three role fixtures. The invitee is the only thing
-// deleted.
+// the MFA factors of the three role fixtures and the speed fixture. The invitee
+// is the only thing deleted. The speed fixture (spec 00b FR-6, "E2E Speed Owner",
+// staff, no locations) is created and aligned like the staff fixture: invite, then
+// createUser. It never signs in.
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -45,17 +47,19 @@ export async function resetFixtures({ supabaseUrl, serviceRoleKey, ci, users = f
   // 1. The super fixture is on the bootstrap list (append only; write only on change).
   await ensureBootstrap(db, users.super.email);
 
-  const locationIds = await locationIdsByCode(db, [users.super, users.staff, users.landlord].flatMap((u) => u.locationCodes));
+  const locationIds = await locationIdsByCode(db, [users.super, users.staff, users.landlord, users.speed].flatMap((u) => u.locationCodes));
   const authIds = await authUserIds(db, fixtureEmails(users));
 
-  // 2-3. The role fixtures exist with the role, status, KYC flag, name and locations at reset.
+  // 2-3. The role fixtures and the speed fixture exist with the role, status, KYC flag, name
+  // and locations at reset.
   const superId = await ensureFixture(db, users.super, authIds.get(users.super.email), null, locationIds);
-  for (const u of [users.staff, users.landlord]) {
+  for (const u of [users.staff, users.landlord, users.speed]) {
     await ensureFixture(db, u, authIds.get(u.email), superId, locationIds);
   }
 
-  // 4. No MFA factors on the three role fixtures (auth.setup enrols them again).
-  for (const u of [users.super, users.staff, users.landlord]) {
+  // 4. No MFA factors on the three role fixtures (auth.setup enrols them again) or on the
+  // speed fixture (it never signs in, so this only keeps it that way).
+  for (const u of [users.super, users.staff, users.landlord, users.speed]) {
     const id = await authUserId(db, u.email);
     if (!id) throw new Error(`Reset: ${u.email} has no auth user after the reset`);
     await deleteFactors(db, id, u.email);

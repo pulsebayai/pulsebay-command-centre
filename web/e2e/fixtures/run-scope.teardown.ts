@@ -14,7 +14,10 @@
 //   staff_users      a fixture user (users.ts email);
 //   staff_invites    for a fixture email, or for an @example.test email and sent by a fixture user;
 //   leads            run-tagged: company "E2E Test Co <run id>" or starting "E2E Test Co <run id> ";
-//   lead_activities  on a run-tagged lead;
+//                    or a speed lead (spec 00b FR-6 "Run scope", helpers/speed.ts isSpeedLead):
+//                    company exactly ^E2E Speed Co \d{4}$, owner the speed fixture, created
+//                    by a fixture user;
+//   lead_activities  on a run-tagged lead or a speed lead;
 //   tariffs          created by a fixture user.
 // Anything else fails the run, naming each row (table, id, identifying field).
 //
@@ -44,9 +47,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
 import { createHash } from "node:crypto";
 import { assertProtectedDigestUnchanged, makeServiceClient, protectedDigest, type ProtectedDigest, type ProtectedState } from "./reset";
-import { fixtureEmails } from "./users";
+import { fixtureEmails, fixtureUsers } from "./users";
 import { runId } from "../helpers/run-tag";
 import { protectedSnapshot } from "../helpers/service";
+import { isSpeedLead, speedActivityInScope, type SpeedLeadRow, type SpeedScope } from "../helpers/speed";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const RUN_SCOPE_FILE = path.join(webDir, "test-results", "e2e", "run-scope.json");
@@ -152,6 +156,9 @@ export async function findOffenders(db: SupabaseClient, start: RunStart): Promis
   const fx = await db.from("staff_users").select("user_id, email").in("email", [...emails]);
   if (fx.error) throw new Error(`Run scope: reading the fixture users failed: ${fx.error.message}`);
   const fixtureIds = new Set((fx.data ?? []).map((r) => String(r.user_id)));
+  // Spec 00b FR-6: speed leads pass when owned by the speed fixture and created by a fixture.
+  const speedRow = (fx.data ?? []).find((r) => String(r.email).toLowerCase() === fixtureUsers.speed.email);
+  const speedScope: SpeedScope = { speedOwnerId: speedRow ? String(speedRow.user_id) : null, fixtureUserIds: fixtureIds };
 
   const users = await createdSince(db, "staff_users", "user_id, email, created_at", start.watermarks.staff_users);
   checked += users.length;
@@ -167,24 +174,25 @@ export async function findOffenders(db: SupabaseClient, start: RunStart): Promis
     if (!ok) offenders.push(`staff_invites id=${r.id} email=${qEmail(r.email)}`);
   }
 
-  const leads = await createdSince(db, "leads", "id, ref, company, created_at", start.watermarks.leads);
+  const leads = await createdSince(db, "leads", "id, ref, company, owner_id, created_by, created_at", start.watermarks.leads);
   checked += leads.length;
   for (const r of leads) {
-    if (!isRunTagged(r.company, id)) offenders.push(`leads id=${r.id} ref=${q(r.ref)} company=${q(r.company)}`);
+    const lead: SpeedLeadRow = { company: r.company, owner_id: r.owner_id, created_by: r.created_by };
+    if (!isRunTagged(r.company, id) && !isSpeedLead(lead, speedScope)) offenders.push(`leads id=${r.id} ref=${q(r.ref)} company=${q(r.company)}`);
   }
 
   const acts = await createdSince(db, "lead_activities", "id, lead_id, kind, at", start.watermarks.lead_activities);
   checked += acts.length;
   const leadIds = [...new Set(acts.map((a) => String(a.lead_id)))];
-  const leadById = new Map<string, { ref: unknown; company: unknown }>();
+  const leadById = new Map<string, { ref: unknown; company: unknown; owner_id: unknown; created_by: unknown }>();
   for (let i = 0; i < leadIds.length; i += 100) {
-    const res = await db.from("leads").select("id, ref, company").in("id", leadIds.slice(i, i + 100));
+    const res = await db.from("leads").select("id, ref, company, owner_id, created_by").in("id", leadIds.slice(i, i + 100));
     if (res.error) throw new Error(`Run scope: reading the leads of new lead_activities failed: ${res.error.message}`);
-    for (const l of res.data ?? []) leadById.set(String(l.id), { ref: l.ref, company: l.company });
+    for (const l of res.data ?? []) leadById.set(String(l.id), { ref: l.ref, company: l.company, owner_id: l.owner_id, created_by: l.created_by });
   }
   for (const r of acts) {
     const lead = leadById.get(String(r.lead_id));
-    if (!lead || !isRunTagged(lead.company, id)) {
+    if (!lead || (!isRunTagged(lead.company, id) && !speedActivityInScope(lead, speedScope))) {
       offenders.push(`lead_activities id=${r.id} kind=${q(r.kind)} lead=${q(lead?.ref ?? r.lead_id)} company=${q(lead?.company)}`);
     }
   }

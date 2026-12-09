@@ -24,7 +24,8 @@
 //      (Settled at 7c/7d: the @example.test rule applies to fixture files only.)
 //   3. Every scanned file: no PAN-, GSTIN-, CIN-, IFSC- or Aadhaar-shaped string (12 digits,
 //      plain or grouped 4-4-4, or masked as XXXX XXXX 1234). One exception: the app's own
-//      GSTIN example inside its refusal text in the run-sh CI captures (APP_EXAMPLE_LINE).
+//      GSTIN placeholder (APP_EXAMPLE_GSTIN, made-up: Sankar, 2026-12-09) inside its refusal
+//      text in the run-sh CI captures (APP_EXAMPLE_LINE).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -70,12 +71,14 @@ const REGULATED = [
 /**
  * The one known regulated-shaped string: the app's own GSTIN example in its "That GSTIN
  * doesn't look right." refusal (migration 20261128000003 and Billing.tsx), captured verbatim
- * from CI in the run-sh fixtures (accepted at 00a). Allowed only on a line holding that
- * refusal text, in those files, and only as GSTIN- or PAN-shaped.
+ * from CI in the run-sh fixtures (accepted at 00a). Sankar confirmed on 2026-12-09 that it is
+ * not any firm's real GSTIN. Allowed only as that exact GSTIN-shaped match, on a line holding
+ * that refusal text, in those files (narrowed at 9c from "any GSTIN or PAN shape", verifier 9b).
  */
 const APP_EXAMPLE_LINE = "That GSTIN doesn't look right.";
-const isAppExampleLine = (path, kind, line) =>
-  /^tests\/tools\/fixtures\/run-sh\/[^/]+\.txt$/.test(path) && (kind === 'GSTIN' || kind === 'PAN') && line.includes(APP_EXAMPLE_LINE);
+const APP_EXAMPLE_GSTIN = '34AAACP1234A1Z5';
+const isAppExample = (path, kind, match, line) =>
+  /^tests\/tools\/fixtures\/run-sh\/[^/]+\.txt$/.test(path) && kind === 'GSTIN' && match === APP_EXAMPLE_GSTIN && line.includes(APP_EXAMPLE_LINE);
 
 /** Repo-relative paths with "/" separators. */
 const rel = (abs) => relative(REPO, abs).split(sep).join('/');
@@ -118,7 +121,7 @@ function problemsIn(path, text) {
   for (const [kind, re] of REGULATED) {
     for (const m of text.matchAll(re)) {
       const n = lineOf(text, m.index);
-      if (isAppExampleLine(path, kind, lines[n - 1])) continue;
+      if (isAppExample(path, kind, m[0], lines[n - 1])) continue;
       problems.push(`${path}:${n}: ${kind}-shaped string`);
     }
   }
@@ -151,8 +154,12 @@ test('every allowed exception is still present (no stale allowlist entry)', () =
   }
   const run = readdirSync(join(REPO, 'tests/tools/fixtures/run-sh')).filter((f) => f.endsWith('.txt'));
   assert.ok(
-    run.some((f) => readFileSync(join(REPO, 'tests/tools/fixtures/run-sh', f), 'utf8').includes(APP_EXAMPLE_LINE)),
-    `no run-sh capture holds "${APP_EXAMPLE_LINE}"; remove the app-example exception`,
+    run.some((f) =>
+      readFileSync(join(REPO, 'tests/tools/fixtures/run-sh', f), 'utf8')
+        .split('\n')
+        .some((l) => l.includes(APP_EXAMPLE_LINE) && l.includes(APP_EXAMPLE_GSTIN)),
+    ),
+    `no run-sh capture holds "${APP_EXAMPLE_LINE}" with the placeholder; remove the app-example exception`,
   );
   for (const path of REAL_ADDRESS_FILES) {
     assert.ok(readFileSync(join(REPO, path), 'utf8').includes(REAL_ADDRESS), `${path} no longer holds ${REAL_ADDRESS}; remove it from REAL_ADDRESS_FILES`);
@@ -201,10 +208,14 @@ test('detectors: the policy flags what it is meant to flag', () => {
       assert.ok(problemsIn(p, `x ${text} y`).some((m) => m.endsWith(`: ${kind}-shaped string`)), `${kind} (${p})`);
     }
   }
-  // The app-example exception is narrow: only on its refusal line, only in run-sh captures.
-  assert.equal(count('tests/tools/fixtures/run-sh/x.txt', `ok  refused [${APP_EXAMPLE_LINE} like ${gstin}.]`), 0);
-  assert.equal(count('tests/tools/fixtures/run-sh/x.txt', `ok  stored ${gstin}`), 1);
-  assert.equal(count(F, `[${APP_EXAMPLE_LINE} like ${gstin}.]`), 1);
+  // The app-example exception is narrow: only the placeholder itself, only on its refusal
+  // line, only in run-sh captures.
+  const R = 'tests/tools/fixtures/run-sh/x.txt';
+  assert.equal(count(R, `ok  refused [${APP_EXAMPLE_LINE} like ${APP_EXAMPLE_GSTIN}.]`), 0);
+  assert.equal(count(R, `ok  stored ${APP_EXAMPLE_GSTIN}`), 1, 'the placeholder off its refusal line');
+  assert.equal(count(F, `[${APP_EXAMPLE_LINE} like ${APP_EXAMPLE_GSTIN}.]`), 1, 'the placeholder outside run-sh');
+  assert.equal(count(R, `ok  refused [${APP_EXAMPLE_LINE} like ${gstin}.]`), 1, 'another GSTIN shape on the refusal line');
+  assert.equal(count(R, `ok  refused [${APP_EXAMPLE_LINE} like ${pan}.]`), 1, 'a PAN shape on the refusal line');
   assert.equal(count('tests/tools/fixtures/run-sh/x.txt', `[${APP_EXAMPLE_LINE} ${aad}]`), 1, 'an Aadhaar shape on the refusal line');
   // A uuid's last group is not Aadhaar-shaped.
   assert.equal(count(F, '"00000000-0000-4000-8000-000000000001"'), 0);

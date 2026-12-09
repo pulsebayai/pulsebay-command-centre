@@ -5,15 +5,20 @@
 //   guards                     guard.ts / reset.ts refusals and guards/*.spec.ts helper cases; Node only, no browser, no dependencies
 //   fixtures -> auth -> e2e    reset (Node, service key) -> authenticator set-up -> journeys (specs/**)
 //   smoke                      read-only checks; no dependencies, no service key
-//   auth -> hosted             dev only (00b FR-4, FR-5, FR-8): hosted/*.spec.ts, Node only; the parity
+//   auth -> speed-data         dev only (00b FR-6): speed/speed-data.setup.ts, Node only; creates the
+//                              2,000 speed leads with the staff fixture's saved token (resumable)
+//   auth, speed-data -> hosted dev only (00b FR-4, FR-5, FR-6, FR-8): hosted/*.spec.ts; the parity
 //                              rows read E2E_PARITY_DIR, written by regression.yml's parity step;
-//                              depends on `auth` (FR-5: the TOTP and RLS rows read the saved
-//                              sign-ins, and a failed `auth` skips every hosted row, counted failed)
+//                              the speed rows (hosted/speed.spec.ts) load the app in Chromium as
+//                              the staff fixture. Depends on `auth` (FR-5: the TOTP and RLS rows
+//                              read the saved sign-ins) and `speed-data` (FR-6), so a failed set-up
+//                              skips every hosted row, which FR-8 counts as failed
 //
 // E2E_TARGET (local | dev) is read by the fixtures and specs. It decides here only whether
-// the `hosted` project exists (E2E_TARGET=dev). Every other project is always defined so
-// `--project=<name>` works on any target; the guard refuses any Supabase host other than the
-// local stack or dev with CI=true.
+// the `speed-data` and `hosted` projects exist and the globalTimeout (E2E_TARGET=dev: 25
+// minutes, for the first speed-data run; otherwise 12). Every other project is always defined
+// so `--project=<name>` works on any target; the guard refuses any Supabase host other than
+// the local stack or dev with CI=true.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
@@ -34,6 +39,9 @@ const chromium = {
 };
 
 const SETUP_TIMEOUT = 90_000;
+/** speed-data's first run creates 2,000 leads and 2,000 activities (FR-7: about 5–10 minutes). */
+const SPEED_DATA_TIMEOUT = 15 * 60_000;
+const isDev = process.env.E2E_TARGET === "dev";
 
 // Fix E2E_RUN_ID (<GITHUB_RUN_ID>-<attempt>, or local-<epoch>) once in the runner process, so
 // the workers inherit it and the run-scope teardown checks the same run tag.
@@ -47,7 +55,7 @@ export default defineConfig({
   retries: 0,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
-  globalTimeout: 12 * 60_000,
+  globalTimeout: (isDev ? 25 : 12) * 60_000,
   // Test strategy row 8 "Run scope": rows created since run start must be fixture or run-tagged.
   globalTeardown: path.join(e2eDir, "fixtures", "run-scope.teardown.ts"),
   expect: { timeout: 10_000 },
@@ -92,13 +100,20 @@ export default defineConfig({
       testMatch: /[\\/]e2e[\\/]smoke[\\/].+\.spec\.ts$/,
       use: chromium,
     },
-    // Hosted checks run only against dev (tests/tools/playwright-projects.test.mjs).
-    ...(process.env.E2E_TARGET === "dev"
+    // Speed data and hosted checks run only against dev (tests/tools/playwright-projects.test.mjs).
+    ...(isDev
       ? [
+          {
+            name: "speed-data",
+            testMatch: /[\\/]e2e[\\/]speed[\\/]speed-data\.setup\.ts$/,
+            dependencies: ["auth"],
+            timeout: SPEED_DATA_TIMEOUT,
+          },
           {
             name: "hosted",
             testMatch: /[\\/]e2e[\\/]hosted[\\/].+\.spec\.ts$/,
-            dependencies: ["auth"],
+            dependencies: ["auth", "speed-data"],
+            use: chromium,
           },
         ]
       : []),

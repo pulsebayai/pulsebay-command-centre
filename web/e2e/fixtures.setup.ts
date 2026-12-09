@@ -17,7 +17,8 @@
 // 4. Snapshot again: the non-fixture rows are identical, and the bootstrap list
 //    keeps every existing entry in order (the reset may only append the super fixture).
 //    The list checks compare a sha256 and booleans, so a failure prints no address.
-// 5. The fixtures are in their reset state.
+// 5. The fixtures are in their reset state (the role fixtures, the speed fixture of spec 00b
+//    FR-6, and the invitee).
 import { expect, test as setup } from "@playwright/test";
 import { buildDistDir, guard, guardBuild } from "./fixtures/guard";
 import { expectBootstrapEntriesKept, expectSuperOnBootstrap, resetFixtures } from "./fixtures/reset";
@@ -61,6 +62,13 @@ setup("reset the fixture users; nothing else changes", async () => {
     expect(s.locationCodes, `${u.email} locations`).toEqual([...u.locationCodes].sort());
     expect(s.factorCount, `${u.email} MFA factors`).toBe(0);
   }
+  // Spec 00b FR-6: the speed fixture, staff with no locations, never signed in.
+  const speed = fixtureUsers.speed;
+  const sp = await fixtureState(speed.email);
+  expect(sp.userId, `${speed.email} has an auth user`).not.toBeNull();
+  expect(sp.row, `${speed.email} staff_users row`).toEqual({ role: "staff", status: "active", kyc_verifier: false, full_name: "E2E Speed Owner" });
+  expect(sp.locationCodes, `${speed.email} locations`).toEqual([]);
+  expect(sp.factorCount, `${speed.email} MFA factors`).toBe(0);
   const invitee = await fixtureState(fixtureUsers.invitee.email);
   expect(invitee.userId, "the invitee has no auth user").toBeNull();
   expect(invitee.openInvites, "the invitee has no open invite").toBe(0);
