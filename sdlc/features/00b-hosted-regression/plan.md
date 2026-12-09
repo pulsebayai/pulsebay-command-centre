@@ -1494,3 +1494,82 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 #### orchestrator · Sankar: Claude starts dev regression runs · 2026-12-09
 - Sankar (2026-12-09): Claude may start dev regression runs (`gh workflow run regression.yml … -f target=dev`) without asking. From now on the orchestrator does the dev dispatches in S10 (D5 / P1) and S11 (D6), and reports results; the evidence rule (attempt-1 summary committed before any re-run) is unchanged. Owner-only steps that stay with Sankar: mailbox check (11a), Actions minutes (11b), failure-email proof (12a), merges, and anything on staging or prod. Dev `supabase db push --remote`: standing OK from 2026-12-08 (not yet used by Claude); Claude will still announce each dev push before running it.
+
+#### architect · D4 attempt 2 speed follow-up · 2026-12-09
+- Read: spec.md Decisions (D4 speed fix, Size guardrails, schema lock), FR-6, FR-10, FR-11; plan.md log "orchestrator · 9k D4 attempt 2 result"; evidence `D4-48327420852-attempt-1-summary.md`; D4 attempt-1 traces (response headers and timings of every `rest/v1` request); `web/src/staff/leads/data.ts`, `LeadsPage.tsx`, `pages/Home.tsx`, `settings/data.ts` (`refresh` → prefix invalidation); `web/src/staff/leads/data.test.ts` case list and fake; `web/e2e/hosted/speed.spec.ts` (completeness listener).
+- Evidence from the attempt-1 traces (headers I hadn't used before):
+  - dev already compresses: `content-encoding: gzip`; a 1,000-row page is 1,085 KB decoded and **87 KB on the wire**; the 18-row page is 3.5 KB;
+  - `x-envoy-upstream-service-time` gives server time per request (2,064–2,364 ms for each `lead_overview` page then; 2–11 ms for `whoami`);
+  - small request: wait minus server = 266–307 ms, the fixed round trip;
+  - full page: wait minus server = 495–583 ms, plus 237–534 ms receive; so **~450–550 ms per full page depends on size**, over and above the round trip;
+  - Cloudflare edge `SEA` (Seattle), origin Mumbai.
+- Model, calibrated on attempt 2:
+  - Inputs: three sequential pages, about 2 × 810 ms (full) + 360 ms (short) ≈ 1.98 s; app start, `whoami` and render ≈ 0.8 s for `/leads` and ≈ 0.58 s for Home.
+  - Result: 2,784 / 2,563 ms, which matches attempt 2.
+  - My earlier 2.3–2.6 s estimate missed the size-dependent cost by ~0.2 s.
+  - The database is no longer the bottleneck. The time goes on three waits in a row of ~270 ms each across the ocean, plus ~0.45 s of transfer per full page.
+- Local measurements (Postgres 16 container, 8 migrations incl. FR-11, 2,018 made-up leads `@example.test`, aal2 staff; container removed):
+  | Read (1,000 rows) | JSON decoded | gzip -6 | Fast streaming gzip (level 1, 4 KB window; reproduces dev's 87 KB) | Server, `json_agg` form |
+  |---|---|---|---|---|
+  | `select=*` (42 columns) | 1,062 KB | 44 KB | 77–106 KB | 63–69 ms |
+  | 18 list columns (below) | 442 KB | 39 KB | 46–54 KB | 47–53 ms |
+  | 4 Home columns | 119 KB | 0.6 KB | — | 40–45 ms (filtered to one owner) |
+  - 2,500 rows in one read: `*` 2,150 KB decoded / 89 KB gzip -6, server 78–85 ms; 18 columns 899 KB / 78 KB, server 56–59 ms.
+  - PostgREST-style exact count of the view: 1–2 ms (`select 1` form) to 48–54 ms (whole-row form).
+  - The 18 columns the list renders, searches and counts (Home uses 4 of them): `id,ref,kind,contact_name,company,mobile,whatsapp,email,aggregator_ref,source,owner_id,owner_name,stage,next_followup,closed_at,is_open,followup_state,close_or_extend`. Home: `owner_id,is_open,followup_state,close_or_extend`. Lead detail keeps `useLead` (`select=*`).
+- Options (expected medians on dev for leads list / Home; no option needs a migration):
+  - **(a) Fewer columns:** `useLeads` selects the 18 columns; the type becomes `LeadRow = Pick<Lead, …>`, so typecheck catches any column a screen uses but the read drops.
+    - Effect: decoded −58%; wire −40 to −50% [Likely, from dev's 87 KB matching fast streaming gzip], only −12% if dev compressed well [Uncertain]; server −15 ms per page.
+    - Expected ≈ **2.3 / 2.1 s** (range up to 2.6 / 2.4). Real leads carry notes and availability text that speed data lacks, so in production the saving is larger than measured here.
+    - Changes:
+      - tester: `data.test.ts` "reads lead_overview with select=*" becomes "…with exactly these 18 columns" (equally strict; the fake already projects);
+      - builder: `data.ts`, plus prop types in `LeadsPage.tsx` (`FollowupDate`) and `Home.tsx`;
+      - spec: FR-10's "Unchanged: select('*')".
+    - Risk to the lead rules: none (all writes are database functions, untouched); only a missing column, which typecheck and e2e catch. Effort: 4 steps (tester, verifier red, builder, verifier green), then reviewer and D4 attempt 3. About half a day. **Not enough on its own** for clear headroom.
+  - **(a2) Home reads only "my open leads":** `lead_overview?select=owner_id,is_open,followup_state,close_or_extend&owner_id=eq.<me>&is_open=is.true`, paged as FR-10; query key `["leads","mine",<me>]`, still refreshed by every `refresh: ["leads"]`.
+    - Expected Home ≈ **0.9–1.0 s**; list unchanged.
+    - Changes:
+      - FR-6's Home completeness check becomes "rows = service count of the staff fixture's open leads", so the Home row no longer reads 2,000 rows; it measures what Home really reads;
+      - Home no longer warms the list cache, so going from Home to Leads shows a spinner instead of the cached list;
+      - tester: `speed.spec.ts` and new `data.test` cases; builder: `data.ts` and `Home.tsx`.
+    - Optional add-on only.
+  - **(b) One larger request:**
+    - What it needs: Sankar raises PostgREST "Max rows" by hand to e.g. 5,000 on dev now, on staging in 00c and on prod at the R1a gate (Dashboard → Settings → API; not in migrations, parity or `config.toml`); `LEADS_PAGE` goes to 2,500.
+    - Expected ≈ **1.8–2.1 / 1.6–1.9 s** (one ~270 ms wait and one ~175 KB transfer instead of three requests).
+    - **Risk: silent truncation.** With FR-10's stop rule, any environment still at 1,000 returns 1,000 rows (< 2,500) and the loop stops, so staff would see 1,000 of N leads. That breaks "every open lead visible" (M1) in exactly the environment the nightly doesn't watch (prod).
+    - Safe only if the stop rule also changes (read a `count=exact` total and keep paging until the total is reached). It needs a manual-checklist line per environment, and past 2,500 leads it goes back to two requests.
+    - Changes: the fake's max rows, the `data.test` request-count cases, `speed.spec.ts` `LIST_PAGE`, FR-10, the release checklist; three owner steps. About 1 day plus the owner steps. **Not recommended.**
+  - **(c) Pages in parallel, batches of 3, no count:** `useLeads` sends offsets 0, 1,000 and 2,000 together; if the last page of a batch is full, it sends the next batch.
+    - Kept from FR-10: rows concatenated in page order, de-duplicated by `id`; the first short page in page order ends the read; any page error rejects the query.
+    - No count request, so the "no `Prefer: count`" case stays.
+    - Expected ≈ **1.6–1.8 / 1.4–1.6 s** (one wave instead of three; +0.2 s if the parallel responses share bandwidth badly).
+    - Scales: one wave up to 3,000 leads, two up to 6,000. Cost: two extra cheap requests when there are fewer than 2,000 leads (each still sorts the view, ~50–90 ms of server time); three statements at once per page load.
+    - No hosted setting; Max rows ≥ 1,000 stays the only invariant.
+    - Changes:
+      - tester: `data.test.ts` "999 rows: exactly 1 request", "0 rows: exactly 1 request" and "pages are sequential: at most 1 request in flight" become the batch contract ("3 requests, at most 3 in flight, next batch only after a full last page"); the 2,000-row and 2,014-row cases keep their assertions; plus a new case for a batch whose middle page errors;
+      - tester: `speed.spec.ts` `collectList`, because it now resolves on the first short page in *arrival* order. With parallel pages the short page can arrive before a full one and cause a false "list truncated". It must wait for the app's settled flag or for every page sent up to the short page in *offset* order;
+      - builder: `data.ts` (~15 lines); spec: FR-10 method, the "one after another" sentence and the test strategy.
+    - Risk to the lead rules: none on writes. The completeness risk is covered by the existing 2,014-row tie and null cases and the nightly completeness check.
+    - Effort: tester, verifier red, builder, verifier green, reviewer, then D4 attempt 3 (Claude may dispatch, Sankar's OK 2026-12-09). About 1 day.
+  - **Considered and set aside:**
+    - turning on compression: already on (gzip at the gateway); nothing to switch;
+    - a `count=exact` request first, then parallel pages: one extra wait compared with (c), for no gain at this volume;
+    - a summary function for Home: it would need a migration, which Sankar's D4 decision rules out;
+    - PostgREST aggregates: a hosted setting, off by default;
+    - measuring from closer to Mumbai: a self-hosted runner in India would show what users see (~1.2 s), but the spec fixes the GitHub-hosted runner and the 3 s threshold, and a self-hosted runner on a private repo holding dev secrets is Sankar's call. Not proposed.
+- **Recommendation: (c) parallel batches + (a) fewer columns, together, as one step on `useLeads`.**
+  - Expected ≈ **1.4–1.6 s** list / **1.2–1.4 s** Home, well under 3 s.
+  - App-only, test first, no migration and no hosted setting.
+  - Smallest acceptable alternative: (c) alone (≈ 1.6–1.8 / 1.4–1.6 s).
+  - (a) alone probably leaves less than 0.5 s of headroom. (b) adds a hand setting per environment and a silent-truncation hazard.
+- Plan steps if Sankar picks (c)+(a) (planner writes them):
+  - **9l tester** — the `data.test.ts` changes above, committed red: 3 batch-contract cases red, the 18-column case red; plus the `speed.spec.ts` listener in offset order.
+  - **9m verifier** — red check.
+  - **9n builder** — `data.ts`, `LeadsPage.tsx`/`Home.tsx` prop types.
+  - **9o verifier** — green check, full PR CI.
+  - **9p reviewer.**
+  - **9q** — D4 attempt 3 (orchestrator dispatches); the verifier records both medians.
+  - Spec: FR-10 rewritten (architect, after the decision); the Size-guardrails line "if either median is still ≥ 3,000 ms after it → `Blocked - needs architect`" stands.
+- State: blocked (needs Sankar's choice)
+- Assumptions / open issues: [Certain] trace headers and local measurements above. [Likely] dev compresses with a fast streaming gzip, so fewer columns cut wire bytes by ~40–50%; parallel responses on one HTTP/2 connection don't serialise. [Uncertain] the exact medians: ranges are from a model fitted to two runs whose loads varied by about ±0.3 s; I didn't simulate latency locally (the trace timings are better evidence than a local netem setup without the Cloudflare/Envoy path).
+- Next: Sankar picks (c)+(a) (recommended), (c) alone, (a) alone, (b), or adds (a2) → architect amends FR-10/FR-6 → planner adds the steps → tester 9l.
