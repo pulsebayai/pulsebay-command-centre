@@ -68,7 +68,7 @@ Exactly one, under the 00b schema lock (roadmap PR #11 on `main`; S0a brings it 
 - **Build days** count from the day S1 starts. Week 1 = build days 1–5. Target: AC-2 (S5a) by the end of build day 4, at the latest day 5.
 
 ### S0 Branch set-up (orchestrator; build day 1)
-- [ ] **0a · orchestrator.** The merge of `origin/main` (roadmap PR #11, schema lock 00b) is already done (7eb7ebf). Push `feat/00b-hosted-regression`. If no 00b PR exists, open it as a draft: `gh pr create --draft --base main --title "00b hosted regression on dev"` (Sankar's OK at the plan gate covers this).
+- [x] **0a · orchestrator.** The merge of `origin/main` (roadmap PR #11, schema lock 00b) is already done (7eb7ebf). Push `feat/00b-hosted-regression`. If no 00b PR exists, open it as a draft: `gh pr create --draft --base main --title "00b hosted regression on dev"` (Sankar's OK at the plan gate covers this).
   - Proof: `head -2 sdlc/product/roadmap.md` on the branch shows `Schema lock: 00b (service_role grants migration)`; the PR's first CI run is the docs-only path (`changes` `code=false`, `all-green` green).
   - Tests first: none — branch hygiene; proved by the roadmap header and the docs-only run.
 - [x] **0b · Sankar (owner; any time before S5a).** Invite `regression@pulsebay.in` on dev and switch on GitHub's failure emails (FR-9 steps 3 and 5). Neither needs any code.
@@ -904,3 +904,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] Pre-existing flake, not from this step: `production-gate.test.mjs` "node missing from PATH" failed once in 4 local `test:hooks` runs with `the hook did not run (EPIPE)` (the hook exits before reading stdin). It passes alone and in the other 3 runs. A fix (treat EPIPE with an exit status as a result) is a change to an existing test, so it is a proposal for Sankar, not made here.
   - [Uncertain] Whether the hosted reference (Supabase CLI stack, Postgres 17) and dev give identical `grant schema public …` and owner lines is only proven on D3.
 - Next: verifier — confirm red for the expected reason (6b): `--project=guards` 183 tests, 123 pass, 60 fail (module not found); `npm run test:hooks` 416/411/5; [CI] `db` prints the manifest `ok` line.
+
+#### orchestrator · 0a ticked · 2026-12-09
+- Proof checked: the branch's roadmap header shows `Schema lock: 00b (service_role grants migration)`; draft PR #12 exists; its first CI run 48035226111 (c233116) took the docs-only path (`changes`, `summary`, `all-green` success; `web`, `e2e`, `db` skipped).
+- Next: orchestrator pushes a2b315b for the 6a [CI] `db` proof; verifier — 6b red check.
