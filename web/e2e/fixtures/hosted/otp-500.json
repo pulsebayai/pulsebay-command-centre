@@ -1,0 +1,4 @@
+{
+  "status": 500,
+  "body": { "code": 500, "error_code": "unexpected_failure", "msg": "Error sending magic link email" }
+}
