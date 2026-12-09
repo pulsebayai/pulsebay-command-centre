@@ -1573,3 +1573,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: blocked (needs Sankar's choice)
 - Assumptions / open issues: [Certain] trace headers and local measurements above. [Likely] dev compresses with a fast streaming gzip, so fewer columns cut wire bytes by ~40–50%; parallel responses on one HTTP/2 connection don't serialise. [Uncertain] the exact medians: ranges are from a model fitted to two runs whose loads varied by about ±0.3 s; I didn't simulate latency locally (the trace timings are better evidence than a local netem setup without the Cloudflare/Envoy path).
 - Next: Sankar picks (c)+(a) (recommended), (c) alone, (a) alone, (b), or adds (a2) → architect amends FR-10/FR-6 → planner adds the steps → tester 9l.
+
+#### orchestrator · Sankar's second speed improvement decision · 2026-12-09
+- Sankar chose the architect's recommendation: **parallel page batches of three + fewer columns** in `useLeads` (app-only; no migration, no hosted setting). Expected ≈ 1.4–1.6 s leads list, 1.2–1.4 s Home on dev.
+- Home keeps reading the full list (option a2 declined); Home's speed check still covers all leads.
+- 3,000 ms threshold unchanged. Next: architect amends FR-10 / FR-6; planner adds steps 9l–9q (tester red, verifier, builder, verifier, reviewer, D4 attempt 3 dispatched by the orchestrator).
