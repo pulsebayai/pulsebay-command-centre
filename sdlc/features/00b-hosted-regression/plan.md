@@ -1638,3 +1638,22 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Uncertain] Whether `supabase start` works locally for 9o's e2e (CLI 3.5.0 and Docker are present; the production-gate hook and image pulls untested here); [CI] stays the proof of record either way.
   - [Uncertain] The medians on D4 attempt 3 (architect's model ≈ 1.4–1.6 / 1.2–1.4 s, ±0.3 s).
 - Next: architect — FR-10 (batch rule and column list) and FR-6 `collectList` in spec.md; then tester — 9l (red), verifier — 9m.
+
+#### architect · spec for the second speed improvement (AC-10) · 2026-12-09
+- Read: plan.md "orchestrator · Sankar's second speed improvement decision"; spec.md Decisions, AC-6, AC-9, FR-6, FR-10, NFRs, Existing code affected, API, Test strategy (AC-6 in detail, AC → test map, test-first order), Proposed architecture changes, Risks; `web/src/staff/leads/{data.ts,LeadsPage.tsx,LeadDetail.tsx}`, `web/src/staff/pages/Home.tsx`; `data.test.ts` case list; `web/e2e/hosted/speed.spec.ts` `collectList`.
+- Produced: spec.md only, commit f5d3fd0 (`arch:`):
+  - **Decisions:** "D4 second improvement" (Sankar's choice; a2 and the Max rows option declined; 3 s and runner unchanged; the orchestrator dispatches D4 attempt 3).
+  - **AC-10** (new): exact columns, the batch schedule and request counts (0/999/2,000/2,014 → 3; 3,000/3,001 → 6), results unchanged, lowest-offset error, no false truncation, D4 attempt 3 proof.
+  - **FR-10** amended: `LEADS_COLUMNS` (18 columns, exact order), `LEADS_BATCH = 3`, `Promise.allSettled` per batch then walked in offset order (error → reject with the lowest-offset failure; short page → stop and ignore the rest of the batch), no count request, `LeadRow = Pick<Lead, 18 keys>`, `useLeads` returns `LeadRow[]`, `useLead` keeps `select=*`, prop types.
+  - **FR-6** amended: `collectList` settles in offset order (a request-keyed map by `offset`), plus a pure helper with six guard cases.
+  - **NFRs:** the D4 attempt 2 measurement and the AC-10 estimate. **Data model:** no migration. **Existing code affected:** `data.ts`, `LeadsPage.tsx`, `Home.tsx` and the speed test files. **Backward compatibility:** lists appear sooner; nothing else changes. **API:** the `useLeads` return type.
+  - **Test strategy** (marked as the architect's draft for the tester to confirm in 9l): AC → test row 10; "AC-10 in detail" (4 S8 cases rewritten to the approved contract, 6 new cases, helper cases, hosted proof); test-first item 6b.
+  - **Proposed architecture changes:** two Known-debt texts. **Risks:** the outcome of the thin-margin risk, and a new AC-10 risk.
+- The 18 columns: `id,ref,kind,contact_name,company,mobile,whatsapp,email,aggregator_ref,source,owner_id,owner_name,stage,next_followup,closed_at,is_open,followup_state,close_or_extend`.
+- State: done
+- Assumptions / open issues:
+  - [Certain] the 18 cover every field `LeadsPage.tsx`, `Home.tsx` and `FollowupDate` read today; `LeadDetail` passes a full `Lead` to `FollowupDate`, which is assignable to `LeadRow`.
+  - [Likely] the S8 rewrites (select=*, 999/0 → 1 request, sequential) are a contract change Sankar approved with the decision; the orchestrator may want his explicit OK recorded for "changing an existing test".
+  - [Uncertain] the expected 1.4–1.6 / 1.2–1.4 s (a model, not a run).
+  - plan.md had the planner's uncommitted edits in the working tree; this entry was staged on its own and their edits were left uncommitted.
+- Next: planner — steps 9l–9q against AC-10; tester — 9l (`data.test.ts` rewrites and new cases, the speed helper and `collectList`), red.
