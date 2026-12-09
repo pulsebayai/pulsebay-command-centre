@@ -322,7 +322,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: as 9a — seen failing by the two commands above; the negative control's exit code logged.
 - [x] **9c · tester · `test:`.** `helpers/speed.ts`; `e2e-speed@example.test` in `users.ts` (not in `roleKeys`) and created by `reset.ts`; the speed-lead rule in `run-scope.teardown.ts`; `web/e2e/speed/speed-data.setup.ts` (via `create_lead` and `log_lead_activity` with the staff fixture's token, concurrency 4, resumable); `web/e2e/hosted/speed.spec.ts` (completeness before the ready wait, in-page `performance.now()`); `playwright.config.ts` `speed-data` project (dev only, depends on `auth`), `hosted` depends on `auth` and `speed-data`, `globalTimeout` 25 min on dev.
   - Tests first: 9a's cases — seen turning green by: `--project=guards` and `npm run test:hooks`; [CI] `e2e` still green (local target lists no `speed-data`/`hosted`).
-- [ ] **9d · Sankar (owner) · dispatch D4.** As 5a. The first `speed-data` run adds 5–10 minutes (2,000 made-up leads, kept on dev).
+- [x] **9d · Sankar (owner) · dispatch D4.** As 5a. The first `speed-data` run adds 5–10 minutes (2,000 made-up leads, kept on dev).
   - **Verifier proof:** `speed-data` annotation `created 2000 leads, 2000 activities; 2000 present` (or the remainder); both speed rows pass with medians and `2,000+` rows in the detail; the six hosted rows pass; the parity rows still pass. A speed fail from runner distance (spec Risks) goes to Sankar; the threshold is never loosened silently.
   - Tests first: none new — hosted run of S7 and S9.
   - **Attempt 1 ran (2026-12-09, annotated by the planner):** run 48261372947 on 6455bc2, evidence `evidence/D4-48261372947-attempt-1-summary.md`. `speed-data`, the six hosted rows and the three parity rows passed (`7 of 7 migrations`); **both speed rows failed** (leads list median 9,164 ms, Home 8,894 ms; 2,018 rows). Cause: the RLS policy helpers make the planner re-run the `lead_activities` aggregate once per lead (architect, "D4 speed failure"). Sankar decided to fix it inside 00b with a second migration (database only). This box stays **unticked**; its proof moves to **9k** (D4 attempt 2, a new dispatch), and the orchestrator ticks 9d and 9k together when 9k passes. Do not re-run 48261372947.
@@ -361,7 +361,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   **If `supabase db push --remote` reports an error:** stop, don't retry, and paste the error into the chat without the password. Claude logs `Blocked - needs architect`. FR-11 runs in one transaction, so dev is unchanged; `supabase migration list --remote` must still show `000008` on the local side only. Only then may FR-11's text be corrected (architect amendment, Sankar's OK), because it never ran on a hosted project. Tell Claude "policy migration pushed to dev".
   - Proof: the pasted last `migration list --remote` shows eight migrations on both sides; 9k's parity rows confirm it on dev.
   - Tests first: none — owner action; proved by 9k's parity rows.
-- [ ] **9k · Sankar (owner) · D4 attempt 2 (a new dispatch, not a re-run).** After 9j. A re-run of 48261372947 would test the old commit 6455bc2, whose migration files no longer match dev, so start a new run:
+- [x] **9k · Sankar (owner) · D4 attempt 2 (a new dispatch, not a re-run).** After 9j. A re-run of 48261372947 would test the old commit 6455bc2, whose migration files no longer match dev, so start a new run:
   ```bash
   cd ~/projects/pulsebay-command-centre                                    # the project folder on this computer
   git fetch origin                                                          # get the latest branches
@@ -396,7 +396,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new — 9l's cases green; mutations above.
 - [x] **9p · reviewer (read-only).** Read the `useLeads` diff against FR-10 (batch rule and column list) and the 9l test diff: completeness (no path where a short page arriving first, a page error or a lead moved between pages loses or duplicates a lead; "every open lead visible", M1), no `Prefer: count`, query key and `refresh: ["leads"]` invalidation unchanged, the 18 columns cover every field the list, its search and counts, and Home read; the lead page still reads every column; no write path touched; no test weakened (each replaced `expect` matched by an equally strict one). Verdict in the session log. An "Important" finding stops 9q and goes to the architect (spec) or the builder (code).
   - Tests first: none — review gate before the hosted measurement.
-- [ ] **9q · orchestrator · dispatch D4 attempt 3 (a new dispatch; Sankar's standing OK, 2026-12-09).** After 9p and the 9o CI run, on the pushed feature head:
+- [x] **9q · orchestrator · dispatch D4 attempt 3 (a new dispatch; Sankar's standing OK, 2026-12-09).** After 9p and the 9o CI run, on the pushed feature head:
   ```bash
   cd /home/sankaranand/projects/pulsebay-command-centre                     # the project folder on this box
   git switch feat/00b-hosted-regression && git status --short               # the 00b branch, clean, head already pushed
@@ -1740,3 +1740,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 #### orchestrator · 9p done; 9q dispatched · 2026-12-09
 - 9p ticked. Nit 1 wording queued for the architect with the other non-blocking spec alignments (FR-6 non-200 message); Nit 3 carried to 04/06 as a Home follow-up. D4 attempt 3 dispatched by the orchestrator under Sankar's standing OK.
+
+#### orchestrator · 9q D4 attempt 3 · 2026-12-09
+- Run 48343643647 (workflow_dispatch, feat/00b-hosted-regression, head c78f427 = fd96717 code + plan-only commits): success. Summary saved as `evidence/D4-48343643647-attempt-1-summary.md`.
+- guards 283, fixtures 1, auth 3, e2e 23, smoke 6, speed-data 1 (`created 0 leads, 0 activities; 2000 present`), hosted 11/11. Parity `8 of 8 migrations`, `0 differences in 558 lines`, `0 differences in 100 lines`. Six hosted rows pass. Teardown: `Run scope: ok, 7 row(s) created since run start, all fixture or run-tagged (run id 48343643647-1)`; end-of-run re-hash passed.
+- Speed: leads list **median 1,975 ms** (2,272 / 1,975 / 1,551); Home **median 2,170 ms** (2,181 / 2,170 / 1,730); 2,022 rows. Both < 2,500 ms, so per Sankar's rule 9d, 9k and 9q are done. Down from 9,164 / 8,894 ms (attempt 1) and 2,784 / 2,563 ms (attempt 2).
+- Finding for the architect (non-blocking): results are slower than the model's estimate (≈1.4–1.6 s list, 1.2–1.4 s Home), and Home is now slower than the list, with readings spread 1.5–2.3 s. Watch the nightlies; the margin to 3,000 ms is about 0.8 s.
+- Next: S10 (proof P1 / D5) — orchestrator creates `proof/00b-parity-hosted`, builder and tester plant the controls, orchestrator dispatches.
