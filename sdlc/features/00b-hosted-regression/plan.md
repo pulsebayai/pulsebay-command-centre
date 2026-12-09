@@ -263,9 +263,9 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: `web/e2e/guards/hosted-checks.spec.ts` with `web/e2e/fixtures/hosted/*.json` — must fail with module not found: `../helpers/hosted-checks` (every case, including the sign-up-on, email-code-off and TOTP-off recorded responses that prove those three rows can fail). — seen failing by: `--project=guards`.
 - [x] **7b · verifier, red check.**
   - Tests first: as 7a — every new case fails with module not found (no syntax errors); the existing `guards` cases still pass; count equals the cases written.
-- [ ] **7c · tester · `test:`.** `helpers/hosted-checks.ts` and `web/e2e/hosted/hosted.spec.ts` (six tests titled exactly as the FR-8 rows; Node `fetch` only; the OTP post only for `regression@pulsebay.in` with `create_user: false` and only when `E2E_TARGET=dev`).
+- [x] **7c · tester · `test:`.** `helpers/hosted-checks.ts` and `web/e2e/hosted/hosted.spec.ts` (six tests titled exactly as the FR-8 rows; Node `fetch` only; the OTP post only for `regression@pulsebay.in` with `create_user: false` and only when `E2E_TARGET=dev`).
   - Tests first: 7a's cases — seen turning green by: `--project=guards`. The hosted rows are proved on D4/D6.
-- [ ] **7d · verifier, green check.** Loop + `guards` + scope.
+- [x] **7d · verifier, green check.** Loop + `guards` + scope.
   - Tests first: none new — green check of 7a's cases.
 
 ### S8 Leads list paging, FR-10 (build day 8)
@@ -1054,3 +1054,10 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done
 - Assumptions / open issues: [Certain] Every changed file is in "Files that change" (`helpers/{…,hosted-checks,…}.ts`, `hosted/{parity,hosted,speed}.spec.ts`, `playwright.config.ts`; the dependency is the S7c Deviations line). No source, workflow or other config change; no existing test touched. [Likely] Supabase's gateway answers the admin OPTIONS (no JWT) with 200 as the function's own CORS branch does; D4 proves it. [Likely] `regression@pulsebay.in` in `hosted.spec.ts` is spec-mandated (FR-5) and is not a fixture; S9a's `fixture-hygiene.test.mjs` must scope its `@example.test` rule to fixture files, not `hosted/*.spec.ts`. [Uncertain] the hosted rows are proved only on D4/D6.
 - Next: verifier — 7d green check of 7a's cases (`--project=guards` 236/236) and the scope checks.
+
+#### verifier · step 7d · 2026-12-09
+- Read: CLAUDE.md (test:db ≥ 203), architecture.md, spec.md FR-5 (incl. "Settled at 7b"), FR-8; plan.md Files that change, Must not change, S7, Deviations (S7c), architect 7a design calls, tester 7c; commits 9a1a43a (arch:) and fce57d3 (test:); CI run 48225463630 (head fce57d3, merge ae53ed0) and its ci-summary.
+- Produced: nothing (read-only). lint 0; typecheck 0; npm test 18/18; build 0; test:hooks 417/417; guards 236/236; `E2E_TARGET=dev --list` → [hosted] 9 (6 FR-8 hosted + 3 parity); unset → 0. Scope: fce57d3 = helpers/hosted-checks.ts, hosted/hosted.spec.ts, playwright.config.ts (only `dependencies: ["auth"]` + header comment), plan.md log; guards/hosted-checks.spec.ts unchanged; 9a1a43a = spec.md + plan.md only; must-not-change clean. Conformance with architect 7c: helper pure; titles from HOSTED_ROW_TITLES; constants; apikey-only calls; seven landlord tables; OTP regression@pulsebay.in, create_user:false, dev-only throw; one detail annotation then throw; no P1 plant; no keys or URLs. CI 48225463630: all jobs success; unit 18, hooks 417, db 203, guards 236, fixtures 1, auth 3, e2e 23, smoke 6; 0 failed/skipped/flaky.
+- State: PASS
+- Assumptions / open issues: [Likely] S9a fixture-hygiene rule limited to fixture files (hosted.spec.ts carries regression@pulsebay.in by FR-5). [Uncertain] hosted rows proved only on D4/D6; a different anon/OPTIONS answer → Blocked - needs architect.
+- Next: orchestrator — tick 7c, 7d; then tester 8a.
