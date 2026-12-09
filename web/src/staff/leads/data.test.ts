@@ -417,10 +417,13 @@ describe("useLeads paging (FR-10)", () => {
     const rows = manyLeads(1010);
     // rows a later page would hold if leads were inserted mid-load (made-up, never in `rows`)
     const late = [9001, 9002, 9003, 9004, 9005].map((i) => lead(i, "2027-12-31"));
-    const { fake, hook } = setup({ rows, pageAt: { 2000: late } });
+    // 9m: offset 2000 (5 rows) answers before the short page 1000, so stopping at the first short
+    // page to arrive (instead of in offset order) would append offset 2000's rows
+    const { fake, hook } = setup({ rows, pageAt: { 2000: late }, ticksAt: (o) => (o === 1000 ? 2 : 0) });
     await settled(hook);
     expect(hook.result.current.status).toBe("success");
     expect(fake.requests.map(offsetOf)).toEqual(["0", "1000", "2000"]);
+    expect(fake.answered).toEqual([0, 2000, 1000]);
     expect(fake.responseRows).toEqual([1000, 10, 5]);
     const ids = hook.result.current.data!.map((r) => r.id);
     expect(ids.length).toBe(1010);
