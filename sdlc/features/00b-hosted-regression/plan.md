@@ -221,7 +221,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: as 6a — seen failing by `--project=guards` and `npm run test:hooks`; manifest line seen `ok` in the [CI] `db` log.
 - [x] **6c · tester `test:` then builder `build:`.** Tester: `helpers/parity.ts` and `web/e2e/hosted/parity.spec.ts` (three tests titled exactly as the FR-8 rows), the `hosted` project in `playwright.config.ts` (dev only). Builder: `regression.yml` FR-7 steps 2, 5 and 6 (`supabase/setup-cli` pinned as `ci.yml`, CLI 3.5.0, `major_version = 17`, background start at job start, 6-minute wait, `files.txt`, `reference.txt`, `dev.txt` with the secret in that step's env only, always continues). Exactly: (a) if `DEV_PARITY_DB_URL` is empty, write `dev.error.txt` = `DEV_PARITY_DB_URL is not set` and don't run psql (`psql ""` would fall back to `PG*` variables and could read the reference itself, a false green); (b) no `PG*` or `DATABASE_URL` at workflow or job level, and the reference uses its full explicit URL; (c) `psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql` into a temp file, moved to `dev.txt` only on exit 0; on failure, stderr goes to `dev.error.txt` through `sed -E 's#postgres(ql)?://[^[:space:]]*#<url removed>#g'`.
   - Tests first: 6a's cases (tester's `helpers/parity.ts` turns `guards/parity.spec.ts` green; the builder's parity step turns the repo-config parity cases green) — seen turning green by: `--project=guards` and `npm run test:hooks`. The tester's `hosted` project (dev only) turns 6a's `playwright-projects` case green. The three `hosted/parity.spec.ts` titles have no test until 9a adds the 11-name case to `playwright-projects.test.mjs`; the rows themselves are proved on D3.
-- [ ] **6d · Sankar (owner) · create `parity_reader` and its secret (FR-9 step 4).**
+- [x] **6d · Sankar (owner) · create `parity_reader` and its secret (FR-9 step 4).**
   ```bash
   cd ~/Documents/pulsebay-command-centre          # the project folder
   git switch feat/00b-hosted-regression            # the 00b branch
@@ -269,9 +269,9 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   - Tests first: none new — green check of 7a's cases.
 
 ### S8 Leads list paging, FR-10 (build day 8)
-- [ ] **8a · tester · `test:`.** Add the FR-10 paging cases to `web/src/staff/leads/data.test.ts` (S1a's characterization cases untouched): 2,014 rows with 300 ties and 14 nulls → all, each id once, in order; exactly 2,000 rows → 3 requests (offsets 0, 1000, 2000, last `[]`); 999 → 1 request; 0 → 1 request and `[]`; every request `order=next_followup.asc.nullslast,id.asc` and `limit=1000`, no `Prefer: count`; at most 1 in flight; second-page error rejects with its message; a lead moved between pages appears once.
+- [x] **8a · tester · `test:`.** Add the FR-10 paging cases to `web/src/staff/leads/data.test.ts` (S1a's characterization cases untouched): 2,014 rows with 300 ties and 14 nulls → all, each id once, in order; exactly 2,000 rows → 3 requests (offsets 0, 1000, 2000, last `[]`); 999 → 1 request; 0 → 1 request and `[]`; every request `order=next_followup.asc.nullslast,id.asc` and `limit=1000`, no `Prefer: count`; at most 1 in flight; second-page error rejects with its message; a lead moved between pages appears once.
   - Tests first: `web/src/staff/leads/data.test.ts` (FR-10 cases) — red today: 2,014 rows → **`expected 1000 to be 2014`**; exactly 2,000 → **`expected 1000 to be 2000`**; order/limit → the URL lacks `id.asc` and `limit=1000`; second-page error → resolves instead of rejecting. Green today **by design** (single request) and kept as guards on the paged code: 999 → 1 request, 0 → 1 request and `[]`, no `Prefer: count`, at most 1 in flight; their non-vacuity is checked in 8d by mutation. The moved-lead case depends on a second request, so its pre-8c result is logged as found (red or green) and its non-vacuity is the 8d de-dup mutation. — seen failing by: `cd web && npm test`.
-- [ ] **8b · verifier, red check.** Exact messages above; S1a cases still green.
+- [x] **8b · verifier, red check.** Exact messages above; S1a cases still green.
   - Tests first: as 8a — the four red cases fail with exactly those reasons; the green-by-design cases are listed by name in the log.
 - [ ] **8c · builder · `build:`.** `useLeads` only, per FR-10: `LEADS_PAGE = 1000`, sequential `.range()` pages with the two-key order, stop after the first short page, de-dup by `id` keeping the first, errors through `must()`. Query key, `select("*")`, return type and every other hook unchanged.
   - Proof: loop green; [CI] `e2e` journeys unchanged and green; `git diff main...HEAD -- web/src | grep -v test` touches only `useLeads`.
@@ -1079,3 +1079,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done
 - Assumptions / open issues: [Certain] supabase-js `.range()` sends `offset`/`limit` query params (reference run). [Certain] only `data.test.ts` and this log changed; no source or config. [Likely] case 5's message is Vitest's array summary; the diff lines above are the meaningful part. [Uncertain] none.
 - Next: verifier — 8b, confirm red for the expected reasons (cases 1, 2, 5, 8, 9) and the four green-by-design cases (3, 4, 6, 7); S1a cases still green.
+
+#### verifier · step 8b red check · 2026-12-09
+- Read: CLAUDE.md and product docs; spec.md FR-10 and Test strategy row 6; plan.md Must not change, S1a, S8, tester 8a; commit 3074946; `web/src/staff/leads/data.ts` (read-only); CI 48226706960 (head 3074946; web job 148040354000).
+- Produced: nothing (read-only). `npm test`: 27 tests, 5 failed, 22 passed (data.test.ts 13: 4 S1a + 9 new). Red as stated: case 1 `expected 1000 to be 2014`; case 2 `expected 1000 to be 2000`; case 5 URL lacks `id.asc` and `limit=1000`; case 8 `expected 'success' to be 'error'`; case 9 `expected 1 to be 2`. Green by design, each non-vacuous: 999 → 1 request; 0 → 1 request and []; no `Prefer: count`; at most 1 in flight. S1a unchanged and green; `responseRows` additive. Scope: data.test.ts + plan.md log only. lint 0, typecheck 0. CI: only web "Run npm test" red (the 5 cases); db, e2e, hooks, build green.
+- State: PASS
+- Assumptions / open issues: [Likely] each green-by-design case fails under its 8d mutation (8d runs them).
+- Next: builder — 8c.
+
+#### orchestrator · 6d done; D3 dispatched · 2026-12-09
+- Sankar confirmed "parity reader ready"; `gh secret list` shows `DEV_PARITY_DB_URL` (four `DEV_` names). 6d ticked. 8a and 8b ticked.
+- D3 dispatched by the orchestrator (Sankar's standing OK for dev dispatches): run 48226846456 on head 3074946. Verifier reads it when done; summary copied to `evidence/` before any re-run.
