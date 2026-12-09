@@ -1,0 +1,13 @@
+# Plan: Approvals queue (04)
+Spec: ./spec.md (not written yet) · Intent: ./intent.md · Status: stub (Stage 1; the plan is written at Stage 3a)
+
+This file holds only the session log until Stage 3a.
+
+## Session log
+
+#### planner · Stage 1 intent draft · 2026-12-09
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; `.claude/skills/ai-native-sdlc/SKILL.md` (Stage 1); 00b intent.md and plan.md (format, lock wording); migrations `…000001_foundation.sql` (`require`, `mfa_fresh`, `is_super`, `business_events`), `…000003_settings_reference.sql` (tariffs, `set_setting` keys and defaults), `…000004_leads.sql` (`lead_overview.close_or_extend`, close/won/reopen/follow-up functions), `…000008_rls_policy_initplans.sql`; `web/src/staff/leads/LeadDetail.tsx`, `web/src/staff/pages/Home.tsx`, `web/src/staff/auth/Reverify.tsx`, `web/src/staff/settings/Tariffs.tsx`, `web/src/staff/settings/Followups.tsx`. The PRD v1.2 (Claude Docs) wasn't reachable from this session.
+- Produced: `sdlc/features/04-approvals-queue/intent.md` (draft), this stub.
+- State: done (waiting at the intent gate)
+- Assumptions / open issues: [Certain] There is no extend action today; the flag is derived in `lead_overview` and only "Lost" clears it. [Certain] roadmap.md still lists the schema lock as 00b; it must move to 04 on `main` with Sankar's OK. [Likely] The tariff hint ("Deposits and notice follow the tariff unless Sankar or Raja approve otherwise") means price exceptions cover price, deposit and notice. [Uncertain] Whether PRD 4.3 / 6.2 / 6.3 / 7 already settle questions 2, 5, 6 or 7 differently.
+- Next: Sankar — answer the 13 "Questions for Sankar" in intent.md (or confirm the recommendations) at the intent gate; then orchestrator moves the schema lock to 04 on `main` and dispatches Stage 2 (architect and designer).
