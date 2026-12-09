@@ -1145,3 +1145,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · Sankar's D3 drift decisions · 2026-12-09
 - Sankar: "yes to e1 and e2" — E1 (re-run `20261128000002` on dev via `migration repair --status reverted` then `db push --remote --include-all`) and E2 (drop `public.rls_auto_enable()` and its event trigger on dev). E2b (allowlist) not chosen. Dev only.
 - Next: Sankar — 6h (step-7(a) query rows pasted, Terminal sequence, step-8 SQL), then "dev drift fixed"; orchestrator — 6i (D3 again).
+
+#### orchestrator · 6h step 7(a) result · 2026-12-09
+- Sankar pasted (dev SQL editor, read-only): `20261128000001 foundation statements=85 has_reset_reason=true`; `20261128000002 audit_actor_and_reset_reason statements=8 has_reset_reason=true`.
+- Reading per FR-9 7(a): `000002` ran with its reset-reason text, and dev was **changed by hand afterwards** (not the architect's [Likely] "recorded without running"). The fix (E1) is the same; Sankar proceeds with 6h step 2.
+- Open for the architect after 6i: how dev was changed by hand (e.g. part of `000001` re-run in the SQL editor), and whether a guard or note is needed so staging and prod are only ever built by `db push`.
