@@ -4,7 +4,7 @@
 //   - rows come back ordered by next_followup ascending, nulls last;
 //   - a PostgREST error rejects the query with the error's message (as must() does today);
 //   - the query key is ["leads"] (Home and the leads page share the cache).
-// The FR-10 paging cases (S8a) are added later, on the same fake.
+// The FR-10 paging cases (S8a) follow on the same fake: red until useLeads pages (S8c).
 //
 // The fake PostgREST stubs globalThis.fetch. It:
 //   - honours select=* (other selects project the listed columns), offset/limit and the Range header;
@@ -79,6 +79,8 @@ function fakePostgrest({ rows, failOn, beforeRequest }: FakeOptions) {
   const data = rows.map((r) => ({ ...r }));
   const requests: Recorded[] = [];
   const all: Recorded[] = [];
+  /** rows in each lead_overview 200 response, by request (null for an error response) */
+  const responseRows: (number | null)[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
 
@@ -97,6 +99,7 @@ function fakePostgrest({ rows, failOn, beforeRequest }: FakeOptions) {
       await new Promise((r) => setTimeout(r, 0)); // let any concurrent request start
       beforeRequest?.(n, data);
       if (failOn && failOn.request === n) {
+        responseRows[n - 1] = null;
         return new Response(JSON.stringify(failOn.body), { status: failOn.status, headers: { "content-type": "application/json" } });
       }
       const keys = parseOrder(url.searchParams.get("order"));
@@ -123,13 +126,14 @@ function fakePostgrest({ rows, failOn, beforeRequest }: FakeOptions) {
       const page = sorted.slice(offset, offset + Math.min(limit, MAX_ROWS));
       const select = url.searchParams.get("select") ?? "*";
       const body = select === "*" ? page : page.map((r) => Object.fromEntries(select.split(",").map((c) => [c, r[c]])));
+      responseRows[n - 1] = body.length;
       const end = page.length ? `${offset}-${offset + page.length - 1}` : "*";
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", "content-range": `${end}/*` } });
     } finally {
       inFlight--;
     }
   });
-  return { fetch, requests, all, maxInFlight: () => maxInFlight };
+  return { fetch, requests, all, responseRows, maxInFlight: () => maxInFlight };
 }
 
 /** Made-up rows; only the fields the tests read. */
@@ -197,5 +201,151 @@ describe("useLeads (characterization, today's data.ts)", () => {
     const { client, hook } = setup({ rows: ROWS });
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
     expect(client.getQueryCache().findAll().map((q) => q.queryKey)).toEqual([["leads"]]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// FR-10 paging (00b plan S8a; spec "AC-6 in detail", "Then the bug reproduction"). Red until S8c.
+// Each page: order=next_followup.asc.nullslast,id.asc, offset/limit (page size 1,000), one after
+// another from 0, stop after the first page with fewer than 1,000 rows (incl. 0), no count request,
+// any page's error rejects with its message, rows de-duplicated by id keeping the first occurrence.
+// ---------------------------------------------------------------------------------------------------
+const FR10_ORDER = "next_followup.asc.nullslast,id.asc";
+const PAGE = "1000";
+
+/** Made-up rows in a scrambled input order (so id order is not input order). */
+function scrambled(rows: Row[], seed: number): Row[] {
+  const out = [...rows];
+  const rand = prng(seed);
+  for (let k = out.length - 1; k > 0; k--) {
+    const s = Math.floor(rand() * (k + 1));
+    [out[k], out[s]] = [out[s], out[k]];
+  }
+  return out;
+}
+
+/** A date n days after 2026-01-01, as YYYY-MM-DD. */
+function day(n: number): string {
+  return new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
+}
+
+/** count rows: the first `ties` share 2026-12-15, the next `nulls` have no date, the rest spread over 700 days. */
+function manyLeads(count: number, ties = 0, nulls = 0): Row[] {
+  const rows: Row[] = [];
+  for (let i = 1; i <= count; i++) {
+    if (i <= ties) rows.push(lead(i, "2026-12-15"));
+    else if (i <= ties + nulls) rows.push(lead(i, null));
+    else rows.push(lead(i, day((i * 37) % 700)));
+  }
+  return scrambled(rows, count);
+}
+
+/** FR-10's order, worked out independently of the fake: next_followup asc, nulls last, then id asc. */
+function fr10Ids(rows: Row[]): string[] {
+  return [...rows].sort((a, b) => {
+    if (a.next_followup !== b.next_followup) {
+      if (a.next_followup === null) return 1;
+      if (b.next_followup === null) return -1;
+      return a.next_followup < b.next_followup ? -1 : 1;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  }).map((r) => r.id);
+}
+
+const offsetOf = (r: Recorded) => r.url.searchParams.get("offset") ?? "0";
+
+async function settled(hook: ReturnType<typeof setup>["hook"]) {
+  await waitFor(() => expect(hook.result.current.isPending).toBe(false), { timeout: 5000 });
+}
+
+describe("useLeads paging (FR-10)", () => {
+  it("2,014 rows with 300 ties and 14 nulls: returns all, each id once, in next_followup then id order", async () => {
+    const rows = manyLeads(2014, 300, 14);
+    const { hook } = setup({ rows });
+    await settled(hook);
+    expect(hook.result.current.status).toBe("success");
+    const ids = hook.result.current.data!.map((r) => r.id);
+    expect(ids.length).toBe(2014);
+    expect(new Set(ids).size).toBe(2014);
+    expect(ids).toEqual(fr10Ids(rows));
+  });
+
+  it("exactly 2,000 rows: 3 requests at offsets 0, 1000, 2000, the last returns [] and the loop stops", async () => {
+    const rows = manyLeads(2000);
+    const { fake, hook } = setup({ rows });
+    await settled(hook);
+    expect(hook.result.current.status).toBe("success");
+    expect(hook.result.current.data!.length).toBe(2000);
+    expect(fake.requests.length).toBe(3);
+    expect(fake.requests.map(offsetOf)).toEqual(["0", "1000", "2000"]);
+    expect(fake.responseRows).toEqual([1000, 1000, 0]);
+  });
+
+  it("999 rows: exactly 1 request", async () => {
+    const rows = manyLeads(999);
+    const { fake, hook } = setup({ rows });
+    await settled(hook);
+    expect(hook.result.current.status).toBe("success");
+    expect(fake.requests.length).toBe(1);
+    expect(hook.result.current.data!.length).toBe(999);
+  });
+
+  it("0 rows: exactly 1 request and []", async () => {
+    const { fake, hook } = setup({ rows: [] });
+    await settled(hook);
+    expect(hook.result.current.status).toBe("success");
+    expect(fake.requests.length).toBe(1);
+    expect(hook.result.current.data).toEqual([]);
+  });
+
+  it("every request carries order=next_followup.asc.nullslast,id.asc and limit=1000", async () => {
+    const { fake, hook } = setup({ rows: manyLeads(2014, 300, 14) });
+    await settled(hook);
+    expect(fake.requests.length).toBeGreaterThan(0);
+    expect(fake.requests.map((r) => `order=${r.url.searchParams.get("order")}&limit=${r.url.searchParams.get("limit")}`))
+      .toEqual(fake.requests.map(() => `order=${FR10_ORDER}&limit=${PAGE}`));
+  });
+
+  it("no request asks for a count (no Prefer: count=…)", async () => {
+    const { fake, hook } = setup({ rows: manyLeads(2014, 300, 14) });
+    await settled(hook);
+    expect(fake.requests.length).toBeGreaterThan(0);
+    expect(fake.requests.map((r) => r.headers.get("prefer") ?? "").filter((p) => /count=/.test(p))).toEqual([]);
+  });
+
+  it("pages are sequential: at most 1 request in flight", async () => {
+    const { fake, hook } = setup({ rows: manyLeads(2014, 300, 14) });
+    await settled(hook);
+    expect(fake.requests.length).toBeGreaterThan(0);
+    expect(fake.maxInFlight()).toBe(1);
+  });
+
+  it("an error on the second page rejects with that error's message", async () => {
+    const { hook } = setup({
+      rows: manyLeads(2014, 300, 14),
+      failOn: { request: 2, status: 500, body: { code: "57014", message: "canceling statement due to statement timeout (page 2)", details: null, hint: null } },
+    });
+    await settled(hook);
+    expect(hook.result.current.status).toBe("error");
+    expect(hook.result.current.error?.message).toBe("canceling statement due to statement timeout (page 2)");
+  });
+
+  it("a lead moved between two page requests appears once, first occurrence kept", async () => {
+    // 1,500 rows, no ties or nulls. The first lead in order (2026-01-01) is re-dated to the last date
+    // just before page 2 is served, so it is on page 1 and again on page 2.
+    const rows = manyLeads(1500);
+    const firstId = fr10Ids(rows)[0];
+    const firstDate = rows.find((r) => r.id === firstId)!.next_followup;
+    expect(firstDate).toBe("2026-01-01");
+    const { fake, hook } = setup({
+      rows,
+      beforeRequest: (n, data) => { if (n === 2) data.find((r) => r.id === firstId)!.next_followup = "2027-12-31"; },
+    });
+    await settled(hook);
+    expect(hook.result.current.status).toBe("success");
+    expect(fake.requests.length).toBe(2);
+    const data = hook.result.current.data!;
+    expect(data.filter((r) => r.id === firstId).map((r) => r.next_followup)).toEqual(["2026-01-01"]);
+    expect(new Set(data.map((r) => r.id)).size).toBe(data.length);
   });
 });

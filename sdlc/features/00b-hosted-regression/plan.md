@@ -1061,3 +1061,21 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: PASS
 - Assumptions / open issues: [Likely] S9a fixture-hygiene rule limited to fixture files (hosted.spec.ts carries regression@pulsebay.in by FR-5). [Uncertain] hosted rows proved only on D4/D6; a different anon/OPTIONS answer → Blocked - needs architect.
 - Next: orchestrator — tick 7c, 7d; then tester 8a.
+
+#### tester · step 8a · 2026-12-09
+- Read: `.claude/agents/sdlc-tester.md` brief; CLAUDE.md (product, architecture, roadmap); spec.md FR-10, "AC-6 in detail" and Test strategy row 6; this plan (S1a, S8 8a–8d, tester and verifier 1a–1b, the latest log through verifier 7d); `web/src/staff/leads/data.ts` (read-only); `web/src/staff/leads/data.test.ts`.
+- Produced: this `test:` commit. `web/src/staff/leads/data.test.ts` only: new `describe("useLeads paging (FR-10)")` with 9 cases on the S1a fake. The four S1a characterization cases are unchanged and green. Additive fake change: `responseRows` records each lead_overview response's row count (`null` for an error response); header comment updated. Made-up data only (`E2E Contact n`, `E2E Test Co n`, fake uuids; no email).
+- New cases and their result on today's `data.ts` (`cd web && npm test`: 2 files, 27 tests, 5 failed, 22 passed; lint exit 0; typecheck exit 0):
+  1. `2,014 rows with 300 ties and 14 nulls: returns all, each id once, in next_followup then id order` → red: **`expected 1000 to be 2014 // Object.is equality`** (the expected order is worked out independently of the fake).
+  2. `exactly 2,000 rows: 3 requests at offsets 0, 1000, 2000, the last returns [] and the loop stops` → red: **`expected 1000 to be 2000 // Object.is equality`**.
+  3. `999 rows: exactly 1 request` → green by design.
+  4. `0 rows: exactly 1 request and []` → green by design.
+  5. `every request carries order=next_followup.asc.nullslast,id.asc and limit=1000` → red: `expected [ Array(1) ] to deeply equal [ Array(1) ]`, diff `- "order=next_followup.asc.nullslast,id.asc&limit=1000"` / `+ "order=next_followup.asc.nullslast&limit=null"` (lacks `id.asc` and `limit=1000`).
+  6. `no request asks for a count (no Prefer: count=…)` → green by design.
+  7. `pages are sequential: at most 1 request in flight` → green by design.
+  8. `an error on the second page rejects with that error's message` → red: `expected 'success' to be 'error' // Object.is equality` (resolves instead of rejecting; then asserts the message `canceling statement due to statement timeout (page 2)`).
+  9. `a lead moved between two page requests appears once, first occurrence kept` → **red as found**: `expected 1 to be 2 // Object.is equality` (its precondition that the move happened between two page requests; today there is only one request). Then: the moved lead appears once with its page-1 date `2026-01-01`, and no id repeats.
+- Tester pre-check, scratch worktree of HEAD (removed; real checkout clean except this commit): a reference FR-10 `useLeads` (two-key order, `.range()`, 1,000 per page, stop on short page, de-dup by id) → 13/13 green. 8d mutations on that reference: stop only on an empty page → 999 case and moved-lead case fail; `Promise.all` of two pages → in-flight case fails (`expected 2 to be 1`, also 2,000/999/0/moved-lead); de-dup removed → moved-lead case fails.
+- State: done
+- Assumptions / open issues: [Certain] supabase-js `.range()` sends `offset`/`limit` query params (reference run). [Certain] only `data.test.ts` and this log changed; no source or config. [Likely] case 5's message is Vitest's array summary; the diff lines above are the meaningful part. [Uncertain] none.
+- Next: verifier — 8b, confirm red for the expected reasons (cases 1, 2, 5, 8, 9) and the four green-by-design cases (3, 4, 6, 7); S1a cases still green.
