@@ -33,6 +33,30 @@
 //       sum > expected      fail `list has <sum> rows, more than the <expected> counted`
 //       sum === expected    pass `<sum> of <expected> rows`
 //     rows: the summed rows of the 200 pages.
+//   listVerdict({ sent, answered, expected, appSettled? }) → ListVerdict   (added 9l, AC-10;
+//     FR-6 "Pages in offset order, not arrival order"; hosted/speed.spec.ts collectList calls it
+//     after each list response and when the in-page __speedSettled fallback fires)
+//     sent: the offsets of the load's list requests sent so far (a missing offset parameter is
+//       0; collectList records them from the Playwright `request` event).
+//     answered: one { offset, status, rows } per list response, in arrival order (rows 0 for
+//       a non-200 response). Arrival order never changes the verdict.
+//     expected: the service count of all leads. appSettled: the __speedSettled fallback fired.
+//     k = the lowest answered offset whose page is not HTTP 200 or short (< 1,000 rows).
+//     Not settled → exactly { settled: false }, unless one of (checked in this order, (a) first):
+//       (a) k exists and every sent offset below k has answered: counted pages are the
+//           answered pages at offsets ≤ k, in offset order; pages above k are ignored,
+//           whatever they hold (the app ignores them too);
+//       (b) appSettled: counted pages are the answered pages at 0, 1000, 2000, … consecutive
+//           from 0 (stopping at the first gap), up to and including the first page that is
+//           not 200 or short.
+//     Settled → { settled: true, pass, rows, message }:
+//       counted offsets not consecutive from 0 (a gap in what was sent): fail
+//         `list truncated: <rows> of <expected> rows`, rows summed over the counted 200 pages;
+//       otherwise exactly checkComplete(counted pages in offset order, expected), so its
+//         messages (`no lead_overview response`, `lead_overview page <i> answered HTTP <s>` with
+//         i the 1-based position in offset order, `list truncated: …`, `list has …`, and
+//         `<sum> of <expected> rows` on pass) are unchanged.
+//     The input arrays are not reordered.
 //   speedCompany(n)    `E2E Speed Co <n, 4 digits, zero-padded>`.
 //   missingNumbers(companies, total = SPEED_LEAD_COUNT) → number[]
 //     The numbers 1…total, ascending, with no lead whose company is exactly speedCompany(n).
@@ -56,6 +80,9 @@ type Page = { status: number; rows: number };
 type Completeness = { pass: boolean; rows: number; message: string };
 type LeadRow = { company: unknown; owner_id: unknown; created_by: unknown };
 type ScopeCtx = { speedOwnerId: string | null; fixtureUserIds: ReadonlySet<string> };
+type OffsetPage = { offset: number; status: number; rows: number };
+type ListVerdict = { settled: false } | { settled: true; pass: boolean; rows: number; message: string };
+type ListInput = { sent: readonly number[]; answered: readonly OffsetPage[]; expected: number; appSettled?: boolean };
 type SpeedModule = {
   SPEED_ROW_TITLES: readonly string[];
   SPEED_LIMIT_MS: number;
@@ -63,6 +90,7 @@ type SpeedModule = {
   median: (values: readonly number[]) => number;
   speedResult: (input: { timesMs: readonly number[]; rows: number; limitMs?: number }) => SpeedResult;
   checkComplete: (pages: readonly Page[], expected: number) => Completeness;
+  listVerdict: (input: ListInput) => ListVerdict;
   speedCompany: (n: number) => string;
   missingNumbers: (companies: readonly string[], total?: number) => number[];
   isSpeedLead: (lead: LeadRow, ctx: ScopeCtx) => boolean;
@@ -216,6 +244,122 @@ test.describe("checkComplete (completeness before the ready wait)", () => {
 
   test("an empty list with a service count of 0 passes", async () => {
     expect((await speed()).checkComplete([{ status: 200, rows: 0 }], 0)).toEqual({ pass: true, rows: 0, message: "0 of 0 rows" });
+  });
+});
+
+test.describe("listVerdict (FR-6 completeness in offset order, not arrival order; AC-10)", () => {
+  const BATCH = [0, 1000, 2000];
+  const p = (offset: number, rows: number, status = 200): OffsetPage => ({ offset, status, rows });
+  /** the verdict after each arrival, in arrival order */
+  async function steps(answered: OffsetPage[], expected: number, sent: number[] = BATCH): Promise<ListVerdict[]> {
+    const { listVerdict } = await speed();
+    return answered.map((_, i) => listVerdict({ sent, answered: answered.slice(0, i + 1), expected }));
+  }
+
+  test("2000 (14 rows) arrives first, then 0 and 1000 (1,000 each): settled only after the third, 2,014 rows, no truncation", async () => {
+    expect(await steps([p(2000, 14), p(0, 1000), p(1000, 1000)], 2014)).toEqual([
+      { settled: false },
+      { settled: false },
+      { settled: true, pass: true, rows: 2014, message: "2014 of 2014 rows" },
+    ]);
+  });
+
+  test("FR-6's case: 2000 (18) then 0 then 1000 (1,000 each): settled and passing with 2,018 only after the third", async () => {
+    expect(await steps([p(2000, 18), p(0, 1000), p(1000, 1000)], 2018)).toEqual([
+      { settled: false },
+      { settled: false },
+      { settled: true, pass: true, rows: 2018, message: "2018 of 2018 rows" },
+    ]);
+  });
+
+  test("a genuinely short page 0 (999 rows) settles at once with 999, the rest of the batch not yet answered", async () => {
+    expect(await steps([p(0, 999)], 999)).toEqual([{ settled: true, pass: true, rows: 999, message: "999 of 999 rows" }]);
+    expect(await steps([p(0, 999)], 999, [0])).toEqual([{ settled: true, pass: true, rows: 999, message: "999 of 999 rows" }]);
+  });
+
+  test("0 (1,000), 1000 (18), 2000 (0): passes with 1,018, the empty page above the short one ignored", async () => {
+    expect(await steps([p(0, 1000), p(1000, 18), p(2000, 0)], 1018)).toEqual([
+      { settled: false },
+      { settled: true, pass: true, rows: 1018, message: "1018 of 1018 rows" },
+      { settled: true, pass: true, rows: 1018, message: "1018 of 1018 rows" },
+    ]);
+  });
+
+  test("pages above the first short page are ignored, whatever they hold (rows or an error)", async () => {
+    const { listVerdict } = await speed();
+    expect(listVerdict({ sent: BATCH, answered: [p(0, 1000), p(1000, 18), p(2000, 5)], expected: 1018 }))
+      .toEqual({ settled: true, pass: true, rows: 1018, message: "1018 of 1018 rows" });
+    expect(listVerdict({ sent: BATCH, answered: [p(2000, 0, 500), p(1000, 18), p(0, 1000)], expected: 1018 }))
+      .toEqual({ settled: true, pass: true, rows: 1018, message: "1018 of 1018 rows" });
+  });
+
+  test("0 (1,000), 1000 (status 500): settled and fails, naming the page", async () => {
+    expect(await steps([p(0, 1000), p(1000, 0, 500)], 2014)).toEqual([
+      { settled: false },
+      { settled: true, pass: false, rows: 0, message: "lead_overview page 2 answered HTTP 500" },
+    ]);
+  });
+
+  test("1000 (1,000) and 2000 (18) answered but 0 never answered: not settled", async () => {
+    expect(await steps([p(1000, 1000), p(2000, 18)], 2018)).toEqual([{ settled: false }, { settled: false }]);
+  });
+
+  test("exactly 2,000 leads: 0 (1,000), 1000 (1,000), 2000 (0) passes with 2,000", async () => {
+    expect(await steps([p(0, 1000), p(1000, 1000), p(2000, 0)], 2000)).toEqual([
+      { settled: false },
+      { settled: false },
+      { settled: true, pass: true, rows: 2000, message: "2000 of 2000 rows" },
+    ]);
+  });
+
+  test("a full batch is not the end: 3,000 leads settle only on the second batch's short page", async () => {
+    const { listVerdict } = await speed();
+    const first = [p(2000, 1000), p(0, 1000), p(1000, 1000)];
+    expect(listVerdict({ sent: BATCH, answered: first, expected: 3000 })).toEqual({ settled: false });
+    expect(listVerdict({ sent: [...BATCH, 3000, 4000, 5000], answered: [...first, p(4000, 0)], expected: 3000 })).toEqual({ settled: false });
+    expect(listVerdict({ sent: [...BATCH, 3000, 4000, 5000], answered: [...first, p(4000, 0), p(3000, 0)], expected: 3000 }))
+      .toEqual({ settled: true, pass: true, rows: 3000, message: "3000 of 3000 rows" });
+  });
+
+  test("the in-page fallback settles a list that ends on a full page: the unchanged truncation message", async () => {
+    const { listVerdict } = await speed();
+    expect(listVerdict({ sent: [0], answered: [p(0, 1000)], expected: 2014 })).toEqual({ settled: false });
+    expect(listVerdict({ sent: [0], answered: [p(0, 1000)], expected: 2014, appSettled: true }))
+      .toEqual({ settled: true, pass: false, rows: 1000, message: "list truncated: 1000 of 2014 rows" });
+  });
+
+  test("under the fallback only the answered pages consecutive from 0 count", async () => {
+    const { listVerdict } = await speed();
+    expect(listVerdict({ sent: BATCH, answered: [p(0, 1000), p(2000, 1000)], expected: 3000, appSettled: true }))
+      .toEqual({ settled: true, pass: false, rows: 1000, message: "list truncated: 1000 of 3000 rows" });
+    expect(listVerdict({ sent: BATCH, answered: [], expected: 2014, appSettled: true }))
+      .toEqual({ settled: true, pass: false, rows: 0, message: "no lead_overview response" });
+  });
+
+  test("a gap in the offsets sent fails as truncated, never as complete", async () => {
+    const { listVerdict } = await speed();
+    expect(listVerdict({ sent: [0, 2000], answered: [p(0, 1000), p(2000, 14)], expected: 2014 }))
+      .toEqual({ settled: true, pass: false, rows: 1014, message: "list truncated: 1014 of 2014 rows" });
+  });
+
+  test("more rows than the service count fails, as checkComplete", async () => {
+    const { listVerdict } = await speed();
+    expect(listVerdict({ sent: BATCH, answered: [p(1000, 15), p(0, 1000)], expected: 1014 }))
+      .toEqual({ settled: true, pass: false, rows: 1015, message: "list has 1015 rows, more than the 1014 counted" });
+  });
+
+  test("every arrival order of one batch gives the same final verdict, and the inputs are not reordered", async () => {
+    const { listVerdict } = await speed();
+    const pages = [p(0, 1000), p(1000, 1000), p(2000, 14)];
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    for (const o of orders) {
+      const answered = o.map((i) => pages[i]);
+      const copy = answered.map((a) => ({ ...a }));
+      const sent = [2000, 0, 1000];
+      expect(listVerdict({ sent, answered, expected: 2014 }), JSON.stringify(o)).toEqual({ settled: true, pass: true, rows: 2014, message: "2014 of 2014 rows" });
+      expect(answered).toEqual(copy);
+      expect(sent).toEqual([2000, 0, 1000]);
+    }
   });
 });
 
