@@ -1194,3 +1194,6 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 #### orchestrator · S6 done · 2026-12-09
 - 6e, 6h, 6i ticked (D3 green on 48229385771). 6f ticked as **not triggered**: row 2 green on a dev dispatch on 2026-12-09, within build day 7; no move to 00c.
 - Architect items queued (one dispatch after 9b): the three open items above, the spec Fixtures line (`regression@pulsebay.in` is also in `fixtures.setup.ts` and `helpers/service.ts`), and whether the GSTIN-shaped placeholder `34AAACP1234A1Z5` (app placeholder, migration 3 refusal text, `tests/settings.sql`, run-sh captures) is made-up — Sankar asked to confirm.
+
+#### orchestrator · GSTIN placeholder confirmed made-up · 2026-12-09
+- Sankar: `34AAACP1234A1Z5` is not a real GSTIN of any firm (including Pulsebay's). It may stay in the app placeholder, migration 3's refusal text, `tests/settings.sql` and the run-sh captures; the fixture-hygiene exception for it stands.
