@@ -60,7 +60,7 @@ Stories: as Sankar, I want hosted dev checked every night against `main`, so tha
 
 **AC-6 Speed (intent metric 6).**
 - Given dev holds 2,000 leads `E2E Speed Co 0001`…`2000` owned by `e2e-speed@example.test`, when the nightly runs, then "Speed: leads list under 3 s" and "Speed: Home under 3 s" each pass with the median of 3 browser loads under 3,000 ms, and the detail shows all three times and the row counts.
-- The leads list responses together hold every lead visible to the signed-in staff fixture. A truncated list fails the row with "list truncated: <n> of <m> rows", checked before the ready wait (FR-6), so it never shows as a timeout.
+- The leads list responses together hold every lead visible to the signed-in staff fixture. A truncated list fails the row with "list truncated: <n> of <m> rows", and a list page that answers with an error fails it with "lead_overview page <i> answered HTTP <status>"; both are checked before the ready wait (FR-6), so neither shows as a timeout.
 - Given more than 1,000 leads, `useLeads` returns every lead exactly once in the FR-10 order (unit test; D2 = a).
 - Given the 2,000 leads already exist, when `speed-data` runs again, then it creates 0 leads and 0 activities.
 
@@ -334,7 +334,10 @@ None needs a Management API token. Each test title is the summary row name. Anon
      - The load's list is **settled** when one of these holds:
        - (a) there is a response at some offset k that is an error (status ≠ 200) or short (< 1,000 rows), and every page sent at an offset below k has answered;
        - (b) the existing in-page "settled" fallback fires (`__speedSettled`), as today.
-     - At that point, the pages counted are those at offsets 0, 1000, … up to and including the first error or short page in offset order. Pages above it are ignored: the app ignores them too, and they normally hold 0 rows. Completeness passes only if every counted page is HTTP 200, the counted offsets are consecutive from 0 with no gap, and their rows sum to the service count. Otherwise the row fails with `list truncated: <n> of <m> rows` (n = rows summed over the counted pages, or over the consecutive answered pages from 0 under (b)).
+     - At that point, the pages counted are those at offsets 0, 1000, … up to and including the first error or short page in offset order. Pages above it are ignored: the app ignores them too, and they normally hold 0 rows. Completeness passes only if every counted page is HTTP 200, the counted offsets are consecutive from 0 with no gap, and their rows sum to the service count. Failure messages (`checkComplete` in `helpers/speed.ts`; orchestrator decision 2026-12-09, after verifier 9m):
+       - a counted page that isn't HTTP 200 fails with `lead_overview page <i> answered HTTP <status>`, where `<i>` is the page's 1-based position in offset order (offset 0 is page 1). This is checked before the row sum;
+       - otherwise, too few rows fail with `list truncated: <n> of <m> rows` (n = rows summed over the counted pages, or over the consecutive answered pages from 0 under (b));
+       - more rows than the service count fail with `list has <n> rows, more than the <m> counted`.
      - Pure helper contract, for guard cases in `guards/speed.spec.ts`; the tester names it. It takes `{offset, status, rows}[]` in arrival order plus the offsets sent, and returns `settled` and, once settled, `{pass, rows, message}`. Cases:
        - offsets 2000 (18 rows) then 0 (1,000) then 1000 (1,000), all sent → not settled after the first two, settled and passing with 2,018 after the third;
        - 0 (1,000), 1000 (18), 2000 (0) → passes with 1,018, the empty page above the short one ignored;
@@ -471,6 +474,8 @@ Files: `web/src/staff/leads/data.ts` (`useLeads`, the new `LeadRow` type and two
 - **Server cost:** each request still sorts the whole view (offset paging). At 2,018 leads that is ~50 ms locally per request, three at a time. Below 2,000 leads, a load makes up to two extra requests that return `[]`.
 - **Invariant:** each environment's PostgREST "Max rows" must be at least 1,000 (the default on hosted and local; `config.toml` sets none). A lower value would end the loop early; the nightly completeness check (FR-6) is what catches that on dev. Raising Max rows above 1,000 is harmless.
 - **Accepted limit:** a lead created or re-dated while the pages load may be missed for that one load; the next refetch shows it.
+  - With parallel pages (AC-10, reviewer 9p Nit 1), this applies to a re-date in **either** direction. A lead moved from a page not yet read to one already read, or from one already read to one not yet read, can be missed (or shown twice, which the de-duplication removes).
+  - It happens only when there are more than 1,000 leads (more than one page) and only for that one load. Every write refreshes `["leads"]`, so the next refetch shows it. The sequential version had the same exposure, over a longer window.
 
 ### FR-11 RLS policy InitPlans (builder; needs the schema lock; added 2026-12-09, Sankar's D4 speed decision; AC-9)
 **Why.** D4 attempt 1 (run 48261372947) failed both speed rows. Root cause (architect, "D4 speed failure", plan session log): the policies call `is_aal2()`, `is_staff()`, `is_super()` and `auth.uid()` per row. `is_staff()`/`is_super()` reach `my_role()`, which is `security definer` and can't be inlined or estimated, so the RLS filter on `leads` and `lead_activities` is estimated at 1 row (actual 2,018). On that estimate the planner joins `leads` to `lead_overview`'s `act` aggregate with a nested loop that re-runs the aggregate once per lead: about 1.3 s per page locally at 2,000 leads, 22 s at 6,000, and every page pays it. Wrapping each helper in a scalar sub-select makes Postgres evaluate it once per statement as an InitPlan; the planner then estimates the real row count and hashes the aggregate once (measured locally: 1.3 s → 50 ms per page).
@@ -561,6 +566,7 @@ commit;
   - What D4 attempt 2 showed: the remaining time was three sequential requests, each with a ~270 ms round trip from the US runner to Mumbai, plus ~0.45 s of transfer per full 1,000-row page (dev already gzips: 87 KB on the wire per page).
   - The 18 columns cut each page from ~1,060 KB to ~440 KB unpacked (an estimated 40–50% fewer bytes on the wire) and cut server time ~15–25%. Parallel batches turn three waits into one.
   - Expected on dev (estimate, D4 attempt 3): about 1.4–1.6 s for the leads list and 1.2–1.4 s for Home.
+  - **Measured on D4 attempt 3 (run 48343643647):** leads list median **1,975 ms**, Home **2,170 ms**. Both pass, with about 0.8 s of margin under 3 s. That is slower than the model (by ~0.4 s for the list and ~0.9 s for Home): the parallel pages likely don't save as much as modelled, and Home is now the slower row. No further improvement in 00b (Decisions); the margin is watched nightly.
   - Real leads carry notes and other text that speed data doesn't, so the saving from fewer columns is larger in production than in this test.
 
 ## Data model changes
@@ -889,6 +895,7 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
    - add "Supabase's 'auto-enable RLS' option installs `public.rls_auto_enable()` and an event trigger | low | parity rows 2 and 3 | untick it when creating a project, or drop both (FR-9 step 8); every migration enables RLS itself".
    - add (FR-11) "RLS policy helpers called per row made the planner misestimate (1 row) and re-run `lead_overview`'s activity aggregate once per lead: quadratic, 1.3 s per page at 2,000 leads (fixed in 00b, `20261209000008`) | high | FR-11 DB checks: who-sees-what matrix, policy form for every policy, lead-page plan | every policy calls `is_aal2`, `is_staff`, `is_super`, `is_landlord`, `my_role` and `auth.uid` as `(select …)`; new tables follow it, test first";
    - add (FR-11) "`lead_overview` sorts every lead on each page request (offset paging over the full view) | medium | nightly speed rows | fine to about 10,000 leads (~0.2–0.3 s database time per page); past that, keyset paging or server-side filters. 00b's D4 attempt 2 (2,784 / 2,563 ms) led to the list reading 18 columns in parallel batches of three (AC-10)".
+   - add (reviewer 9p Nit 3, pre-existing, not 00b scope) "Home's 'Your leads' tiles show 0 instead of an error when the leads read fails (`MyLeads` in `Home.tsx` reads `leads.data ?? []` and ignores `leads.error`), so a failed load looks like 'nothing due' | medium | — | follow-up for 04 or 06 (whichever next touches Home): show the error state (`ErrorNote`) per the 'every list has empty, loading and error states' rule, with a unit or e2e case for a failed read";
    - change the existing "RLS, `aal2`, `mfa_fresh`, `require` helpers (migration 1)" row's rule to "DB tests first for any change; policies call helpers as `(select …)` (FR-11 form check)".
 7. **Cross-cutting rules, a new bullet after "Browsers only read…" in Auth & permissions model (FR-11):** "RLS policies call helper functions as `(select public.fn())` (and `(select auth.uid())`), so each runs once per statement as an InitPlan and the planner sees real row counts. Only helpers that take a column, such as `can_see_location(id)`, run per row. Every new table's policies follow this; a DB check asserts it for every `public` policy."
 8. **Decision log (FR-11, dated at merge):** "RLS policies wrap helpers in `(select …)`; one migration re-wraps all 38 existing policies | D4 found a quadratic nested loop from the per-row helpers (1.3 s per page at 2,000 leads; ~50 ms after); same visibility, proven by a who-sees-what matrix green before and after | 00b".
@@ -926,13 +933,15 @@ No architecture lock is taken. The orchestrator applies these on `main` after th
   - **Completeness under parallel requests:**
     - a short page that arrives first could end the list early in the app or fail the speed check falsely. Mitigation: both walk pages in offset order (`data.test.ts` reverse-arrival case; the FR-6 helper cases);
     - an error on any page rejects the whole load, so no partial list is shown as complete;
-    - the stop rule and the accepted limit (a lead moved during the load may be missed once) are unchanged.
+    - the stop rule is unchanged. The accepted limit now covers a re-date in either direction between page reads (reviewer 9p Nit 1): above 1,000 leads only, for one load, fixed on the next refetch (FR-10).
   - **Load on the database:**
     - up to three concurrent `lead_overview` statements per page load (~50–100 ms each at 2,000 leads);
     - below 2,000 leads, up to two extra requests that return `[]`;
     - [Likely] negligible on dev and prod at Phase 1 volumes; the Known-debt row's ~10,000-lead limit is unchanged.
   - **Max rows below 1,000 in some environment:** pages come back short and the list stops early, as before. The nightly completeness check catches it on dev; staging is 00c's.
-  - **Estimate risk:** the 1.4–1.6 / 1.2–1.4 s figures come from a model fitted to D4 attempts 1 and 2 (trace headers, ±0.3 s between loads), not from a run. A median ≥ 3,000 ms on D4 attempt 3 is `Blocked - needs architect`; from 2,500 to 2,999 ms it passes with a logged finding.
+  - **Estimate risk:** the 1.4–1.6 / 1.2–1.4 s figures came from a model fitted to D4 attempts 1 and 2 (trace headers, ±0.3 s between loads), not from a run. A median ≥ 3,000 ms on D4 attempt 3 is `Blocked - needs architect`; from 2,500 to 2,999 ms it passes with a logged finding.
+    - **Outcome:** D4 attempt 3 (run 48343643647) measured 1,975 ms (list) and 2,170 ms (Home). Both are under 2,500 ms, so there is no finding, but both are slower than estimated. The margin is ~0.8 s.
+    - Residual (low–medium): lead growth, real notes text and runner variance eat into that margin. The nightly speed rows are the early warning. If either median reaches 2,500 ms on a nightly run, the next step is the architect's call (likely candidates: Home reads only its own open leads (the declined a2), or server-side filters), with Sankar deciding.
 - **Speed is measured from GitHub's runners**, mostly in the US, while dev's region and users are in India. Each load carries the round-trip latency for about 2–3 MB of `lead_overview` JSON. A fail may reflect the runner's distance rather than the app. If that happens, Sankar decides whether to keep 3 s or measure from a closer runner; the test is never loosened silently.
 - **Hosted rate limits:** unchanged per run. The concurrency fix (FR-7) is what stops a nightly and a dispatch from overlapping.
 - **Scheduled-run notifications** go to whoever last changed the cron line. If someone else edits it later, emails move to them. Recorded in README.
