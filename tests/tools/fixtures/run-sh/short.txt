@@ -190,4 +190,18 @@ ok  the outcome is recorded
 ok  an enquiry can be turned into a long-term lead
 ok  the lead keeps the enquiry's contact and source
 ok  an enquiry becomes a lead only once  [refused: This enquiry is already a lead.]
+## tests/grants.sql
+ok  service_role can read staff_users
+ok  service_role table privileges are exactly the 15 of FR-1
+ok  service_role has no privilege on any sequence in public
+ok  service_role can execute exactly apply_staff_invite(uuid, text) and apply_invite_for_existing(text) in public
+ok  anon has no privilege on any relation or sequence in public
+ok  authenticated has only SELECT on relations and nothing on sequences in public
+ok  the postgres default privileges in public grant nothing to anon, authenticated or service_role
+ok  service_role can update a staff_users row, and the audit log records it with no actor
+ok  service_role still cannot delete tariffs (stays refused)
+ok  service_role still cannot change the audit log (stays refused)
+ok  service_role still cannot insert leads (stays refused)
+## tests/parity/manifest.sql
+ok  parity manifest ran: 666 lines, identical twice, every section present
 ok  every migration ran a second time without error
