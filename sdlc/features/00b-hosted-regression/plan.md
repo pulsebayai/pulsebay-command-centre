@@ -1754,3 +1754,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - Recorded verbatim: row 1 `8 of 9 migrations`, exactly `- 20991231000099 (not applied on dev)`; row 2 `2 differences in 558 lines`, exactly `index business_events.business_events_type_idx … (on dev only)` and `index holidays.zz_parity_proof_idx … (missing on dev)`; row 3 `1 difference in 99 lines`, exactly `grant relation audit_events to service_role: SELECT (on dev only)` (no platform-defaults suffix); admin `OPTIONS /functions/v1/admin-parity-proof-missing answered 404, expected 200`; RLS `…; P1 plant: staff read 5 leads, expected 0`; SMTP `POST /auth/v1/otp answered 422, expected 200: Signups not allowed for otp` (no email sent); speed rows fail naming medians (1,768 ms; 1,890 ms; `not under 1 ms`). Sign-up, email-code and TOTP rows pass (not planted). guards 283, fixtures 1, auth 3, e2e 23, smoke 6, speed-data 1 all pass. No other line.
 - Clean-up: `git push origin --delete proof/00b-parity-hosted` done; local branch deleted; `git ls-remote origin 'refs/heads/proof/*'` prints nothing; `git diff --name-only main...HEAD -- supabase/migrations` = only `20261208000007` and `20261209000008`. D6 row 1 `8 of 8` will prove dev never got `20991231000099`.
 - Step 10 ticked (orchestrator check, as the proof is exact; a verifier re-read happens in 11c with the AC table).
+
+#### architect · spec alignments after 9m/9p and D4 attempt 3 · 2026-12-09
+- Read: the orchestrator's request; spec.md FR-6, FR-10, NFRs, Risks, Proposed architecture changes; `web/e2e/helpers/speed.ts` `checkComplete`; `web/src/staff/pages/Home.tsx` `MyLeads`.
+- Produced: spec.md only, commit 4d66bd4 (`arch:`):
+  1. **FR-6 and AC-6:** a counted non-200 page fails with `lead_overview page <i> answered HTTP <status>` (i is 1-based in offset order), checked before the row sum; `list truncated: <n> of <m> rows` only for too few rows; the existing "more than counted" message is listed too.
+  2. **FR-10 "Accepted limit" and the AC-10 risk:** a lead re-dated in either direction between page reads can be missed for one load, only above 1,000 leads, and the next refetch fixes it (reviewer 9p Nit 1).
+  3. **Proposed architecture changes, Known debt:** Home's "Your leads" tiles show 0 instead of an error when the read fails. This is pre-existing (reviewer 9p Nit 3), and is a follow-up for 04 or 06, whichever next touches Home.
+  4. **NFR performance and Risks:** D4 attempt 3 (run 48343643647) measured 1,975 ms (list) and 2,170 ms (Home), slower than the 1.4–1.6 / 1.2–1.4 s estimate, with ~0.8 s of margin. Nightly ≥ 2,500 ms on either row → the architect's call, Sankar decides.
+- State: done
+- Assumptions / open issues: [Certain] `checkComplete` numbers pages from 1 (`bad + 1`). [Likely] parallel pages save less on dev than modelled (Home now the slower row); no change proposed in 00b.
+- Next: orchestrator — continue 00b (P1 passed, run 48345704885).
