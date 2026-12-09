@@ -4,7 +4,7 @@
 //
 // Every export is pure: no network, no clock, no fs. Callers: speed/speed-data.setup.ts
 // (speedCompany, speedNumber, missingNumbers, speedFollowup), hosted/speed.spec.ts (SPEED_ROW_TITLES,
-// checkComplete, speedResult) and fixtures/run-scope.teardown.ts (isSpeedLead,
+// listVerdict, which uses checkComplete, and speedResult) and fixtures/run-scope.teardown.ts (isSpeedLead,
 // speedActivityInScope).
 
 /** FR-8: the two speed row names, in FR-8 order (leads list, then Home). */
@@ -61,6 +61,44 @@ export function checkComplete(pages: readonly ListPage[], expected: number): Com
   if (rows < expected) return { pass: false, rows, message: `list truncated: ${rows} of ${expected} rows` };
   if (rows > expected) return { pass: false, rows, message: `list has ${rows} rows, more than the ${expected} counted` };
   return { pass: true, rows, message: `${rows} of ${expected} rows` };
+}
+
+/** PostgREST's max rows and the app's list page size (FR-10). */
+const LIST_PAGE = 1000;
+
+export type OffsetPage = { offset: number; status: number; rows: number };
+export type ListVerdict = { settled: false } | { settled: true; pass: boolean; rows: number; message: string };
+
+/**
+ * FR-6 completeness in offset order, not arrival order (AC-10). `sent`: offsets of the load's list
+ * requests so far; `answered`: one { offset, status, rows } per response, in arrival order;
+ * `appSettled`: the in-page __speedSettled fallback fired. Contract: guards/speed.spec.ts header.
+ * Neither input array is reordered.
+ */
+export function listVerdict({ sent, answered, expected, appSettled = false }: { sent: readonly number[]; answered: readonly OffsetPage[]; expected: number; appSettled?: boolean }): ListVerdict {
+  const byOffset = [...answered].sort((a, b) => a.offset - b.offset);
+  const ends = (p: OffsetPage) => p.status !== 200 || p.rows < LIST_PAGE;
+  const k = byOffset.find(ends)?.offset;
+  let counted: OffsetPage[] | null = null;
+  if (k !== undefined && sent.filter((o) => o < k).every((o) => answered.some((a) => a.offset === o))) {
+    // (a) the first ending page in offset order, with every page sent below it answered
+    counted = byOffset.filter((p) => p.offset <= k);
+  } else if (appSettled) {
+    // (b) the app finished: the answered pages consecutive from 0, up to the first ending page
+    counted = [];
+    for (let o = 0; ; o += LIST_PAGE) {
+      const p = byOffset.find((a) => a.offset === o);
+      if (!p) break;
+      counted.push(p);
+      if (ends(p)) break;
+    }
+  }
+  if (counted === null) return { settled: false };
+  if (counted.some((p, i) => p.offset !== i * LIST_PAGE)) {
+    const rows = counted.filter((p) => p.status === 200).reduce((sum, p) => sum + p.rows, 0);
+    return { settled: true, pass: false, rows, message: `list truncated: ${rows} of ${expected} rows` };
+  }
+  return { settled: true, ...checkComplete(counted, expected) };
 }
 
 /** `E2E Speed Co <n, 4 digits>`. */

@@ -4,13 +4,16 @@
 // counts as failed). Staff fixture's saved sign-in; Chromium. Tester-owned.
 //
 // Each test does 3 loads of its page, each in a new page, with no clock install. Per load:
-//   1. Completeness first. A listener records every GET rest/v1/lead_overview list response
-//      (FR-10 paging) from navigation on. The load waits until a page is short (fewer than
-//      1,000 rows) or not HTTP 200, or, as a fallback, until the app has finished loading the
-//      list (so a list that ends on a full page, such as an un-paged list capped at 1,000
-//      rows, fails as "list truncated", never as a timeout). helpers/speed.ts checkComplete
-//      then judges the pages against the service count of all leads; a failure ends the test
-//      at once with its message (`list truncated: <n> of <m> rows`).
+//   1. Completeness first. Listeners record every GET rest/v1/lead_overview list request when
+//      it is sent (its `offset`, missing = 0) and its response, keyed by that offset (FR-10
+//      paging in parallel batches; FR-6 as amended for AC-10). The load waits until
+//      helpers/speed.ts listVerdict says the list is settled in OFFSET order (the first short
+//      or non-200 page in offset order, with every page sent below it answered), so a short
+//      page that arrives before a full one can't end it early; or, as a fallback, until the app
+//      has finished loading the list (so a list that ends on a full page, such as an un-paged
+//      list capped at 1,000 rows, fails as "list truncated", never as a timeout). listVerdict
+//      then judges the counted pages against the service count of all leads; a failure ends
+//      the test at once with its message (`list truncated: <n> of <m> rows`).
 //   2. Then the timer. An init script, added before navigation, checks the ready condition on
 //      every animation frame and stores performance.now() (milliseconds from navigation
 //      start) at the first frame where it holds; the test waits for that value. Because the
@@ -24,15 +27,13 @@
 //
 // Counts are read with the service key in Node (`leads`, granted to service_role by
 // migration 20261208000007); the key never reaches the browser or a trace.
-import { expect, test, type BrowserContext, type Page, type Response } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
 import { authFile } from "../helpers/auth-files";
 import { service } from "../helpers/service";
-import { checkComplete, SPEED_ROW_TITLES, speedResult, type ListPage } from "../helpers/speed";
+import { listVerdict, SPEED_ROW_TITLES, speedResult, type ListVerdict, type OffsetPage } from "../helpers/speed";
 
 const [LEADS_LIST, HOME] = SPEED_ROW_TITLES;
 
-/** PostgREST's max rows and the app's page size (FR-10). */
-const LIST_PAGE = 1000;
 const LOADS = 3;
 /** Per-load cap on each wait; a load that takes this long is far over the 3 s limit anyway. */
 const WAIT_MS = 30_000;
@@ -86,48 +87,69 @@ function watchReady(ready: Ready): void {
 }
 
 /** A GET of the lead_overview list (not a single lead by id). */
-function isListResponse(res: Response): boolean {
-  if (res.request().method() !== "GET") return false;
-  const url = new URL(res.url());
+function isListRequest(req: Request): boolean {
+  if (req.method() !== "GET") return false;
+  const url = new URL(req.url());
   return url.pathname.endsWith("/rest/v1/lead_overview") && !url.searchParams.has("id");
 }
 
-/** Collects the load's lead_overview list responses, in arrival order, from navigation on. */
-function collectList(page: Page): { pages: () => Promise<ListPage[]>; lastSeen: Promise<void> } {
-  const entries: Promise<ListPage>[] = [];
-  let resolveLast: () => void = () => {};
-  const lastSeen = new Promise<void>((r) => (resolveLast = r));
+/** The list page's offset parameter; a missing offset counts as 0 (FR-6). */
+function listOffset(req: Request): number {
+  return Number(new URL(req.url()).searchParams.get("offset") ?? 0);
+}
+
+/**
+ * Records the load's lead_overview list requests as they are sent and their responses by
+ * offset, from navigation on. `settled` resolves once listVerdict says the list is settled in
+ * offset order; `verdict(appSettled)` waits for every response body being read, then judges.
+ */
+function collectList(page: Page, expected: number): { settled: Promise<void>; verdict: (appSettled: boolean) => Promise<ListVerdict> } {
+  const sent: number[] = [];
+  const answered: OffsetPage[] = [];
+  const reading: Promise<void>[] = [];
+  let resolveSettled: () => void = () => {};
+  const settled = new Promise<void>((r) => (resolveSettled = r));
+  page.on("request", (req) => {
+    if (isListRequest(req)) sent.push(listOffset(req));
+  });
   page.on("response", (res) => {
-    if (!isListResponse(res)) return;
-    const entry = (async (): Promise<ListPage> => {
+    if (!isListRequest(res.request())) return;
+    reading.push((async () => {
       const status = res.status();
       let rows = 0;
       if (status === 200) {
         const body: unknown = await res.json().catch(() => null);
         rows = Array.isArray(body) ? body.length : 0;
       }
-      if (status !== 200 || rows < LIST_PAGE) resolveLast();
-      return { status, rows };
-    })();
-    entries.push(entry);
+      answered.push({ offset: listOffset(res.request()), status, rows });
+      if (listVerdict({ sent, answered, expected }).settled) resolveSettled();
+    })());
   });
-  return { pages: () => Promise.all(entries), lastSeen };
+  return {
+    settled,
+    verdict: async (appSettled) => {
+      await Promise.all(reading);
+      return listVerdict({ sent, answered, expected, appSettled });
+    },
+  };
 }
 
 /** One load: completeness first (throws its message on failure), then the in-page reading. */
 async function oneLoad(context: BrowserContext, path: string, ready: Ready, expected: number): Promise<number> {
   const page = await context.newPage();
   try {
-    const list = collectList(page);
+    const list = collectList(page, expected);
     await page.addInitScript(watchReady, ready);
     await page.goto(path);
 
-    // 1. Completeness: the short (or refused) page, or the app done loading the list.
-    await Promise.race([
-      list.lastSeen,
-      page.waitForFunction(() => (window as unknown as { __speedSettled?: boolean }).__speedSettled === true, undefined, { polling: "raf", timeout: WAIT_MS }),
+    // 1. Completeness: settled in offset order (the first short or refused page in offset order,
+    //    every lower page answered), or the app done loading the list.
+    const appSettled = await Promise.race([
+      list.settled.then(() => false),
+      page.waitForFunction(() => (window as unknown as { __speedSettled?: boolean }).__speedSettled === true, undefined, { polling: "raf", timeout: WAIT_MS }).then(() => true),
     ]);
-    const complete = checkComplete(await list.pages(), expected);
+    const complete = await list.verdict(appSettled);
+    if (!complete.settled) throw new SpeedFailure("lead_overview list did not settle");
     if (!complete.pass) throw new SpeedFailure(complete.message);
 
     // 2. The timer, read in the page.
