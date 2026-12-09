@@ -1141,3 +1141,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done (owner steps pending)
 - Assumptions / open issues: [Certain] counts and hashes above; files unchanged since their only commit. [Likely] the version was recorded without running (step 7(a) confirms); `supabase_migrations.schema_migrations.statements` exists on dev; the event trigger is named `ensure_rls` (step 8's `select` prints the real name). [Uncertain] whether CLI 3.x accepts `--remote` on `migration repair` (6h gives `--linked` as the fallback); whether Supabase re-installs `rls_auto_enable` later (the nightly would show it).
 - Next: orchestrator — ask Sankar for (1) OK to run 6h with `migration repair` on dev (E1) and (2) E2 (drop, recommended) or E2b (allowlist); then Sankar runs 6h, orchestrator runs 6i, verifier checks 6e/6i proof.
+
+#### orchestrator · Sankar's D3 drift decisions · 2026-12-09
+- Sankar: "yes to e1 and e2" — E1 (re-run `20261128000002` on dev via `migration repair --status reverted` then `db push --remote --include-all`) and E2 (drop `public.rls_auto_enable()` and its event trigger on dev). E2b (allowlist) not chosen. Dev only.
+- Next: Sankar — 6h (step-7(a) query rows pasted, Terminal sequence, step-8 SQL), then "dev drift fixed"; orchestrator — 6i (D3 again).
