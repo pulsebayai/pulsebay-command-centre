@@ -5,8 +5,10 @@
 //   guards                     guard.ts / reset.ts refusals and guards/*.spec.ts helper cases; Node only, no browser, no dependencies
 //   fixtures -> auth -> e2e    reset (Node, service key) -> authenticator set-up -> journeys (specs/**)
 //   smoke                      read-only checks; no dependencies, no service key
-//   hosted                     dev only (00b FR-4, FR-8): hosted/*.spec.ts, Node only; the parity
-//                              rows read E2E_PARITY_DIR, written by regression.yml's parity step
+//   auth -> hosted             dev only (00b FR-4, FR-5, FR-8): hosted/*.spec.ts, Node only; the parity
+//                              rows read E2E_PARITY_DIR, written by regression.yml's parity step;
+//                              depends on `auth` (FR-5: the TOTP and RLS rows read the saved
+//                              sign-ins, and a failed `auth` skips every hosted row, counted failed)
 //
 // E2E_TARGET (local | dev) is read by the fixtures and specs. It decides here only whether
 // the `hosted` project exists (E2E_TARGET=dev). Every other project is always defined so
@@ -96,6 +98,7 @@ export default defineConfig({
           {
             name: "hosted",
             testMatch: /[\\/]e2e[\\/]hosted[\\/].+\.spec\.ts$/,
+            dependencies: ["auth"],
           },
         ]
       : []),
