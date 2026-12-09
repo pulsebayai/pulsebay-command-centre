@@ -242,12 +242,12 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   ```
   Tell Claude "parity reader ready".
   - Tests first: none — owner set-up; proved by D3.
-- [ ] **6e · Sankar (owner) · dispatch D3 (by the end of build day 7).** The same lines as 5a (`gh workflow run regression.yml --ref feat/00b-hosted-regression -f target=dev`, then `gh run watch`).
+- [x] **6e · Sankar (owner) · dispatch D3 (by the end of build day 7).** The same lines as 5a (`gh workflow run regression.yml --ref feat/00b-hosted-regression -f target=dev`, then `gh run watch`).
   - **Verifier proof:** the three parity rows pass with FR-4's detail annotations: row 1 `7 of 7 migrations`; row 2 `0 differences in <n> lines`; row 3 `0 differences in <n> lines` (AC-1 bullet 4), with any `; platform defaults: <k> differences (informational)` suffix logged for the architect (non-blocking). The five AC-2 projects still pass.
   - A psql connection error in `dev.error.txt` → `Blocked - needs architect` with the error (no URL); **no switch to option A**. Owner-only or deparse-only differences on every line → `Blocked - needs architect`; never an allowlist without Sankar's OK.
   - Tests first: none new — hosted run of 6c's tests.
   - **D3 result (run 48226846456, 2026-12-09):** row 1 pass; rows 2 and 3 fail on real dev drift (architect, "D3 parity drift"). Fixed by 6h and proved by 6i; 6e is ticked when 6i's run shows all three rows green.
-- [ ] **6h · Sankar (owner) · repair the dev drift D3 found (spec FR-9 steps 7–8).** Needs Sankar's OK for E1 (`migration repair` on dev, not covered by the standing `db push` OK) and his choice on E2 (drop `rls_auto_enable`, recommended; or E2b, an allowlist the tester builds). Dev only.
+- [x] **6h · Sankar (owner) · repair the dev drift D3 found (spec FR-9 steps 7–8).** Needs Sankar's OK for E1 (`migration repair` on dev, not covered by the standing `db push` OK) and his choice on E2 (drop `rls_auto_enable`, recommended; or E2b, an allowlist the tester builds). Dev only.
   1. In the Supabase dashboard, **pulsebay-cc-dev → SQL editor**, run FR-9 step 7(a)'s read-only query **first** and paste the two rows into the chat (no keys in them).
   2. Then in Terminal:
   ```bash
@@ -270,10 +270,10 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   3. If E2 (drop) is chosen: in dev's SQL editor, run FR-9 step 8's SQL (the `select` first; use the name it prints in the `drop event trigger` line). Tell Claude "dev drift fixed".
   - Proof: 6i.
   - Tests first: none — owner action on dev; proved by 6i.
-- [ ] **6i · orchestrator · dispatch D3 again (Sankar's standing OK for dev dispatches).** `gh workflow run regression.yml --ref feat/00b-hosted-regression -f target=dev`, then `gh run watch`; summary copied to `evidence/D3-<run id>-attempt-1-summary.md` before any re-run.
+- [x] **6i · orchestrator · dispatch D3 again (Sankar's standing OK for dev dispatches).** `gh workflow run regression.yml --ref feat/00b-hosted-regression -f target=dev`, then `gh run watch`; summary copied to `evidence/D3-<run id>-attempt-1-summary.md` before any re-run.
   - **Verifier proof:** 6e's proof exactly: row 1 `7 of 7 migrations`, row 2 `0 differences in 558 lines`, row 3 `0 differences in 100 lines` (no suffix: D3 had 48 identical `platform-default` lines on each side), unless 6i's head changes the line counts, in which case the counts equal `reference.txt`'s. Under E2b instead of E2, the same zeros plus whatever informational wording the tester's change defines. Any other difference → architect.
   - Tests first: none new.
-- [ ] **6f · checkpoint · orchestrator, then planner (end of build day 7).** If parity row 2 ("no unrecorded objects") is not green on a dev dispatch by the end of build day 7, stop and ask Sankar to move row 2 to 00c, as agreed in advance (intent decision 12, spec "Size guardrails"). If he agrees:
+- [x] **6f · checkpoint · orchestrator, then planner (end of build day 7).** If parity row 2 ("no unrecorded objects") is not green on a dev dispatch by the end of build day 7, stop and ask Sankar to move row 2 to 00c, as agreed in advance (intent decision 12, spec "Size guardrails"). If he agrees:
   - planner: amend this plan (S10's expected rows drop row 2; Proof of done AC-4 says rows 1 and 3) and log the change under Deviations;
   - tester (`test:`, Sankar approves, a change to existing tests): drop row 2's hosted test and the name from the repo-config 11-name case (and, if already written, `playwright-projects` and the summary cases), to 10 names;
   - builder (`build:`): drop the name from `regression.yml`'s `--hosted-row` list;
@@ -1183,3 +1183,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - [Likely] 9c must make `--project=guards` pass on these exact strings; the interface choices beyond the spec (rounding before judging, `not under <limit> ms` failure suffix, `checkComplete`'s non-200/over-count/no-response messages, `speedCompany`) are mine, fixed in the header.
   - [Uncertain] Playwright's `--list` JSON carries no project `dependencies`, so `hosted` → `["auth", "speed-data"]` and `speed-data` → `auth` are not asserted here; they are proved by D4 (a failed `speed-data` skips the hosted rows).
 - Next: verifier — 9b, confirm red for the expected reasons and repeat the fixture-hygiene negative control.
+
+#### verifier · 6e/6i D3 evidence · 2026-12-09
+- Read: CLAUDE.md and product docs; spec.md FR-3 N2c, FR-4, FR-8; plan.md "Hosted proof", 6e, 6h, 6i, log from "architect · D3 parity drift"; commits 78c4948, 6abd92a, 12c6fc4; runs 48226846456 (attempt 1, 3074946; job 148040579252) and 48229385771 (attempt 1 job 148049065827; attempt 2 job 148051430212; 53c9e3b); artifacts 16247464252, 16249743554, 16249483105.
+- Produced: nothing (read-only). Three summaries byte-identical to their artifacts; no `@`/`eyJ`/`sb_`/`supabase.co`. 6i attempts 1 and 2: row 1 `7 of 7 migrations`, row 2 `0 differences in 558 lines`, row 3 `0 differences in 100 lines`, no suffix (k = 0); full manifest diff 0 lines; rls_auto_enable absent. Attempt 2: guards 236, fixtures 1, auth 3, e2e 23/23, smoke 6, six hosted rows pass; run scope ok; protected rows unchanged. Evidence rule kept: attempt-1 summary committed 04:38:46Z before the `--failed` re-run at 04:39:11Z; attempt-1 artifact still listed.
+- State: PASS
+- Assumptions / open issues: [Likely] attempt-1 team.spec failure = admin-function latency (no DB error; same DB passed on attempt 2); AC-2 projects green on attempt 2 after one disclosed flake. [Likely] the event trigger is gone (inferred). Open for the architect: (1) admin timeout if it repeats; (2) a run with "missing — counted as failed" hosted rows ended success — decide whether S9/S11 needs a guard; (3) how dev was changed by hand.
+- Next: orchestrator — tick 6e, 6h, 6i; 6f not triggered.
+
+#### orchestrator · S6 done · 2026-12-09
+- 6e, 6h, 6i ticked (D3 green on 48229385771). 6f ticked as **not triggered**: row 2 green on a dev dispatch on 2026-12-09, within build day 7; no move to 00c.
+- Architect items queued (one dispatch after 9b): the three open items above, the spec Fixtures line (`regression@pulsebay.in` is also in `fixtures.setup.ts` and `helpers/service.ts`), and whether the GSTIN-shaped placeholder `34AAACP1234A1Z5` (app placeholder, migration 3 refusal text, `tests/settings.sql`, run-sh captures) is made-up — Sankar asked to confirm.
