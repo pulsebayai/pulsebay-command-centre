@@ -6,11 +6,17 @@
 // globalTimeout per target, and the `hosted` titles = the 11 FR-8 names = the 11 names in
 // regression.yml.
 //
-// Reads `config.projects` from `playwright test --list --reporter=json`. Spec files are
-// loaded but no test runs, no web server starts and nothing touches the network. A spec
-// may refuse at load (smoke refuses when web/dist has no build-target.json, as in the CI
-// `web` job, which runs test:hooks before the build); that is reported in `errors` and
-// does not change the project list, so it is not asserted here.
+// Reads `playwright test --list --reporter=json --project=<one>`. Spec files are loaded but
+// no test runs, no web server starts and nothing touches the network. `config.projects`
+// always lists every configured project, whichever project is selected.
+//
+// Each listing selects one project so it never loads a spec that needs a built app: smoke
+// refuses at load when web/dist has no build-target.json, as in the CI `web` job, which runs
+// test:hooks before the build (9c CI fix, run 48254911688: an all-project --list then had
+// one load error and no suites, so the hosted titles read as 0). The project-list and
+// globalTimeout cases list `guards` (Node-only helper cases, on every target); the titles
+// case lists `hosted` (with its dependencies `auth` and `speed-data`). Every listing fails
+// loudly if the report carries any load error, rather than showing an empty list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -20,32 +26,9 @@ import { fileURLToPath } from 'node:url';
 const WEB = fileURLToPath(new URL('../../web/', import.meta.url));
 const BASE_PROJECTS = ['guards', 'fixtures', 'auth', 'e2e', 'smoke'];
 
-/** The configured project names for a target, from Playwright's JSON list output. */
-function listProjects(target) {
-  const env = { ...process.env };
-  for (const k of Object.keys(env)) {
-    if (k.startsWith('E2E_') || k.startsWith('PLAYWRIGHT_') || k === 'CI' || k === 'GITHUB_ACTIONS') delete env[k];
-  }
-  env.E2E_TARGET = target;
-  const args = ['playwright', 'test', '-c', 'e2e/playwright.config.ts', '--list', '--reporter=json'];
-  return new Promise((resolve, reject) => {
-    // A non-zero exit (a spec refusing at load) still prints the report, so only the JSON counts.
-    execFile('npx', args, { cwd: WEB, env, encoding: 'utf8', timeout: 9_500, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      try {
-        let report;
-        try {
-          report = JSON.parse(stdout);
-        } catch {
-          assert.fail(`E2E_TARGET=${target}: playwright --list printed no JSON report (${err?.message ?? 'exit 0'}):\n${(stderr || stdout).slice(0, 2000)}`);
-        }
-        const names = (report.config?.projects ?? []).map((p) => p.name);
-        for (const p of BASE_PROJECTS) assert.ok(names.includes(p), `E2E_TARGET=${target}: project "${p}" is listed (got ${names.join(', ')})`);
-        resolve(names);
-      } catch (e) {
-        reject(e);
-      }
-    });
-  });
+/** The configured project names for a target (listing only `guards`; see the header). */
+async function listProjects(target) {
+  return (await listReport(target)).names;
 }
 
 test('`hosted` is listed only when E2E_TARGET=dev', { timeout: 10_000 }, async () => {
@@ -75,17 +58,19 @@ const FR8_HOSTED_ROWS = [
 ];
 
 /**
- * The JSON report of `playwright test --list` for a target (undefined: E2E_TARGET unset).
- * Same isolation as listProjects: E2E_*, PLAYWRIGHT_*, CI and GITHUB_ACTIONS removed.
+ * The JSON report of `playwright test --list --project=<project>` for a target (undefined:
+ * E2E_TARGET unset). E2E_*, PLAYWRIGHT_*, CI and GITHUB_ACTIONS are removed from the child's
+ * environment. Fails if the report has no JSON, any load error, no suites, or misses a base
+ * project.
  */
-function listReport(target) {
+function listReport(target, project = 'guards') {
   const env = { ...process.env };
   for (const k of Object.keys(env)) {
     if (k.startsWith('E2E_') || k.startsWith('PLAYWRIGHT_') || k === 'CI' || k === 'GITHUB_ACTIONS') delete env[k];
   }
   if (target !== undefined) env.E2E_TARGET = target;
-  const label = `E2E_TARGET=${target ?? '(unset)'}`;
-  const args = ['playwright', 'test', '-c', 'e2e/playwright.config.ts', '--list', '--reporter=json'];
+  const label = `E2E_TARGET=${target ?? '(unset)'} --project=${project}`;
+  const args = ['playwright', 'test', '-c', 'e2e/playwright.config.ts', '--list', '--reporter=json', `--project=${project}`];
   return new Promise((resolve, reject) => {
     execFile('npx', args, { cwd: WEB, env, encoding: 'utf8', timeout: 9_500, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       try {
@@ -95,6 +80,9 @@ function listReport(target) {
         } catch {
           assert.fail(`${label}: playwright --list printed no JSON report (${err?.message ?? 'exit 0'}):\n${(stderr || stdout).slice(0, 2000)}`);
         }
+        const errors = (report.errors ?? []).map((e) => (e.message ?? String(e)).split('\n')[0]);
+        assert.deepStrictEqual(errors, [], `${label}: playwright --list reported load errors`);
+        assert.ok((report.suites ?? []).length > 0, `${label}: playwright --list listed no suites`);
         const names = (report.config?.projects ?? []).map((p) => p.name);
         for (const p of BASE_PROJECTS) assert.ok(names.includes(p), `${label}: project "${p}" is listed (got ${names.join(', ')})`);
         resolve({ report, names });
@@ -136,7 +124,7 @@ test('globalTimeout is 25 minutes when E2E_TARGET=dev and 12 minutes otherwise',
 });
 
 test('the `hosted` test titles are exactly the 11 FR-8 names, each once', { timeout: 10_000 }, async () => {
-  const { report } = await listReport('dev');
+  const { report } = await listReport('dev', 'hosted');
   const titles = titlesIn(report, 'hosted');
   const missing = FR8_HOSTED_ROWS.filter((n) => !titles.includes(n));
   const extra = titles.filter((t) => !FR8_HOSTED_ROWS.includes(t));
