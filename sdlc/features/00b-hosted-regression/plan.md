@@ -1411,3 +1411,22 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done
 - Assumptions / open issues: [Certain] planner's file name and S9e–9k match FR-11/AC-9. [Likely] dev's Postgres 17 plans the InitPlans as 16 does; D4 attempt 2 is the proof. [Uncertain] D4 attempt 2 median vs 2,500 ms.
 - Next: tester — S9e per FR-11 "Tests first" (cite FR-11, AC-9); then verifier 9f.
+
+#### tester · step 9e · 2026-12-09
+- Read: CLAUDE.md and product docs; spec.md FR-11, AC-9, Test strategy (AC map row 9); plan.md S9e–9h and the log entries "architect · D4 speed failure", "orchestrator · Sankar's D4 speed decisions", "planner · D4 speed steps", "architect · FR-11 spec amendment"; migrations 1, 3, 4 (helpers, policies, views); `tests/run.sh`, `tests/reset.sh`, `tests/shim.sql`, `tests/foundation.sql` (`_t`, `_as`), `tests/grants.sql`, `tests/db-junit.mjs`.
+- Produced: 0f11310 — `tests/rls.sql` (new), `tests/run.sh` (runs it after `grants.sql`), spec Test strategy AC-9 row confirmed and adjusted.
+  - Design: one transaction ending in `rollback` with psql `ON_ERROR_ROLLBACK on` (each statement its own savepoint, so `ON_ERROR_STOP=0` sees every red); every `set role authenticated` has its own `reset role`; persona counts travel back by `set_config`. Personas `rls-{super,staff,landlord,disabled,unknown}@example.test`, location `RLSX` "E2E RLS Centre", one made-up invite, business event, holiday, lead, activity and enquiry; plan data `E2E Plan Co NNNN` / `plan-NNNN@example.test`, topped up to exactly 2,018 leads. Nothing survives the file (checked: 0 `.test` users, 0 `_rls*` functions after a run).
+  - Check 1: 156 `ok` lines (non-vacuity line, 7 × 22 persona × relation lines, the 38-policy list). Check 2: `<k> of <n>` over every `public` policy, `qual` and `with_check`. Check 3: page-size guard (`1000 out of 2018 leads`) then `act` aggregate (Aggregate over `lead_activities`, not inside a SubPlan) `Actual Loops = 1`. No time bound.
+- Local results (Postgres 16 container on 5435, removed after):
+  - `npm run test:db`: exit 3, `db-junit: 357 passed, 1 failed, 0 errors, 1 skipped`; every check-1 line `ok`; stop at `psql:tests/rls.sql:204: ERROR:  FAIL: every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 0 of 38 (bare: aggregators.require_aal2, … tariffs.staff_read)` (all 38 listed).
+  - `rls.sql` with `ON_ERROR_STOP=0`, three runs: the same check-2 error and `FAIL: lead page plan: the act aggregate over lead_activities runs once per statement (Actual Loops = 1) (got 1 act aggregate node(s), loops: 2018; leads: 2018)`; nothing else red; 157 `ok` each time.
+  - Scratch green (copy of `tests/` + `supabase/` with the FR-11 block extracted from spec.md as `20261209000008_rls_policy_initplans.sql`; not committed): `run.sh` exit 0, 362 `ok` (203 + 159), `38 of 38`, loops = 1, check 1's 156 lines byte-identical to the red run, manifest and `every migration ran a second time without error` lines present.
+  - Negative control (scratch): `alter policy staff_read on public.leads using (true)` → `FAIL: who sees what: aal2 landlord; leads: expected 0 (no row), got 3` (and the disabled and no-staff-account rows). In a full `run.sh`, `leads.sql:97` fails first, so run `rls.sql` alone with `ON_ERROR_STOP=0` for this control.
+  - lint 0, typecheck 0, `test:hooks` 424/424.
+- State: done
+- Assumptions / open issues:
+  - [Certain] The new floor after 9g is 362 (203 + 159 new `ok` lines), for 9h's `MIN_CHECKS`, `pass.txt` and `short.txt` (361).
+  - [Certain] Disabled staff expects its own `staff_users` and `staff_user_locations` rows (spec FR-11 item 1, the actual `user_id = auth.uid()` term); plan 9e's "disabled nothing" is read as shorthand, not a different rule.
+  - [Likely] CI's Postgres 16 plans the same 2,018-loop nested loop as the local 16 container (stable over three local runs; the plan check asserts shape, not time).
+  - [Uncertain] none.
+- Next: verifier — confirm red for the expected reason (9f).
