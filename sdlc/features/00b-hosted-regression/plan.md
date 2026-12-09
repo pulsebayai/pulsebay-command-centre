@@ -20,6 +20,7 @@ Spec: ./spec.md · Intent: ./intent.md · Status: approved (Sankar, 2026-12-08) 
 | `tests/tools/regression-summary.test.mjs`, `tests/tools/fixtures/summary/*` | mod / new samples | FR-8 cases | tester |
 | `tests/hooks/repo-config.test.mjs` | mod | AC-7 workflow cases (FR-7) | tester |
 | `tests/hooks/production-gate.test.mjs` | mod | `runHook` tolerates EPIPE only when the hook returned an exit status (pre-existing flake, found at 6b; added 2026-12-09) | tester |
+| `CLAUDE.md`, `.claude/agents/sdlc-verifier.md` | mod | the `test:db` floor text 191 → 203, matching 6g's `MIN_CHECKS` (added 2026-12-09) | orchestrator |
 | `tests/tools/playwright-projects.test.mjs`, `tests/tools/fixture-hygiene.test.mjs` | new | project list per target; 11 titles = 11 workflow names; fixture hygiene policy | tester |
 | `web/src/staff/leads/data.test.ts` | new | `useLeads` characterization (S1), then FR-10 paging cases (S8) | tester |
 | `web/e2e/playwright.config.ts` | mod | `guards` widened to `guards/*.spec.ts`; `speed-data` and `hosted` only when `E2E_TARGET=dev`; `globalTimeout` 25 min on dev | tester |
@@ -253,7 +254,7 @@ Both files the builder changes in 00b have no tests today. These lock today's be
   The comparator cases and the manifest line stay in 00b either way. Do not start S10 until he answers.
   - Tests first: none — checkpoint (orchestrator; date check against the session log).
 
-- [ ] **6g · tester · `test:` [CI] (Sankar-approved change to an existing test).** Raise `MIN_CHECKS` in `tests/db-junit.mjs` and `tests/tools/db-junit.test.mjs` to the new floor (191 + the new `ok` lines in `grants.sql` + the manifest line; one re-capture covering both, so the floor moves once), re-capture `tests/tools/fixtures/run-sh/pass.txt` from the first green CI `db` log after 6a lands (it then holds both `grants.sql` and the manifest line; 6c is not a [CI] step) (with `TESTS_FILE_MARKERS=1`, `@example.test` addresses only in CONTEXT lines), regenerate `short.txt` as floor − 1. Every assertion stays as strict; only numbers and captures change.
+- [x] **6g · tester · `test:` [CI] (Sankar-approved change to an existing test).** Raise `MIN_CHECKS` in `tests/db-junit.mjs` and `tests/tools/db-junit.test.mjs` to the new floor (191 + the new `ok` lines in `grants.sql` + the manifest line; one re-capture covering both, so the floor moves once), re-capture `tests/tools/fixtures/run-sh/pass.txt` from the first green CI `db` log after 6a lands (it then holds both `grants.sql` and the manifest line; 6c is not a [CI] step) (with `TESTS_FILE_MARKERS=1`, `@example.test` addresses only in CONTEXT lines), regenerate `short.txt` as floor − 1. Every assertion stays as strict; only numbers and captures change.
   - Verifier: `git diff` of `db-junit.test.mjs` shows only the constant line(s); `npm run test:hooks` green; [CI] `db` green with `passed` ≥ the new floor in `results-db`.
   - Tests first: none new — floor update; proof is the diff check plus `test:hooks` and [CI] `db`.
 
@@ -381,6 +382,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 - 2026-12-09 · S6c (builder): the "Wait for reference Supabase" step (FR-7 step 5) has the same script as `ci.yml`'s wait but `continue-on-error: true`, so a reference stack that fails to start doesn't stop the dev regression; the parity step then writes no `reference.txt` and the three parity rows fail with "reference.txt is missing" (FR-4: rows fail with the reason). The parity step also writes `reference.txt` through a temp file moved into place only on exit 0 (tester 6c handoff), and runs `psql --version || sudo apt-get install -y postgresql-client` (FR-7).
 - 2026-12-09 · S6c (tester, 828dd8c): `tests/hooks/production-gate.test.mjs` changed but was not listed in "Files that change". The "node missing from PATH" case failed about 1 run in 5 under load with `the hook did not run (EPIPE)` (found by the verifier at 6b; pre-existing since 24b1e8e). `runHook` now tolerates EPIPE only with a non-null exit status and no signal; every caller's exact exit-code and stderr assertions are unchanged (equally strict, verifier 6c). Added to "Files that change" by the orchestrator under Sankar's technical pre-approval, as at 3e.
+- 2026-12-09 · S6g (tester, 43c5fe3): 6g's proof says the `db-junit.test.mjs` diff shows "only the constant line(s)". It also moves the capture-derived counts 190 → 202 (with their titles and one comment) and adds `tests/grants.sql` and `tests/parity/manifest.sql` to the exact classnames `deepEqual`. Each is forced by the new capture and still exact (verifier 6g), which fits the step's "only numbers and captures change". The floor text in `CLAUDE.md` and `sdlc-verifier.md` moves to ≥ 203 in the same feature (docs follow the change).
 
 ## Session log
 
@@ -986,3 +988,14 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 - State: done. `npm run test:hooks` 417/417 (floor 300); `node --test tests/tools/db-junit.test.mjs` 102/102.
 - Assumptions / open issues: [Certain] 203 = 191 + 11 `grants.sql` ok lines + 1 manifest line, matching CI's `db-junit: 203 passed`. [Certain] One non-numeric change: the pass.txt classnames `deepEqual` now lists `tests/grants.sql` and `tests/parity/manifest.sql` (and its title says so); the capture forces it, and it stays an exact deepEqual. [Certain] fail.txt (190, an older real run) is unchanged; its assertions don't depend on the floor. [Certain] No `@` addresses in the new lines. [Certain] Out of my scope, still say 191: CLAUDE.md line 16 (`test:db` ≥ 191), `.claude/agents/sdlc-verifier.md` line 25 (≥ 191); spec.md 433/456 describe the history and may stay.
 - Next: verifier — confirm green at the new floor (and CI db job still 203 ≥ 203); orchestrator — CLAUDE.md and verifier-agent floor text.
+
+#### verifier · step 6g · 2026-12-09
+- Read: CLAUDE.md and product docs; plan.md S6 6g, "Files that change", tester 6g and verifier 6b/6c entries; commit 43c5fe3; CI 48222100776 (head 43c5fe3; db 148024823013).
+- Produced: nothing (read-only). Scope: 5 files, all in "Files that change", all test paths. db-junit.mjs: MIN_CHECKS 191→203 only. db-junit.test.mjs: MIN_CHECKS 191→203; derived counts 190→202; classnames deepEqual gains tests/grants.sql and tests/parity/manifest.sql — all 1:1, forced by the capture, none removed or loosened. pass.txt: first 193 lines byte-identical; + grants.sql 11 ok + manifest 1 ok; 203 ok lines; no CR, no `@`, no secrets; byte-identical to the CI db log capture. short.txt = pass.txt minus line 57, 202 ok. Local: db-junit tests 102/102; test:hooks 417/417. CI: all 6 jobs green; db "203 passed, 0 failed" against floor 203.
+- State: PASS
+- Assumptions / open issues: [Certain] proof wording understates the diff (Deviations note). [Certain] CLAUDE.md and sdlc-verifier.md floor text said 191. [Likely] Zero margin 203/203 is intended.
+- Next: orchestrator — tick 6g, Deviations note, floor text.
+
+#### orchestrator · 6g done · 2026-12-09
+- 6g ticked. Deviations note added. `CLAUDE.md` line 16 and `.claude/agents/sdlc-verifier.md` line 25 now say ≥ 203 (listed in "Files that change"); the Mac/no-Docker wording stays for the docs PR on `main` (flagged 2026-12-08).
+- S6 left: 6d (Sankar), 6e D3 (orchestrator dispatches after 6d), 6f checkpoint. Next in parallel: tester 7a (hosted-check helpers, red).
