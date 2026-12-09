@@ -1245,3 +1245,7 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 #### orchestrator · 9c done · 2026-12-09
 - 9c ticked (CI 48256238233 green on 7135a90). D4 commands given to Sankar (from `~/projects/pulsebay-command-centre`). From now on tester and verifier run `test:db` (Postgres 16 container) locally before pushing.
+
+#### orchestrator · Sankar OK: local-tooling docs update after merge · 2026-12-09
+- Sankar approved: after 00b merges, fold into the 12c docs PR on `main` the Ubuntu move: CLAUDE.md paths (`~/projects/pulsebay-command-centre`, not `~/Documents/...`), DB tests runnable locally (Postgres 16 in Docker; "this Mac has no Postgres" removed), architecture.md "Claude's workspace can't run Docker" corrected (still no Supabase hosted access or prod secrets here). Sankar merges that PR as usual.
+- Local tooling (no repo change): Sankar to run `sudo npx playwright install --with-deps chromium`; orchestrator to prove local `test:e2e` with the Supabase stack after D4.
