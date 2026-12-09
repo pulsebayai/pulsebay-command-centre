@@ -5,10 +5,13 @@
 //   guards                     guard.ts / reset.ts refusals and guards/*.spec.ts helper cases; Node only, no browser, no dependencies
 //   fixtures -> auth -> e2e    reset (Node, service key) -> authenticator set-up -> journeys (specs/**)
 //   smoke                      read-only checks; no dependencies, no service key
+//   hosted                     dev only (00b FR-4, FR-8): hosted/*.spec.ts, Node only; the parity
+//                              rows read E2E_PARITY_DIR, written by regression.yml's parity step
 //
-// E2E_TARGET (local | dev) is read by the fixtures and specs, not here. Every
-// project is always defined so `--project=<name>` works on any target; the
-// guard refuses any Supabase host other than the local stack or dev with CI=true.
+// E2E_TARGET (local | dev) is read by the fixtures and specs. It decides here only whether
+// the `hosted` project exists (E2E_TARGET=dev). Every other project is always defined so
+// `--project=<name>` works on any target; the guard refuses any Supabase host other than the
+// local stack or dev with CI=true.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
@@ -87,6 +90,15 @@ export default defineConfig({
       testMatch: /[\\/]e2e[\\/]smoke[\\/].+\.spec\.ts$/,
       use: chromium,
     },
+    // Hosted checks run only against dev (tests/tools/playwright-projects.test.mjs).
+    ...(process.env.E2E_TARGET === "dev"
+      ? [
+          {
+            name: "hosted",
+            testMatch: /[\\/]e2e[\\/]hosted[\\/].+\.spec\.ts$/,
+          },
+        ]
+      : []),
   ],
   // Serving: with E2E_BASE_URL unset, preview the already-built app (CI builds
   // it first with VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY and VITE_APP_ENV=dev).
