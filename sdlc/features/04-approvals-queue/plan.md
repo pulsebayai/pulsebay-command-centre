@@ -18,3 +18,9 @@ This file holds only the session log until Stage 3a.
 - State: done (waiting at the intent gate)
 - Assumptions / open issues: [Certain] A price approval is tied to one proposal version (§4.3), so it can't be wired before 05. [Likely] Notice belongs with 05's proposal approval. [Uncertain] Whether the PRD wants a reason on extension decisions (§4.3 says only "Approve").
 - Next: Sankar answers or confirms the 9 questions in intent.md; then the orchestrator moves the schema lock to 04 on `main` and dispatches Stage 2.
+
+#### orchestrator · session end · 2026-12-09
+- Intent (b2f0e6f, revised against PRD v1.2 in 00367e5) waits at the intent gate: 9 questions for Sankar, each with a recommendation. Not pushed.
+- Next session: Sankar answers the 9 questions; after docs PR #14 merges (schema lock released), claim the schema lock for 04 on `main`, then Stage 2 (architect + designer).
+- Open from 00b: 12a email arrival time (run 48356498185); 12b three scheduled nightlies from 2026-12-10 02:00 IST (save each summary to 00b `evidence/`).
+- Local e2e now works from a worktree without `supabase/.temp` (316 passed, 3.3 min).
