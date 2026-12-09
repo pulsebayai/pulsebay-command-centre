@@ -1486,3 +1486,8 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 #### orchestrator · 9j done (Sankar's dev push) · 2026-12-09
 - Sankar pushed `20261209000008_rls_policy_initplans.sql` to dev. His pasted `supabase migration list --remote` shows all eight migrations (20261128000001 … 20261209000008) on both Local and Remote. No error reported. Next: 9k, D4 attempt 2 as a new dispatch on the feature head.
+
+#### orchestrator · 9k D4 attempt 2 result · 2026-12-09
+- Run 48327420852 (workflow_dispatch, feat/00b-hosted-regression, head e95322b holding 000008): success. Summary saved as `evidence/D4-48327420852-attempt-1-summary.md` (d075d1e). guards 269, fixtures 1, auth 3, e2e 23, smoke 6, speed-data 1, hosted 11/11. Parity `8 of 8 migrations`, `0 differences in 558 lines`, `0 differences in 100 lines`. Six hosted rows pass.
+- Speed: leads list **median 2,784 ms** (2,509 / 2,859 / 2,784); Home **median 2,563 ms** (3,012 / 2,563 / 2,551); 2,020 rows. Both rows pass (< 3,000 ms), down from 9,164 / 8,894 ms on attempt 1, but **both medians ≥ 2,500 ms** and one Home reading was 3,012 ms.
+- Per Sankar's follow-up rule: `Blocked - needs architect` to set out the second improvement (fewer columns, or one larger request); Sankar picks; planner adds steps. 9d and 9k stay unticked. No traces in this run (traces only on failure), so no per-request breakdown.
