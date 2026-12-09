@@ -1441,3 +1441,11 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
 
 #### orchestrator · 9e, 9f done · 2026-12-09
 - 9e and 9f ticked. Plan 9e matrix line aligned with spec FR-11 item 1 (disabled staff sees its own `staff_users`/`staff_user_locations` rows), as the verifier asked; no rule changed.
+
+#### builder · step 9g · 2026-12-09
+- Read: CLAUDE.md and product docs; plan.md S9e–9h and the verifier 9f entry; spec.md FR-11 migration block.
+- Produced: `supabase/migrations/20261209000008_rls_policy_initplans.sql` (42 lines, extracted with the plan's 9g `awk`; the 9g byte-diff prints nothing) · commit e331671. No other file changed; no test path touched.
+- Local checks: test:db (Postgres 16 container) exit 0, `362 passed, 0 failed`, `38 of 38`, `Actual Loops = 1`, `ok  every migration ran a second time without error`; lint 0, typecheck 0, npm test 27/27, test:hooks 424/424 (floor 300), build 0.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] Matches the verifier's independent FR-11 apply in 9f (362 ok). [Likely] CI `db` goes green with the same count; `MIN_CHECKS` still 203 until 9h. [Uncertain] none.
+- Next: orchestrator push; verifier — 9g [CI] check (db, e2e, all-green); tester — 9h floor 362.
