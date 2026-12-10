@@ -9,8 +9,8 @@ export type Me =
   | { known: true; user_id: string; email: string; full_name: string; role: Role; kyc_verifier: boolean;
       status: "active" | "disabled"; aal2: boolean; location_ids: string[] };
 
-type Ctx = { session: Session | null; loading: boolean; me: Me | undefined; meLoading: boolean; refresh: () => Promise<void>; signOut: () => Promise<void> };
-const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
+export type AuthValue = { session: Session | null; loading: boolean; me: Me | undefined; meLoading: boolean; refresh: () => Promise<void>; signOut: () => Promise<void> };
+export const AuthCtx = createContext<AuthValue>(null as unknown as AuthValue);
 export const useAuth = () => useContext(AuthCtx);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleTime: 60_000,
   });
 
-  const value: Ctx = {
+  const value: AuthValue = {
     session, loading,
     me: whoami.data, meLoading: !!session && whoami.isLoading,
     refresh: async () => { await supabase.auth.refreshSession(); await qc.invalidateQueries(); },

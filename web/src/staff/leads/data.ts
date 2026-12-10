@@ -89,6 +89,11 @@ export const useLead = (id?: string) => useQuery({
   enabled: !!id,
   queryFn: async () => must(await supabase.from("lead_overview").select("*").eq("id", id!).maybeSingle()) as Lead | null,
 });
+/** A lead's extension state (lead_extension_state); no row means not extended, 0, nothing waiting */
+export type LeadExtension = { lead_id: string; extended_until: string | null; extended_at: string | null;
+  extension_active: boolean; extension_count: number; extension_waiting: boolean };
+export const useLeadExtension = (id?: string) => useQuery({ queryKey: ["lead_extension_state", id], enabled: !!id,
+  queryFn: async () => must(await supabase.from("lead_extension_state").select("*").eq("lead_id", id!).maybeSingle()) as LeadExtension | null });
 export const useActivities = (id?: string) => useQuery({
   queryKey: ["lead_activities", id],
   enabled: !!id,
