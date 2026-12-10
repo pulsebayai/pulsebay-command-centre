@@ -1,5 +1,5 @@
 # Spec: Approvals queue (04)
-Intent: ./intent.md (approved 2026-12-10) · Status: draft · Authors: sdlc-architect (technical sections), sdlc-designer (UX flows & screens) · Date: 2026-12-10
+Intent: ./intent.md (approved 2026-12-10) · Status: approved (Sankar, 2026-12-10; final edits for the gate answers pending) · Authors: sdlc-architect (technical sections), sdlc-designer (UX flows & screens) · Date: 2026-12-10
 
 > **Who owns what.** The architect owns the technical sections and FR-1. The designer owns "UX flows & screens", every piece of copy (including the database messages and lead-history notes in FR-1, which use the designer's wording), and AC-U1 to AC-U10. "Test strategy" is pending: tester.
 > **Locks.** 04 holds the schema lock ("approvals tables and lead_overview extension", claimed 2026-12-10 on `main`) for **exactly one migration**, FR-1. There is no architecture lock, so `architecture.md` changes are listed under "Proposed architecture changes".
