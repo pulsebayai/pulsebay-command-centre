@@ -114,3 +114,67 @@ for (const { name, wrap } of MODES) {
     });
   });
 }
+
+// ── Sheet characterization (04 FR-5, step 1a; green on the Sheet as it was before FR-5) ──
+// What every existing caller relies on and FR-5 must keep. Focus and the Escape-closes-both
+// behaviour are deliberately not locked in here: FR-5 changes them (next block).
+
+/** The backdrop: the dialog's child that doesn't hold the title. */
+function backdropOf(dialog: HTMLElement): HTMLElement {
+  const el = Array.from(dialog.children).find((c) => !c.querySelector("h2"));
+  if (!(el instanceof HTMLElement)) throw new Error("no backdrop element in the dialog");
+  return el;
+}
+
+const buttonNames = (el: HTMLElement) => within(el).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+
+for (const { name, wrap } of MODES) {
+  describe(`Sheet (characterization) (${name})`, () => {
+    it("is a dialog with aria-modal, named by its title", () => {
+      render(wrap(<Sheet open onClose={() => {}} title="Edit location"><p>Body</p></Sheet>));
+      expect(screen.getByRole("dialog", { name: "Edit location" }).getAttribute("aria-modal")).toBe("true");
+    });
+
+    it("shows the title as an h2", () => {
+      render(wrap(<Sheet open onClose={() => {}} title="Edit location"><p>Body</p></Sheet>));
+      expect(within(screen.getByRole("dialog")).getByRole("heading", { level: 2 }).textContent).toBe("Edit location");
+    });
+
+    it("the Close button calls onClose once", () => {
+      const onClose = vi.fn();
+      render(wrap(<Sheet open onClose={onClose} title="Edit location"><p>Body</p></Sheet>));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("a backdrop click calls onClose once", () => {
+      const onClose = vi.fn();
+      render(wrap(<Sheet open onClose={onClose} title="Edit location"><p>Body</p></Sheet>));
+      fireEvent.click(backdropOf(screen.getByRole("dialog")));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("Escape with one sheet open calls onClose once", () => {
+      const onClose = vi.fn();
+      render(wrap(<Sheet open onClose={onClose} title="Edit location"><p>Body</p></Sheet>));
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("renders the footer only when one is given", () => {
+      const withFooter = render(wrap(
+        <Sheet open onClose={() => {}} title="With footer" footer={<button type="button">Save</button>}><p>Body</p></Sheet>,
+      ));
+      const a = buttonNames(screen.getByRole("dialog", { name: "With footer" }));
+      withFooter.unmount();
+      render(wrap(<Sheet open onClose={() => {}} title="No footer"><p>Body</p></Sheet>));
+      const b = buttonNames(screen.getByRole("dialog", { name: "No footer" }));
+      expect([a, b]).toEqual([["Close", "Save"], ["Close"]]);
+    });
+
+    it("open={false} renders nothing", () => {
+      render(wrap(<Sheet open={false} onClose={() => {}} title="Edit location"><p>Body</p></Sheet>));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+}
