@@ -89,7 +89,7 @@ Exactly one, under 04's schema lock:
   PGHOST=127.0.0.1 PGPORT=5433 npm run test:db      # ends with "ok  every migration ran a second time without error"
   docker stop pb-04db
   ```
-  **Local e2e** (steps that touch UI or e2e): the scratch-worktree method that worked on 2026-12-09 (316 passed): `git worktree add --detach <scratch>/e2e-wt HEAD`, then in it `supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta`, build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` from `supabase status -o json`, run `npm run test:e2e` with `E2E_TARGET=local` and `E2E_SUPABASE_URL`/`E2E_SUPABASE_ANON_KEY`/`E2E_SUPABASE_SERVICE_ROLE_KEY`, then `supabase stop` and remove the worktree. Never touch `supabase/.temp` in the main checkout.
+  **Local e2e** (steps that touch UI or e2e): the scratch-worktree method that worked on 2026-12-09 (316 passed): `git worktree add --detach <scratch>/e2e-wt HEAD`, then in it `supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta`, build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` from `supabase status -o json`, run `npm run test:e2e` with `E2E_TARGET=local` and `E2E_SUPABASE_URL`/`E2E_ANON_KEY`/`E2E_SERVICE_ROLE_KEY`, then `supabase stop` and remove the worktree. Never touch `supabase/.temp` in the main checkout.
 - **GitHub runs.** A full green PR run is required only at **CP1** (before the reviewer, end of step 7) and **CP2** (before merge). The orchestrator also pushes, without waiting, after step 2 (early CI signal on the migration) and after 6c (the first code run with step 6's full test set). AC-25 is measured only on code runs that include step 6's tests: the step-6 run, CP1 and CP2. `ci.yml` cancels an in-progress PR run on a new push, so no push is made while a run is still going.
 - **Retries.** At most 3 builder fix attempts per step after a verifier FAIL; the same failure twice stops early. Then `Blocked - needs <planner|architect|designer|tester>: <question + options>`.
 - **Build days** count from the day step 1 starts. Estimate: about 10 build days in total.
@@ -97,7 +97,7 @@ Exactly one, under 04's schema lock:
 ### Step 1 · Shared `Sheet` (FR-5, AC-U3) · build days 1–2
 Every sheet in the app gains the new behaviour, so this goes first and alone.
 
-- [ ] **1a · tester · `test:` (two commits).**
+- [x] **1a · tester · `test:` (two commits).**
   1. **Characterization (green today).** In `web/src/shared/ui.test.tsx`, append `describe("Sheet (characterization)")` ×2 modes (plain, StrictMode) with the Test strategy's seven cases (dialog role, `aria-modal`, `aria-label` = title; title is an `h2`; "Close" calls `onClose`; backdrop click calls `onClose`; Escape with one sheet open calls `onClose` once; footer only when given; `open={false}` renders nothing). The existing four scroll-lock and three Field cases stay byte for byte.
   2. **New behaviour (red).** Append `describe("Sheet focus and stack (FR-5)")` ×2 modes with the Test strategy's 13 cases, using the decisions below (D1, D2, D3). Write `web/src/staff/auth/Reverify.test.tsx` (mock `supabase.auth.mfa` with `vi.mock`, hold the verify promise open), including the case "force prompts even when the code is recent" (`ensureFresh({ force: true })` opens "Confirm it's you" with a token whose code is 1 minute old). Write `web/e2e/specs/sheets.spec.ts` with the Test strategy's cases on Team, Prices, Leads and Settings, including Reverify stacked over the invite and price sheets and the 390 × 844 "New lead" heading focus. Nothing is saved; the "Log a contact" lead is run-tagged and closed as lost in `afterAll`.
   - Tests first: `web/src/shared/ui.test.tsx` (the characterization block, 7 cases ×2 modes, green on today's code; then the FR-5 block, 13 cases ×2, red for these reasons. Cases 1 and 2: focus is not moved into the sheet. Case 3: Tab and Shift+Tab are not trapped. Case 4: both `onClose`s are called (`[1, 1]`, expected `[0, 1]`). Case 5: the first Escape also closes the lower sheet. Cases 6, 7, 8 and 13: focus is on `body` after the close (each test first puts focus inside the sheet, so today's "focus never moved" can't pass them by accident). Cases 9 and 10: `onClose` is called while busy. Case 11: the × button is not disabled. Case 12: Escape closes while busy (`[1, 2]`, expected `[0, 1]`). `npm run typecheck` also fails on the unknown `busy` and `returnFocus` props until 1b). `web/src/staff/auth/Reverify.test.tsx` (3 cases, red: Escape and a backdrop click close "Confirm it's you" while the code is being checked; after a good code, focus is on `body`, not on the button that asked). **The case "force prompts even when the code is recent" is written at 3a, not here:** it can only pass after 3b, and committing it now would keep `npm test` and `typecheck` red through 1c and step 2. `web/e2e/specs/sheets.spec.ts` (7 tests, red on the local stack. Tab leaves the invite sheet. Focus is not returned to the opener. Escape on the stacked "Confirm it's you" also closes the invite and price sheets. The price, location and Log a contact sheets don't move focus in. At 390 × 844 the "New lead" heading isn't focused, because the Name field's `autoFocus` wins) — seen by `cd web && npm test` and local e2e.
@@ -120,7 +120,7 @@ Every sheet in the app gains the new behaviour, so this goes first and alone.
   `web/src/staff/auth/Reverify.tsx`: pass `busy={busy}` to its `Sheet`. Nothing else in that file in this step. No other caller changes.
   - Out of scope: any other UI kit component, any sheet's content, `ErrorNote`, the toast region, React Compiler lint advisories.
   - Tests first: 1a's red cases (26 in `ui.test.tsx`, 3 in `Reverify.test.tsx`, 7 in `sheets.spec.ts`) turn green, and `npm run typecheck` passes again. The characterization block and the existing seven `ui.test.tsx` cases stay green — seen by `npm test` and local e2e.
-- [ ] **1c · verifier · green check.** Local loop (no DB change, so `test:db` may be skipped this step) plus local e2e: `sheets.spec.ts` green, and `team.spec.ts`, `prices.spec.ts`, `leads.spec.ts` **unedited and green** (the evidence that existing callers still work). Non-vacuity of the characterization block in a scratch worktree of 1a's first commit: drop `aria-modal` → a case fails; drop the backdrop `onClick` → a case fails. Scope: builder touched only `ui.tsx` and `Reverify.tsx`; the tester touched only the three test files.
+- [x] **1c · verifier · green check.** Local loop (no DB change, so `test:db` may be skipped this step) plus local e2e: `sheets.spec.ts` green, and `team.spec.ts`, `prices.spec.ts`, `leads.spec.ts` **unedited and green** (the evidence that existing callers still work). Non-vacuity of the characterization block in a scratch worktree of 1a's first commit: drop `aria-modal` → a case fails; drop the backdrop `onClick` → a case fails. Scope: builder touched only `ui.tsx` and `Reverify.tsx`; the tester touched only the three test files.
   - Tests first: none new — green check of 1a.
 
 ### Step 2 · Migration and DB checks (FR-1; AC-1 to AC-14, AC-16, AC-22) · build days 2–4
@@ -405,6 +405,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   2. On close, if the opener is connected but disabled, focus moves to it when it is enabled again, but only if focus is still on `<body>`. The watch stops after 10 s.
 
   No change to the rest of the spec'd behaviour, no other file, no test edited.
+  **Accepted by the orchestrator (2026-12-10)** after the 1c verifier found it within AC-U3: a disabled opener can't keep focus in Chromium, and step 5's Approve and Reject buttons need the same fallback.
 
 ## Session log
 
@@ -558,3 +559,14 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Likely] The disabled-opener fallback (Deviations) matches AC-U3's intent: focus returns to the button that opened the sheet. The verifier may want to confirm.
   - [Uncertain] The opener is captured during render, which is a ref write during render. `react/refs` is off in `.oxlintrc.json`, and `closeRef` already does this.
 - Next: verifier — 1c green check.
+
+#### verifier · step 1 green check (1c) · 2026-12-10
+- Read: plan.md step 1, D1–D3, Deviations, the 1a and 1b handoffs; spec.md AC-U3; commits 45603b9, ab3cb26, 0741f2c, 3b64040.
+- Produced: nothing (read-only). At HEAD 294137c: lint 0; typecheck 0; `npm test` 79 passed (`ui.test.tsx` 54, `Reverify.test.tsx` 3, `data.test.ts` 22); `test:hooks` 424 passed; build exit 0; `test:smoke` 6 passed; `test:db` skipped (no DB change). Local e2e (scratch worktree, `db reset --local`, migrations 1–8): **323 passed, 0 failed, 0 flaky**, 3.0 min; `sheets` 7/7, `team` 6/6, `prices` 2/2, `leads` 6/6, `landlord` 4/4, `session` 2/2, `sign-in` 3/3; run scope ok. Non-vacuity at 45603b9: dropping `aria-modal` fails 2 cases, dropping the backdrop `onClick` fails 2 cases. Scope: builder only `ui.tsx` and `Reverify.tsx` (one line); tester only the three test files; no removed line in any existing test file. Red reasons named for all 36 new tests, all now green.
+- State: PASS
+- Assumptions / open issues: [Likely] The 1b disabled-opener fallback is within AC-U3 (accepted, see Deviations). [Uncertain] That fallback is covered only by e2e, not unit tests (low). [Certain] The verifier's `supabase --version` in the main checkout refreshed the gitignored `supabase/.temp/cli-latest` version cache; `project-ref` and `linked-project.json` are unchanged (low, no effect on the link).
+- Next: orchestrator.
+
+#### orchestrator · step 1 done · 2026-12-10
+- Ticked 1a and 1c. Accepted the 1b deviation. Fixed the local e2e env var names in "How every step runs" (`E2E_ANON_KEY`, `E2E_SERVICE_ROLE_KEY`, as the harness reads them).
+- Next: tester — step 2a (`tests/approvals.sql`, `tests/approvals-race.sh`, E1 on `rls.sql`, E5 on `run.sh`), then the separate verifier red check 2b.
