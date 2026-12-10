@@ -101,7 +101,7 @@ Every sheet in the app gains the new behaviour, so this goes first and alone.
   1. **Characterization (green today).** In `web/src/shared/ui.test.tsx`, append `describe("Sheet (characterization)")` ×2 modes (plain, StrictMode) with the Test strategy's seven cases (dialog role, `aria-modal`, `aria-label` = title; title is an `h2`; "Close" calls `onClose`; backdrop click calls `onClose`; Escape with one sheet open calls `onClose` once; footer only when given; `open={false}` renders nothing). The existing four scroll-lock and three Field cases stay byte for byte.
   2. **New behaviour (red).** Append `describe("Sheet focus and stack (FR-5)")` ×2 modes with the Test strategy's 13 cases, using the decisions below (D1, D2, D3). Write `web/src/staff/auth/Reverify.test.tsx` (mock `supabase.auth.mfa` with `vi.mock`, hold the verify promise open), including the case "force prompts even when the code is recent" (`ensureFresh({ force: true })` opens "Confirm it's you" with a token whose code is 1 minute old). Write `web/e2e/specs/sheets.spec.ts` with the Test strategy's cases on Team, Prices, Leads and Settings, including Reverify stacked over the invite and price sheets and the 390 × 844 "New lead" heading focus. Nothing is saved; the "Log a contact" lead is run-tagged and closed as lost in `afterAll`.
   - Tests first: `web/src/shared/ui.test.tsx` (the characterization block, 7 cases ×2 modes, green on today's code; then the FR-5 block, 13 cases ×2, red for these reasons. Cases 1 and 2: focus is not moved into the sheet. Case 3: Tab and Shift+Tab are not trapped. Case 4: both `onClose`s are called (`[1, 1]`, expected `[0, 1]`). Case 5: the first Escape also closes the lower sheet. Cases 6, 7, 8 and 13: focus is on `body` after the close (each test first puts focus inside the sheet, so today's "focus never moved" can't pass them by accident). Cases 9 and 10: `onClose` is called while busy. Case 11: the × button is not disabled. Case 12: Escape closes while busy (`[1, 2]`, expected `[0, 1]`). `npm run typecheck` also fails on the unknown `busy` and `returnFocus` props until 1b). `web/src/staff/auth/Reverify.test.tsx` (3 cases, red: Escape and a backdrop click close "Confirm it's you" while the code is being checked; after a good code, focus is on `body`, not on the button that asked). **The case "force prompts even when the code is recent" is written at 3a, not here:** it can only pass after 3b, and committing it now would keep `npm test` and `typecheck` red through 1c and step 2. `web/e2e/specs/sheets.spec.ts` (7 tests, red on the local stack. Tab leaves the invite sheet. Focus is not returned to the opener. Escape on the stacked "Confirm it's you" also closes the invite and price sheets. The price, location and Log a contact sheets don't move focus in. At 390 × 844 the "New lead" heading isn't focused, because the Name field's `autoFocus` wins) — seen by `cd web && npm test` and local e2e.
-- [ ] **1b · builder · `build:`.** `web/src/shared/ui.tsx`, `Sheet` only. New signature:
+- [x] **1b · builder · `build:`.** `web/src/shared/ui.tsx`, `Sheet` only. New signature:
   ```ts
   export function Sheet({ open, onClose, title, children, footer, busy, returnFocus }: {
     open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode;
@@ -400,7 +400,11 @@ The screens were driven red-first by step 4 and 5's unit tests. The e2e specs ar
 Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D14 and step 3b `useDecide`; D12 and 7b/7c AC-25; 6d with F1/F2), and confirmed D4, D6, D8, D9 and D13. The designer confirmed D7 and D9, and D8 with the lead-page focus addition. The architect adds the client-only `code_not_fresh_again` note to spec API/interfaces.
 
 ## Deviations from plan
-(none yet)
+- **Step 1b (builder, 2026-12-10), `Sheet` opener capture and focus return.** The plan says to remember `document.activeElement` in the open effect and focus the opener in the cleanup. Two changes, both inside `Sheet` in `ui.tsx`. Reason: Chromium moves focus to `<body>` when a focused button becomes `disabled`. Team "Invite" and Tariffs "Save new price" are `busy` (so `disabled`) while "Confirm it's you" is open, and the first local e2e run failed `sheets.spec.ts` "focus is back on the sheet's Invite button" and "focus is back on Save new price".
+  1. The opener is read during the render that opens the sheet, before a child's `autoFocus` runs. If that is `<body>`, the last focused element is used, but only when it is still connected and now `:disabled`.
+  2. On close, if the opener is connected but disabled, focus moves to it when it is enabled again, but only if focus is still on `<body>`. The watch stops after 10 s.
+
+  No change to the rest of the spec'd behaviour, no other file, no test edited.
 
 ## Session log
 
@@ -533,3 +537,24 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Certain] **For the builder, about the × button:** the Tab-trap case expects the × button to be the panel's first focusable element and the footer's last enabled button to be the last.
   - [Likely] The verifier's 1c non-vacuity checks (drop `aria-modal`; drop the backdrop `onClick`) each turn a characterization case red.
 - Next: builder — 1b (`ui.tsx` `Sheet` and `Reverify.tsx` `busy` only). No separate verifier red check is needed for step 1 (process speed-ups); then the 1c verifier green check.
+
+#### builder · step 1b · 2026-12-10
+- Read: CLAUDE.md, architecture.md, plan.md (step 1, D1–D3, D14, "Must not change", the tester's 1a handoff), spec.md FR-5, AC-U3 and the FR-5 test strategy; `web/src/shared/ui.test.tsx`, `web/src/staff/auth/Reverify.test.tsx`, `web/e2e/specs/sheets.spec.ts` (read-only); `ui.tsx`, `Reverify.tsx`, Team and Tariffs sheets.
+- Produced: 3b64040 `build: 04 step 1b shared Sheet focus, stack-aware Escape, busy (FR-5)`. It changes only `web/src/shared/ui.tsx` (`Sheet`) and `web/src/staff/auth/Reverify.tsx` (`busy={busy}`). No `ensureFresh({ force })`: that is step 3b.
+- Results (final code, repo checkout):
+  - `npm run lint`: 0 warnings, 0 errors.
+  - `npm run typecheck`: exit 0.
+  - `npm test`: 3 files, 79 passed (`ui.test.tsx` 54, `Reverify.test.tsx` 3, `data.test.ts` 22).
+  - `npm run test:hooks`: 424 passed, 0 failed (floor 300).
+  - `npm run build`: exit 0.
+  - `test:db`: skipped (no DB change in step 1).
+- e2e: full `npm run test:e2e` on the local stack (supabase 3.5.0, `db reset --local`), run in a scratch worktree with no `supabase/.temp`. The repo's `.temp` was not touched; the stack was stopped and the worktree removed.
+  - Run 1 (first code): 321 passed, 2 failed. The failures were `sheets.spec.ts` focus-return over Team invite and Tariffs price (busy, so disabled, opener; see Deviations).
+  - Run 2 (final code): **323 passed, 0 failed, 0 flaky.** This includes `sheets.spec.ts` 7/7 and the unedited team, prices, leads, landlord, session and sign-in specs. Run scope ok.
+  - Note: the harness reads `E2E_ANON_KEY` and `E2E_SERVICE_ROLE_KEY`, not `E2E_SUPABASE_ANON_KEY` and `E2E_SUPABASE_SERVICE_ROLE_KEY`.
+- State: done · fix attempts used: 1
+- Assumptions / open issues:
+  - [Certain] No `aria-hidden` or `inert`; scroll lock unchanged; the backdrop is still a direct child of the dialog; × is the first focusable element.
+  - [Likely] The disabled-opener fallback (Deviations) matches AC-U3's intent: focus returns to the button that opened the sheet. The verifier may want to confirm.
+  - [Uncertain] The opener is captured during render, which is a ref write during render. `react/refs` is off in `.oxlintrc.json`, and `closeRef` already does this.
+- Next: verifier — 1c green check.
