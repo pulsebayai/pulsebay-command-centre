@@ -1145,9 +1145,210 @@ Every database message and lead-history note in FR-1 now uses the designer's wor
 - **P-2: a reply while a request waits still allows approval.** FR-1 doesn't check the flag when deciding, so it is supported. The queue reads the lead's state to show S-Q-NOT-FLAGGED. See Q3.
 
 ## Test strategy
-Pending: tester. To be written from AC-1 to AC-19 and AC-U1 to AC-U10.
-- Time-based ACs (AC-4, AC-13) can be tested in DB checks by inserting dated rows as table owner, which the check constraints still police.
-- FR-1's proof run above is not a test deliverable.
+Author: sdlc-tester · 2026-12-10 (Stage 2) · Written against AC-1 to AC-19 and AC-U1 to AC-U10 as merged in f547b5e, assuming every recommendation in Q1 to Q7 is accepted. If Sankar picks an alternative, the rows named under "If a gate answer differs" change before Stage 3b. No test is written yet: they come at Stage 3b, red first, one `test:` commit per plan step.
+
+00a and 00b's conventions carry over unchanged:
+- exact strings;
+- HTTP 200 asserted before every "0 rows" REST check;
+- waits on state only, with no `waitForTimeout` or sleep (the TOTP window helper is the one exception);
+- `retries: 0`, `forbidOnly`, `workers: 1`, and no `skip`/`fixme`/`.only`;
+- made-up data and `@example.test` only;
+- the service key stays in Node.
+
+### Levels and where each lives
+| Level | Runner | Files (new unless marked) | Planned size |
+|---|---|---|---|
+| DB | `tests/run.sh` → `npm run test:db` (Postgres 16, PR CI and the local workstation; never hosted) | `tests/approvals.sql`, run after `tests/rls.sql`; `tests/approvals-race.sh`, called by `run.sh` after `approvals.sql` and before the migration re-run; `tests/rls.sql` (one check updated, below) | about 135 `ok` lines in `approvals.sql`, 3 in the race script. The exact count is captured from the first green run |
+| Unit | Vitest + jsdom + Testing Library (`npm test`) | `web/src/shared/supabase.test.ts`; `web/src/shared/ui.test.tsx` (new `describe` blocks only); `web/src/staff/approvals/{effect,status,data,ApprovalsPage}.test.ts(x)`; `web/src/staff/leads/{LeadFlag,Extensions}.test.tsx`; `web/src/staff/pages/Home.test.tsx`; `web/src/staff/Layout.test.tsx` | about 115 cases (Sheet cases ×2 for plain and StrictMode, as in today's file) |
+| a11y | in the unit files above (roles, names, `role="alert"`, focus, `<time>`), plus keyboard and phone checks in e2e | as above, and `approvals.spec.ts` | about 30 of the unit cases, plus 4 e2e steps. No axe-core: adding it would change `web/package.json`, which only the builder may do through the plan. It isn't needed to prove AC-U1 to AC-U10 |
+| e2e | Playwright, `e2e` project (local stack in PR CI; dev nightly) | `web/e2e/specs/approvals.spec.ts`, `web/e2e/specs/approvals-access.spec.ts`, `web/e2e/specs/leads-flag.spec.ts` (characterization); `web/e2e/helpers/approvals.ts` (page and REST helpers) | about 16 tests |
+| Smoke | Playwright, `smoke` project | `web/e2e/smoke/smoke.spec.ts`: one new test appended | 1 |
+
+**No new Playwright project.** The phone runs (AC-17, AC-U9) use `test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })` inside a `describe` in `approvals.spec.ts`, on Chromium. So `playwright.config.ts` and `tests/tools/playwright-projects.test.mjs` stay unedited. AC-U9's "e2e phone project" means this `describe`.
+
+### AC → test map
+"Red first" gives the expected reason the verifier must see before the builder starts. Every row joins the regression suite (PR CI, and nightly on dev for e2e) unless it says otherwise.
+
+| AC | Level | Test file | Check (one line) | Prod-smoke-safe? | Red first (expected reason) |
+|---|---|---|---|---|---|
+| 1 Ask | DB | `tests/approvals.sql` §1 | A non-owner staff user and a super admin each ask on a flagged lead. Each gets one `waiting` row (`ref ~ '^AP-\d{5}$'`, requester, reason, `requested_at`, `extend_until`), the exact note "Asked for more time until {date}: {reason}", an `audit_events` insert carrying the reason, `APPROVAL_REQUESTED` with `{type, lead_id}`, `extension_waiting` true, and `close_or_extend` **still true** | no (writes) | `function public.request_lead_extension(uuid, date, text) does not exist` |
+| 2 Ask refused | DB | `approvals.sql` §2 | Each refusal is checked by a new helper, `_refused(sql, message, hint)`: exact `sqlerrm`, exact `hint` (or null), and **nothing written** (the counts of `approval_requests`, `lead_activities`, `audit_events` and `business_events` are unchanged). Cases: won lead and lost lead (`lead_closed`); a second ask (`approval_waiting_exists`, naming the first requester); unflagged lead and extended lead (`lead_not_flagged`); today, yesterday and `today + silent_days + 1` (`date_out_of_range`, with `{max date}` from the setting); a 9-character reason; then landlord, disabled staff, `aal1`, a user with no staff account, and anon (no claims), each refused with no hint | no | as AC-1 |
+| 3 Approve | DB | `approvals.sql` §3 | Super B approves Super A's request, and a staff request (fresh code, reason "ok!", the 3-character boundary). Decision, reason, decider and time are set. `close_or_extend` is false. `extension_active` is true and `extension_count` goes 0 → 1. The note is exact, the audit row's reason is the decision reason, and `APPROVAL_APPROVED` is logged | no | `decide_approval` does not exist |
+| 4 Flag returns | DB | `approvals.sql` §4 (dated rows inserted as table owner; the check constraints still apply) | Lead silent since day −46. Approved extension ending today: not flagged (the last day counts). Ending today − 1: flagged (Q1). Unanswered attempts before `decided_at` aren't counted, and four after it flag the lead again. A reply after approval resets the count from the reply. `silent_days` still counts from the last reply. Rejected, withdrawn and `no_longer_needed` rows never unflag | no | `relation "public.approval_requests" does not exist` |
+| 5 Reject, ask again | DB | `approvals.sql` §5 | After a reject: still flagged; `approval_overview` gives `status = 'rejected'`, the reason and `decider_name` to a staff reader; the note "Extension request rejected by {decider}: {reason}"; `APPROVAL_REJECTED`. A second ask then succeeds, and both rows remain | no | as AC-3 |
+| 5 (screen) | e2e | `approvals.spec.ts` "reject, then the staff user sees the reason" | covered under AC-17 | no | `/approvals` shows no "Approvals" heading |
+| 6 No self-decision | DB | `approvals.sql` §6 | Super A deciding their own request gets the exact `approval_self` message (`{other super admins}` built by the test's own query: active super admins other than the caller, full name else email, sorted, joined with " or "). Super B can decide it. The owner's direct `insert` or `update` setting `decided_by = requested_by` with approved or rejected is refused by `approval_not_self_decided` | no | as AC-3 |
+| 6 (screen) | e2e + unit | `approvals.spec.ts` "own request"; `ApprovalsPage.test.tsx` S-Q-OWN, S-DEC-SELF | The e2e super's own request shows the S-Q-OWN note and no Approve or Reject in that card's group, and isn't counted in the nav or Home tile. A server `approval_self` refusal shows S-DEC-SELF with `role="alert"` and footer "Close" | no | page and component don't exist |
+| 7 Who decides | DB | `approvals.sql` §7 | Staff, landlord, `aal1`, no-account and anon are refused with "Only a super admin can approve or reject requests." A super admin at `aal2` (code 30 minutes old) gets `code_not_fresh`. Approve with `extend_until = today` gets `date_passed` with the exact copy, while reject on the same row succeeds. A reason under 3 characters gets "Add a reason to approve." / "Add a reason to reject." Each is checked for nothing written | no | as AC-3 |
+| 7 (screen) | unit + e2e | `ApprovalsPage.test.tsx` S-Q-DATE-PASSED, S-DEC-STALE-CODE; `approvals.spec.ts` fresh-code step | Approve is disabled with the visible date-passed text (system time set with `vi.setSystemTime`). `code_not_fresh` re-runs `useFresh()` exactly once, then shows the second-failure text. In e2e, the page clock moves 11 minutes, "Confirm it's you" opens on top of the decision sheet, and the reason is kept | no | as above |
+| 8 First decision wins | DB | `approvals.sql` §8 (sequential); `tests/approvals-race.sh` (two real sessions) | Sequential: a second decide on approved, rejected, withdrawn and both no-longer-needed rows gets the exact `approval_already_decided` / `approval_already_closed` texts, and the row is unchanged. **Race** (see the detail below): session A decides and holds the row; session B is proved blocked on the row lock; A commits; B gets A's "already approved … Nothing was changed." with hint `approval_already_decided`; exactly one decision is recorded, A's | no | race: `decide_approval` does not exist (session A fails first) |
+| 8 (screen) | e2e | `approvals.spec.ts` "already decided in another tab" | Two pages from the super's saved sign-in. Page A opens Approve and types a reason. Page B approves the same request. Page A submits and sees S-DEC-ALREADY-DECIDED (`role="alert"`, exact text naming E2E Super, the time and B's reason), and the footer is "Close". Closing shows the card under Decided | no | page doesn't exist |
+| 9 Withdraw | DB | `approvals.sql` §9 | The requester withdraws without a fresh code (`aal2`). A super admin withdraws someone else's request. Another staff user is refused with the exact text. The result: `status = 'withdrawn'`, the note, `APPROVAL_WITHDRAWN`, still flagged. Withdrawing a decided request gets the withdraw-form `approval_already_decided` text; withdrawing a closed one gets the AC-8 closed texts | no | `withdraw_approval` does not exist |
+| 9 (screen) | e2e + unit | `approvals.spec.ts` "withdraw from the lead page"; `LeadFlag.test.tsx` S-WD-* | The staff user withdraws from the banner, sees the toast "Request withdrawn", the banner returns to S-L-FLAG, and the Extensions row says "Withdrawn". S-WD-ALREADY-DECIDED has `role="alert"` | no | banner has no "Withdraw request" |
+| 10 No longer needed | DB | `approvals.sql` §10 | `mark_lead_won` and `close_lead_lost` (unchanged calls) each close the waiting request: `decision = 'no_longer_needed'`, the exact reason, `decided_by` = the closer, `closed_because` won or lost, the note, and `APPROVAL_CLOSED` with `stage`. `pb.reason` is restored afterwards. A decided request on the same lead is untouched. Reopening doesn't revive it. A lost close needs no approval | no | `relation "public.approval_requests" does not exist` |
+| 11 Nothing rewritten | DB | `approvals.sql` §11 (as table owner) | Updating each request column (`type`, `lead_id`, `target_*`, `extend_until`, `terms`, `reason`, `requested_by`, `requested_at`, `ref`) is refused with the exact guard text. So are changing a decision, changing a void, voiding a waiting row, `delete` and `truncate`. `authenticated` holds exactly `SELECT` on the table and both views, and nothing on `approval_ref_seq` (grants.sql check 4 also covers this, unedited) | no | as AC-10 |
+| 12 Who sees what | DB | `approvals.sql` §12 (inside `begin … rollback`, like `rls.sql`) | Row counts on `approval_requests`, `approval_overview` and `lead_extension_state` for super admin and staff (every row) and for landlord, disabled staff, `aal1`, signed-out and no-account (0 rows each). Policy form: `rls.sql` §2 already covers every public policy, unedited. The policy set: `rls.sql` §1 (updated, below) | no | as AC-10 |
+| 12 (screen) | e2e | `approvals-access.spec.ts` | Landlord token: HTTP 200 and `[]` from all three relations, while the staff token reads the same request (**not** the service client, which has no access to the new objects: T6). The landlord's `rpc/request_lead_extension` is refused with "Only the Pulsebay team can ask for more time.", and the staff read count is unchanged | no | REST answers 404 (relation not found), not 200 |
+| 13 Overdue | DB | `approvals.sql` §13 | `working_days_between`: (Mon 14 Dec 2026, Thu 17 Dec) = 3; (Mon 14, Fri 18) = 4; (Sat 12, Mon 14) = 1 (Sunday skipped); (d, d) = 0; a reversed range = 0. With a made-up holiday on Wed 16 Dec 2026, (Mon 14, Fri 18) = 3. A precondition check fails if a seeded holiday falls in that week. `approval_overview` relative to today: back-date `requested_at` to the IST day d3 with exactly 3 working days to today (found by walking back with `is_working_day`), giving `overdue` false; d4 gives true; with `escalation_working_days` set to 2 (as owner, inside the rollback), d3 is true. Decided rows have `waiting_working_days` null, `overdue` false and the expected `decision_working_days` | no | `working_days_between` does not exist |
+| 14 Price, deposit, notice | DB | `approvals.sql` §14 (called as `postgres` with `_as()` claims, because the functions are internal) | Valid `price_exception`, `deposit_change` and `notice_change` terms are accepted. Refused, each with its exact message: every line at tariff; 350000.5 paise; −1 paise; deposit equal to tariff; notice equal to and longer than tariff; key `discount`; a second waiting request for the same version. Approve → `approved_request_for` returns the id; another version returns null; after `void_approval` it returns null; voiding twice is refused; voiding an extension is refused. **Not executable by API roles:** `authenticated` and `service_role` hold no EXECUTE on any of the 14 internal functions (exact list) and hold EXECUTE on exactly the 4 browser functions | no | `function public.insert_approval_request(...) does not exist` |
+| 15 Effect text | unit | `web/src/staff/approvals/effect.test.ts` | S-CE-PRICE-ONE (6 seats), S-CE-PRICE-MANY (three lines, one "At tariff", plus "Overall: … (8.3%)"), S-CE-DEPOSIT-LOWER, S-CE-DEPOSIT-HIGHER, S-CE-NOTICE (months), one line above tariff, and the rounding cases 12.5 / 8.3 / "13%" (no ".0"). Each is an exact `toEqual` on `{ rows, overall }`, with the plain "→" | yes (pure; but smoke runs only the smoke project) | `Failed to resolve import "./effect"` |
+| 16 Unchanged | DB + e2e + nightly | `tests/leads.sql`, `tests/grants.sql`, `tests/rls.sql` §2–3, `tests/foundation.sql`, `tests/settings.sql` **unedited**; `run.sh`'s "every migration ran a second time" (migration 4 re-run after FR-1); new `approvals.sql` §16 plan check; nightly `hosted/speed.spec.ts` | `approvals.sql` §16: with 2,018 made-up leads, an approved extension on 20 of them, and aal2 staff, `explain analyze` of the lead page shows the `ext` aggregate over `approval_requests` running once (Actual Loops = 1), alongside `act`. Speed: the first nightly after Sankar's dev push (FR-4) is the evidence. It can't be red-first | no | `ext` check: `relation "public.approval_requests" does not exist` |
+| 17 End to end | e2e | `approvals.spec.ts` "journey" at 1280 × 800 and at 390 × 844 | Each size uses its own run-tagged lead owned by the staff fixture. Four `no_answer` calls are logged with the staff token. The staff user asks in the UI. The super admin rejects on `/approvals` (fresh code, reason). The staff user sees "Your last request was rejected by E2E Super on {date}: "{reason}"". They ask again, and the super admin approves. The lead page shows "Extended until {date}" with no flag banner, and the staff user's Home "Close or extend" tile drops by exactly 1 from the value read before | no | `/approvals` route missing; no "Ask for more time" button |
+| 18 Counts | unit + e2e | `data.test.ts` (approvals), `Home.test.tsx`, `Layout.test.tsx`; `approvals.spec.ts` | Unit, with the fake PostgREST: `useWaitingForMe` sends exactly two head counts (`status=eq.waiting&requested_by=neq.{me}`, and the same plus `overdue=is.true`); none for non-super users; `refetchInterval` 120000. `useMyRequests` returns waiting oldest-first, then decided in the last 14 days newest-first (system time fixed), and at most 5 rows plus "{n} more". e2e: the nav name equals "Approvals, {n} waiting", where n is the staff token's REST count of waiting requests not raised by E2E Super (HTTP 200 first). Raising one more makes it n + 1; the super's own request leaves it at n | no | hooks and components don't exist |
+| 19 Codes reach the screen | unit | `web/src/shared/supabase.test.ts` | For each of the 9 codes, a stubbed PostgREST 400/403 body `{message, hint: code}` makes `rpc()` reject with an `RpcError` that is `instanceof Error`, whose `message` is the database text unchanged and whose `hint` is the code. With no hint, `hint` is undefined | no | `expected undefined to be 'lead_closed'` (today's `Error` carries no hint) |
+| U1 Labels | unit | `LeadFlag.test.tsx`, `ApprovalsPage.test.tsx` | `getByLabelText` finds exactly one control for each of the five labels. Every `<label>` in the sheets contains one `input`/`textarea`/`select`. "Show" is `role="group"` with `aria-labelledby`. Each card's actions are a group named by the card heading | no | components don't exist |
+| U2 No colour only | unit | `web/src/staff/approvals/status.test.tsx` | Each of the six statuses renders its exact word plus an `svg`. Overdue renders "Overdue", and the card line ends "— overdue". The effect lines contain "less"/"more", "below tariff" and "shorter" | no | import fails |
+| U3 Focus | unit + e2e | `ui.test.tsx` (new `Sheet focus` describe, ×2 modes); `approvals.spec.ts` keyboard step | Unit, on the shared `Sheet`: on open, focus moves to the first field; Tab from the last control goes to the first, and Shift+Tab the reverse; on close, focus returns to the opener; if the opener is gone, focus goes to a fallback; Escape doesn't close while saving; the nested "Confirm it's you" returns focus to the decision sheet's button. e2e: the same in Chromium on the Ask sheet and the decision sheet | no | focus stays on `body` (today's `Sheet` moves no focus) |
+| U4 Keyboard | e2e + unit | `approvals.spec.ts`; `ApprovalsPage.test.tsx` | A whole ask (Tab, type, Enter on the button) and a whole reject use the keyboard only. Enter in a reason box adds a newline and sends nothing (unit: no rpc call) | no | as above |
+| U5 Announcements | unit | `ApprovalsPage.test.tsx`, `LeadFlag.test.tsx` | Each blocking in-sheet outcome (ALREADY-DECIDED, ALREADY-CLOSED, SELF, WD-ALREADY-DECIDED, ASK-ERROR) is inside `role="alert"`, and focus doesn't move | no | as above |
+| U6 Counts with words | unit + e2e | `Layout.test.tsx`, `Home.test.tsx`; `approvals.spec.ts` | The nav link's accessible name is "Approvals, 3 waiting", or "Approvals" at 0. The tiles read "3 Waiting for your approval" and "1 Overdue". Loading shows "–" with accessible name "Loading" | no | as above |
+| U7 Structure | unit | `ApprovalsPage.test.tsx` | Exactly one `h1` "Approvals". Each card has a heading containing the type label and lead title. Every date is in a `<time>` with a valid `dateTime` | no | as above |
+| U8 Disabled explains | unit | `ApprovalsPage.test.tsx`, `LeadFlag.test.tsx` | "Send request" disabled → "Add a reason of at least 10 characters to send." is visible. Approve or Reject disabled → "Add a reason to approve." / "…reject." Date passed → the date-passed text | no | as above |
+| U9 Phone | e2e | `approvals.spec.ts` phone `describe` | At 390 × 844: `document.documentElement.scrollWidth <= innerWidth` on `/approvals`, the open decision sheet, the lead page (banner and Extensions card) and Home. Approve and Reject bounding boxes are ≥ 44 px tall and inside the viewport without zoom | no | route missing |
+| U10 Refusals | e2e + unit | `approvals-access.spec.ts`; `ApprovalsPage.test.tsx` | Staff on `/approvals` see "Only super admins decide approvals" plus the "Go to Home" link, and no Approvals nav item. Landlords see "Approvals are for the Pulsebay team" and, with Q6, "Leads are for the Pulsebay team" on `/leads/{id}`. No spinner remains (`.animate-spin` count 0) | no | the route renders nothing, or "Lead not found" |
+
+### Detail: DB checks
+- **FR-1's proof run is not a test deliverable** (architect's note, kept). Nothing in it is copied into the suite. The checks below are written fresh from the ACs.
+- **`tests/approvals.sql` shape.** It follows `rls.sql`: `\set ON_ERROR_ROLLBACK on`, every `set role` paired with its own `reset role`, and results carried back with `set_config`.
+  - Sections §1–§11, §13 and §14 are committed. That way the migration re-run at the end of `run.sh` runs with approval rows present, which also proves FR-1 is idempotent over data. The rows are made up and append-only by design, in a throwaway `cctest`.
+  - §12 and §16 run inside `begin … rollback`, so the 2,018 plan leads and the setting change don't leak.
+- **Personas (made-up):**
+  - `ap-super-a@example.test` "E2E Approvals Super A" and `ap-super-b@example.test` "E2E Approvals Super B": the two super admins for AC-6, AC-8 and the race;
+  - `ap-staff@example.test` "E2E Approvals Staff" (lead owner) and `ap-staff-2@example.test` "E2E Approvals Staff Two" (non-owner requester; also the "other staff" refused withdraw);
+  - `ap-landlord@example.test` (linked to a made-up location `APRX`), `ap-disabled@example.test` (status disabled) and `ap-unknown@example.test` (no staff account).
+
+  Leads are "E2E Approvals Contact n" at "E2E Approvals Co", with `ap-lead-n@example.test` emails and no phone numbers.
+- **`ok` lines are fixed strings.** Exact-copy comparisons happen inside the check, and only a failure message prints the values. This matters for two reasons:
+  - `{other super admins}` includes `foundation.sql`'s bootstrap users (`@pulsebay.in`, recorded local-only debt);
+  - `tests/tools/fixtures/run-sh/pass.txt` is captured from a green run and sits under `fixture-hygiene.test.mjs` rule 1, so no `@pulsebay.in` address may reach an `ok` line.
+- **`_refused(sql, msg, hint)`** is defined in `approvals.sql` (tester-owned). It runs the statement and reads `PG_EXCEPTION_HINT` through `get stacked diagnostics`. Then it asserts the exact message and hint (null where AC-2 says "no hint"), and the four row counts before and after. The existing `_fails` can't see hints or messages, so it isn't used for coded refusals.
+- **Fresh code and time.**
+  - `_as(email, 'fresh' | 'aal2' | 'aal1')` from `foundation.sql` controls `mfa_fresh`: 'aal2' is 30 minutes old, so stale.
+  - Dates use the real `today_ist()`. Time-based states are built by inserting dated rows as the table owner (`requested_at`, `decided_at`, `leads.created_at`, `lead_activities.at`). The check constraints still police those rows, as the architect noted.
+  - No test depends on the weekday it runs on: the d3 and d4 days are computed, and fixed-date cases use `working_days_between` directly.
+- **Race, `tests/approvals-race.sh`.** It runs three `psql` sessions on `cctest` with the same `PGHOST`/`PGPORT` as `run.sh`, printing `## tests/approvals-race.sh` when `TESTS_FILE_MARKERS=1`, and `ok  …` / `ERROR:  FAIL …` lines in db-junit's format. The steps:
+  1. Session C takes `pg_advisory_lock(4204)`.
+  2. Session A (Super A, fresh) runs `begin; select decide_approval(r, 'approved', 'E2E race A'); select pg_advisory_lock(4204); commit;`. It now holds the row lock and waits on C.
+  3. Session B (Super B, fresh) runs `select decide_approval(r, 'rejected', 'E2E race B')`. It blocks on A's row lock.
+  4. C polls `pg_locks`/`pg_stat_activity` until B's backend shows `wait_event_type = 'Lock'` on a `transactionid` or `tuple` lock. The poll is bounded at 10 s and fails with "session B never waited on the row lock". It waits on state, like `expect.poll`; no fixed sleep decides the outcome.
+  5. C releases the advisory lock. A commits.
+  6. B's stderr holds the exact "E2E Approvals Super A already approved this request at {time}: "E2E race A". Nothing was changed." plus `HINT:  approval_already_decided`.
+  7. Checks: one decision, `approved` by A; B's error as above; B's session ended cleanly.
+
+  Sessions A and B run as background jobs with `wait`. A trap kills them on any exit, so a failed step can't hang CI.
+- **Why the e2e "already decided" isn't a race.** Two Playwright pages can't make two HTTP requests reach the row lock in the same instant, deterministically. So the e2e step proves the screen path (stale sheet → server refusal → S-DEC-ALREADY-DECIDED), and the race script proves "exactly one decision" with real concurrent sessions.
+
+### Detail: e2e journeys (`web/e2e/specs/approvals.spec.ts`, `approvals-access.spec.ts`)
+Each `describe` creates its own run-tagged lead (`runCompany()` naming), owned by the staff fixture, and flags it with four `no_answer` calls through `rpcAs(staffToken, …)`.
+- **Journey (AC-17, AC-5, AC-3), at desktop and phone sizes:**
+  1. The staff user asks.
+  2. The super admin rejects on `/approvals` (clock +11 minutes → "Confirm it's you" → TOTP).
+  3. The staff user sees the reason on the lead page.
+  4. The staff user asks again.
+  5. The super admin approves.
+  6. The flag clears on the lead page, and Home's "Close or extend" drops by 1.
+
+  These are `test.describe.serial` steps sharing the lead, so one failure stops the rest.
+- **Withdraw (AC-9):** the staff user asks, then withdraws from the banner.
+- **Already decided (AC-8 screen):** two pages, as described in the AC-8 row.
+  - Both pages share the super's saved sign-in, and page A must also pass "Confirm it's you".
+  - The two TOTP entries use different 30-second windows (the TOTP window helper), because [Uncertain] GoTrue may refuse a code that was already used.
+- **Own request (AC-6 screen, AC-18):** the super admin asks on their own flagged lead. `/approvals` shows S-Q-OWN, and the nav count is unchanged. The super admin then withdraws it from the queue card.
+- **Access (`approvals-access.spec.ts`):**
+  - staff on `/approvals` see the refusal and have no nav item;
+  - `rpc/decide_approval` with the staff token is refused with "Only a super admin can approve or reject requests.";
+  - the landlord is refused on `/approvals` and `/leads/{id}`, gets 0 rows (HTTP 200) from the three relations, and is refused by the ask RPC.
+- **Clean-up:** every `describe`'s `afterAll` closes its lead as lost with the staff token. That closes any waiting request as "no longer needed", so dev's queue doesn't fill with E2E requests.
+  - There is no sweep of earlier runs' leftovers. Writing a note on another run's lead would break the run-scope teardown ("lead_activities on a run-tagged lead" means this run).
+  - So a crashed run can leave a waiting request on dev. Tests tolerate that: cards are found by this run's lead ref, and counts are asserted as deltas or against a REST count, never as absolute numbers.
+- **Expected copy built by the test:**
+  - Database-built dates use Postgres' month abbreviations ("Sep"), through a helper in `helpers/approvals.ts`. Screen-built dates use the app's `fmtDate`. This keeps a September nightly from failing on the "Sep"/"Sept" difference (copy alignment item 4).
+  - `{deciders}` comes from a service-client read of active super admins (`staff_users` is granted to `service_role` since 00b).
+- **Run scope:** no change to `run-scope.teardown.ts`. Every request writes a `lead_activities` note on this run's run-tagged lead, which the teardown already checks (T6).
+- **Smoke (prod-safe):** one new test appended to `smoke.spec.ts`: "3b. no console errors or page errors on /approvals". Signed out, it renders the sign-in form, and the write listener records no Supabase write. No existing smoke test is changed.
+
+### Joins the regression suite / smoke-safe
+- **Regression (every PR, and nightly on dev where the level runs there):**
+  - every new DB check and the race script, in PR CI only (SQL never runs against a hosted project);
+  - every unit case;
+  - every e2e spec above, in PR CI on the local stack and nightly on dev, where they write made-up, run-tagged rows that are never purged (decision 2026-12-02);
+  - the smoke test.
+- **Prod-smoke-safe:** only the new `smoke.spec.ts` test (read-only, signed out, with the write listener). None of the approvals e2e tests is prod-safe: each writes leads, activities and approval requests.
+
+### Characterization before touching untested code (committed green, before the builder's step)
+1. **`rpc()` (`web/src/shared/supabase.test.ts`, new file).** Today:
+   - it returns `data` on success;
+   - it throws an `Error` whose `message` is `friendly(error.message)`, so "JWT expired" → "Your session expired. Please sign in again.", "permission denied for table x" → "You don't have access to do that.", "Failed to fetch" → "No connection. Check your internet and try again.", and any other message passes through unchanged.
+
+   These stay green after FR-2. AC-19's cases are then added red.
+2. **Shared `Sheet` (`web/src/shared/ui.test.tsx`, new `describe("Sheet (characterization)")` ×2 modes).** It's `role="dialog"` with `aria-modal` and `aria-label` = the title. The title is an `h2`. The "Close" button calls `onClose`. A backdrop click calls `onClose`. Escape calls `onClose`. The footer renders only when given. `open={false}` renders nothing.
+   - The existing scroll-lock and Field cases are untouched.
+   - Today's lack of focus handling is deliberately **not** locked in, because P-1 changes it. The P-1 focus cases (AC-U3) are added red in a separate commit.
+3. **LeadDetail banner (`web/e2e/specs/leads-flag.spec.ts`, new).** A run-tagged lead with four `no_answer` calls shows the "Close or extend" heading, then "4 attempts without a reply." as the start of the banner text. A lead with a reply shows no banner. "Lost" closes a flagged lead with a reason and no approval step.
+   - It doesn't assert the sentence "Super-admin extensions arrive with the approvals queue."
+   - **No existing test asserts that sentence.** The only occurrence in the repo is `web/src/staff/leads/LeadDetail.tsx:68`. So no existing test changes because of the banner.
+4. **Home (same new spec, staff fixture).**
+   - The "Your leads" tiles keep their four labels in order ("Overdue follow-ups", "Due today", "Close or extend", "My open leads"), and "Close or extend" counts the flagged lead.
+   - "Coming in the next releases" keeps its five cards.
+   - **A constraint for the builder:** `hosted/speed.spec.ts` (unedited) treats Home as ready when exactly one `<p>` has each of the texts "Overdue follow-ups", "Due today" and "Close or extend", each with a numeric previous sibling. The new Approvals and My requests cards must not add another `<p>` with exactly those texts. The Approvals tile "Overdue" is a different text, so it is fine.
+5. **Nav.** The existing `landlord.spec.ts` ("the nav is Home only") and `team.spec.ts` step 5b (staff: Leads shown, Team absent) already lock the landlord and staff navigation. They stay unedited and must stay green.
+   - New, in `leads-flag.spec.ts`: the staff nav is exactly ["Home", "Leads", "Enquiries", "Settings"]. It stays green after 04, because staff get no Approvals item.
+   - The super admin's nav changes, so it isn't characterized. Its new shape (Approvals after Enquiries, before Settings) is a red check in `Layout.test.tsx`.
+
+### Changes to existing tests (for Sankar's approval: they touch existing tests)
+| # | File | Change | Why it is needed | Why it is equally strict |
+|---|---|---|---|---|
+| E1 | `tests/rls.sql` §1 "the policy set" | Add `('approval_requests', 's')` to the `t(rel, grp)` list. Change `n = 38` to `n = 40`. The message becomes "public holds exactly the 40 policies of 00b FR-11 and 04 FR-1 (name, table, command, kind, roles; no WITH CHECK)" | FR-1 adds exactly two policies (`require_aal2` restrictive and `staff_read` permissive select, both `{authenticated}`). The architect's proof shows this is the only existing check that fails | It is still exact set equality on name, table, command, kind and roles, with no WITH CHECK. The two added expected lines are the two FR-1 policies, and nothing is widened. Any other extra or missing policy still fails and is named. The rest of `rls.sql` (the matrix, §2, §3) is unedited |
+| E2 | `tests/db-junit.mjs` `MIN_CHECKS` | 362 → the real `ok` count of the first green CI run after FR-1 (about 500) | The floor must cover the new checks, so a lost file can't pass quietly | The floor only goes up (the file's own rule). The parsing and failure logic are unchanged |
+| E3 | `tests/tools/db-junit.test.mjs` | Its `MIN_CHECKS` constant to the same value; the literal "361" in the `short.txt` suite title and assertion (lines 401, 412) to the new floor − 1 | It mirrors E2 | Same assertions on the same captures; only the numbers move with the floor |
+| E4 | `tests/tools/fixtures/run-sh/pass.txt`, `short.txt` | Re-capture `pass.txt` from that real green run's log. `short.txt` = `pass.txt` with exactly one `ok` line removed (floor − 1) | The captures must match the new floor. This is the same procedure 00b used (approved at its Stage 2 gate) | They are real output, not hand-edited. `fixture-hygiene.test.mjs` still scans them, and that is why approvals `ok` lines carry no addresses |
+| E5 | `tests/run.sh` | Add `tests/approvals.sql` after `tests/rls.sql` in the file list, and call `tests/approvals-race.sh` after it, before the manifest and the migration re-run | It runs the new checks | It is additive: no existing step is removed, reordered or relaxed, and the migration re-run stays last |
+| E6 | `web/e2e/smoke/smoke.spec.ts` | Append test "3b" (`/approvals` signed out) | It is the read-only check for the new route | It is additive. Tests 1–4 and the write listener are untouched |
+
+Not changed, with the reason:
+- `tests/leads.sql`, `tests/grants.sql`, `tests/foundation.sql` and `tests/settings.sql` (proved green unedited, AC-16, T6);
+- `tests/parity/manifest.sql` and `web/e2e/helpers/parity.ts` (the reference is built from the migrations);
+- `web/src/staff/leads/data.test.ts` (`LEADS_COLUMNS` is unchanged);
+- `landlord.spec.ts`, `team.spec.ts` and `leads.spec.ts` (none asserts the banner sentence or the super admin's nav list);
+- `hosted/speed.spec.ts` (see the Home constraint above);
+- `playwright.config.ts` and `playwright-projects.test.mjs` (no new project);
+- `fixtures/users.ts`, `reset.ts` and `run-scope.teardown.ts`.
+
+### Fixtures
+- **Made-up only.** Names start with "E2E Approvals" (DB) or use the existing E2E fixtures (e2e). Emails are `@example.test` only. Leads carry no phone numbers in the DB checks, and the run-tagged mobiles in e2e use `runMobile()`. Reasons are plain made-up sentences.
+- **No regulated data.** There is no Aadhaar, PAN, GSTIN, CIN, bank detail or real name anywhere. Price terms use made-up service and location names ("E2E Hot Desk at E2E Centre") and round paise amounts.
+- **Two super admins.** These are DB personas only (Super A and Super B), for AC-6, AC-8 and the race.
+  - The e2e suite keeps the one super fixture. A second one would mean another bootstrap-list entry on dev, another TOTP enrolment, and changes to `users.ts`, `reset.ts` and the protected-row checks. Nothing in 04 needs that: S-Q-OWN uses the super admin's own request, and "already decided" uses two pages of one sign-in. The server-side self refusal between two different super admins is proved in the DB.
+- **Working days and holidays.**
+  - DB: one made-up holiday, "E2E Approvals Holiday" on 2026-12-16, used in a fixed-date `working_days_between` case. A precondition check confirms no other holiday falls in 14–18 Dec 2026. For overdue relative to today, the d3/d4 days are computed, and the holiday shift is shown by inserting a made-up holiday between d4 and today, inside the §13 rollback.
+  - e2e moves only the page clock (+11 minutes for the fresh code). It never sets dates or holidays. On-screen overdue is covered by unit tests rendering `overdue: true` rows, and the date-picker min and max use `vi.setSystemTime`.
+- **Service key.** It is used only in Node, for the `{deciders}` read and the existing guard and reset. The approval objects themselves get no `service_role` grant (T6), so the tests never read them with the service client.
+
+### If a gate answer differs (Q1–Q7)
+- Q1 → the AC-4 "ending today − 1 is flagged" case.
+- Q2 → the AC-13 d3/d4 boundaries.
+- Q3 → S-Q-NOT-FLAGGED and "approve after a reply".
+- Q4 → `date_passed` and S-Q-DATE-PASSED.
+- Q5 → the `useMyRequests` and "My requests" cases.
+- Q6 → the landlord `/leads/{id}` step.
+- Q7 → the AC-6 cases.
+
+Each would be rewritten before Stage 3b, not after.
+
+### Open points for the plan (tester)
+- [Likely] **Component tests need a seam for `useMe()` and `useFresh()`.** `AuthCtx` isn't exported today. The plan should give the builder a small export (for example a `MeProvider` used by `AuthProvider`, or exporting the context) in the first UI step. Otherwise the page and Home tests have to fake the whole auth flow.
+- [Likely] **AC-U3 "Escape closes it, except while saving"** needs a `Sheet` prop (for example `busy` or `dismissible`). P-1's step must name it, so the red focus tests can use it.
+- [Uncertain] **Order of `{deciders}` in screen copy.** The database sorts by name (`other_super_admins`). FR-2's `usePeople()` order isn't specified. The tests assume the screens sort the same way.
+- [Uncertain] **`useMyRequests`: one query or two.** The unit tests assert the returned order and the 5-row cap, not the request shape.
+- [Certain] **S-CE-MISSING can't happen in 04** (copy alignment item 2). It gets a unit case only if the planner keeps it as a defensive display.
+- **Step order for the planner:**
+  1. Characterization (green).
+  2. DB red (`approvals.sql`, race, E1, E5) before FR-1.
+  3. E2–E4 after FR-1 is green.
+  4. `rpc()` AC-19 red before FR-2.
+  5. Sheet P-1 red before the `ui.tsx` change.
+  6. Unit red before each screen step.
+  7. e2e red before the last UI step.
 
 ## Proposed architecture changes
 No rule changes. The orchestrator applies these on `main` after the merge, with Sankar's OK:
