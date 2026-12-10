@@ -202,7 +202,7 @@ Security, RLS, grants and a migration: the separate red check stays.
     - **`deciders()` (D5):** active super admins (`role === "super_admin" && status === "active"`) other than `excludeId`, each `full_name || email`, sorted with `a.localeCompare(b, "en")` (the same name order as the database's `other_super_admins()`), joined with `" or "`; when the list is empty, `"the other super admin"` (the database's fallback).
   - Out of scope: any screen, `LEADS_COLUMNS`, `useLeads`, `useLead`, `must()`, `useAction` itself.
   - Tests first: 3a's red files turn green; the characterization stays green — seen by `npm test`.
-- [ ] **3c · verifier · green check.** Local loop including `test:db` (now with the raised floor: `test:db` passes and `test:hooks` passes on the new captures) and local e2e for `leads-flag.spec.ts`. Read the step-2 push's PR `db` job: its passed count equals `MIN_CHECKS`; if it differs, the tester re-captures from the CI log (equally strict) before step 4. Scope checks.
+- [x] **3c · verifier · green check.** Local loop including `test:db` (now with the raised floor: `test:db` passes and `test:hooks` passes on the new captures) and local e2e for `leads-flag.spec.ts`. Read the step-2 push's PR `db` job: its passed count equals `MIN_CHECKS`; if it differs, the tester re-captures from the CI log (equally strict) before step 4. Scope checks.
   - Tests first: none new.
 
 ### Step 4 · Screens, part 1: the lead page (AC-1/5/9 screens, AC-22 unit, AC-23, AC-U1/U2/U5/U8 there) · build days 5–7
@@ -660,3 +660,19 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] No test path edited; nothing pushed; checkbox 3b left for the orchestrator. [Likely] `useWaitingForMe` calls `must()` on each head count for errors and reads `count` (data is null for head requests). [Uncertain] `commercialEffect()`'s Overall line says "less" when the lines net to exactly zero (FR-3 doesn't define that case; DB refuses all-at-tariff lines, so it can't occur with a real request).
 - Next: verifier — 3c green check.
+
+#### verifier · step 3 green check (3c) · 2026-12-10
+- Read: plan.md (step 3, D4–D6, D13, D14, "Must not change", "Sankar OKs", the 3a and 3b handoffs); spec.md FR-3; migration 9 `check_approval_terms`; commits cc38d2b, 843fa00, e0695c9, 8b54b3b, 69858f0; PR #16 run 48579419563 (head 2538ea2), db job 149268881372.
+- Produced: nothing (read-only). At 04d3a36: lint 0; typecheck 0; `npm test` 122 passed; `test:hooks` 424 (new captures); build 0; `test:smoke` 6. `test:db` on fresh postgres:16: **551 passed**, migrations-twice line, `ok`/`##` lines byte-identical to `pass.txt`. Local e2e (`db reset --local`, migrations 1–9): **330 passed**, none flaky/retried/skipped; `leads-flag.spec.ts` 7/7; non-vacuity shown. Red reasons reproduced at e0695c9; characterization green at 843fa00 and HEAD. **D13:** CI db "551 passed" = `MIN_CHECKS`, CI lines byte-identical to `pass.txt`. Scope clean.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] The race script's third check takes about 60 s (CI 59.46 s, local the same): session C's psql inherits fd 3 (its own FIFO, read-write), never sees EOF, and ends only at `timeout 60` (exit 124, ignored). "Every session ended" leans on the timeout. Not on AC-25's critical path.
+  - [Certain] The database accepts price lines that net to zero (one line below tariff is enough; no net check), and spec FR-3's `{less | more}` doesn't define Σ = 0, so `commercialEffect()` prints "₹0 less … (0%)". No 04 screen can show it (price requests start in 05). The database also doesn't enforce FR-3's "every line shares a period".
+  - [Likely] Step 3's code first runs in CI at the next push.
+- Next: orchestrator.
+
+#### orchestrator · step 3 done · 2026-12-10
+- Ticked 3a–3c.
+- **Race script (technical, pre-approved):** the tester fixes the fd-3 inheritance in `tests/approvals-race.sh` as a separate `test:` commit with step 4a, at least as strict (the "every session ended" check must fail if a session needs the timeout). Recorded under the standing technical pre-approval, so no Sankar gate.
+- **Zero-net "Overall" copy (functional, Sankar's):** raised with Sankar. It doesn't block 04 (no 04 screen shows price requests). The copy and the one-period rule go to the designer and architect before 05; logged here and to carry into 05's intent.
+- Next: tester — race-script fix, then 4a.
