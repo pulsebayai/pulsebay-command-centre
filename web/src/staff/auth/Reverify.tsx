@@ -50,7 +50,7 @@ export function ReverifyProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={ensureFresh}>
       {children}
-      <Sheet open={open} onClose={close} title="Confirm it's you">
+      <Sheet open={open} onClose={close} title="Confirm it's you" busy={busy}>
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-ink-3">This change needs a fresh code from your authenticator app.</p>
           <Field label="6-digit code">
