@@ -83,3 +83,45 @@ describe("rpc() (characterization)", () => {
     expect({ isError: e instanceof Error, message: e.message }).toEqual({ isError: true, message: "Pick a date between tomorrow and 9 Jan 2027." });
   });
 });
+
+// AC-19 (spec 04 FR-2; plan step 3a): red until 3b. rpc() throws an RpcError (an Error) whose message
+// is the database text unchanged and whose hint is the refusal code from the PostgREST error. The
+// refusals are raised with errcode 42501 (HTTP 403) and the code in the hint. Names, dates and
+// reasons in the texts are made up.
+const CODED: [hint: string, message: string][] = [
+  ["lead_closed", "This lead was closed, so it can't be extended."],
+  ["approval_waiting_exists", "E2E Approvals Staff already asked for more time on this lead. Withdraw that request first if it needs changing."],
+  ["lead_not_flagged", "This lead isn't flagged any more, so it doesn't need more time."],
+  ["date_out_of_range", "Pick a date between tomorrow and 9 Jan 2027."],
+  ["approval_self", "You can't decide your own request. E2E Approvals Super B decides it."],
+  ["code_not_fresh", "Enter your authenticator code again to continue."],
+  ["date_passed", "The date asked for (9 Dec 2026) has passed, so approving it would change nothing. Reject it with a reason; E2E Approvals Staff can ask again."],
+  ["approval_already_decided", "E2E Approvals Super B already approved this request at 10 Dec 2026, 2:30 pm: \"Worth one more month.\". Nothing was changed."],
+  ["approval_already_closed", "This request was withdrawn by E2E Approvals Staff at 10 Dec 2026, 2:30 pm. Nothing was changed."],
+];
+
+describe("rpc() refusal codes reach the screen (AC-19)", () => {
+  it.each(CODED)("hint %s: an RpcError with the code as hint and the database text as message", async (hint, message) => {
+    fakeRpc({ status: 403, body: pgError(message, "42501", hint) });
+    const e = await rejection(mod.rpc("e2e_fn", { p_reason: "E2E reason" }));
+    expect(e.hint).toBe(hint);
+    const { RpcError } = mod as unknown as { RpcError?: new (...a: unknown[]) => Error };
+    expect({
+      isError: e instanceof Error,
+      isRpcError: typeof RpcError === "function" && e instanceof RpcError,
+      message: e.message,
+      hint: e.hint,
+    }).toEqual({ isError: true, isRpcError: true, message, hint });
+  });
+
+  it("no hint: still an RpcError, with hint undefined", async () => {
+    fakeRpc({ status: 400, body: pgError("Add a reason of at least 10 characters to send.", "P0001", null) });
+    const e = await rejection(mod.rpc("e2e_fn"));
+    const { RpcError } = mod as unknown as { RpcError?: new (...a: unknown[]) => Error };
+    expect({
+      isRpcError: typeof RpcError === "function" && e instanceof RpcError,
+      message: e.message,
+      hasHint: "hint" in e && e.hint !== undefined,
+    }).toEqual({ isRpcError: true, message: "Add a reason of at least 10 characters to send.", hasHint: false });
+  });
+});

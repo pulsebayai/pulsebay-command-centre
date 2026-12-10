@@ -3,7 +3,7 @@
 // code is being checked, and after a good code focus is left on <body>.
 // The authenticator calls are mocked; the code check is held open so the "checking" state can be
 // tested. The access token is a made-up unsigned JWT whose only claim is the authenticator time.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -93,5 +93,47 @@ describe("Confirm it's you while the code is being checked (busy)", () => {
     await act(async () => { finishCheck({ error: null }); });
     await screen.findByText("Result: fresh");
     expect({ open: confirmOpen(), focusOnAsker: document.activeElement === approve }).toEqual({ open: false, focusOnAsker: true });
+  });
+});
+
+// Plan step 3a (moved from 1a), decision D14: ensureFresh({ force: true }) always opens "Confirm it's
+// you", even when the client thinks the code is recent (useDecide's retry after the database answers
+// code_not_fresh). Red until 3b: ensureFresh takes no options, so it resolves without asking, and
+// typecheck fails with "Expected 0 arguments".
+function ForceAsker() {
+  const ensureFresh = useFresh();
+  const [result, setResult] = useState("not asked");
+  const settle = (p: Promise<void>) => p.then(() => setResult("fresh"), (e: Error) => setResult(e.message));
+  return (
+    <>
+      <button type="button" onClick={() => { setResult("asking"); settle(ensureFresh()); }}>Check</button>
+      <button type="button" onClick={() => { setResult("asking"); settle(ensureFresh({ force: true })); }}>Approve again</button>
+      <p>Result: {result}</p>
+    </>
+  );
+}
+
+describe("ensureFresh({ force: true }) (D14)", () => {
+  it("force prompts even when the code is recent", async () => {
+    auth.getSession.mockResolvedValue({ data: { session: { access_token: tokenWithCodeAge(60) } } });
+    render(<ReverifyProvider><ForceAsker /></ReverifyProvider>);
+
+    // Precondition: without force, a code entered 1 minute ago is fresh enough, so nothing is asked.
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await screen.findByText("Result: fresh");
+    expect(confirmOpen()).toBe(false);
+
+    // With force, "Confirm it's you" opens and the promise waits for the code.
+    fireEvent.click(screen.getByRole("button", { name: "Approve again" }));
+    await waitFor(() => expect(confirmOpen() || screen.queryByText("Result: fresh") !== null).toBe(true));
+    expect({ open: confirmOpen(), result: screen.getByText(/^Result: /).textContent }).toEqual({ open: true, result: "Result: asking" });
+
+    // A good code resolves it.
+    const sheet = screen.getByRole("dialog", { name: "Confirm it's you" });
+    fireEvent.change(within(sheet).getByLabelText("6-digit code"), { target: { value: "123456" } });
+    await act(async () => { fireEvent.click(within(sheet).getByRole("button", { name: "Confirm" })); });
+    await act(async () => { finishCheck({ error: null }); });
+    await screen.findByText("Result: fresh");
+    expect(confirmOpen()).toBe(false);
   });
 });
