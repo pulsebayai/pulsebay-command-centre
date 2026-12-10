@@ -1,7 +1,385 @@
 # Plan: Approvals queue (04)
-Spec: ./spec.md (draft, Stage 2 merged 2026-12-10) · Intent: ./intent.md · Status: stub (Stage 1; the plan is written at Stage 3a)
+Spec: ./spec.md (approved 2026-12-10, c9bec27) · Intent: ./intent.md (approved 2026-12-10) · Status: draft (Stage 3a) · Schema lock: 04 (exactly one migration, `20261210000009_approval_requests.sql`) · Architecture lock: none
 
-This file holds only the session log until Stage 3a.
+**How to read this plan.** Steps 1–7 run on `feat/04-approvals-queue`. Step 8 runs after the merge and is not builder work. Every copy string, state ID and SQL text comes from spec.md; this plan says where each piece goes, not what it says. When a step says "the spec's copy", the builder copies the quoted text from the named spec section exactly.
+
+## Files that change
+| Path | New/mod | Why | Owner | Step |
+|---|---|---|---|---|
+| `supabase/migrations/20261210000009_approval_requests.sql` | new | FR-1, byte for byte from the spec block | builder | 2 |
+| `web/src/shared/ui.tsx` | mod (`Sheet` only) | FR-5: stack-aware Escape, focus in, Tab trap, focus return, `busy`, `returnFocus` | builder | 1 |
+| `web/src/staff/auth/Reverify.tsx` | mod | pass `busy` to its `Sheet` (step 1); export the fresh-code context as `FreshCtx` (step 3) | builder | 1, 3 |
+| `web/src/shared/supabase.ts` | mod | FR-2: `RpcError` with `hint`; `rpc()` throws it | builder | 3 |
+| `web/src/staff/auth/AuthContext.tsx` | mod | export `AuthCtx` and its value type `AuthValue` (test seam, decision D4) | builder | 3 |
+| `web/src/staff/leads/data.ts` | mod (additions only) | `LeadExtension` type and `useLeadExtension(id)`; `Lead`, `LEADS_COLUMNS`, `LeadRow` unchanged | builder | 3 |
+| `web/src/staff/approvals/data.ts` | new | FR-2 types, read hooks, action hooks, `deciders()` | builder | 3 |
+| `web/src/staff/approvals/effect.ts` | new | FR-3 `commercialEffect()` and the terms types | builder | 3 |
+| `web/src/staff/approvals/status.tsx` | new | status and overdue badges (word + icon), type labels, working-day and date text helpers | builder | 4 |
+| `web/src/staff/approvals/WithdrawSheet.tsx` | new | A4 "Withdraw request" sheet, shared by the lead page and the queue | builder | 4 |
+| `web/src/staff/leads/LeadFlag.tsx` | new | A1 banner states, A2 extended strip, A3 "Ask for more time" sheet | builder | 4 |
+| `web/src/staff/leads/Extensions.tsx` | new | §3 "Extensions" card | builder | 4 |
+| `web/src/staff/leads/LeadDetail.tsx` | mod | use `LeadFlag` and `Extensions`; Won/Lost sheet line; `REFRESH` gains `"approvals"`, `"lead_extension_state"`; export `WonSheet` and `LostSheet` | builder | 4 |
+| `web/src/staff/approvals/CommercialEffect.tsx` | new | C4 block (AC-21) | builder | 5 |
+| `web/src/staff/approvals/ApprovalsPage.tsx` | new (default export) | `/approvals`: C1–C3, every S-Q and S-DEC state | builder | 5 |
+| `web/src/staff/pages/Home.tsx` | mod | H1 "Approvals" card (super admins), H2 "My requests" card | builder | 5 |
+| `web/src/staff/Layout.tsx` | mod | §6 nav item and count pill (super admins) | builder | 5 |
+| `web/src/main.tsx` | mod | lazy `approvals` route | builder | 5 |
+| `web/src/shared/ui.test.tsx` | mod (new `describe` blocks only) | FR-5 characterization, then FR-5 behaviour | tester | 1 |
+| `web/src/staff/auth/Reverify.test.tsx` | new | `busy` on "Confirm it's you" | tester | 1 |
+| `web/e2e/specs/sheets.spec.ts` | new | FR-5 on the existing sheets in a real browser | tester | 1 |
+| `tests/approvals.sql`, `tests/approvals-race.sh` | new | AC-1 to AC-14, AC-16 plan check, AC-22; the two-session race | tester | 2 |
+| `tests/rls.sql` | mod (E1 only) | policy set 38 → 40, equally strict | tester | 2 |
+| `tests/run.sh` | mod (E5 only) | run `approvals.sql` after `rls.sql`, then the race script, before the manifest | tester | 2 |
+| `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/{pass,short}.txt` | mod (E2–E4) | floor to the real count; re-captured fixtures | tester | 3 |
+| `CLAUDE.md`, `.claude/agents/sdlc-verifier.md` | mod | the `test:db` floor text "≥ 362" → the new floor (docs follow the change, as in 00b 6g) | orchestrator | 3 |
+| `web/src/shared/supabase.test.ts` | new | `rpc()` characterization, then AC-19 | tester | 3 |
+| `web/e2e/specs/leads-flag.spec.ts` | new | characterization: banner, Home tiles, staff nav, landlord on a lead URL | tester | 3 |
+| `web/src/staff/approvals/{effect.test.ts,data.test.ts}` | new | AC-15, AC-18 hooks, query shapes | tester | 3 |
+| `web/src/fixtures/**` (for example `postgrest.ts`, `signed-in.tsx`) | new, optional | shared unit-test helpers (fake PostgREST, signed-in wrapper). Under `**/fixtures/**`, so tester-owned and scanned by `fixture-hygiene.test.mjs` | tester | 3–5 |
+| `web/src/staff/approvals/status.test.tsx`, `web/src/staff/leads/{LeadFlag,Extensions}.test.tsx` | new | AC-U2, AC-22 unit, AC-23, AC-U1/U5/U8 on the lead page | tester | 4 |
+| `web/src/staff/approvals/{CommercialEffect.test.tsx,ApprovalsPage.test.tsx}`, `web/src/staff/pages/Home.test.tsx`, `web/src/staff/Layout.test.tsx` | new | AC-6/7 screen, AC-18, AC-20, AC-21, AC-24, AC-U1–U8, AC-U10 | tester | 5 |
+| `web/e2e/specs/{approvals,approvals-access}.spec.ts`, `web/e2e/helpers/approvals.ts` | new | AC-17 journeys, AC-6/8/9/12/18/24 screens, AC-U3/U4/U9/U10 | tester | 6 |
+| `web/e2e/smoke/smoke.spec.ts` | mod (E6: one test appended) | "3b. no console errors or page errors on /approvals" | tester | 6 |
+| `sdlc/features/04-approvals-queue/plan.md` | mod | ticks, deviations, session log | orchestrator (and each role's own handoff) | all |
+
+**Must not change all feature long** (verifier, every green check):
+```bash
+cd ~/projects/pulsebay-command-centre
+git diff --name-only main...HEAD -- tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/shim.sql tests/parity tests/hooks \
+  web/e2e/specs/team.spec.ts web/e2e/specs/prices.spec.ts web/e2e/specs/leads.spec.ts web/e2e/specs/landlord.spec.ts \
+  web/e2e/specs/session.spec.ts web/e2e/specs/sign-in.spec.ts web/e2e/playwright.config.ts web/e2e/fixtures web/e2e/hosted \
+  web/e2e/helpers/parity.ts web/src/staff/leads/data.test.ts web/package.json web/package-lock.json \
+  .github supabase/config.toml supabase/seed.sql supabase/functions .claude/hooks tests/tools/playwright-projects.test.mjs
+# prints nothing
+git diff --name-only main...HEAD -- supabase/migrations
+# prints only supabase/migrations/20261210000009_approval_requests.sql (from step 2)
+git diff main...HEAD -- web/src/shared/ui.test.tsx web/src/staff/leads/data.ts | grep -E '^-[^-]'
+# prints nothing (additions only: existing ui.test.tsx cases and LEADS_COLUMNS untouched)
+git diff --name-only main...HEAD -- web/src | grep -vE '\.test\.tsx?$|/fixtures/'
+# prints only the builder files in the table above, each from its own step onwards
+```
+No new npm dependency (no axe-core). Nothing in `web/package.json` changes.
+
+## Migrations
+Exactly one, under 04's schema lock:
+- **`supabase/migrations/20261210000009_approval_requests.sql`**: the spec's FR-1 block, byte for byte, whatever the build date. One transaction, safe to run twice. It adds `approval_requests` (guard, no-truncate and audit triggers; RLS `require_aal2` and `staff_read`), `approval_ref_seq`, the views `approval_overview` and `lead_extension_state`, re-expresses two columns of `lead_overview` (same 43 columns), adds the trigger `leads_close_waiting_approvals`, the four browser functions and the internal helpers. No `service_role` grant (T6).
+- Copy it with a tool, never by retyping. The verifier's byte check:
+  ```bash
+  diff <(awk '/^### FR-1 /{f=1} f&&/^```sql$/{g=1;next} g&&/^```$/{exit} g' sdlc/features/04-approvals-queue/spec.md) \
+       supabase/migrations/20261210000009_approval_requests.sql      # prints nothing
+  ```
+- **Owner action (after merge, step 8a):** `supabase db push --remote` on dev only. From that push on, the file can never be edited; any fix is a new migration (Risks R2).
+- Staging and prod get it when they exist (00c, then the R1a release).
+
+## Steps
+**How every step runs** (Sankar's process speed-ups, 2026-12-09):
+- One tester pass, one builder pass, one verifier pass per step. The tester commits `test:` with the red evidence in the commit body (each new test, its failure line, and the count). The builder commits `build:`. The orchestrator ticks the boxes and commits the log as `chore(sdlc):`.
+- **Red check.** Steps 1, 3, 4 and 5 are UI or app-code steps: the tester's red evidence is enough, and the verifier confirms it at the green check (the listed tests exist, they now pass, and the commit body named a red reason for each). **Step 2 (migration, RLS, grants, security-definer functions, fresh-code rule) keeps a separate verifier red check before the builder starts.**
+- **Characterization before change.** Where a step changes untested code, the tester first commits characterization tests that are green on today's code, with a non-vacuity proof (the verifier mutates the code in a scratch worktree and sees the case fail). Then the red tests.
+- **Local loop (every verifier pass):**
+  ```bash
+  cd ~/projects/pulsebay-command-centre/web
+  npm run lint && npm run typecheck && npm test && npm run test:hooks && npm run build && npm run test:smoke
+  # DB: Postgres 16 in Docker (the host psql 18 is only the client)
+  docker run -d --rm --name pb-04db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 postgres:16
+  PGHOST=127.0.0.1 PGPORT=5433 npm run test:db      # ends with "ok  every migration ran a second time without error"
+  docker stop pb-04db
+  ```
+  **Local e2e** (steps that touch UI or e2e): the scratch-worktree method that worked on 2026-12-09 (316 passed): `git worktree add --detach <scratch>/e2e-wt HEAD`, then in it `supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta`, build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` from `supabase status -o json`, run `npm run test:e2e` with `E2E_TARGET=local` and `E2E_SUPABASE_URL`/`E2E_SUPABASE_ANON_KEY`/`E2E_SUPABASE_SERVICE_ROLE_KEY`, then `supabase stop` and remove the worktree. Never touch `supabase/.temp` in the main checkout.
+- **GitHub runs.** A full green PR run is required only at **CP1** (before the reviewer, end of step 7) and **CP2** (before merge). The orchestrator also pushes, without waiting, after step 2 and after step 5. Those two runs give early CI signal on the migration and the screens, and they give AC-25 its three code runs. `ci.yml` cancels an in-progress PR run on a new push, so no push is made while a run is still going.
+- **Retries.** At most 3 builder fix attempts per step after a verifier FAIL; the same failure twice stops early. Then `Blocked - needs <planner|architect|designer|tester>: <question + options>`.
+- **Build days** count from the day step 1 starts. Estimate: about 10 build days in total.
+
+### Step 1 · Shared `Sheet` (FR-5, AC-U3) · build days 1–2
+Every sheet in the app gains the new behaviour, so this goes first and alone.
+
+- [ ] **1a · tester · `test:` (two commits).**
+  1. **Characterization (green today).** In `web/src/shared/ui.test.tsx`, append `describe("Sheet (characterization)")` ×2 modes (plain, StrictMode) with the Test strategy's seven cases (dialog role, `aria-modal`, `aria-label` = title; title is an `h2`; "Close" calls `onClose`; backdrop click calls `onClose`; Escape with one sheet open calls `onClose` once; footer only when given; `open={false}` renders nothing). The existing four scroll-lock and three Field cases stay byte for byte.
+  2. **New behaviour (red).** Append `describe("Sheet focus and stack (FR-5)")` ×2 modes with the Test strategy's 13 cases, using the decisions below (D1, D2, D3). Write `web/src/staff/auth/Reverify.test.tsx` (mock `supabase.auth.mfa` with `vi.mock`, hold the verify promise open). Write `web/e2e/specs/sheets.spec.ts` with the Test strategy's cases on Team, Prices, Leads and Settings, including Reverify stacked over the invite and price sheets and the 390 × 844 "New lead" heading focus. Nothing is saved; the "Log a contact" lead is run-tagged and closed as lost in `afterAll`.
+  - Tests first: `web/src/shared/ui.test.tsx` (characterization, green; then FR-5 cases red: focus on `body` for 1, 2, 3, 6, 7, 8, 13; both `onClose` called for 4; `onClose` called for 9, 10; type error "Property 'busy' does not exist" for 11, 12), `web/src/staff/auth/Reverify.test.tsx` (red: Escape closes "Confirm it's you" while verifying), `web/e2e/specs/sheets.spec.ts` (red on the local stack: focus not inside the sheet; Escape on the stacked "Confirm it's you" also closes the form) — seen by `cd web && npm test` and local e2e.
+- [ ] **1b · builder · `build:`.** `web/src/shared/ui.tsx`, `Sheet` only. New signature:
+  ```ts
+  export function Sheet({ open, onClose, title, children, footer, busy, returnFocus }: {
+    open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode;
+    busy?: boolean;
+    returnFocus?: React.RefObject<HTMLElement | null> | (() => void);
+  })
+  ```
+  Behaviour, exactly:
+  - **Stack.** A module-level array of open sheets (one token per mounted, open `Sheet`, for example from `useId()`). Push when `open` becomes true; remove that token in the effect's cleanup. StrictMode's double effect must leave the stack balanced.
+  - **Keys.** One `keydown` listener on `document` per open sheet. It acts only when this sheet is the top of the stack at the moment of the event. Escape: if `busy` is true, do nothing; else call the latest `onClose` (keep today's `closeRef` pattern; read `busy` through a ref too). Tab and Shift+Tab: trap focus inside this sheet's panel. Focusable elements are those matching `a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])` inside the panel. Tab on the last one, or from an element not in that list, goes to the first; Shift+Tab on the first, or from an element not in the list, goes to the last; `preventDefault()` in those cases only.
+  - **Focus in (D1).** In the open effect, after pushing: remember `document.activeElement` as the opener. Wide means `window.matchMedia("(min-width: 768px)").matches`; when `window.matchMedia` doesn't exist (jsdom without a stub), treat the screen as wide. On wide screens, focus the first `input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])` in the panel; if none, the first focusable element other than the × button; if none, the heading. On narrow screens, focus the heading. The heading is always `<h2 tabIndex={-1}>` with `focus:outline-none` added to its classes. The sheet's focus move overrides any `autoFocus` inside it (Reverify's code box is the first field anyway).
+  - **Focus return.** In the cleanup: if the opener is still in the document (`isConnected`), focus it; else, if `returnFocus` is a function, call it; else focus `returnFocus.current` when set.
+  - **busy (D2).** While `busy` is true: Escape does nothing, a backdrop click does nothing, and the × button is `disabled`.
+  - **No hiding (D3).** Never set `aria-hidden` or `inert` on a lower sheet or on the page. The trap is a focus trap only. The existing scroll-lock code is unchanged.
+
+  `web/src/staff/auth/Reverify.tsx`: pass `busy={busy}` to its `Sheet`. Nothing else in that file in this step. No other caller changes.
+  - Out of scope: any other UI kit component, any sheet's content, `ErrorNote`, the toast region, React Compiler lint advisories.
+  - Tests first: 1a's red cases turn green; the characterization cases and the existing seven `ui.test.tsx` cases stay green — seen by `npm test` and local e2e.
+- [ ] **1c · verifier · green check.** Local loop (no DB change, so `test:db` may be skipped this step) plus local e2e: `sheets.spec.ts` green, and `team.spec.ts`, `prices.spec.ts`, `leads.spec.ts` **unedited and green** (the evidence that existing callers still work). Non-vacuity of the characterization block in a scratch worktree of 1a's first commit: drop `aria-modal` → a case fails; drop the backdrop `onClick` → a case fails. Scope: builder touched only `ui.tsx` and `Reverify.tsx`; the tester touched only the three test files.
+  - Tests first: none new — green check of 1a.
+
+### Step 2 · Migration and DB checks (FR-1; AC-1 to AC-14, AC-16, AC-22) · build days 2–4
+Security, RLS, grants and a migration: the separate red check stays.
+
+- [ ] **2a · tester · `test:`.** Write `tests/approvals.sql` and `tests/approvals-race.sh` (executable) exactly as the Test strategy's "Detail: DB checks" describes: personas Super A, Super B, Staff, Staff Two, Landlord (location `APRX`), Disabled, Unknown (`@example.test`, "E2E Approvals …"); a local `_refused(sql, msg, hint)` helper; §1–§11, §13 (setting change inside a rollback), §14 and §22 committed; §12, §16 inside `begin … rollback`; fixed-string `ok` lines with no email address in them; the made-up holiday 2026-12-16 with its precondition check. Apply **E1** to `tests/rls.sql` (add `('approval_requests', 's')`, `n = 38` → `n = 40`, the message as in the E1 row) and **E5** to `tests/run.sh` (append `tests/approvals.sql` to the file loop after `tests/rls.sql`; call `tests/approvals-race.sh` right after the loop, before the manifest; the migration re-run stays last). `MIN_CHECKS` is not touched yet.
+  - Tests first: `tests/rls.sql` (E1), `tests/approvals.sql`, `tests/approvals-race.sh`, `tests/run.sh` (E5) — must fail because FR-1 doesn't exist: `tests/run.sh` stops at the E1 check naming the two missing `approval_requests` policies, after every earlier check prints `ok`; `psql -f tests/approvals.sql` on that database fails first with `relation "public.approval_requests" does not exist` or `function public.request_lead_extension(uuid, date, text) does not exist`; `tests/approvals-race.sh` fails with `decide_approval` does not exist (session A). — seen failing by the local Postgres 16 run.
+- [ ] **2b · verifier · red check.** On a fresh Postgres 16 container, confirm the three red reasons above, and that `tests/foundation.sql`, `settings.sql`, `leads.sql`, `grants.sql` and `rls.sql` up to E1 all print `ok`. A failure for any other reason (syntax, a helper name, a persona clash) goes back to the tester. Confirm the race script's trap leaves no `psql` process behind.
+  - Tests first: as 2a.
+- [ ] **2c · builder · `build:`.** Create `supabase/migrations/20261210000009_approval_requests.sql` from the FR-1 block (copy, don't retype). Nothing else.
+  - Out of scope: any other migration, any change to an earlier migration, `seed.sql`, any grant not in FR-1. If a check fails because of FR-1's text: `Blocked - needs architect` (FR-1 hasn't run on a hosted project, so an architect amendment is allowed; never an edit by the builder alone).
+  - Tests first: 2a's files turn green — seen by local `test:db`.
+- [ ] **2d · verifier · green check.** Byte check (Migrations section) prints nothing. Local `test:db`: every check `ok`, including `rls.sql` §2 and §3 and `tests/leads.sql`, `tests/grants.sql` unedited, the race script's three lines, and "every migration ran a second time without error" (migration 4 re-run after FR-1). Record the exact passed count for step 3's floor. Full local loop and the "Must not change" commands. Then the orchestrator pushes the branch (no waiting; the PR's `db` job is read at 3d).
+  - Tests first: none new — green check of 2a.
+
+### Step 3 · Web data layer (FR-2, FR-3; AC-15, AC-18 hooks, AC-19) and the floor · build days 4–5
+- [ ] **3a · tester · `test:` (three commits).**
+  1. **Floor (E2–E4).** `MIN_CHECKS` in `tests/db-junit.mjs` and `tests/tools/db-junit.test.mjs` → the passed count recorded at 2d. Re-capture `tests/tools/fixtures/run-sh/pass.txt` from a real green local run (same procedure as 00b), `short.txt` = `pass.txt` minus exactly one `ok` line; the "361" literals → floor − 1; the exact classnames list gains `tests/approvals.sql` and `tests/approvals-race.sh` if the capture forces it (equally strict, as 00b 6g). The orchestrator updates the "≥ 362" text in `CLAUDE.md` and `.claude/agents/sdlc-verifier.md` in the same step.
+  2. **Characterization (green today).** `web/src/shared/supabase.test.ts`: `rpc()` returns `data`; throws an `Error` whose message is `friendly(...)` for the four Test strategy cases. `web/e2e/specs/leads-flag.spec.ts`: the Test strategy's characterization items 3, 4 and 5 (banner heading and "4 attempts without a reply." start, no banner after a reply, Lost needs no approval; Home's four "Your leads" labels in order and the five "Coming" cards; staff nav exactly ["Home", "Leads", "Enquiries", "Settings"]; landlord on `/leads/{id}` sees "Lead not found"). Neither asserts the sentence "Super-admin extensions arrive with the approvals queue."
+  3. **New behaviour (red).** In `supabase.test.ts`, AC-19's nine hint codes plus the no-hint case. `web/src/staff/approvals/effect.test.ts` (AC-15, exact `toEqual`). `web/src/staff/approvals/data.test.ts` (AC-18: `useWaitingForMe` sends exactly two head counts and none for non-super; `useMyRequests` order, the 14-day cut with system time fixed, at most 5 rows plus `more`; `useApprovalQueue` and `useApprovalHistory` query shapes, including `limit=50` and `order=decided_at.desc,id.asc`; `useLeadApprovals`; the `deciders()` text cases). The hooks are tested against the signatures below.
+  - Tests first: `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/{pass,short}.txt` (E2–E4; green after the change, as they follow a real capture); `web/src/shared/supabase.test.ts` (characterization green; AC-19 red: `expected undefined to be 'lead_closed'`); `web/e2e/specs/leads-flag.spec.ts` (green today; non-vacuity: the verifier deletes the banner block in a scratch worktree and the banner case fails); `web/src/staff/approvals/effect.test.ts` and `data.test.ts` (red: `Failed to resolve import "./effect"` / `"./data"`) — seen by `npm test`, `npm run test:hooks`, local e2e.
+- [ ] **3b · builder · `build:`.** Exactly these interfaces:
+  - **`web/src/shared/supabase.ts`:**
+    ```ts
+    export class RpcError extends Error {
+      hint?: string;
+      constructor(message: string, hint?: string) { super(message); this.name = "RpcError"; this.hint = hint; }
+    }
+    // rpc(): if (error) throw new RpcError(friendly(error.message), error.hint || undefined);
+    ```
+    `must()`, `admin()` and `friendly()` unchanged.
+  - **`web/src/staff/auth/AuthContext.tsx` (D4):** rename the internal type `Ctx` to `export type AuthValue` and export the context as `export const AuthCtx`. Nothing else changes. Component tests render inside `<AuthCtx.Provider value={…}>` with a made-up `Me`.
+  - **`web/src/staff/auth/Reverify.tsx` (D4):** rename `const Ctx` to `export const FreshCtx` (type `() => Promise<void>`); `useFresh` and `ReverifyProvider` unchanged otherwise. Component tests supply a spy through `<FreshCtx.Provider value={spy}>`.
+  - **`web/src/staff/leads/data.ts` (additions only):**
+    ```ts
+    export type LeadExtension = { lead_id: string; extended_until: string | null; extended_at: string | null;
+      extension_active: boolean; extension_count: number; extension_waiting: boolean };
+    export const useLeadExtension = (id?: string) => useQuery({ queryKey: ["lead_extension_state", id], enabled: !!id,
+      queryFn: async () => must(await supabase.from("lead_extension_state").select("*").eq("lead_id", id!).maybeSingle()) as LeadExtension | null });
+    ```
+  - **`web/src/staff/approvals/effect.ts` (FR-3):**
+    ```ts
+    export type PriceLine = { service: string; location: string; per: string; period: string; quantity?: number;
+      tariff_paise: number; requested_paise: number };
+    export type ApprovalTerms = { lines?: PriceLine[];
+      deposit?: { tariff_paise: number; requested_paise: number; tariff_months?: number; requested_months?: number };
+      notice?: { tariff_months: number; requested_months: number } };
+    export function commercialEffect(terms: ApprovalTerms): { rows: { line1: string; line2: string }[]; overall?: string };
+    ```
+    Rows in this order: each price line, then the deposit, then the notice. Text exactly as FR-3 (plain "→"; `rupees()` and `plural()` from `shared/format.ts`; `pct = Math.round(|t − r| / t × 1000) / 10`, printed with `String()`).
+  - **`web/src/staff/approvals/data.ts` (FR-2):**
+    ```ts
+    export type ApprovalType = "lead_extension" | "price_exception" | "deposit_change" | "notice_change";
+    export type ApprovalStatus = "waiting" | "approved" | "rejected" | "withdrawn" | "no_longer_needed" | "voided";
+    export type ApprovalRow = { id: string; ref: string; type: ApprovalType; lead_id: string | null;
+      target_type: "lead" | "proposal_version"; target_id: string; target_version: number | null; extend_until: string | null;
+      terms: ApprovalTerms; reason: string; requested_by: string; requested_at: string;
+      decision: "approved" | "rejected" | "withdrawn" | "no_longer_needed" | null; decision_reason: string | null;
+      decided_by: string | null; decided_at: string | null; voided_at: string | null; void_reason: string | null;
+      requester_name: string; decider_name: string | null; lead_ref: string | null; lead_contact_name: string | null;
+      lead_company: string | null; lead_stage: Stage | null; lead_owner_id: string | null; lead_owner_name: string | null;
+      status: ApprovalStatus; closed_because: "won" | "lost" | null; waiting_working_days: number | null; overdue: boolean;
+      decision_working_days: number | null };
+    export const APPROVAL_REFRESH = ["approvals", "leads", "lead_activities", "lead_extension_state"];
+    export const useApprovalQueue = (enabled: boolean) => …        // ["approvals", "queue"]; status=eq.waiting; order requested_at.asc
+    export const useApprovalHistory = (enabled: boolean) => …      // ["approvals", "history"]; status=neq.waiting; order decided_at.desc, id.asc; limit 50
+    export const useLeadApprovals = (leadId?: string) => …         // ["approvals", "lead", leadId]; lead_id=eq.{id}; order requested_at.desc
+    export const useMyRequests = (userId: string, enabled: boolean) => …   // ["approvals", "mine", userId] → { rows: ApprovalRow[]; more: number }
+    export const useWaitingForMe = (userId: string, isSuper: boolean) => … // ["approvals", "waiting-for-me", userId] → { waiting: number; overdue: number }
+    export function useRequestExtension(opts: { done?: string; onDone?: () => void }) // useAction<{ p_lead: string; p_until: string; p_reason: string }>, refresh APPROVAL_REFRESH
+    export function useDecide(opts: { onDone?: () => void })                         // see below
+    export function useWithdraw(opts: { done?: string; onDone?: () => void })        // useAction<{ p_request: string; p_reason: string }>, refresh APPROVAL_REFRESH
+    export function deciders(people: Person[] | undefined, excludeId: string | null): string
+    ```
+    All reads use `approval_overview` and `must()`; `select("*")`.
+    - **`useMyRequests` (D6): one query.** `select("*", { count: "exact" })`, `.eq("requested_by", userId)`, `.or('status.eq.waiting,decided_at.gte."<iso>"')` where `<iso>` = `new Date(Date.now() − 14 × 86 400 000).toISOString()` computed inside `queryFn`, `.order("decided_at", { ascending: false, nullsFirst: true }).order("requested_at", { ascending: true })`, `.limit(6)`. Returns `{ rows: data.slice(0, 5), more: Math.max(0, (count ?? 0) − 5) }`. Waiting rows have a null `decided_at`, so they come first, oldest first; then decided rows, newest decision first.
+    - **`useWaitingForMe`:** two head counts (`select("id", { count: "exact", head: true })`) on `approval_overview`: `status=eq.waiting` and `requested_by=neq.{userId}`; the same plus `overdue=is.true`. `enabled: isSuper`, `refetchInterval: 120_000`, `refetchOnWindowFocus: true`.
+    - **`useDecide`:** `useAction<{ p_request: string; p_decision: "approved" | "rejected"; p_reason: string }>` with `fresh: true` and refresh `APPROVAL_REFRESH`. Its function calls `rpc("decide_approval", a)`; if that throws an `RpcError` with `hint === "code_not_fresh"`, it awaits `useFresh()`'s function once more and calls `rpc` again; if the second call also throws `code_not_fresh`, it throws `new RpcError("Your authenticator check expired. Press " + (Approve | Reject) + " again to enter a new code.", "code_not_fresh_again")`. No other retry.
+    - **`deciders()` (D5):** active super admins (`role === "super_admin" && status === "active"`) other than `excludeId`, each `full_name || email`, sorted with `a.localeCompare(b, "en")` (the same name order as the database's `other_super_admins()`), joined with `" or "`; when the list is empty, `"the other super admin"` (the database's fallback).
+  - Out of scope: any screen, `LEADS_COLUMNS`, `useLeads`, `useLead`, `must()`, `useAction` itself.
+  - Tests first: 3a's red files turn green; the characterization stays green — seen by `npm test`.
+- [ ] **3c · verifier · green check.** Local loop including `test:db` (now with the raised floor: `test:db` passes and `test:hooks` passes on the new captures) and local e2e for `leads-flag.spec.ts`. Read the step-2 push's PR `db` job: its passed count equals `MIN_CHECKS`; if it differs, the tester re-captures from the CI log (equally strict) before step 4. Scope checks.
+  - Tests first: none new.
+
+### Step 4 · Screens, part 1: the lead page (AC-1/5/9 screens, AC-22 unit, AC-23, AC-U1/U2/U5/U8 there) · build days 5–7
+- [ ] **4a · tester · `test:`.** `web/src/staff/approvals/status.test.tsx` (AC-U2: six statuses each render the word plus an `svg`; "Overdue"; `waitingText` and `decidedAfterText`). `web/src/staff/leads/LeadFlag.test.tsx` (AC-23 states one by one with made-up rows; who sees "Withdraw request" and "Decide in Approvals"; the Ask sheet's labels, the disabled hint, `role="alert"` refusals per hint, the Enter-adds-a-newline case; S-WD-ALREADY-DECIDED; the Won and Lost sheets' extra line only when `extension_waiting`, through the exported `WonSheet` and `LostSheet`; no state contains the old sentence). `web/src/staff/leads/Extensions.test.tsx` (sub-line "No extensions yet" / "Extended once" / "Extended 2 times"; rows newest first; S-EXT-LOADING, S-EXT-EMPTY (both texts), S-EXT-ERROR with "Try again"). Signed-in user through `AuthCtx.Provider` (D4).
+  - Tests first: the three files — red with `Failed to resolve import "./LeadFlag"` / `"./Extensions"` / `"./status"`, and for the Won/Lost cases `WonSheet is not exported` — seen by `npm test`.
+- [ ] **4b · builder · `build:`.**
+  - **`web/src/staff/approvals/status.tsx`:**
+    ```ts
+    export const TYPE_LABEL: Record<ApprovalType, string>;            // spec §0 "Request types"
+    export function StatusBadge({ status }: { status: ApprovalStatus }): JSX.Element;   // spec §0 table: word, tone, lucide icon inside Badge
+    export function OverdueBadge(): JSX.Element;                       // "Overdue", red, AlertTriangle
+    export function TimeText({ iso, withTime }: { iso: string; withTime?: boolean }): JSX.Element; // <time dateTime={iso}>{fmtDate | fmtDateTime}</time>
+    export function waitingText(n: number | null): string;  // 0 → "Waiting since today"; 1 → "Waiting 1 working day"; n → "Waiting {n} working days"
+    export function decidedAfterText(n: number | null): string; // "Decided after " + plural(n, "working day")
+    ```
+    `voided` (never shown in 04) renders "Voided", grey, `Ban`. If a lucide name from the spec's table isn't exported by lucide-react 1.67, use its current name for the same glyph (for example `TriangleAlert`); the tests check for an `svg`, not the name.
+  - **`web/src/staff/approvals/WithdrawSheet.tsx`:** `export function WithdrawSheet({ request, onClose }: { request: ApprovalRow; onClose: () => void })`. Spec A4 copy, field "Why you're withdrawing" (≥ 3 characters), footer "Keep it" · "Withdraw request" (danger). Uses `useWithdraw({ done: "Request withdrawn", onDone: onClose })`. `Sheet busy={isPending}`. Error mapping: `hint` `approval_already_decided` or `approval_already_closed` → the server message inside `<div role="alert">` in place of the field, footer becomes "Close" (closing invalidates `["approvals"]`); any other error → `ErrorNote` "Couldn't withdraw the request. Try again.".
+  - **`web/src/staff/leads/LeadFlag.tsx`:** `export function LeadFlag({ lead, ext, requests, people }: { lead: Lead; ext: LeadExtension | null | undefined; requests: ApprovalRow[] | undefined; people: Person[] | undefined })`. It owns the Ask and Withdraw sheets. Reads `useMe()` and `useSettings()` (`close_or_extend_silent_days`, default 30; `escalation_working_days`, default 3). State, decided in this order (D7):
+    1. lead not open → nothing;
+    2. `ext` or `requests` still `undefined` (loading or failed) and `lead.close_or_extend` → today's banner look with the heading and the first line only, no actions; if not flagged → nothing;
+    3. `lead.close_or_extend` and a `waiting` request → **S-L-WAITING**;
+    4. `lead.close_or_extend` and the newest non-waiting request is `rejected` → **S-L-FLAG-AFTER-REJECT** ("Your last request …" when `requested_by` is the viewer, else "The last request, from {requester}, …");
+    5. `lead.close_or_extend` and `ext.extension_count > 0` → **S-L-FLAG-AFTER-EXTENSION**;
+    6. `lead.close_or_extend` → **S-L-FLAG**;
+    7. not flagged and `ext.extension_active` → **S-L-EXTENDED** (from the approved request whose `extend_until` equals `ext.extended_until`);
+    8. otherwise → nothing (including a waiting request on a lead that is no longer flagged; that request shows in the Extensions card with its Withdraw).
+
+    The first line keeps today's expression (`unanswered_attempts >= 4 ? "{n} attempts without a reply" : "No reply for {n} days"`). The rest is the spec's A1/A2 copy; `{deciders}` from `deciders(people, request?.requested_by ?? me.user_id)`; the "3" and "30" from the settings. "Decide in Approvals" is a `Link` to `/approvals`. **Ask sheet (A3):** date `Input type="date"` (min tomorrow, max today + silent days, default the max, all via `todayIST()`/`addDays()`), reason `Textarea rows={3}`; "Send request" disabled until a valid date and ≥ 10 characters, with the visible hint; `Sheet busy={isPending}`; success toast "Request sent to {deciders}". Errors: a `hint` in {`approval_waiting_exists`, `lead_not_flagged`, `lead_closed`, `date_out_of_range`} → the server message in `<div role="alert"><ErrorNote/></div>`, entries kept, and for `approval_waiting_exists` the footer becomes "Close" (which invalidates `APPROVAL_REFRESH`); no hint → "Couldn't send the request. Check your connection and try again." followed by the server's message.
+  - **`web/src/staff/leads/Extensions.tsx`:** `export function Extensions({ lead, extensionCount, requests, loading, error, onRetry }: { lead: Lead; extensionCount: number; requests: ApprovalRow[] | undefined; loading: boolean; error: unknown; onRetry: () => void })`. Spec §3 copy and states; rows use `StatusBadge`, `OverdueBadge`, `TimeText`, `waitingText`; "Withdraw" (quiet) on waiting rows for the requester and super admins opens `WithdrawSheet`.
+  - **`web/src/staff/leads/LeadDetail.tsx`:** replace the `l.close_or_extend` banner block with `<LeadFlag lead={l} ext={ext.data} requests={reqs.data} people={people.data} />` (`ext = useLeadExtension(id)`, `reqs = useLeadApprovals(id)`); put `<Extensions …/>` in the right column under the Owner card (`extensionCount = ext.data?.extension_count ?? 0`); `REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state"]`; `export` `WonSheet` and `LostSheet` and give each a `requestWaiting: boolean` prop (`!!ext.data?.extension_waiting`) that adds the spec's line "The waiting request for more time will close as no longer needed." as a `<p className="text-sm text-ink-3">` at the top of the sheet body. The landlord path ("Lead not found") is unchanged.
+  - Out of scope: `/approvals`, Home, nav; any decision UI on the lead page; the leads list; any "Extended" badge in the list.
+  - Tests first: 4a's files turn green; `leads-flag.spec.ts` stays green — seen by `npm test` and local e2e.
+- [ ] **4c · verifier · green check.** Local loop; local e2e (`leads-flag.spec.ts` and the existing `leads.spec.ts`, `landlord.spec.ts` unedited and green). `grep -rn "Super-admin extensions arrive" web/src` prints nothing. Scope checks.
+  - Tests first: none new.
+
+### Step 5 · Screens, part 2: `/approvals`, Home, nav (AC-6/7/8 screens, AC-18, AC-20, AC-21, AC-24, AC-U1–U8, AC-U10) · build days 7–9
+- [ ] **5a · tester · `test:`.** `web/src/staff/approvals/CommercialEffect.test.tsx` (AC-21; the "visible text" helper removes `.sr-only` nodes, the "accessible text" helper removes `aria-hidden` nodes). `web/src/staff/approvals/ApprovalsPage.test.tsx` (AC-20 order, card content, S-Q-OWN, S-Q-DATE-PASSED, Decided list request shape and rows; S-Q-LOADING/ERROR/EMPTY-WAITING/EMPTY-ONLY-OWN/EMPTY-DECIDED/NOPERM-STAFF/NOPERM-LANDLORD; S-DEC-ALREADY-DECIDED, -ALREADY-CLOSED, -SELF with `role="alert"` and footer "Close"; S-DEC-STALE-CODE re-runs the fresh check exactly once through a `FreshCtx` spy, then the second-failure text; AC-U1 labels and groups, AC-U3 focus after a decision (D8), AC-U4 Enter adds a newline, AC-U5, AC-U7 one `h1` and `<time>`, AC-U8; trim c's absent texts). `web/src/staff/pages/Home.test.tsx` (card order per role; tiles "3 Waiting for your approval", "1 Overdue"; "–" with accessible "Loading"; H1/H2 states; "{n} more. …"; the "Your leads" labels unchanged and no second `<p>` with "Overdue follow-ups", "Due today" or "Close or extend"). `web/src/staff/Layout.test.tsx` (the three nav lists exactly; accessible name "Approvals, 3 waiting", or "Approvals" at 0 with no pill).
+  - Tests first: the four files — red with `Failed to resolve import "./ApprovalsPage"` / `"./CommercialEffect"`, and for Home and Layout `expected […] to equal […, "Approvals", …]` / no "Approvals" card — seen by `npm test`.
+- [ ] **5b · builder · `build:`.**
+  - **`web/src/staff/approvals/CommercialEffect.tsx`:** `export function CommercialEffect({ terms }: { terms: ApprovalTerms })`. One row per `commercialEffect()` row, then `overall` when present. Each `line1` is split on `" → "` and rendered as `{before}{" "}<span aria-hidden="true">→</span><span className="sr-only">changed to</span>{" "}{after}`. Desktop: two-column list per row; phone: label above value (Tailwind `md:` classes only).
+  - **`web/src/staff/approvals/ApprovalsPage.tsx`** (default export):
+    - Role first: landlord → S-Q-NOPERM-LANDLORD; staff → S-Q-NOPERM-STAFF (both `Empty` with a `Link` "Go to Home"); hooks are called with `enabled = me.isSuper`, so no request and no spinner for other roles.
+    - The page root is a `div` with a ref (`pageRef`). `PageTitle` "Approvals" with the spec's sub, unchanged; when focus must go to the title, `focusAfterDecision` takes `pageRef.current.querySelector("h1")`, sets its `tabIndex = -1` and focuses it. `PageTitle` itself is not changed.
+    - Filter: `Field label="Show"` around `Pills` ("Waiting ({n})" · "Decided"), default Waiting; `useApprovalHistory(isSuper && filter === "decided")`.
+    - Waiting cards (`Card`, one per row, oldest first, rows in a local `gone: Set<string>` hidden): heading `h2` (`tabIndex={-1}`) with the type label and the lead link `/leads/{lead_id}` plus the ref; "More time until {date} ({n} days from today)" with `n` = calendar days from `todayIST()` to `extend_until` via `plural(n, "day")`, the bracket omitted when `n ≤ 0` (D9); `CommercialEffect` for other types; the reason; the people line; "Sent … · {waitingText}" plus `OverdueBadge` and "— overdue" when `overdue`. Actions in `<div role="group" aria-labelledby={headingId}>`: "Approve" (go) and "Reject" (outline) unless own request (then the S-Q-OWN note), "Withdraw" (quiet). Approve is disabled with the S-Q-DATE-PASSED note when `type === "lead_extension" && extend_until <= todayIST()`. S-Q-EMPTY-ONLY-OWN note above the cards when every waiting row is the viewer's.
+    - Decided list: compact rows per C1, `StatusBadge`, `TimeText`, `decidedAfterText(decision_working_days)`; "No longer needed: the lead was {won | lost}" from `closed_because`.
+    - **Decision sheet** (local component, one instance at page level, state `{ row, decision } | null`): spec C3 summary, field and footer; `useDecide`; `Sheet busy={isPending} returnFocus={focusAfterDecision}`. Outcomes: success → add the id to `gone` and close in the same update, toast per C3; `hint` `approval_already_decided`, `approval_already_closed` or `approval_self` → the server message in `<div role="alert">` (with the `Info` icon) in place of the field, footer "Close", and "Close" adds the id to `gone` (not for `approval_self`), invalidates `["approvals"]` and closes; `hint` `code_not_fresh_again` → that message in an `ErrorNote`, reason kept; `"Cancelled."` → nothing (S-DEC-CODE-CANCELLED; `useAction` already hides it); any other hint → the server message in an `ErrorNote`; no hint → "Couldn't save the decision. Check your connection and try again.". Withdraw from a card uses `WithdrawSheet` with the same `gone` and `returnFocus` handling on success.
+    - **`focusAfterDecision` (D8):** focus the heading of the waiting card now at the decided card's former index; else the last waiting card's heading; else the page `h1` (found inside `pageRef`, as above).
+  - **`web/src/staff/pages/Home.tsx`:** after `MyLeads`, `{me.isSuper && <ApprovalsCard userId={me.user_id} />}` then `{!me.isLandlord && <MyRequestsCard userId={me.user_id} />}`, each a `Card className="p-4 mt-4"` with an `h2`. `ApprovalsCard`: `useWaitingForMe`; two tiles in the "Your leads" style, labels "Waiting for your approval" and "Overdue", number `text-alert` only when > 0; loading → `<span aria-hidden="true">–</span><span className="sr-only">Loading</span>`; H1 empty and error states. `MyRequestsCard`: `useMyRequests(me.user_id, true)`; rows per H2 with `StatusBadge`, lead link, `TimeText`; "{n} more. Open each lead to see its requests." when `more > 0`; H2 states. `MyLeads` and `COMING` unchanged.
+  - **`web/src/staff/Layout.tsx`:** for super admins, insert `{ to: "/approvals", label: "Approvals", icon: ClipboardCheck }` after Enquiries and before Settings; count `n = useWaitingForMe(me.user_id, me.isSuper).data?.waiting ?? 0`; when `n > 0`, the link gets `aria-label={`Approvals, ${n} waiting`}` and a pill `<span aria-hidden="true" className="…">{n}</span>` after the label. Staff and landlord items unchanged.
+  - **`web/src/main.tsx`:** `const Approvals = lazy(() => import("./staff/approvals/ApprovalsPage"));` and `<Route path="approvals" element={<Approvals />} />` inside the `Layout` route.
+  - Out of scope: decisions anywhere but `/approvals`; any change to `PageTitle`, `Badge`, `ErrorNote`, `Pills`; email; queue-card flag notes (trim c); Decided paging (trim b).
+  - Tests first: 5a's files turn green; every earlier unit test stays green — seen by `npm test`.
+- [ ] **5c · verifier · green check.** Local loop and local e2e (all existing specs plus `sheets.spec.ts` and `leads-flag.spec.ts`; the nightly-only `hosted/speed.spec.ts` is unchanged and its Home constraint is covered by `Home.test.tsx`). Scope checks. Then the orchestrator pushes (no waiting).
+  - Tests first: none new.
+
+### Step 6 · e2e and smoke (AC-17, AC-6/8/9/12/18/24 in a browser, AC-U3/U4/U9/U10; E6) · build days 9–10
+The screens were driven red-first by step 4 and 5's unit tests. The e2e specs are written after them, so their red proof is a run against the pre-screens code (D10).
+- [ ] **6a · tester · `test:`.** `web/e2e/helpers/approvals.ts` (run-tagged flagged lead via four `no_answer` calls with `rpcAs(staffToken, …)`; Postgres-style "Sep" dates for database-built text; `{deciders}` from a service-client read of active super admins sorted as `deciders()`; card lookup by this run's lead ref). `web/e2e/specs/approvals.spec.ts`: the journey as `test.describe.serial` at 1280 × 800 and at 390 × 844 (`test.use({ viewport, hasTouch: true })`); withdraw from the banner; "already decided" with two pages; own request (S-Q-OWN, count unchanged, withdraw from the card); keyboard-only reject with the focus checks; AC-U9 scroll-width and 44 px checks; counts asserted as deltas. Each fresh code is a separate 30-second TOTP window through `nextTotp()` (D11). `web/e2e/specs/approvals-access.spec.ts`: staff and landlord refusals, staff `rpc/decide_approval` refused, landlord REST 200 with `[]` on the three relations and the ask RPC refused, the three nav lists, landlord "Lead not found". Every `describe` closes its lead as lost in `afterAll`. **E6:** append test "3b. no console errors or page errors on /approvals" to `web/e2e/smoke/smoke.spec.ts` (signed out, write listener on).
+  - Tests first: the three e2e files and the smoke test — red on a scratch worktree of the step-3 head (migration and data layer present, no screens): `/approvals` falls through to Home (no `h1` "Approvals"), no "Ask for more time" button, the super nav has no "Approvals"; smoke 3b passes there too (it is a no-error check, green by design; its non-vacuity is the write listener's existing self-test) — seen by local e2e on that worktree, then green on `HEAD`.
+- [ ] **6b · builder · `build:` (only if 6c finds a defect).** Fix app code within the step-4 and step-5 files only. No planned work.
+  - Tests first: 6a's files — seen green by local e2e.
+- [ ] **6c · verifier · red and green.** Red: run 6a's specs on the step-3 worktree and confirm the stated reasons. Green: the whole local e2e suite on `HEAD` (every spec, desktop and phone `describe`s), `npm run test:smoke`, and the full local loop with `test:db`. Record the local e2e duration. Any flake is reported, never retried into green.
+  - Tests first: none new.
+
+### Step 7 · Evidence and CP1 · build day 10
+- [ ] **7a · orchestrator · push and wait (CP1).** Push, `gh run watch` the PR run to the end. Every job green, `all-green` green.
+- [ ] **7b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done below, with run URL and job ids). AC-25: median wall-clock of the last 3 completed `code=true` PR runs (`gh run list --branch feat/04-approvals-queue --json databaseId,createdAt,updatedAt,conclusion`), ≤ 10:00, run ids cited; if over: `Blocked - needs architect` with the levers (no silent tuning). The "Must not change" commands; `git diff main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except E1's two lines. The table goes in the PR body.
+  - Tests first: none — evidence from runs already made.
+- [ ] **7c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar; the reviewer (read-only) runs Stage 5, including a security pass over FR-1 before any hosted push; the builder fixes Important code findings and the tester fixes test gaps (each with the verifier's local loop); **CP2**: a final full green PR run on the last commit. **Sankar merges.**
+  - Tests first: none new.
+
+### Step 8 · After merge, on `main` (not builder work; nothing here runs before the merge)
+- [ ] **8a · dev push (Sankar, or the orchestrator under the standing dev pre-approval; spec FR-4).** The same day as the merge, before the next 02:00 IST nightly, because from the merge on the nightly runs 04's e2e and parity against dev.
+  ```bash
+  cd ~/projects/pulsebay-command-centre            # the project folder
+  git switch main                                  # the main branch
+  git pull                                         # includes the merged 04
+  ls supabase/migrations                           # the last file is 20261210000009_approval_requests.sql
+  cat supabase/.temp/project-ref                   # must print jaqwsprupfztbsondmpc (dev)
+  supabase migration list --remote                 # 20261210000009 only on the local side
+  supabase db push --remote --dry-run              # must list only 20261210000009_approval_requests.sql
+  supabase db push --remote                        # apply it to dev; answer Y
+  supabase migration list --remote                 # all nine on both sides
+  ```
+  If the push errors: stop, don't retry, `Blocked - needs architect`. FR-1 is one transaction, so dev is unchanged.
+- [ ] **8b · verifier · first nightly after 8a.** Parity row 1 `9 of 9 migrations` with rows 2 and 3 green; both speed rows under 3 s (AC-16; over 2.5 s → `Blocked - needs architect`); 04's e2e green on dev. Summary saved to `sdlc/features/04-approvals-queue/evidence/`.
+- [ ] **8c · orchestrator · docs PR on `main` (Sankar OKs the merge).** The spec's "Proposed architecture changes" 1–5 in `architecture.md`, **including the rewrite of the `lead_overview` known-debt rule** (no migration can change its column list; derived lead facts go in a separate view; a real `leads` column needs an architect decision first); the roadmap: 04 shipped, schema lock released, and **a note on the 07 row** that the `lead_overview` column freeze needs an architect decision before 07 adds any lead column; the final session log. This is the orchestrator's job, not a builder step.
+
+## Decisions (technical, under Sankar's standing pre-approval)
+- **D1** The `Sheet` tells wide from narrow with `window.matchMedia("(min-width: 768px)")` (Tailwind's `md`); no `matchMedia` → wide. Narrow focuses the heading.
+- **D2** `busy` also disables the × button, and blocks the backdrop and Escape.
+- **D3** FR-5 never hides lower sheets from screen readers: no `aria-hidden`, no `inert`. The existing scroll-lock tests query the lower sheet by role while "Confirm it's you" is open.
+- **D4** Component tests get the signed-in user through the exported **`AuthCtx`** (with **`AuthValue`**, the renamed `Ctx` type) in `AuthContext.tsx`, and the fresh-code function through the exported **`FreshCtx`** in `Reverify.tsx`. No new provider component.
+- **D5** Other super admins' names in screen copy are sorted by name (`localeCompare(…, "en")`), as the database sorts them in `other_super_admins()`; the empty fallback is "the other super admin", as in the database.
+- **D6** `useMyRequests` is **one query**: waiting or decided in the last 14 days, ordered `decided_at desc nulls first, requested_at asc`, 6 rows read with an exact count, 5 returned, `more = count − 5` (FR-2's shape).
+- **D7** Lead banner state order as in step 4b. A waiting request on a lead that is no longer flagged shows no banner (the designer's table defines S-L-WAITING as "flagged, a request is waiting"; A4 says "or no banner if the lead isn't flagged"); the request stays visible, with Withdraw, in the Extensions card. While the lead's request data is loading or failed, a flagged lead shows the banner heading and first line only, without actions. *For the designer to confirm at the architect review; no new functional rule.*
+- **D8** After a decision or withdraw on `/approvals`, the card is hidden in the same update that closes the sheet, so the opener is gone and `returnFocus` runs: the next card now at that index, else the last card, else the `h1`.
+- **D9** "({n} days from today)" is omitted when the asked date is today or earlier (the S-Q-DATE-PASSED note says it instead).
+- **D10** e2e specs are written in step 6, after the screens; their red proof is a run against the step-3 head. The screens themselves are driven red-first by unit tests in steps 4 and 5.
+- **D11** The e2e uses separate 30-second TOTP windows for each fresh code (`nextTotp()`), because GoTrue may refuse a reused code.
+- **D12** Two extra pushes (after steps 2 and 5, not waited on) give early CI signal on the migration and give AC-25 its three code runs. CP1 and CP2 are the only waited-on runs.
+- **D13** The `db-junit` floor and captures (E2–E4) are taken from the local Postgres 16 run and confirmed against the step-2 push's PR `db` count at 3c.
+
+## Risks
+**Riskiest steps (self-critique)**
+1. **Step 1, the shared `Sheet` (R1).** Every sheet in the app changes behaviour at once.
+   - What could break: focus moved away from a field the user was typing in when a sheet re-renders (the effect must depend on `open` only, not on `busy` or children); StrictMode's double effect leaving the stack unbalanced, so Escape stops working; Escape closing two sheets because the lower listener runs after the top one has already left the stack (the check must use the stack at event time, before React commits the close); the trap swallowing Tab inside native date inputs or selects; returning focus to an opener that has scrolled out of view; a React Compiler lint advisory on the new refs.
+   - Mitigation: the characterization block committed green first; 13 cases ×2 modes; `Reverify.test.tsx`; `sheets.spec.ts` on Team, Prices, Leads, Settings and the stacked "Confirm it's you"; `team`, `prices`, `leads` specs unedited and green.
+   - Rollback: app-only; `git revert` of 1b's `build:` commit restores today's `Sheet`. The FR-5 tests would then be red, so they are reverted with it only with Sankar's OK, as a pair.
+2. **Step 2, the migration (R2).** It changes the expression behind every lead's "Close or extend" flag and adds a trigger on `leads`.
+   - What could break: a flag change for leads with no extension (guarded by `tests/leads.sql` unedited); the leads list slowing past 3 s on dev (one hash-joined aggregate; `approvals.sql` §16 plan check; the first nightly after 8a); the won/lost trigger changing the lead's own audit reason (AC-10 restore checks); migration 4's re-run failing ("every migration ran a second time"); a race letting two decisions through (row lock plus the race script).
+   - Mitigation: FR-1 already proven by the architect on Postgres 16.16; byte check; separate red check; local `test:db`; the step-2 push's CI `db` job; reviewer security pass before 8a.
+   - Rollback: before 8a, the file can be corrected only by an architect amendment (it never ran on a hosted project). After 8a it is never edited: a new migration as spec FR-1 "Rollback" (drop the trigger, restore migration 4's `lead_overview` text, drop the new views, functions, table and sequence), with Sankar's OK and the schema lock. Request data is lost; acceptable on dev only.
+3. **Step 5, the decision flow (R3).** Fresh code, first-decision-wins, focus after decision and the nav count meet in one sheet.
+   - What could break: the decision sheet closing while "Confirm it's you" is open (it is `busy` during `ensureFresh`, so Escape and the backdrop are ignored, and Escape goes to the top sheet only); a double submit (button `busy`); the stale-code retry looping (one retry, then `code_not_fresh_again`); focus lost to `body` when the card leaves the list (D8); the nav count lagging (invalidated by every approval action, 2-minute refetch).
+   - Mitigation: `ApprovalsPage.test.tsx` states; the e2e "already decided" and keyboard journeys; DB race script for the server side.
+   - Rollback: app-only; revert the step-5 `build:` commit. The database keeps working; requests can still be read on lead pages.
+4. **Step 6, e2e cost and dev leftovers (R4).** About 33 new e2e tests with real TOTP windows could push PR CI past 10 minutes (AC-25), and a crashed nightly can leave a waiting request on dev.
+   - Mitigation: a fresh code is needed at most once per 9 minutes per page, so most decisions don't prompt; the local e2e duration is recorded at 6c and the CI time at CP1; counts are deltas and cards are found by this run's lead ref.
+   - Rollback: none needed for leftovers (append-only by design). If the median is over 10:00: `Blocked - needs architect` (for example sharding the `e2e` job); no test is dropped.
+
+**Other risks**
+- **Between the merge and 8a**, a nightly would run 04's e2e and parity against a dev without the migration and fail. Mitigation: 8a the same day as the merge.
+- **"Sep" vs "Sept"** in database-built text vs `fmtDate`: the e2e builds database text with Postgres months (helper), screens with `fmtDate`. Cosmetic.
+- **Copy in the database** couples wording to the migration; a wording change after 8a needs a new migration. Screens key off hint codes, not text.
+- **Local and CI `db` output** could differ in the passed count (psql 18 client locally). 3c compares with the CI count before step 4.
+- **lucide icon names** in lucide-react 1.67 may differ from the spec's table; step 4b allows the current name for the same glyph.
+- **A super admin's own request waits** when the other is away (accepted at the intent gate).
+
+## Proof of done
+| AC | Test / evidence | Step |
+|---|---|---|
+| 1 Ask | `tests/approvals.sql` §1; `approvals.spec.ts` journey; `LeadFlag.test.tsx` Ask sheet | 2, 4, 6 |
+| 2 Ask refused (incl. Q8) | `approvals.sql` §2 (`_refused`: message, hint, nothing written); `LeadFlag.test.tsx` S-ASK-ERROR per hint | 2, 4 |
+| 3 Approve | `approvals.sql` §3; `approvals.spec.ts` journey step 5 | 2, 6 |
+| 4 Flag returns | `approvals.sql` §4 | 2 |
+| 5 Reject, ask again (+ audit) | `approvals.sql` §5; `approvals.spec.ts` journey steps 2–4 | 2, 6 |
+| 6 No self-decision | `approvals.sql` §6; `ApprovalsPage.test.tsx` S-Q-OWN, S-DEC-SELF; `approvals.spec.ts` own request | 2, 5, 6 |
+| 7 Who decides | `approvals.sql` §7; `ApprovalsPage.test.tsx` S-DEC-STALE-CODE; `approvals.spec.ts` fresh-code step | 2, 5, 6 |
+| 8 First decision wins | `approvals.sql` §8; `tests/approvals-race.sh`; `approvals.spec.ts` "already decided in another tab" | 2, 6 |
+| 9 Withdraw (+ audit) | `approvals.sql` §9; `LeadFlag.test.tsx` S-WD-*; `approvals.spec.ts` withdraw | 2, 4, 6 |
+| 10 No longer needed (+ audit) | `approvals.sql` §10; `LeadFlag.test.tsx` Won/Lost line | 2, 4 |
+| 11 Nothing rewritten | `approvals.sql` §11; `tests/grants.sql` unedited | 2 |
+| 12 Who sees what | `approvals.sql` §12; `rls.sql` §1 (E1) and §2; `approvals-access.spec.ts` | 2, 6 |
+| 13 Overdue | `approvals.sql` §13; `status.test.tsx`, `ApprovalsPage.test.tsx` overdue rows | 2, 4, 5 |
+| 14 Price, deposit, notice | `approvals.sql` §14 (incl. no EXECUTE on the 14 internal functions) | 2 |
+| 15 Effect text | `effect.test.ts` | 3 |
+| 16 Unchanged | `tests/leads.sql`, `grants.sql`, `foundation.sql`, `settings.sql`, `rls.sql` §2–3 unedited and green; `approvals.sql` §16 (`ext` Actual Loops = 1); "every migration ran a second time"; first nightly speed rows after 8a | 2, 8b |
+| 17 End to end | `approvals.spec.ts` journey at 1280 × 800 and 390 × 844 | 6 |
+| 18 Counts | `data.test.ts`; `Home.test.tsx`; `Layout.test.tsx`; `approvals.spec.ts` nav delta | 3, 5, 6 |
+| 19 Codes reach the screen | `supabase.test.ts` | 3 |
+| 20 Queue page | `ApprovalsPage.test.tsx`; `approvals.spec.ts` | 5, 6 |
+| 21 C4 renders | `CommercialEffect.test.tsx` | 5 |
+| 22 Second extension | `approvals.sql` §22; `Extensions.test.tsx` | 2, 4 |
+| 23 Banner and Extensions card | `LeadFlag.test.tsx`; `Extensions.test.tsx`; `approvals.spec.ts` states seen in the journey | 4, 6 |
+| 24 Nav and Home per role | `Layout.test.tsx`; `Home.test.tsx`; `approvals-access.spec.ts`; `leads-flag.spec.ts` (staff nav, landlord "Lead not found") | 3, 5, 6 |
+| 25 CI speed | median of the last 3 code PR runs ≤ 10:00, cited in the PR | 7b |
+| U1 Labels | `LeadFlag.test.tsx`; `ApprovalsPage.test.tsx` | 4, 5 |
+| U2 No colour only | `status.test.tsx`; `CommercialEffect.test.tsx` | 4, 5 |
+| U3 Dialog focus (FR-5) | `ui.test.tsx` FR-5 block; `Reverify.test.tsx`; `sheets.spec.ts`; `ApprovalsPage.test.tsx` D8; `approvals.spec.ts` keyboard | 1, 5, 6 |
+| U4 Keyboard | `approvals.spec.ts` keyboard; `ApprovalsPage.test.tsx` Enter | 5, 6 |
+| U5 Announcements | `ApprovalsPage.test.tsx`; `LeadFlag.test.tsx` | 4, 5 |
+| U6 Counts with words | `Layout.test.tsx`; `Home.test.tsx`; `approvals.spec.ts` | 5, 6 |
+| U7 Structure | `ApprovalsPage.test.tsx` | 5 |
+| U8 Disabled explains | `ApprovalsPage.test.tsx`; `LeadFlag.test.tsx` | 4, 5 |
+| U9 Phone | `approvals.spec.ts` phone `describe` | 6 |
+| U10 Refusals | `approvals-access.spec.ts`; `ApprovalsPage.test.tsx` | 5, 6 |
+| FR-5 existing sheets | `ui.test.tsx` characterization; `team`, `prices`, `leads` specs unedited and green | 1 |
+
+**Full suite green:** CP1 and CP2 PR runs (lint, typecheck, unit, hooks ≥ 300, DB at the new floor ending with the migrations-twice line, e2e, smoke, build), every job green. **Existing behaviour unchanged:** every existing test file unedited except E1–E6 (approved at the spec gate as equally strict); `ui.test.tsx` and `leads/data.ts` additions only; the "Must not change" commands print nothing; characterization (`ui.test.tsx` block, `supabase.test.ts` first block, `leads-flag.spec.ts`) green before and after.
+
+**Orchestrator only:** every `git push`, ticking this plan, the `CLAUDE.md`/verifier floor text (3a), CP1/CP2 waits, the AC table in the PR body, 8a under the standing dev pre-approval (or Sankar), 8b's evidence copy, 8c's docs PR. **Sankar only:** every gate, the merge of the feature PR and of the 8c docs PR; anything on staging or prod.
+
+**Docs after merge (not a builder step):** the `architecture.md` `lead_overview` rule rewrite and the 07 roadmap note go in the 8c docs PR on `main`, by the orchestrator, with Sankar's OK.
+
+## Note for the architect's plan review
+Please confirm or amend: D4 (`FreshCtx` export in addition to `AuthCtx`; FR-2 only mentioned a `useMe`/`useFresh` seam), D6 (FR-2's 6-row read kept with one query), D7 (banner precedence; designer to confirm the "not flagged but waiting" reading), D8 (focus target when the decided card was last), D9, D10 (e2e red against the step-3 head), D12 (two unwaited pushes for AC-25), and the `useDecide` second-failure hint `code_not_fresh_again` (client-only, never sent by the database).
+
+## Deviations from plan
+(none yet)
 
 ## Session log
 
@@ -84,3 +462,10 @@ This file holds only the session log until Stage 3a.
 - State: done
 - Assumptions / open issues: [Certain] FR-5 must not hide the lower sheet from the accessibility tree: the existing scroll-lock tests query it by role while "Confirm it's you" is open. [Likely] Component tests need a `useMe`/`useFresh` seam. [Likely] The unit tests assume FR-5 detects narrow screens with `matchMedia("(min-width: 768px)")`. [Uncertain] Whether `busy` also disables the × button; the `{deciders}` sort order; `useMyRequests` request shape; TOTP reuse.
 - Next: Stage 3a — planner writes the plan with each step's "Tests first:" line from this strategy (step 1 = FR-5), then the architect reviews and the tester annotates.
+
+#### planner · Stage 3a plan draft · 2026-12-10
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; `.claude/skills/ai-native-sdlc/SKILL.md` (Stage 3a template, role rules); intent.md; spec.md (c9bec27) in full, incl. FR-1 to FR-5 and the Test strategy; this log; 00b plan.md (format); memory notes on the 2026-12-09 speed-ups and technical pre-approval; `web/src/shared/{ui.tsx,ui.test.tsx,supabase.ts,format.ts}`, `web/src/staff/{Layout.tsx,auth/AuthContext.tsx,auth/Reverify.tsx,leads/data.ts,leads/LeadDetail.tsx,pages/Home.tsx,settings/data.ts}`, `web/src/main.tsx`, `tests/run.sh`, `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `web/e2e/{playwright.config.ts,helpers/*,smoke/smoke.spec.ts}`, `.github/workflows/ci.yml` triggers.
+- Produced: plan.md above the session log (Status: draft (Stage 3a)): Files that change, Migrations (FR-1 only, byte check), Steps 1–8, Decisions D1–D13, Risks R1–R4 with rollback, Proof of done (AC-1–25, U1–U10, FR-5), architect-review notes, empty Deviations. Commit: `chore(sdlc): 04 plan draft (Stage 3a)`.
+- State: done
+- Assumptions / open issues: [Certain] Steps: 1 Sheet (FR-5), 2 migration + DB checks (separate red check), 3 data layer + floor E2–E4, 4 lead page, 5 `/approvals` + Home + nav, 6 e2e + smoke, 7 evidence and CP1, 8 after merge (dev push, nightly evidence, docs PR with the `lead_overview` rule rewrite and the 07 note). Screens are split into two steps to keep each to one builder session. [Certain] The orchestrator's decisions (a)–(g) are recorded as D1–D6 and D11. [Likely] D7 (no banner when a waiting request's lead is no longer flagged) follows the designer's table; the designer should confirm. [Likely] D10: e2e written after the screens, red proved against the step-3 head; unit tests drive the screens red-first. [Uncertain] Whether the local and CI `db` counts match exactly (3c checks); whether 33 e2e tests keep the PR median ≤ 10 min (AC-25; measured at 7b).
+- Next: architect — review the plan for architecture and schema compliance (see "Note for the architect's plan review"); designer — confirm D7; tester — annotate or adjust each step's "Tests first:" line; then the plan gate.
