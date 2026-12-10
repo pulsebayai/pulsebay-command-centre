@@ -155,14 +155,27 @@ describe("banner states (AC-23, A1, A2; D7 order)", () => {
     expect(text()).not.toContain("has ended");
   });
 
-  it("S-L-FLAG-AFTER-EXTENSION: \"The extension until {end date} has ended …\" and \"Ask for more time\"", async () => {
+  it("S-L-FLAG-AFTER-EXTENSION: exactly \"The extension until {end date} has ended …\" (no first line) and \"Ask for more time\"", async () => {
     const { text } = flag({ ext: ext({ extension_count: 1, extended_until: "2026-11-30", extended_at: "2026-11-02T06:00:00+00:00" }), requests: rows(
       decidedRow(1, "approved", "2026-11-02T06:00:00+00:00", { extend_until: "2026-11-30" }),
     ) });
-    await settingsShown(text);
-    expect(text()).toContain("The extension until 30 Nov 2026 has ended and there's still no reply. Close it as lost, or ask for more time again.");
+    // Spec A1 (line 1003), Sankar's decision 2026-12-10: this state's body is only the A1 text, with no first line.
+    const A1 = "The extension until 30 Nov 2026 has ended and there's still no reply. Close it as lost, or ask for more time again.";
+    await waitFor(() => expect(text()).toContain(A1));
+    // The banner body: the banner's text without its heading and its action buttons
+    const heading = screen.getByText("Close or extend");
+    const banner = heading.parentElement!.cloneNode(true) as HTMLElement;
+    banner.querySelectorAll("h1, h2, h3, h4, button").forEach((n) => n.remove());
+    expect(textOf(banner)).toBe(A1);
+    expect(textOf(heading.parentElement!)).not.toContain("attempts without a reply");
+    expect(textOf(heading.parentElement!)).not.toContain("No reply for");
     expect(screen.getByRole("button", { name: "Ask for more time" })).toBeTruthy();
     expect(text()).not.toContain(OLD_SENTENCE);
+    // This body has no settings-driven text any more, so the settings are proved through the Ask sheet it
+    // opens: its range comes from close_or_extend_silent_days (25 here, not the default 30).
+    fireEvent.click(screen.getByRole("button", { name: "Ask for more time" }));
+    const sheet = await screen.findByRole("dialog", { name: "Ask for more time" });
+    await waitFor(() => expect(textOf(sheet)).toContain(`Up to 25 days from today (latest ${fmtDate(MAX())}).`));
   });
 
   describe("S-L-WAITING", () => {
