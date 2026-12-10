@@ -1,5 +1,5 @@
 # Plan: Approvals queue (04)
-Spec: ./spec.md (approved 2026-12-10, c9bec27) · Intent: ./intent.md (approved 2026-12-10) · Status: draft (Stage 3a; architect and designer review fixes applied 2026-12-10; the orchestrator sets the approval status) · Schema lock: 04 (exactly one migration, `20261210000009_approval_requests.sql`) · Architecture lock: none
+Spec: ./spec.md (approved 2026-12-10, c9bec27) · Intent: ./intent.md (approved 2026-12-10) · Status: approved for build (architect review 2026-12-10; technical pre-approval) · Schema lock: 04 (exactly one migration, `20261210000009_approval_requests.sql`) · Architecture lock: none
 
 **How to read this plan.** Steps 1–7 run on `feat/04-approvals-queue`. Step 8 runs after the merge and is not builder work. Every copy string, state ID and SQL text comes from spec.md; this plan says where each piece goes, not what it says. When a step says "the spec's copy", the builder copies the quoted text from the named spec section exactly.
 
@@ -504,3 +504,8 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - State: done
 - Assumptions / open issues: [Certain] The approval is Sankar's, as relayed by the orchestrator; the planner only records it. The plan status is still for the orchestrator to set.
 - Next: orchestrator — set the plan status, then step 1 (tester).
+
+#### orchestrator · plan approved for build · 2026-12-10
+- Architect review (Must-fix 1–3, suggestions 4–8) and designer review (D7–D9, five step-text gaps) are applied (526b9fc); Sankar OK'd the floor-text change (b65dbc3). Plan status → approved for build under the standing technical pre-approval (plan steps aren't a Sankar gate).
+- Run the new way (process speed-ups, 2026-12-09): grouped steps; local verification (test:db in Postgres 16 Docker, local e2e); GitHub full run only at checkpoints; separate verifier red check kept for step 2 (migration/RLS/auth).
+- Next: tester — confirm the "Tests first:" lines for every step (Stage 3a annotation), then write step 1a (Sheet characterization + FR-5 red tests).
