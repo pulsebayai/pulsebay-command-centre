@@ -10,6 +10,9 @@
 #      approval_already_decided. Exactly one decision is recorded: A's.
 # Output is db-junit's format: one `ok  …` line per check; on the first failure, `ERROR:  FAIL race: …`
 # and exit 1. A trap stops every background session on any exit, so a failed step can't hang CI.
+# Every session's psql is started with fd 3 closed (`3>&-`): fd 3 is this script's read-write handle on
+# C's FIFO, and a psql holding it would keep the FIFO's write end open, so C would never see EOF and would
+# end only when `timeout` killed it. Each session must end on its own: exit 124 (timed out) fails the run.
 set -o pipefail
 cd "$(dirname "$0")/.." || exit 1
 if [ "$TESTS_FILE_MARKERS" = 1 ]; then echo "## tests/approvals-race.sh"; fi
@@ -61,8 +64,9 @@ SQL
 mkfifo "$dir/c.in"
 exec 3<>"$dir/c.in"
 PGAPPNAME=race-c timeout "$LIMIT" psql -h "$H" -p "$P" -U postgres -d cctest -X -q -At -v ON_ERROR_STOP=1 \
-  -f "$dir/c.in" > "$dir/c.out" 2>&1 &
+  -f "$dir/c.in" > "$dir/c.out" 2>&1 3>&- &
 pid_c=$!
+all_pids="$pid_c"
 echo "select pg_advisory_lock(4204);" >&3
 wait_for "select count(*) from pg_locks l join pg_stat_activity s using (pid)
           where s.application_name = 'race-c' and l.locktype = 'advisory' and l.objid = 4204 and l.granted" "$pid_c" 100 \
@@ -70,7 +74,7 @@ wait_for "select count(*) from pg_locks l join pg_stat_activity s using (pid)
 
 # 2. Session A decides, then waits on C while it holds the row lock
 PGAPPNAME=race-a timeout "$LIMIT" psql -h "$H" -p "$P" -U postgres -d cctest -X -q -At -v ON_ERROR_STOP=1 -v rid="$rid" \
-  > "$dir/a.out" 2> "$dir/a.err" <<'SQL' &
+  > "$dir/a.out" 2> "$dir/a.err" 3>&- <<'SQL' &
 select public._as('ap-super-a@example.test', 'fresh');
 set role authenticated;
 begin;
@@ -79,18 +83,20 @@ select pg_advisory_lock(4204);
 commit;
 SQL
 pid_a=$!
+all_pids="$all_pids $pid_a"
 wait_for "select count(*) from pg_stat_activity where application_name = 'race-a' and wait_event_type = 'Lock' and wait_event = 'advisory'" \
   "$pid_a" 100 \
   || fail "session A could not decide and hold the row: $(first_error "$dir/a.err")"
 
 # 3. Session B decides the same request and must block on A's row lock
 PGAPPNAME=race-b timeout "$LIMIT" psql -h "$H" -p "$P" -U postgres -d cctest -X -q -At -v ON_ERROR_STOP=1 -v rid="$rid" \
-  > "$dir/b.out" 2> "$dir/b.err" <<'SQL' &
+  > "$dir/b.out" 2> "$dir/b.err" 3>&- <<'SQL' &
 select public._as('ap-super-b@example.test', 'fresh');
 set role authenticated;
 select public.decide_approval(nullif(:'rid', '')::uuid, 'rejected'::text, 'E2E race B'::text);
 SQL
 pid_b=$!
+all_pids="$all_pids $pid_b"
 wait_for "select count(*) from pg_stat_activity where application_name = 'race-b' and wait_event_type = 'Lock'
           and wait_event in ('transactionid', 'tuple')" "$pid_b" 100 \
   || fail "session B never waited on the row lock$( [ -s "$dir/b.err" ] && echo ": $(first_error "$dir/b.err")")"
@@ -114,8 +120,11 @@ got=$(first_error "$dir/b.err")
 grep -qxF "HINT:  approval_already_decided" "$dir/b.err" || fail "session B's refusal has no hint approval_already_decided"
 echo "ok  race: the second decision is refused with the first decider, time and reason, and hint approval_already_decided"
 
+# C must end by itself on EOF (exit 0) once fd 3 is closed: 124 means it needed the timeout
 exec 3>&-
-wait "$pid_c" 2>/dev/null; pid_c=""
+wait "$pid_c"; code_c=$?; pid_c=""
+[ "$code_c" = 0 ] || fail "session C did not end on its own (exit $code_c, want 0; 124 means it timed out): $(first_error "$dir/c.out")"
+for p in $all_pids; do kill -0 "$p" 2>/dev/null && fail "a race session process ($p) is still running"; done
 wait_for "select (count(*) = 0)::int from pg_stat_activity where application_name in ('race-a', 'race-b', 'race-c')" "" 100 \
   || fail "a race session is still connected"
 one=$(q -v rid="$rid" <<'SQL'
