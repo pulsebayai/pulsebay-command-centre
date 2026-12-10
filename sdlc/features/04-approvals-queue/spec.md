@@ -1,7 +1,8 @@
 # Spec: Approvals queue (04)
-Intent: ./intent.md (approved 2026-12-10) · Status: approved (Sankar, 2026-12-10; final edits for the gate answers pending) · Authors: sdlc-architect (technical sections), sdlc-designer (UX flows & screens) · Date: 2026-12-10
+Intent: ./intent.md (approved 2026-12-10) · Status: approved (Sankar, 2026-12-10) · Authors: sdlc-architect (technical sections), sdlc-designer (UX flows & screens) · Date: 2026-12-10
 
-> **Who owns what.** The architect owns the technical sections and FR-1. The designer owns "UX flows & screens", every piece of copy (including the database messages and lead-history notes in FR-1, which use the designer's wording), and AC-U1 to AC-U10. "Test strategy" is pending: tester.
+> **Who owns what.** The architect owns the technical sections and FR-1. The designer owns "UX flows & screens", every piece of copy (including the database messages and lead-history notes in FR-1, which use the designer's wording), and AC-U1 to AC-U10. "Test strategy" is the tester's.
+> **Gate (Sankar, 2026-12-10, "confirm all").** Every question below is answered as recommended (Q1–Q9), with trims (a)–(e) applied: no landlord lead-URL screen; the Decided list is fixed at the last 50; no "why flagged", "extended n times before" or S-Q-NOT-FLAGGED on queue cards; no S-CE-MISSING; C4 is tested at unit level only. The shared `Sheet` fix is in scope (FR-5), and planner gaps 1–6 are ACs (AC-20 to AC-25, plus audit rows in AC-5, AC-9 and AC-10). FR-1 is unchanged by the gate.
 > **Locks.** 04 holds the schema lock ("approvals tables and lead_overview extension", claimed 2026-12-10 on `main`) for **exactly one migration**, FR-1. There is no architecture lock, so `architecture.md` changes are listed under "Proposed architecture changes".
 > **FR-1 is proven.** It was run on Postgres 16.16 (container `postgres:16`), 2026-12-10, from `tests/shim.sql` plus every migration, with FR-1 last. Every migration was then run twice more with no error, and the full existing DB suite was run. The only failure was the expected policy-count check, and with its equally strict 38 → 40 update all 362 checks passed, including "the act aggregate runs once". A behavioural smoke run (made-up data, two-session race included) passed. Details are under FR-1 "Proof".
 
@@ -37,7 +38,7 @@ All test data is made up (`@example.test`). Quoted copy is exact. `{date}` is `i
 **AC-2 Asking is refused**, nothing is written, and the hint code is set where shown:
 - the lead is won or lost: "This lead was closed, so it can't be extended." (`lead_closed`);
 - a request is already waiting: "{requester} already asked for more time on this lead. Withdraw that request first if it needs changing." (`approval_waiting_exists`);
-- the lead isn't flagged (or is extended): "This lead isn't flagged any more, so it doesn't need more time." (`lead_not_flagged`);
+- the lead isn't flagged, or is still extended: "This lead isn't flagged any more, so it doesn't need more time." (`lead_not_flagged`). This also means no further extension can be asked for before the current one ends (Q8);
 - the date is today or earlier, or beyond the window: "Pick a date between tomorrow and {max date}." (`date_out_of_range`);
 - the reason is under 10 characters: "Add a reason of at least 10 characters to send.";
 - the caller is a landlord, disabled, `aal1`, or has no staff account: refused, with no hint.
@@ -53,13 +54,14 @@ All test data is made up (`@example.test`). Quoted copy is exact. `{date}` is `i
 - from `extend_until + 1`, the lead is flagged again if it still meets a threshold;
 - unanswered attempts count only after the later of the last reply and the approval time;
 - days of silence still count from the last reply (or creation);
-- for example, a lead silent since day 0, extended on day 31 until day 45, is unflagged on days 31–45 and flagged on day 46 (see question Q1);
+- for example, a lead silent since day 0, extended on day 31 until day 45, is unflagged on days 31–45 and flagged on day 46 (Q1, confirmed);
 - rejected, withdrawn and closed requests never unflag a lead.
 
 **AC-5 Reject and ask again.** Rejecting (super admin, not the requester, fresh code, reason) has these results:
 - the lead stays flagged;
 - `approval_overview` shows `status = 'rejected'`, the reason and the decider to every staff user;
 - the history gains "Extension request rejected by {decider}: {reason}";
+- `audit_events` has an `update` on `approval_requests` for that request, with `reason` = the decider's reason;
 - `APPROVAL_REJECTED` is logged.
 
 A new request is then accepted. There is no limit on asking again, and all requests stay.
@@ -69,7 +71,7 @@ A new request is then accepted. There is no limit on asking again, and all reque
 **AC-7 Who can decide.**
 - Staff, landlords, `aal1` sessions and users with no account are refused.
 - A super admin whose code is older than 10 minutes gets "Enter your authenticator code again to continue." (`code_not_fresh`).
-- On approve, if `extend_until` is today or earlier: "The date asked for ({date}) has passed, so approving it would change nothing. Reject it with a reason; {requester} can ask again." (`date_passed`; designer reading P-3, question Q4).
+- On approve, if `extend_until` is today or earlier: "The date asked for ({date}) has passed, so approving it would change nothing. Reject it with a reason; {requester} can ask again." (`date_passed`; Q4, confirmed).
 
 **AC-8 The first decision wins.** When two super admins decide at the same moment, exactly one decision is recorded (proved with two real sessions). The second caller gets:
 - approved or rejected: "{decider} already {approved | rejected} this request at {time}: "{their reason}". Nothing was changed." (`approval_already_decided`);
@@ -79,6 +81,7 @@ A new request is then accepted. There is no limit on asking again, and all reque
 **AC-9 Withdraw.** The requester or any super admin can withdraw a waiting request with a reason (no fresh code). Other staff get "Only the person who asked, or a super admin, can withdraw this request." The result:
 - `status = 'withdrawn'`;
 - the history gains "Extension request withdrawn: {reason}";
+- `audit_events` has an `update` on `approval_requests` for that request, with `reason` = the withdrawal reason and `actor` = the person withdrawing;
 - `APPROVAL_WITHDRAWN` is logged, and the lead stays flagged.
 
 Withdrawing a decided request gets "{decider} already {approved | rejected} this request at {time}, so it can't be withdrawn." (`approval_already_decided`). Withdrawing a closed request gets the AC-8 closed messages.
@@ -87,6 +90,8 @@ Withdrawing a decided request gets "{decider} already {approved | rejected} this
 - the request gets `decision = 'no_longer_needed'`, with the reason "The lead was won" or "The lead was lost";
 - `decided_by` is the user who closed the lead, and `approval_overview.closed_because` is `won` or `lost`;
 - the history gains "Extension request closed without a decision because the lead was {won | lost}";
+- `audit_events` has an `update` on `approval_requests` for that request, with `reason` = "The lead was won" or "The lead was lost";
+- the lead's own audit row is unchanged by this: the previous `pb.reason` is restored after the close;
 - `APPROVAL_CLOSED` is logged.
 
 Decided requests are untouched. Closing a flagged lead as lost needs no approval, and both functions behave as before.
@@ -106,7 +111,7 @@ Decided requests are untouched. Closing a flagged lead as lost needs no approval
 
 **AC-13 Overdue by working days.**
 - `waiting_working_days` is the number of working days (not Sundays, not `holidays`) after the IST request date, up to and including today.
-- A request is `overdue` when that number is **greater than** `escalation_working_days` (default 3). For example, a request sent on Monday 14 Dec 2026 is overdue from Friday 18 Dec. That matches the designer's "longer than 3 working days" (question Q2).
+- A request is `overdue` when that number is **greater than** `escalation_working_days` (default 3). For example, a request sent on Monday 14 Dec 2026 is overdue from Friday 18 Dec. That matches the designer's "longer than 3 working days" (Q2, confirmed).
 - A holiday in between moves the day on by one.
 - Decided requests have `waiting_working_days = null`, never show overdue, and carry `decision_working_days`.
 
@@ -122,7 +127,7 @@ Decided requests are untouched. Closing a flagged lead as lost needs no approval
 - a deposit lower and a deposit higher;
 - a shorter notice (in months; see the copy notes).
 
-Percentages are rounded to one decimal place, without a trailing ".0".
+Percentages are rounded to one decimal place, without a trailing ".0". Its rendering is AC-21.
 
 **AC-16 Unchanged behaviour.**
 - A lead with no approved extension is flagged exactly as before, so `tests/leads.sql` passes unedited.
@@ -141,21 +146,78 @@ Percentages are rounded to one decimal place, without a trailing ".0".
 
 **AC-18 Counts.**
 - "Waiting for your approval" (Home tile and nav count, super admins only) counts waiting requests the viewer didn't raise. "Overdue" counts those of them that are overdue.
-- "My requests" shows the viewer's waiting requests, oldest first, then those decided in the last 14 days, newest first, 5 rows at most.
+- "My requests" shows the viewer's waiting requests, oldest first, then those decided in the last 14 days, newest first, 5 rows at most (Q5, confirmed).
 
 **AC-19 Refusal codes reach the screen.** For each coded refusal in AC-2, AC-6, AC-7, AC-8 and AC-9, the web `rpc()` throws an error whose `message` is the database text and whose `hint` is the code. That lets each sheet pick its state (S-ASK-ERROR, S-DEC-ALREADY-DECIDED, S-DEC-ALREADY-CLOSED, S-DEC-SELF, S-DEC-STALE-CODE, S-WD-ALREADY-DECIDED) without parsing text.
+
+**AC-20 The queue page (`/approvals`, super admins).**
+- **Waiting** lists every waiting request, oldest first (`requested_at` ascending).
+- Each card shows:
+  - the type label and the lead title, linked to the lead, with its ref;
+  - what is asked ("More time until {end date} ({n} days from today)"), or the C4 block for commercial types;
+  - the requester's reason;
+  - "Asked by {requester} · Lead owner {owner}", or "Asked by {requester} (lead owner)";
+  - "Sent {date-time} · Waiting {n working days}", with the "Overdue" badge and "— overdue" when `overdue`.
+- Approve and Reject show on others' requests.
+- Own requests show S-Q-OWN (no Approve or Reject; Withdraw stays).
+- A request whose date is today or earlier shows S-Q-DATE-PASSED (Approve disabled, with the note).
+- **Decided** shows the last 50 decided requests, newest decision first, with no paging. Each row shows the status, type, lead link, requester and sent date, who acted and when (or "No longer needed: the lead was {won | lost}"), the decision reason and "Decided after {n working days}".
+- The page states are S-Q-LOADING, S-Q-ERROR, S-Q-EMPTY-WAITING, S-Q-EMPTY-ONLY-OWN and S-Q-EMPTY-DECIDED, each with the UX section's exact copy.
+- Cards show nothing about why the lead is flagged and nothing about earlier extensions (trim c).
+
+**AC-21 The commercial-effect block renders (unit only; trim e).** A component test renders the C4 block for a made-up `price_exception` with one line below tariff for 6 seats, and for a deposit change and a notice change. It checks that:
+- the visible text equals FR-3's lines;
+- every arrow is `aria-hidden`, and the accessible text reads "changed to" in its place;
+- "less", "more", "below tariff" and "shorter" are words, not colour only.
+
+No e2e covers C4 in 04.
+
+**AC-22 A second extension.** Given a lead whose first approved extension has ended and which is flagged again:
+- a second request is accepted and approved;
+- `lead_extension_state.extension_count` becomes 2, and `extended_until` is the second end date;
+- unanswered attempts count only after the **second** approval time; attempts between the two approvals no longer count;
+- the lead is unflagged until the second end date.
+
+Asking while the first extension is still active is refused with `lead_not_flagged` (Q8). The Extensions card's sub-line reads "Extended 2 times".
+
+**AC-23 Lead page: banner states and the Extensions card.** For an open lead, the banner shows the state that matches the data:
+- **S-L-FLAG:** flagged, no request yet; "Ask for more time".
+- **S-L-FLAG-AFTER-REJECT:** flagged, latest request rejected; the decider, date and reason; "Ask again".
+- **S-L-FLAG-AFTER-EXTENSION:** flagged again after an approved extension ended.
+- **S-L-WAITING:** a request is waiting.
+  - "Withdraw request" only for the requester and super admins.
+  - "Decide in Approvals" only for super admins, and not on their own request.
+  - The "Overdue" badge when `overdue`.
+- **S-L-EXTENDED:** an extension is active; an info strip, not the flag.
+- **No banner:** not flagged and not extended.
+
+The old sentence "Super-admin extensions arrive with the approvals queue." is gone. The Extensions card's sub-line is "No extensions yet", "Extended once" or "Extended {n} times", from `extension_count`, and it lists every request newest first. The Won and Lost sheets add "The waiting request for more time will close as no longer needed." only while a request is waiting.
+
+**AC-24 Navigation and Home per role.**
+
+| Role | Nav "Approvals" | `/approvals` | Home |
+|---|---|---|---|
+| Super admin | shown; count pill only when > 0 (name "Approvals, {n} waiting"), else no pill | the queue | "Approvals" card and "My requests" |
+| Staff | not shown | S-Q-NOPERM-STAFF | "My requests" only |
+| Landlord | not shown | S-Q-NOPERM-LANDLORD | nothing new |
+
+A landlord opening a lead's address keeps today's behaviour (trim a).
+
+**AC-25 Proof of done includes speed of CI.** The feature's final PR run is fully green, and the PR CI median stays at 10 minutes or less (intent success metric 6), measured on the feature's last 3 code runs and cited in the PR's evidence.
+
+**Note (not an AC): the query behind intent metric 5.** Metric 5 ("no open lead stays flagged for more than 5 working days without being closed, extended or having a request waiting") is reported at the R1a review, not gated here. Its query reads the date a lead became flagged from `lead_activities` and `lead_overview`, and checks for a waiting or approved request in `approval_requests`, using `working_days_between`. 04 adds no column for it. The median time from request to decision is `approval_overview.decision_working_days` for approved and rejected rows.
 
 ### UX and accessibility (designer)
 - **AC-U1 Labels.** Every text box, date and drop-down in the new sheets is a single control wrapped by `Field`'s `<label>`: "Keep it open until", "Why it's worth keeping", "Why you're withdrawing", "Reason for approving", "Reason for rejecting". The "Show" filter on `/approvals` is a `role="group"` with `aria-labelledby` (`Field` with `Pills`). Each queue card's actions are a `role="group"` labelled by the card heading. No `<label>` wraps more than one control.
 - **AC-U2 No colour-only meaning.** Every status (Waiting, Overdue, Approved, Rejected, Withdrawn, No longer needed) shows its word and an icon. Overdue says "Overdue" and "— overdue". The commercial effect says "less"/"more", "below tariff" and "shorter" in words. Red numbers on Home tiles always sit next to a label. A unit test renders each status and checks the text is present.
-- **AC-U3 Dialog focus.** When any new sheet opens, focus moves into it (the first field: the date in "Ask for more time", the reason elsewhere). Tab and Shift+Tab stay inside the open sheet. Escape closes it, except while saving. On close, focus returns to the button that opened it. If that button is gone (the card left the list after a decision), focus goes to the next waiting card's heading, or to the "Approvals" page heading when the list is empty. When "Confirm it's you" closes, focus returns to the decision sheet's Approve or Reject button. [The current `Sheet` doesn't move, trap or return focus. Meeting this needs a change to the shared `Sheet` in `ui.tsx`; see P-1.]
-- **AC-U4 Keyboard.** Every action (ask, withdraw, approve, reject, filter, show more, links to leads) works with the keyboard alone, in visual order, with the visible focus ring. Enter in a reason box adds a new line; it doesn't submit.
+- **AC-U3 Dialog focus.** When any sheet opens, focus moves into it. On wide screens (`md` and up) it goes to the first field (the date in "Ask for more time", the reason elsewhere). On narrow screens it goes to the sheet's heading, so the phone keyboard doesn't open over the summary. Tab and Shift+Tab stay inside the open sheet. Escape closes only the topmost open sheet (so Escape in "Confirm it's you" doesn't also close the decision sheet underneath), and does nothing while the sheet is `busy` (saving). On close, focus returns to the button that opened it. If that button is gone (the card left the list after a decision), focus goes to the next waiting card's heading, or to the "Approvals" page heading when the list is empty. When "Confirm it's you" closes, focus returns to the decision sheet's Approve or Reject button. This is met by the shared `Sheet` change in FR-5 (in scope for 04, step 1), so every sheet in the app gains it.
+- **AC-U4 Keyboard.** Every action (ask, withdraw, approve, reject, filter, links to leads) works with the keyboard alone, in visual order, with the visible focus ring. Enter in a reason box adds a new line; it doesn't submit.
 - **AC-U5 Announcements.** Success messages use the existing toast live region. In-sheet outcomes that block the action (S-DEC-ALREADY-DECIDED, S-DEC-ALREADY-CLOSED, S-DEC-SELF, S-WD-ALREADY-DECIDED, S-ASK-ERROR) have `role="alert"`, so they're read out without moving focus.
 - **AC-U6 Counts have words.** The nav item's accessible name is "Approvals, {n} waiting". Home tiles read as "{n} Waiting for your approval" and "{n} Overdue". Loading shows "–" with an accessible "Loading".
 - **AC-U7 Structure.** `/approvals` has one `h1` "Approvals". Each request card has a heading naming the type and lead. Dates and times are in `<time dateTime=…>`.
 - **AC-U8 Disabled buttons explain themselves.** When "Send request", "Approve" or "Reject" is disabled, a visible text line says what is missing ("Add a reason to approve.", "The date asked for has passed…").
 - **AC-U9 Phone.** At 390 × 844, `/approvals`, the decision sheets, the lead page's flag banner and Extensions card, and both Home cards have no horizontal scroll. Every button is at least 44 px tall. Approve and Reject can be reached without zooming. This is covered by the e2e phone project (intent success metric 4).
-- **AC-U10 Refusals, not blanks.** Staff on `/approvals` see S-Q-NOPERM-STAFF. Landlords on `/approvals` see S-Q-NOPERM-LANDLORD, and (if P-4 is accepted) S-L-NOPERM-LANDLORD on a lead URL. Neither sees an empty list or a spinner that never ends.
+- **AC-U10 Refusals, not blanks.** Staff on `/approvals` see S-Q-NOPERM-STAFF. Landlords on `/approvals` see S-Q-NOPERM-LANDLORD. Neither sees an empty list or a spinner that never ends.
 
 ## Functional requirements
 
@@ -734,11 +796,10 @@ docker stop pb-04arch
   - Type `ApprovalRow`: every `approval_overview` column. `type` is the four-value union, `status` the six-value union, and `closed_because` is `"won" | "lost" | null`.
   - Hooks (query keys under `["approvals", …]`):
     - `useApprovalQueue()`: `status = waiting`, order `requested_at.asc`.
-    - `useApprovalHistory(page)`: `status <> waiting`, order `decided_at.desc, id.asc`, 50 per page using `.range()`.
+    - `useApprovalHistory()`: `status <> waiting`, order `decided_at.desc, id.asc`, `.limit(50)`. The last 50 only, with no paging (trim b).
     - `useLeadApprovals(leadId)`: order `requested_at.desc`.
     - `useMyRequests(userId)`: `requested_by = userId` and (`status = waiting` or `decided_at >= now − 14 days`). Waiting first (`requested_at.asc`), then decided (`decided_at.desc`), 6 rows read, so "{n} more" can be told apart; `count: "exact"` for n.
     - `useWaitingForMe(userId, isSuper)`: two head counts on `approval_overview`. One is `status = waiting` and `requested_by <> userId`; the other adds `overdue = true`. Enabled only for super admins, with `refetchInterval: 120_000`, `refetchOnWindowFocus: true`, and invalidated by every approval mutation (answer to A-6).
-    - `useQueueLeadStates(leadIds)`: `lead_overview` `select=id,close_or_extend,unanswered_attempts,silent_days,last_reply_at` with `.in("id", ids)`, plus `lead_extension_state` for the same ids. Feeds the queue card's "why flagged", "Extended n times before" and S-Q-NOT-FLAGGED.
   - Mutations through `useAction`, refreshing `["approvals", "leads", "lead_activities", "lead_extension_state"]`:
     - `request_lead_extension { p_lead, p_until, p_reason }`;
     - `decide_approval { p_request, p_decision, p_reason }` with `fresh: true`. On `hint === "code_not_fresh"` it re-runs `useFresh()` once and retries (S-DEC-STALE-CODE);
@@ -772,6 +833,16 @@ The arrow is rendered by the component with `aria-hidden` and screen-reader text
 - Staging and prod get it when they exist (00c, then R1a).
 - Apply "Proposed architecture changes" on `main` after the merge, with Sankar's OK.
 
+### FR-5 Shared `Sheet` (builder; in scope for 04, plan step 1; AC-U3)
+`web/src/shared/ui.tsx` `Sheet` gains:
+- **Stack-aware Escape.** A module-level stack of open sheets. Escape closes only the top one. Today, Escape on "Confirm it's you" stacked over a decision sheet closes both.
+- **Focus moved in on open.** The first focusable field on `md` and wider, or the sheet heading (`tabIndex={-1}`) on narrow screens.
+- **Tab and Shift+Tab trapped** inside the top sheet.
+- **Focus returned to the opener** on close. The opener is `document.activeElement` at open time. If it is gone, the caller may pass `returnFocus` (a ref or a function), as the queue does when a card leaves the list.
+- **A `busy?: boolean` prop.** While true, Escape and a backdrop click don't close the sheet.
+
+Every existing caller keeps working without changes (Team, Leads, Settings, `Reverify`). `Reverify` passes `busy` while verifying. Characterization tests come first (`ui.test.tsx`), with e2e smoke on the existing sheets.
+
 ## Non-functional requirements
 - **Performance (NFR-02):**
   - `lead_overview` gains one aggregate over `approval_requests`, hash-joined once per statement.
@@ -792,7 +863,7 @@ The arrow is rendered by the component with `aria-hidden` and screen-reader text
   - Concurrency: the request row is locked by decide, withdraw, void and the won/lost trigger; the lead row is locked by request; partial unique indexes are the backstop.
 - **Dates:** India dates (`today_ist()`, `requested_at at time zone 'Asia/Kolkata'`); timestamps in UTC; money in paise as whole JSON numbers below 10¹².
 - **Privacy:** reasons are visible to all staff. `terms` holds amounts and names only. Fixtures are made up. No email in 04.
-- **Accessibility and phone:** AC-U1 to AC-U10. Technically, the queue needs two reads (the queue and the lead states), not one per card.
+- **Accessibility and phone:** AC-U1 to AC-U10. Technically, the queue is one read of `approval_overview` (plus the Decided list's 50 rows), not one per card. Sheets meet AC-U3 through FR-5.
 
 ## Data model changes
 Needs the schema lock (held by 04). One migration, FR-1:
@@ -831,9 +902,9 @@ Needs the schema lock (held by 04). One migration, FR-1:
 | `web/e2e/specs/approvals.spec.ts` | new (AC-17), desktop and phone | tester | — |
 | `web/src/staff/approvals/*.test.ts(x)` | new (AC-15, AC-18, AC-19, AC-U2) | tester | — |
 | `web/src/shared/supabase.ts` | `RpcError` with `hint` (FR-2) | builder | any `rpc` unit tests stay green; new AC-19 case |
-| `web/src/shared/ui.tsx` (`Sheet`) | only if P-1 is accepted (focus move, trap and return) | builder | `ui.test.tsx` |
+| `web/src/shared/ui.tsx` (`Sheet`) | FR-5: stack-aware Escape, focus in, trap, return, `busy` (in scope; plan step 1) | builder | `ui.test.tsx` (characterization first); every existing sheet via e2e |
 | `web/src/staff/leads/data.ts` | `useLeadExtension`; `LEADS_COLUMNS` unchanged | builder | `data.test.ts` (FR-10 cases unedited) |
-| `web/src/staff/leads/LeadDetail.tsx` | flag banner states, Extensions card, sheets, Won/Lost sheet line, `REFRESH`, landlord refusal (if P-4) | builder | e2e `leads.spec.ts`, `landlord.spec.ts` |
+| `web/src/staff/leads/LeadDetail.tsx` | flag banner states, Extensions card, sheets, Won/Lost sheet line, `REFRESH` (landlord behaviour unchanged) | builder | e2e `leads.spec.ts`, `landlord.spec.ts` |
 | `web/src/staff/pages/Home.tsx` | Approvals card (super), My requests card | builder | e2e Home, speed Home row |
 | `web/src/staff/Layout.tsx`, `web/src/main.tsx` | nav item and count (super), `approvals` route | builder | e2e session and landlord specs |
 | `web/src/staff/approvals/{ApprovalsPage.tsx,data.ts,effect.ts}` | new | builder | new tests |
@@ -873,7 +944,7 @@ Needs the schema lock (held by 04). One migration, FR-1:
   - **Raise**, from 05's own security-definer function: `insert_approval_request(<type>, <lead id>, 'proposal_version', <proposal id>, <version no>, null, <terms>, <reason>)`.
     - Raise one request per version, with `terms` carrying every deviation (`lines`, `deposit`, `notice`).
     - The type is `price_exception` if any line is below tariff, else `deposit_change`, else `notice_change`.
-    - 05 must not raise a line without a tariff (see C4's S-CE-MISSING in the copy notes). 05 writes its own "asked" note.
+    - 05 must not raise a line without a tariff (`check_approval_terms` refuses it; there is no "tariff not found" display). 05 writes its own "asked" note.
   - **Check:** `approved_request_for('proposal_version', <id>, <version>)` returns the approval id, or null. 05 stores it as `proposal_versions.approval_id uuid references approval_requests`.
   - **Void:** `void_approval(<id>, <reason>)`.
   - **`PROPOSAL_APPROVED`:** 05 adds an `after update of decision` trigger on `approval_requests` for `proposal_version` approvals.
@@ -910,7 +981,7 @@ Designer's text (sdlc-designer, 2026-12-10), verbatim. The designer's §7 ACs ar
 |---|---|---|---|---|
 | Super admin | "Approvals" item with a count | "Approvals" card (Waiting for your approval, Overdue) and "My requests" | Ask, withdraw, history; no approve or reject here | Full queue: approve, reject, withdraw |
 | Staff | no Approvals item | "My requests" | Ask, withdraw (own requests), history | Refusal screen (S-Q-NOPERM-STAFF) |
-| Landlord | no Approvals item | nothing new | Refusal screen (S-L-NOPERM-LANDLORD) | Refusal screen (S-Q-NOPERM-LANDLORD) |
+| Landlord | no Approvals item | nothing new | unchanged (today's "Lead not found") | Refusal screen (S-Q-NOPERM-LANDLORD) |
 
 Decisions are made only on `/approvals`. The lead page links there for super admins ("Decide in Approvals"), so there is one place where the "Confirm it's you" check and the "already decided" handling live.
 
@@ -996,9 +1067,6 @@ A new card in the right-hand column, under "Owner", on every lead (open or close
 #### "No longer needed"
 **S-L-NOLONGER.** When a lead with a waiting request is won or lost, the request shows "No longer needed" on the lead, in the queue's Decided list and in "My requests". The Won and Lost sheets get one extra line when a request is waiting: "The waiting request for more time will close as no longer needed." Reopening the lead does not bring the request back.
 
-#### Landlord on a lead URL
-**S-L-NOPERM-LANDLORD.** Today a landlord who opens `/leads/{id}` sees "Lead not found". Proposed: `Empty` with "Leads are for the Pulsebay team" (same wording pattern as Settings), and a "Back to Home" link. [Planner to confirm this is in scope; it's one line in LeadDetail, which 04 already touches.]
-
 ### 4. Flow C: the super-admin queue (`/approvals`)
 1. A super admin sees "Approvals 3" in the navigation, or the Home card, and opens `/approvals`.
 2. "Waiting" shows requests oldest first. Each card says what is asked, why, by whom, for which lead and how long it has waited.
@@ -1012,16 +1080,15 @@ A new card in the right-hand column, under "Owner", on every lead (open or close
 - **Waiting list:** oldest first, all types. One `Card` per request:
   - **Heading line (h2):** type label, then the target: for an extension, the lead title linked to `/leads/{id}` ("Priya Raman · Acme Labs"), with the ref ("LD-0042") in grey.
   - **What is asked:**
-    - extension: "More time until {end date} ({n} days from today)". Below it, why the lead is flagged: "{4 attempts without a reply | No reply for 32 days}" and "Extended {n} times before" (or "No extensions before").
+    - extension: "More time until {end date} ({n} days from today)".
     - price exception, deposit change, notice period: the Commercial effect block (C4).
   - **Reason:** "Reason" label, then the requester's text.
   - **People:** "Asked by {requester} · Lead owner {owner}". When they are the same person: "Asked by {requester} (lead owner)".
   - **Waiting:** "Sent {date-time} · Waiting {n working days}" ("Waiting since today" on day 0, "Waiting 1 working day"). When over 3 working days: the "Overdue" badge with `AlertTriangle`, and the line ends "— overdue".
   - **Actions** (a group labelled by the heading): "Approve" (go) · "Reject" (outline) · "Withdraw" (quiet, right-aligned).
   - **Own request (S-Q-OWN):** no Approve or Reject. Instead, a note with `Info` icon: "This is your request. You can't approve your own requests, so {other super admin} decides it." "Withdraw" stays.
-  - **Lead no longer flagged (S-Q-NOT-FLAGGED):** if the lead has had a reply since the request was sent, a note: "This lead isn't flagged any more: {a reply was logged on {date}}." Approve still works (see open question P-2).
-  - **Date passed (S-Q-DATE-PASSED):** if the end date asked for is today or earlier, "Approve" is disabled and a note says: "The date asked for ({end date}) has passed, so approving it would change nothing. Reject it with a reason; {requester} can ask again." (See open question P-3.)
-- **Decided list:** newest decision first, 50 at a time, with "Show more". Each row (compact, no actions): status badge, type, target link, "Asked by {requester} · {sent date}", "{Approved | Rejected | Withdrawn} by {person} · {date-time}" or "No longer needed: the lead was {won | lost}", and the decision reason. Time to decision: "Decided after {n working days}".
+  - **Date passed (S-Q-DATE-PASSED):** if the end date asked for is today or earlier, "Approve" is disabled and a note says: "The date asked for ({end date}) has passed, so approving it would change nothing. Reject it with a reason; {requester} can ask again." (Q4, confirmed.)
+- **Decided list:** the last 50 decisions, newest first, with no paging in 04. Each row (compact, no actions): status badge, type, target link, "Asked by {requester} · {sent date}", "{Approved | Rejected | Withdrawn} by {person} · {date-time}" or "No longer needed: the lead was {won | lost}", and the decision reason. Time to decision: "Decided after {n working days}".
 
 #### C2. Page states
 - **S-Q-LOADING:** `Spinner` with "Loading approvals…"
@@ -1069,7 +1136,7 @@ Desktop: a small two-column list per line. Phone: label above value.
 - The arrow is decorative (`aria-hidden`); screen readers hear "changed to".
 - Percentages are rounded to one decimal place; amounts use `rupees()` (paise in).
 - **Several lines:** one row per line, then "Overall: {₹4,500} less a month than tariff ({8.3}%)". 05 decides whether the overall line is used.
-- **States for tests (made-up data):** **S-CE-PRICE-ONE** one price line below tariff; **S-CE-PRICE-MANY** three lines, one at tariff (shown as "At tariff", no difference); **S-CE-DEPOSIT-LOWER**; **S-CE-DEPOSIT-HIGHER**; **S-CE-NOTICE**; **S-CE-MISSING** (tariff not found for the date): "Tariff not found for {service} at {location} on {date}. Check Settings → Tariffs before deciding."; **S-CE-PHONE** at 390 px with no horizontal scroll.
+- **States for tests (made-up data):** **S-CE-PRICE-ONE** one price line below tariff; **S-CE-PRICE-MANY** three lines, one at tariff (shown as "At tariff", no difference); **S-CE-DEPOSIT-LOWER**; **S-CE-DEPOSIT-HIGHER**; **S-CE-NOTICE**. These are tested at unit level only (trim e); there is no tariff-not-found state, because the database refuses such terms (trim d).
 - The proposal reference ("Proposal {ref}, version {n}") slot is left for 05.
 
 ### 5. Home
@@ -1109,7 +1176,7 @@ No change (the "Proposals" card already mentions approval).
 - **A-2: in the database functions.** Your note texts are used exactly (Data model: lead-history notes). Dates print as "2 Jan 2027".
 - **A-3: on the server.**
   - `approval_overview.waiting_working_days` and `overdue` are holiday-aware, and `decision_working_days` feeds "Decided after {n working days}".
-  - Overdue means waiting is **greater than** `escalation_working_days`, which matches your "longer than 3". Question Q2 confirms it.
+  - Overdue means waiting is **greater than** `escalation_working_days`, which matches your "longer than 3". Sankar confirmed it (Q2).
 - **A-4: yes, in the message itself.**
   - The refusal text is your S-DEC-ALREADY-DECIDED copy, built in the database with the decider's name, India time and reason. The `hint` is `approval_already_decided`. No second read is needed, though the sheet still refreshes the list on Close.
   - S-DEC-ALREADY-CLOSED, S-DEC-SELF and S-WD-ALREADY-DECIDED work the same way.
@@ -1118,7 +1185,6 @@ No change (the "Proposals" card already mentions approval).
 - **§8 data needs:** all met.
   - Per request: `approval_overview`.
   - Per lead: `lead_extension_state` and `useLeadApprovals`.
-  - The queue's "why flagged": `useQueueLeadStates`.
   - The viewer's counts: `useWaitingForMe`.
   - Refusals: hint codes.
   - Service and location names for C4 travel in `terms`, because 05 writes them.
@@ -1126,7 +1192,7 @@ No change (the "Proposals" card already mentions approval).
 ### Copy alignment (architect)
 Every database message and lead-history note in FR-1 now uses the designer's wording, except these:
 1. **Notice period in days (C4).** The tariff stores notice in months (`tariffs.notice_months`), so `terms.notice` and the effect text use months ("Notice: Tariff 2 months → Requested 1 month", "1 month shorter than the tariff"). The designer's day-based copy can't be produced without inventing a month length.
-2. **S-CE-MISSING (tariff not found).** This can't happen with 04's data: `check_approval_terms` requires a tariff on every price line. My recommendation is that 05 refuses to raise a request without one, and the state is dropped or kept as a defensive display only.
+2. **S-CE-MISSING (tariff not found)** was removed at the gate (trim d). It can't happen: `check_approval_terms` requires a tariff on every price line.
 3. **Numbers fixed in the copy.** "longer than 3 working days", "over 3" and "Up to 30 days from today" come from `escalation_working_days` and `close_or_extend_silent_days`. The screens should fill them from the settings, as the database messages do (`date_out_of_range` uses the setting).
 4. **Month abbreviations in database text.** Postgres prints "Sep", while `fmtDate`'s `en-IN` format may print "Sept". Other months match. This is cosmetic, and only in database-built messages and notes.
 5. **Messages the designer didn't word** stay as written in FR-1:
@@ -1139,12 +1205,32 @@ Every database message and lead-history note in FR-1 now uses the designer's wor
    - the guard-trigger messages (only reachable by direct SQL)
 6. **Client-side texts**, by design: the generic "Couldn't …" errors and S-DEC-STALE-CODE's second-failure text.
 
-### Designer readings, supported by FR-1 (for the gate; not decided here)
-- **Decisions are made only on `/approvals`.** FR-1 doesn't depend on where the button is. It is supported.
-- **P-3: Approve is off once the asked date is today or earlier.** FR-1 refuses with `date_passed` and the designer's copy. This tightened the first draft, which allowed approving on the date itself. See Q4.
-- **P-2: a reply while a request waits still allows approval.** FR-1 doesn't check the flag when deciding, so it is supported. The queue reads the lead's state to show S-Q-NOT-FLAGGED. See Q3.
+### Designer readings (confirmed at the gate, 2026-12-10)
+- **Decisions are made only on `/approvals`.** FR-1 doesn't depend on where the button is. Supported and confirmed.
+- **P-3: Approve is off once the asked date is today or earlier.** FR-1 refuses with `date_passed` and the designer's copy. This tightened the first draft, which allowed approving on the date itself. Q4, confirmed.
+- **P-2: a reply while a request waits still allows approval.** FR-1 doesn't check the flag when deciding. Q3, confirmed. The queue no longer shows S-Q-NOT-FLAGGED (trim c), so the decider sees the lead's state by opening the lead.
 
 ## Test strategy
+> **Changes since the gate (architect, 2026-12-10), for the tester to map.** This section below is still the Stage 2 text. Update it against these changes:
+> - **Added:**
+>   - AC-20 (queue page: order, card content, Decided last 50, empty states);
+>   - AC-21 (C4 block rendered, unit only, with "changed to");
+>   - AC-22 (second extension: count 2, attempts restart from the second approval, asking while extended refused);
+>   - AC-23 (lead-page banner states and the Extensions card count line; Won and Lost sheet line);
+>   - AC-24 (nav, `/approvals` and Home per role);
+>   - AC-25 (PR CI median ≤ 10 min in the proof of done);
+>   - a note on metric 5's query (not an AC).
+> - **Changed:**
+>   - AC-5, AC-9 and AC-10 now require the `audit_events` row with its reason (AC-10 also: the lead's own audit reason is restored);
+>   - AC-2 notes Q8 (no further extension while one is active);
+>   - AC-15 points to AC-21 for rendering;
+>   - AC-18 cites Q5;
+>   - AC-U3 rewritten: stack-aware Escape, focus to the heading on narrow screens, `busy` blocks Escape and backdrop (FR-5, new);
+>   - AC-U4 no longer mentions "show more";
+>   - AC-U10 drops the landlord lead-URL screen.
+> - **Removed:** S-L-NOPERM-LANDLORD (trim a); Decided-list paging and "Show more" (trim b); S-Q-NOT-FLAGGED, "extended n times before", and `useQueueLeadStates` (trim c); S-CE-MISSING and S-CE-PHONE (trims d and e). No AC number was removed.
+> - **Unchanged:** FR-1 (no re-proof needed); AC-1, AC-3, AC-4, AC-6, AC-7, AC-8, AC-11 to AC-14, AC-16, AC-17, AC-19; the existing-test changes E1–E6 (approved at the gate).
+
 Author: sdlc-tester · 2026-12-10 (Stage 2) · Written against AC-1 to AC-19 and AC-U1 to AC-U10 as merged in f547b5e, assuming every recommendation in Q1 to Q7 is accepted. If Sankar picks an alternative, the rows named under "If a gate answer differs" change before Stage 3b. No test is written yet: they come at Stage 3b, red first, one `test:` commit per plan step.
 
 00a and 00b's conventions carry over unchanged:
@@ -1378,33 +1464,22 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
 - Deposit deferral or waiver, KYC exceptions, clause edits, and activation or exit exceptions (1b and 1c).
 - Editing a sent request, approving with changes, partial approvals and delegation.
 - `service_role` grants, new settings keys, and new `leads` or `lead_overview` columns.
+- Trimmed at the gate: a landlord refusal screen on lead addresses (landlords keep "Lead not found"); paging in the Decided list (last 50 only); "why flagged", "extended n times before" and "no longer flagged" notes on queue cards; a "tariff not found" display; C4 in e2e.
 - An "Extended" badge in the leads list. If wanted later, it reads `lead_extension_state`, not `LEADS_COLUMNS`.
 
-## Open questions for Sankar
-Each has a recommendation, so you can simply confirm it.
-- **Q1. When an extension ends and the lead is still silent, should it be flagged again straight away?** As built, the 30 days of silence still count from the last reply, so a silent lead is flagged again the day after its extension ends. Only the unanswered attempts restart from the approval.
-  - **Recommend: yes, flag it again straight away.** The extension was for a reply, and none came. This matches your intent's "flagged again after that if it is still silent".
-  - The alternative is to restart the silence count at the approval too, which gives the lead another 30 days.
-- **Q2. When does a waiting request count as overdue?**
-  - **Recommend: once it has waited longer than 3 working days.** A request sent on Monday is overdue from Friday. This matches the designer's wording ("waited longer than 3 working days").
-  - The alternative is from the 3rd working day (Thursday).
-- **Q3 (designer P-2). If the lead replies while a request is waiting, should the request close by itself?**
-  - **Recommend: no.** The queue shows "This lead isn't flagged any more", and the decider chooses, so they can still approve or reject with a reason. Only won and lost close a request automatically.
-- **Q4 (designer P-3). What happens if nobody decides before the asked date arrives?**
-  - **Recommend:** Approve is switched off once the date is today or earlier, and the decider rejects it so the team can ask again.
-  - Letting the approver pick a new date would be "approving with changes", which you ruled out.
-- **Q5 (designer P-5). How much should "My requests" on Home show?**
-  - **Recommend:** your waiting requests plus those decided in the last 14 days, 5 rows at most, with "{n} more" pointing to the leads.
-- **Q6 (designer P-4). What should a landlord see on a lead's web address?**
-  - **Recommend:** "Leads are for the Pulsebay team" with a link home, instead of today's "Lead not found". It is a one-line change in a file 04 already touches.
-- **Q7. Who exactly is blocked from approving?** The rule blocks the person who **asked**. Your example in the intent ("Raja wants a lower price on a lead he owns") could also mean blocking the lead's **owner**, even when a staff member asked.
-  - **Recommend: block only the person who asked**, as you confirmed.
-  - The alternative also blocks the owner, so Raja couldn't approve a request on his own lead.
+## Questions answered by Sankar (spec gate, 2026-12-10: "confirm all")
+- **Q1. Re-flag after an extension ends?** **Answer: yes.** A lead that is still silent is flagged again the day after its extension ends. Silence counts from the last reply, and only unanswered attempts restart from the approval (AC-4, AC-22).
+- **Q2. When is a waiting request overdue?** **Answer: once it has waited more than 3 working days** (`escalation_working_days`). A request sent on Monday is overdue from Friday (AC-13; FR-1 `overdue` uses `>`).
+- **Q3. Does a lead reply close a waiting request?** **Answer: no.** The decider chooses. Only won and lost close a request (AC-10; FR-1 doesn't check the flag when deciding).
+- **Q4. What if nobody decides before the asked date?** **Answer:** Approve is off once the date is today or earlier, and the decider rejects so the team can ask again (AC-7, AC-20; FR-1 `date_passed`).
+- **Q5. What does "My requests" show?** **Answer:** your waiting requests plus those decided in the last 14 days, 5 at most (AC-18; FR-2 `useMyRequests`).
+- **Q6. Landlord on a lead's address?** **Answer: dropped (trim a).** Landlords keep today's "Lead not found".
+- **Q7. Who is blocked from approving?** **Answer: only the person who asked**, not the lead's owner (AC-6).
+- **Q8. Can a further extension be asked for before the current one ends?** **Answer: no.** People can ask only when the lead is flagged, and an extended lead isn't flagged. AC-2's `lead_not_flagged` refusal already does this, and AC-22 covers the second round.
+- **Q9. Reason minimums?** **Answer:** 10 characters to ask for more time, and 3 to approve, reject or withdraw (AC-1, AC-2, AC-3, AC-5, AC-9; FR-1 and the designer's A3, A4 and C3 match).
 
 ## Planner / scope notes
-- **P-1 (shared `Sheet` focus).** AC-U3 needs the shared `Sheet` in `web/src/shared/ui.tsx` to move, trap and return focus. That improves every existing sheet but widens 04 beyond its screens.
-  - Architect view: do it in 04, characterization tests first (`ui.test.tsx`). The risk is low and doing it once beats a per-sheet workaround.
-  - The planner decides the scope; it isn't a Sankar question unless it changes the size estimate.
-- **Sheet focus change:** if P-1 is accepted, the Stage 3a plan needs a separate first step for the shared `Sheet`, with e2e smoke on the existing sheets (Team, Leads, Settings), because every sheet in the app changes behaviour (focus moves in and returns on close).
+- **P-1 (shared `Sheet`): in scope for 04, as plan step 1** (gate, 2026-12-10). This is FR-5: stack-aware Escape, focus moved in (the heading on narrow screens), Tab trapped, focus returned to the opener, and a `busy` prop. Characterization tests come first (`ui.test.tsx`), with e2e smoke on the existing sheets (Team, Leads, Settings, Reverify), because every sheet in the app changes behaviour.
+- **Size after the trims:** about 2 weeks (planner's estimate), with the Sheet step included.
 - **Refusal hint in `rpc()`** (FR-2) is a shared-code change too. It is small and backward compatible, but it gets its own unit test.
 - **`MIN_CHECKS` and the 38 → 40 policy update** are tester steps that come before the migration step.
