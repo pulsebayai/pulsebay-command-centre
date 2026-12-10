@@ -704,3 +704,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Likely] The first line ("{n} attempts without a reply." / "No reply for {n} days.") also leads S-L-FLAG-AFTER-EXTENSION's body (the 4a test waits for it there); the spec's table lists that row's body without it.
   - [Likely] An Ask refusal with a hint outside the four listed ones is shown as the generic "Couldn't send the request…" text plus the server message, like no hint.
 - Next: verifier — 4c green check.
+
+#### orchestrator · Sankar decision: zero-net "Overall" copy · 2026-12-10
+- Sankar chose option A: when price lines net to exactly zero, the line reads **"Overall: same as tariff"**.
+- Not built in 04: no 04 screen shows price requests, and spec FR-3 is frozen for this build. Carry into 05: the spec gets the Σ = 0 case, the tester adds an `effect.test.ts` case, and the builder updates `commercialEffect()`. The architect also decides in 05 whether the database enforces FR-3's "every line shares a period".
