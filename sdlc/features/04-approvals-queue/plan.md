@@ -649,3 +649,14 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Likely] The fake PostgREST compares ISO timestamps as instants, so `+00:00` and `Z` forms both work.
   - [Uncertain] The `Reverify.test.tsx` change is append-only apart from adding `waitFor` to the import line.
 - Next: builder — 3b. Then 3c verifier green check: the CI half of D13 is already confirmed.
+
+#### builder · step 3b · 2026-12-10
+- Read: CLAUDE.md, product.md, architecture.md; plan.md (step 3, D4–D6, D13, D14, "Must not change", Files table, the 3a handoff); spec.md FR-2, FR-3, AC-15, AC-18, AC-19; `supabase.test.ts`, `Reverify.test.tsx`, `approvals/{effect,data}.test.ts`, `fixtures/postgrest.ts` (read-only); `settings/data.ts` (`useAction`), the migration-9 function signatures.
+- Produced: 69858f0 `build:`. `web/src/shared/supabase.ts` (`RpcError`, `rpc()` throws it), `web/src/staff/auth/AuthContext.tsx` (`AuthValue`, `AuthCtx` exported), `web/src/staff/auth/Reverify.tsx` (`EnsureFresh`, `ensureFresh({ force })`, `FreshCtx`), `web/src/staff/leads/data.ts` (additions only: `LeadExtension`, `useLeadExtension`), new `web/src/staff/approvals/effect.ts` and `web/src/staff/approvals/data.ts`, exactly the 3b interfaces.
+  - Local loop: lint 0, typecheck 0, `npm test` 6 files / 122 passed, `test:hooks` 424 passed, build exit 0, `test:smoke` 6 passed.
+  - `test:db` on postgres:16 in Docker: **551 passed, 0 failed**, ending "every migration ran a second time without error"; container stopped.
+  - Local e2e (scratch worktree with the step's files, `supabase db reset --local`, migrations 1–9): **330 passed**, incl. `leads-flag.spec.ts` 7/7; run scope ok. Stack stopped, worktree removed; main checkout's `supabase/.temp` untouched.
+  - `grep -rl code_not_fresh_again supabase/migrations`: nothing. `leads/data.ts` diff has no removed lines.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] No test path edited; nothing pushed; checkbox 3b left for the orchestrator. [Likely] `useWaitingForMe` calls `must()` on each head count for errors and reads `count` (data is null for head requests). [Uncertain] `commercialEffect()`'s Overall line says "less" when the lines net to exactly zero (FR-3 doesn't define that case; DB refuses all-at-tariff lines, so it can't occur with a real request).
+- Next: verifier — 3c green check.
