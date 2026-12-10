@@ -1,5 +1,5 @@
 # Plan: Approvals queue (04)
-Spec: ./spec.md (not written yet) · Intent: ./intent.md · Status: stub (Stage 1; the plan is written at Stage 3a)
+Spec: ./spec.md (draft, Stage 2 merged 2026-12-10) · Intent: ./intent.md · Status: stub (Stage 1; the plan is written at Stage 3a)
 
 This file holds only the session log until Stage 3a.
 
@@ -43,3 +43,11 @@ This file holds only the session log until Stage 3a.
 - State: done
 - Assumptions / open issues: [Certain] One table with write-once decision columns (guard trigger), status derived in `approval_overview`; won/lost close waiting requests by trigger on `leads`, so lead functions stay unchanged; no `service_role` grants, so `tests/grants.sql` stays unedited. [Certain] `tests/rls.sql`'s "exactly 38 policies" check must be updated, equally strictly, to 40, and `MIN_CHECKS` raised. [Likely] Q4 read as: silence isn't reset by an extension, so a still-silent lead is flagged again on `extend_until + 1`; overdue from the 3rd working day after the request (Mon → Thu). [Uncertain] Self-approval blocks only the requester, not the lead owner (Q1's example is ambiguous). [Uncertain] FR-1 SQL wasn't executed (no Postgres server in this workspace); the tester's first red run proves it, and fixes before any hosted push are an architect amendment.
 - Next: orchestrator — merge with the designer's UX section into spec.md, list conflicts (copy of DB messages, any leads-list "Extended" badge, the three functional readings above) for Sankar's gate; then tester writes the Test strategy against AC-1–18.
+
+#### architect · Stage 2 merge and FR-1 proof · 2026-12-10
+- Read: `spec-ux.draft.md` (e7bca1f), `spec-arch.draft.md` (725e8d2), `web/src/shared/{supabase.ts,format.ts,ui.tsx}`, `web/src/staff/settings/data.ts` (`useAction`), `tests/foundation.sql` helpers.
+- Produced: `sdlc/features/04-approvals-queue/spec.md` (both drafts merged; drafts deleted). FR-1 revised to the designer's copy, with hint codes (`refuse()`), `lead_extension_state`, `closed_because`, `decision_working_days`, overdue `>` setting, Approve refused once the date is today or earlier (P-3), reason ≥ 10 for asking. A-1 to A-6 answered; copy alignment and the designer's readings listed; 7 open questions for Sankar; planner notes (P-1).
+- Proof: Postgres 16.16 in Docker (`pb-04arch`, port 5434, stopped afterwards), scratch copy only. Shim + all 9 migrations + seed applied; every migration re-run twice with no error; `tests/run.sh` failed only on rls.sql "exactly 38 policies" (as specified); with the equally strict 38 → 40 update on the scratch copy, exit 0 and 362 ok, including the `act`-aggregate plan check. Behavioural smoke run (made-up data, incl. a two-session decide race) all passed. The first draft failed the proof: appending columns to `lead_overview` broke migration 4's second run ("cannot drop columns from view"); fixed by moving those columns to `lead_extension_state`.
+- State: done
+- Assumptions / open issues: [Certain] No migration may change `lead_overview`'s column list while migration 4 is re-run in CI; architecture.md's `lead_overview` rule is wrong as written (Proposed architecture changes item 4) and matters for 07. [Likely] Database-built copy couples wording to the migration; the hint codes keep screen logic independent. [Uncertain] The `en-IN` "Sept" vs Postgres "Sep" mismatch (cosmetic).
+- Next: orchestrator — Stage 2 gate with Sankar on Q1–Q7 in spec.md; planner rules on P-1 scope; tester writes the Test strategy (AC-1 to AC-19, AC-U1 to AC-U10), including the rls.sql 38 → 40 update and the new `MIN_CHECKS`.
