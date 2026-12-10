@@ -236,7 +236,7 @@ Security, RLS, grants and a migration: the separate red check stays.
   - **`web/src/staff/leads/LeadDetail.tsx`:** replace the `l.close_or_extend` banner block with `<LeadFlag lead={l} ext={ext.data} requests={reqs.data} people={people.data} />` (`ext = useLeadExtension(id)`, `reqs = useLeadApprovals(id)`); put `<Extensions …/>` in the right column under the Owner card (`extensionCount = ext.data?.extension_count ?? 0`); `REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state"]`; `export` `WonSheet` and `LostSheet` and give each a `requestWaiting: boolean` prop (`!!ext.data?.extension_waiting`) that adds the spec's line "The waiting request for more time will close as no longer needed." as a `<p className="text-sm text-ink-3">` at the top of the sheet body. The landlord path ("Lead not found") is unchanged.
   - Out of scope: `/approvals`, Home, nav; any decision UI on the lead page; the leads list; any "Extended" badge in the list.
   - Tests first: 4a's files turn green; `leads-flag.spec.ts` stays green — seen by `npm test` and local e2e.
-- [ ] **4c · verifier · green check.** Local loop; local e2e (`leads-flag.spec.ts` and the existing `leads.spec.ts`, `landlord.spec.ts` unedited and green). `grep -rn "Super-admin extensions arrive" web/src` prints nothing. Scope checks.
+- [x] **4c · verifier · green check.** Local loop; local e2e (`leads-flag.spec.ts` and the existing `leads.spec.ts`, `landlord.spec.ts` unedited and green). `grep -rn "Super-admin extensions arrive" web/src` prints nothing. Scope checks.
   - Tests first: none new.
 
 ### Step 5 · Screens, part 2: `/approvals`, Home, nav (AC-6/7/8 screens, AC-18, AC-20, AC-21, AC-24, AC-U1–U8, AC-U10) · build days 7–9
@@ -406,6 +406,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 
   No change to the rest of the spec'd behaviour, no other file, no test edited.
   **Accepted by the orchestrator (2026-12-10)** after the 1c verifier found it within AC-U3: a disabled opener can't keep focus in Chromium, and step 5's Approve and Reject buttons need the same fallback.
+- **Step 4b (builder, 2026-12-10), `WithdrawSheet` gains an optional `onDone?: () => void`.** The plan's signature is `{ request, onClose }`, but its text has "the caller's `onDone`" close the sheet and move focus (D8). `onDone` runs on success and falls back to `onClose`. Accepted by the orchestrator after 4c; step 5's cards use it the same way.
 
 ## Session log
 
@@ -708,3 +709,14 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 #### orchestrator · Sankar decision: zero-net "Overall" copy · 2026-12-10
 - Sankar chose option A: when price lines net to exactly zero, the line reads **"Overall: same as tariff"**.
 - Not built in 04: no 04 screen shows price requests, and spec FR-3 is frozen for this build. Carry into 05: the spec gets the Σ = 0 case, the tester adds an `effect.test.ts` case, and the builder updates `commercialEffect()`. The architect also decides in 05 whether the database enforces FR-3's "every line shares a period".
+
+#### verifier · step 4 green check (4c) · 2026-12-10
+- Read: plan.md (step 4, D7–D9, "Must not change", Files table, latest entries); spec.md UX §0, A1–A4, §3, FR-2 refusal codes, Copy alignment; commits d6818c1, d1c8e30, 9c61b60 (at 5826024).
+- Produced: nothing (read-only). Lint 0; typecheck 0; `npm test` 194 passed (72 new); `test:hooks` 424; build 0; `test:smoke` 6. `test:db` on fresh postgres:16: **551 passed**, migrations-twice line, 5 s total, lines byte-identical to `pass.txt`, nothing left behind. Race fix at least as strict; the tester's mutation reproduced (exit 124 → FAIL). Local e2e: **330 passed**, none failed/flaky/retried/skipped; leads-flag, leads, landlord, sheets unedited and green. `grep "Super-admin extensions arrive" web/src`: only the tester's `OLD_SENTENCE` constant in `LeadFlag.test.tsx`; none in source. Red reasons confirmed; scope clean.
+- State: PASS (fix attempts 0)
+- Assumptions / open issues: [Certain] S-L-FLAG-AFTER-EXTENSION starts with the first line ("{n} attempts without a reply." / "No reply for {n} days."), which spec A1's row (spec.md line 1003) leaves out; the 4a test requires it (LeadFlag.test.tsx:158–163). Copy decision for Sankar. [Certain] `WithdrawSheet` `onDone` accepted (Deviations). [Certain] Unknown-hint ask refusals go to the generic text, as A3's "anything else" says. [Likely] Future grep checks should exclude `*.test.tsx`.
+- Next: orchestrator.
+
+#### orchestrator · step 4 done · 2026-12-10
+- Ticked 4c; recorded the `onDone` deviation. The AFTER-EXTENSION copy question is with Sankar; it doesn't block step 5 (step 6's e2e doesn't check that state's copy). Once he answers, either the designer amends A1 (keep) or the tester changes that case equally strictly and the builder drops `{firstLine}` from that branch (follow the spec).
+- Next: tester — 5a.
