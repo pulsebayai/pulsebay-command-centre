@@ -606,3 +606,13 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - State: PASS
 - Assumptions / open issues: [Certain] 551 is the local E2 floor candidate; confirm against CI's `db` count at 3c (D13). [Certain] rls.sql §2's ok line now reads "40 of 40", so 3a's pass.txt re-capture (E4) differs there too. [Likely] `_refused`'s row-count check adds little once the statement raises; the exact message and hint checks carry it (low). [Uncertain] On an already-failed race run, session B's decision can commit in the throwaway `cctest` DB; nothing is left running (low).
 - Next: builder — 2c.
+
+#### builder · step 2c · 2026-12-10
+- Read: CLAUDE.md, product.md, architecture.md; plan.md (step 2, Migrations and its byte check, "Must not change", the 2a and 2b handoffs); spec.md FR-1 (via the plan's awk extraction).
+- Produced: a59eb1c `build:`, `supabase/migrations/20261210000009_approval_requests.sql` (523 lines), extracted with the plan's awk command, not retyped. No other file.
+  - Byte check: prints nothing. `grep -rl code_not_fresh_again supabase/migrations`: nothing.
+  - Local loop: lint 0, typecheck 0, `npm test` 79 passed, `test:hooks` 424 passed, build exit 0.
+  - `test:db` on postgres:16 in Docker: exit 0, **551 passed, 0 failed**, ending "every migration ran a second time without error"; container stopped.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] Checkbox 2c left for the orchestrator to tick. [Certain] supabase CLI not run; `supabase/.temp` untouched; nothing pushed. [Likely] 551 matches the 2a/2b floor candidate; CI's `db` count still to confirm at 3c (D13).
+- Next: verifier — 2d full step check.
