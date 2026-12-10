@@ -509,3 +509,27 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - Architect review (Must-fix 1–3, suggestions 4–8) and designer review (D7–D9, five step-text gaps) are applied (526b9fc); Sankar OK'd the floor-text change (b65dbc3). Plan status → approved for build under the standing technical pre-approval (plan steps aren't a Sankar gate).
 - Run the new way (process speed-ups, 2026-12-09): grouped steps; local verification (test:db in Postgres 16 Docker, local e2e); GitHub full run only at checkpoints; separate verifier red check kept for step 2 (migration/RLS/auth).
 - Next: tester — confirm the "Tests first:" lines for every step (Stage 3a annotation), then write step 1a (Sheet characterization + FR-5 red tests).
+
+#### tester · Stage 3a annotations and step 1a · 2026-12-10
+- Read: plan.md (d0492b0) in full, including D1–D14, "Note for the architect's plan review" and the log; spec.md Test strategy and FR-5; `web/src/shared/ui.tsx` (`Sheet`), `ui.test.tsx`; `web/src/staff/auth/Reverify.tsx`; the Team, Tariffs, Locations, LeadForm and LeadDetail sheets; `web/e2e/specs/{team,prices,leads,landlord}.spec.ts` and helpers; `web/tsconfig.json`, `vitest.config.ts`, `.oxlintrc.json`.
+- Produced:
+  - 2cb64fa `chore(sdlc)`: "Tests first:" annotations on 1a, 1b, 3a and 6a.
+    - The Reverify "force prompts even when the code is recent" case moves from 1a to 3a. It can only pass after 3b, so committing it in step 1 would keep `npm test` and typecheck red through 1c and step 2.
+    - Cases 6, 7, 8, 12 and 13 are worded so they can't pass on today's code.
+    - The 3a no-hint `rpc()` case also asserts `instanceof RpcError`, so it is red before FR-2.
+    - 6a now lists the AC-23 banner states and the AC-U4 keyboard filter.
+  - 45603b9 `test:`: the Sheet characterization block in `ui.test.tsx` (7 cases ×2), green on today's code. `ui.test.tsx` ran 28 passed (14 existing + 14 new). It is appended only: `git diff main -- web/src/shared/ui.test.tsx` has no removed line.
+  - ab3cb26 `test:`: the FR-5 block in `ui.test.tsx` (13 cases ×2), `web/src/staff/auth/Reverify.test.tsx` (3 cases) and `web/e2e/specs/sheets.spec.ts` (7 tests). This is followed by a `test:` commit that makes the staff `describe` in `sheets.spec.ts` non-serial.
+- Red evidence:
+  - **Unit:** `cd web && npx vitest run` gives Test Files 2 failed | 1 passed (3); Tests 29 failed | 50 passed (79). Every failure is an `AssertionError` about missing behaviour; there is no import or syntax error. The per-case reasons are in ab3cb26's body.
+  - **Typecheck:** red only on `ui.test.tsx` (TS2322: no `busy`/`returnFocus` prop, 7 errors). `tsc -p e2e/tsconfig.json` passes. Lint is clean.
+  - **e2e:** red on the local stack (scratch worktree, supabase 3.5.0; the repo's own `supabase/.temp` was not touched, and the stack was stopped and the worktree removed). 7 failed, 4 passed (fixtures and auth set-up), and run scope ok. Each failure is a missing FR-5 behaviour; the lines are in the follow-up commit's body.
+- Green evidence: the characterization block passes on today's `Sheet`, and the existing 14 `ui.test.tsx` cases and `data.test.ts` (22) still pass.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Until 1b, `npm run typecheck` and `npm run build` (which runs `tsc -b`, including test files) fail on the `busy` and `returnFocus` props, by design. A local e2e run of the red state needs `npx vite build`.
+  - [Certain] **For the builder, about the opener:** a child's `autoFocus` (Reverify's code box, Team's "Full name", LeadForm's "Name") runs in React's commit phase before the `Sheet`'s effects. So `document.activeElement` read in the open effect is already inside the panel, not the opener. Capture the opener before the child's autoFocus runs, or ignore an active element that is inside the panel. Otherwise the Reverify focus-return case and `sheets.spec` "New lead" stay red.
+  - [Certain] **For the builder, about the backdrop:** the tests find the backdrop as the dialog's direct child that doesn't contain the `h2`. Keep the backdrop as its own direct child of the `role="dialog"` element.
+  - [Certain] **For the builder, about the × button:** the Tab-trap case expects the × button to be the panel's first focusable element and the footer's last enabled button to be the last.
+  - [Likely] The verifier's 1c non-vacuity checks (drop `aria-modal`; drop the backdrop `onClick`) each turn a characterization case red.
+- Next: builder — 1b (`ui.tsx` `Sheet` and `Reverify.tsx` `busy` only). No separate verifier red check is needed for step 1 (process speed-ups); then the 1c verifier green check.
