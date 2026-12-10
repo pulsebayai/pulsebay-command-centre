@@ -89,7 +89,7 @@ Exactly one, under 04's schema lock:
   PGHOST=127.0.0.1 PGPORT=5433 npm run test:db      # ends with "ok  every migration ran a second time without error"
   docker stop pb-04db
   ```
-  **Local e2e** (steps that touch UI or e2e): the scratch-worktree method that worked on 2026-12-09 (316 passed): `git worktree add --detach <scratch>/e2e-wt HEAD`, then in it `supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta`, build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` from `supabase status -o json`, run `npm run test:e2e` with `E2E_TARGET=local` and `E2E_SUPABASE_URL`/`E2E_ANON_KEY`/`E2E_SERVICE_ROLE_KEY`, then `supabase stop` and remove the worktree. Never touch `supabase/.temp` in the main checkout.
+  **Local e2e** (steps that touch UI or e2e): the scratch-worktree method that worked on 2026-12-09 (316 passed): `git worktree add --detach <scratch>/e2e-wt HEAD`, then in it `supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta`, then `supabase db reset --local` (a leftover local volume can hold an older migration set), build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` from `supabase status -o json`, run `npm run test:e2e` with `E2E_TARGET=local` and `E2E_SUPABASE_URL`/`E2E_ANON_KEY`/`E2E_SERVICE_ROLE_KEY`, then `supabase stop` and remove the worktree. Never touch `supabase/.temp` in the main checkout.
 - **GitHub runs.** A full green PR run is required only at **CP1** (before the reviewer, end of step 7) and **CP2** (before merge). The orchestrator also pushes, without waiting, after step 2 (early CI signal on the migration) and after 6c (the first code run with step 6's full test set). AC-25 is measured only on code runs that include step 6's tests: the step-6 run, CP1 and CP2. `ci.yml` cancels an in-progress PR run on a new push, so no push is made while a run is still going.
 - **Retries.** At most 3 builder fix attempts per step after a verifier FAIL; the same failure twice stops early. Then `Blocked - needs <planner|architect|designer|tester>: <question + options>`.
 - **Build days** count from the day step 1 starts. Estimate: about 10 build days in total.
@@ -133,7 +133,7 @@ Security, RLS, grants and a migration: the separate red check stays.
 - [x] **2c · builder · `build:`.** Create `supabase/migrations/20261210000009_approval_requests.sql` from the FR-1 block (copy, don't retype). Nothing else.
   - Out of scope: any other migration, any change to an earlier migration, `seed.sql`, any grant not in FR-1. If a check fails because of FR-1's text: `Blocked - needs architect` (FR-1 hasn't run on a hosted project, so an architect amendment is allowed; never an edit by the builder alone).
   - Tests first: 2a's files turn green — seen by local `test:db`.
-- [ ] **2d · verifier · green check.** Byte check (Migrations section) prints nothing. Local `test:db`: every check `ok`, including `rls.sql` §2 and §3 and `tests/leads.sql`, `tests/grants.sql` unedited, the race script's three lines, and "every migration ran a second time without error" (migration 4 re-run after FR-1). Record the exact passed count for step 3's floor. Full local loop and the "Must not change" commands. Then the orchestrator pushes the branch (no waiting; the PR's `db` job is read at 3d).
+- [x] **2d · verifier · green check.** Byte check (Migrations section) prints nothing. Local `test:db`: every check `ok`, including `rls.sql` §2 and §3 and `tests/leads.sql`, `tests/grants.sql` unedited, the race script's three lines, and "every migration ran a second time without error" (migration 4 re-run after FR-1). Record the exact passed count for step 3's floor. Full local loop and the "Must not change" commands. Then the orchestrator pushes the branch (no waiting; the PR's `db` job is read at 3d).
   - Tests first: none new — green check of 2a.
 
 ### Step 3 · Web data layer (FR-2, FR-3; AC-15, AC-18 hooks, AC-19) and the floor · build days 4–5
@@ -616,3 +616,18 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] Checkbox 2c left for the orchestrator to tick. [Certain] supabase CLI not run; `supabase/.temp` untouched; nothing pushed. [Likely] 551 matches the 2a/2b floor candidate; CI's `db` count still to confirm at 3c (D13).
 - Next: verifier — 2d full step check.
+
+#### verifier · step 2 green check (2d) · 2026-12-10
+- Read: plan.md (step 2, Migrations, "Must not change", the 2a/2b/2c handoffs); commits a59eb1c, aef3bb1, 2ab7228.
+- Produced: nothing (read-only).
+  - Byte check prints nothing. a59eb1c adds only the migration-9 file (523 lines); one `begin;`/`commit;`; every create `if not exists`/`or replace`, `drop … if exists` before each trigger and policy; nothing earlier dropped; `service_role` only in revokes. "Must not change" (1)–(5) as expected.
+  - Local loop: lint 0, typecheck 0, `npm test` 79, `test:hooks` 424, build 0, `test:smoke` 6.
+  - `test:db` on fresh postgres:16 (16.16): **551 passed, 0 failed** (foundation 54, settings 81, leads 55, grants 11, rls 159, approvals 186, race 3, manifest 2); rls §2 "exactly the 40 policies", §3 "40 of 40"; ends "every migration ran a second time without error".
+  - Local e2e with migration 9 applied: **323 passed**, none flaky, retried or skipped.
+- State: PASS
+- Assumptions / open issues: [Certain] **551 is the step-3 floor** (E2); confirm against CI's `db` count at 3c (D13). [Certain] The local stack restored a stale volume (migrations 1–8); `supabase db reset --local` fixed it, and the local e2e method now says to reset. [Uncertain] The race script's 10 s bound under CI load is unproven; read it at 3c.
+- Next: orchestrator.
+
+#### orchestrator · step 2 done, branch pushed · 2026-12-10
+- Ticked 2a–2d. Added `supabase db reset --local` to the local e2e method. Pushed the branch (no waiting; the PR's `db` job is read at 3c).
+- Next: tester — 3a.
