@@ -1,5 +1,5 @@
 # Architecture: Pulsebay Command Centre
-Status: approved · Updated: 2026-12-08
+Status: approved · Updated: 2026-12-09
 Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Coworking project; see `docs/README.md`). This file holds the rules every session needs.
 
 ## Stack (as built)
@@ -24,6 +24,8 @@ Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Cow
 - A restrictive `aal2` policy on every table, so nothing is readable before the second step.
 - Sensitive actions also need the authenticator code entered within the last 10 minutes (`mfa_fresh`).
 - Browsers only read, through RLS. Every write goes through a `security definer` function that checks permission with `require()`. Tables grant no insert, update or delete to browsers.
+- RLS policies call helper functions as `(select public.fn())` (and `(select auth.uid())`), so each runs once per statement as an InitPlan and the planner sees real row counts. Only helpers that take a column, such as `can_see_location(id)`, run per row. Every new table's policies follow this; a DB check asserts it for every `public` policy.
+- `service_role` has no default access in `public`. Its table, sequence and function privileges are granted explicitly in migrations and asserted by `tests/grants.sql`. Objects `postgres` creates in `public` give the API roles nothing by default, so every migration grants what it needs.
 - **super_admin:** Sankar and Raja, set in `seed.sql`; can't be changed in the app.
 - **staff:** every location; KYC files only if a KYC verifier.
 - **landlord:** own locations only; no leads, settings or KYC.
@@ -50,17 +52,17 @@ Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Cow
 ## Environments & deploy
 | Env | Supabase | Web | Data |
 |---|---|---|---|
-| dev | `pulsebay-cc-dev` (Gmail account, ref jaqwsprupfztbsondmpc) | laptop `npm run dev`; CI-built app for nightly | made-up only |
+| dev | `pulsebay-cc-dev` (Gmail account, ref jaqwsprupfztbsondmpc) | laptop `npm run dev`; CI-built app for nightly; nightly regression at 02:00 IST keeps it awake | made-up only |
 | staging | `pulsebay-cc-staging` (Gmail account), created in 00 | Vercel Preview | made-up only |
 | prod | `pulsebay-cc` (Pro, ai@pulsebay.in), created before the R1a release | Vercel Production, cc. and onboard.pulsebay.in | **real data only here** |
 
 Code reaches prod only through Stage 5b:
 1. PR → Sankar merges to `main`.
-2. Migrations run per environment with `supabase db push --remote` by Sankar.
+2. Migrations run per environment with `supabase db push --remote` by Sankar. On dev, a feature's migrations may be pushed from its branch before merge, but only after that feature's Stage 5 review and only if it holds the schema lock (the file can't be edited once pushed).
 3. Staging regression and checklist.
 4. Sign-off, then promote.
 
-Claude's workspace can't run Docker or reach Supabase, so hosted checks run in GitHub Actions.
+Claude's workspace is an always-on Ubuntu machine with Docker. Local DB tests (Postgres 16) run there; local e2e doesn't yet, because `supabase/.temp` from the dev link pins dev's service versions. Claude has no hosted Supabase access beyond dispatching the dev regression run in GitHub Actions, and no prod secrets, so hosted checks run in GitHub Actions.
 
 ## Release & regression policy (every release)
 Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build. Tests accumulate and are never edited to pass.
@@ -70,14 +72,14 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
    - DB tests use a Postgres 16 service container built only from `tests/shim.sql` plus the migration files, and every migration is run twice.
    - E2E tests use their own ephemeral Supabase built from the migrations, so no shared database or secrets are needed. It is started by Supabase CLI 3.5.0 in GitHub Actions; `config.toml` auth settings are for that stack only (never `supabase config push`).
    - A schema change that only works on dev fails CI, by design.
-2. **Nightly at 02:00 IST, plus manual dispatch:** the full suite against dev, with failures emailed to Sankar. It also covers what PR CI can't prove:
-   - (a) **migration parity:** dev has every migration file applied and no unrecorded objects or grant differences (a pending-migrations check plus a schema-object and role-grant comparison for `anon`, `authenticated` and `service_role`);
-   - (b) **speed:** key lists under 3 s on a realistic made-up volume (300 customers, 2,000 leads; NFR-02);
-   - (c) **hosted-only behaviour:** public sign-up off, email code and TOTP enabled, SMTP sending, the `admin` function deployed, and RLS with real tokens.
+2. **Nightly at 02:00 IST (`30 20 * * *` UTC, from `main`), plus manual dispatch, in one lane per target:** the full suite against dev. Failures email Sankar through GitHub's built-in Actions notifications. It also covers what PR CI can't prove:
+   - (a) **migration parity:** dev has every migration file applied and no unrecorded objects or grant differences (a pending-migrations check plus a schema-object and role-grant comparison for `anon`, `authenticated` and `service_role`), compared line by line with a reference built from the migrations on a local Supabase stack, through `tests/parity/manifest.sql` and a read-only `parity_reader` role;
+   - (b) **speed:** key lists under 3 s on a realistic made-up volume (300 customers, 2,000 leads; NFR-02). On dev: 2,000 tagged leads `E2E Speed Co NNNN` owned by `e2e-speed@example.test`, created once through `create_lead`; median of 3 browser loads, from a GitHub runner, with a completeness check;
+   - (c) **hosted-only behaviour:** public sign-up off, email code and TOTP enabled, SMTP sending, the `admin` function deployed, and RLS with real tokens. Read without a Management API token: `/auth/v1/settings`, the `admin` function, REST with fixture tokens, and one nightly sign-in email to `regression@pulsebay.in`.
 
    **Docs-only skip:** a change touching only `sdlc/**`, `docs/**` or `*.md` runs the "what changed" job and skips the suites. A code PR's last commit before merge must have a full green run, and evidence cites that run.
 3. **Release gate before prod:** (a) `main` green · (b) regression passes against staging's deployed URL · (c) manual checklist signed off on staging · (d) Sankar approves. After the prod deploy, run **smoke tests only**. No data-writing test ever runs against prod.
-4. **Evidence:** every CI and regression run uploads JUnit and Playwright JSON/HTML results, kept for **30 days**. Each release commits `sdlc/releases/<Rn>.md` and copies result summaries to `sdlc/releases/<Rn>/evidence/`, kept permanently.
+4. **Evidence:** every CI and regression run uploads JUnit and Playwright JSON/HTML results, kept for **30 days**. Each release commits `sdlc/releases/<Rn>.md` and copies result summaries to `sdlc/releases/<Rn>/evidence/`, kept permanently. A re-run with "Re-run all jobs" deletes the earlier attempts' artifacts; job logs, which include the printed summary, are kept 90 days per attempt. Any run cited as evidence has its summary copied into the repo (the feature's `evidence/` folder, or `sdlc/releases/<Rn>/evidence/`) before it is re-run; failed runs are re-run with "Re-run failed jobs". The run page's job summary is not evidence.
 
 **Release sign-off:** Sankar · **Evidence retention:** 30 days (full results), summaries permanently · **Regulated data never in fixtures:** Aadhaar (any form), PAN, GSTIN, CIN or bank details of real people or firms, KYC documents, real customer or lead names and contacts. Fixtures use made-up names and `@example.test` emails, and the app never sends email to `.test` addresses.
 
@@ -88,14 +90,23 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 |---|---|---|---|
 | ~~No CI~~ | covered by 00a | full suite on every PR | — |
 | ~~Browser checks outside the repo~~ | covered by 00a | e2e for every must-not-break flow | — |
-| Hosted `service_role` grants | high | none until 00b | Hosted projects don't grant `service_role` table access on `public`, while the local stack and CI do. Any `service_role` table access must be granted explicitly in a migration and covered by a DB check (fix in 00b) |
+| ~~Hosted `service_role` grants~~ | covered by 00b | `tests/grants.sql`, nightly parity | Any `service_role` access is granted explicitly in a migration and covered by a DB check |
 | No CSP header in `vercel.json` | medium | — | add in 00b or 1b |
 | No code guard against emailing `.test` addresses | medium | — | the 06 outbox must add one |
 | Production-gate hook is a guard against mistakes, not a security boundary | medium | `tests/hooks/production-gate.test.mjs` | Residual bypasses (interpreters and script files, runtime-built commands, existing aliases, `export` in an earlier call, `builtin`/`command export`, `pg_restore`/`pg_dump` to hosted hosts, R9's substring match) are listed in the 00 spec, FR-12. Never the only control: no prod secrets in Claude's workspace, Sankar's explicit OK for merges and deploys, prod migrations run only by Sankar. A new bypass found in review gets a hook test and a fix, or a line here |
 | 5 React Compiler advisories, lint rules off | low | — | revisit when touching those files |
-| RLS, `aal2`, `mfa_fresh`, `require` helpers (migration 1) | high | DB tests | DB tests first for any change |
+| RLS, `aal2`, `mfa_fresh`, `require` helpers (migration 1) | high | DB tests | DB tests first for any change; policies call helpers as `(select …)` (FR-11 form check) |
+| RLS policy helpers called per row made the planner misestimate (1 row) and re-run `lead_overview`'s activity aggregate once per lead: quadratic, 1.3 s per page at 2,000 leads (fixed in 00b, `20261209000008`) | high | FR-11 DB checks: who-sees-what matrix, policy form for every policy, lead-page plan | every policy calls `is_aal2`, `is_staff`, `is_super`, `is_landlord`, `my_role` and `auth.uid` as `(select …)`; new tables follow it, test first |
 | Version guard and audit triggers | high | DB tests | never bypass; new migration only |
 | `lead_overview` is `select l.*` | medium | DB tests | adding lead columns means recreating the view in the same migration |
+| `lead_overview` sorts every lead on each page request (offset paging over the full view) | medium | nightly speed rows | fine to about 10,000 leads (~0.2–0.3 s database time per page); past that, keyset paging or server-side filters. 00b's D4 attempt 2 (2,784 / 2,563 ms) led to the list reading 18 columns in parallel batches of three (AC-10) |
+| Leads list pages through `lead_overview` 1,000 rows at a time, three pages in parallel, reading 18 columns, and loads every lead | low | `data.test.ts`, nightly completeness check | each environment's PostgREST Max rows stays ≥ 1,000; a column the list needs is added to `LEADS_COLUMNS` and `LeadRow` together; filter server-side if lead volume grows past about 10,000 |
+| 2,000 speed-test leads on dev | low | — | 06's scheduler and digest must skip `@example.test` owners and `.test` emails |
+| Home's "Your leads" tiles show 0 instead of an error when the leads read fails (`MyLeads` in `Home.tsx` ignores `leads.error`), so a failed load looks like "nothing due" (pre-existing) | medium | — | 04 or 06, whichever next touches Home: show the error state (`ErrorNote`), with a unit or e2e case for a failed read |
+| CI's DB tests run Postgres 16; hosted and the local reference stack run 17 | low | shim adds `MAINTAIN` on 17+ only | move the `db` job and `tests/run.sh` to Postgres 17 in a later small item (changes `ci.yml` and this policy's "Postgres 16" text) |
+| `supabase_admin`'s default privileges in `public` give the API roles full access | low | parity `platform-default` lines (informational) | never create objects in `public` as `supabase_admin`; migrations run as `postgres` |
+| Hosted history can say a migration ran when it didn't (dev, `20261128000002`, found by parity 2026-12-09) | medium | parity rows 2 and 3 nightly | hosted projects are built and changed only by `supabase db push --remote`; never `migration repair --status applied` without running the file, never paste a migration into the SQL editor; a fix is `repair --status reverted` then `db push --include-all` |
+| Supabase's "auto-enable RLS" option installs `public.rls_auto_enable()` and an event trigger | low | parity rows 2 and 3 | untick it when creating a project, or drop both; every migration enables RLS itself |
 | Local DB tests use `@pulsebay.in` test users | low | local only | hosted runs use `.test` fixtures |
 | Supabase CLI defaults to a local stack | low | — | always add `--remote` |
 | Foundation gate (PRD 14.1): counsel and CA sign-offs, entity details, restore drill | high | — | must be done before the R1a release |
@@ -120,3 +131,11 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 | 2026-12-02 | The production-gate hook also blocks `supabase config push` | Hosted auth settings are set by hand, not from the local `config.toml` | 00 |
 | 2026-12-05 | The hook blocks `supabase link` to any non-allowed ref, and `supabase projects delete` always | Simpler than tracking a linked ref across commands; keeps `.temp/project-ref` safe for Sankar's Terminal | 00 |
 | 2026-12-05 | The dev regression run (AC-8) moves to 00b | Hosted `service_role` lacks table grants; the fix needs a migration, which 00a forbids | 00 |
+| 2026-12-09 | Targeted `service_role` grants (option 1); prod carries them; no CI job holds the prod key. Default privileges in `public` revoked for the API roles | Hosted projects grant `service_role` nothing in `public`; explicit grants are the same everywhere and testable | 00b |
+| 2026-12-09 | Parity through a hand-created read-only `parity_reader` role and `DEV_PARITY_DB_URL` (D1 = B); no parity RPC, no Management API token | Least privilege; no schema change and no account-wide token | 00b |
+| 2026-12-09 | The leads list pages with a unique tie-break (D2 = a) | PostgREST's Max rows silently cut the list at 1,000 | 00b |
+| 2026-12-09 | RLS policies wrap helpers in `(select …)`; one migration re-wraps all 38 existing policies | D4 found a quadratic nested loop from the per-row helpers (1.3 s per page at 2,000 leads; ~50 ms after); same visibility, proven by a who-sees-what matrix green before and after | 00b |
+| 2026-12-09 | SMTP proven by a nightly sign-in email to `regression@pulsebay.in` (landlord at HQ on dev, D3 = a); failure emails through GitHub's built-in notifications to Sankar | No Management API token or extra mail service; least privilege | 00b |
+| 2026-12-09 | Evidence per run attempt: per-attempt artifact names; an attempt cited as evidence has its summary committed before any re-run; failed runs re-run with `--failed`; job logs (90 days) are the record for earlier attempts | "Re-run all jobs" deletes earlier attempts' artifacts | 00b |
+| 2026-12-09 | An Actions budget is set for the organisation, so runs continue past the included private-repo minutes; the repo stays private | The nightly plus PR runs project to about 2,000–2,400 of 2,000 included minutes; real emails and the security design stay private | 00b |
+| 2026-12-09 | Claude's workspace moves to an always-on Ubuntu machine with Docker; local DB tests run there. Hosted checks stay in GitHub Actions, with no hosted Supabase access or prod secrets for Claude | Faster local checks; the hosted controls are unchanged | 00b |

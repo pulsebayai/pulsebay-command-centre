@@ -1804,3 +1804,11 @@ All three **accepted** by the architect (131470a): the row-3 wording is now FR-4
   - **Fixed now (docs/plan only, no re-dispatch needed):** N4 README part and N5 (builder a8e26dd: one run waits per target, a newer waiting run replaces an older one; dev migrations pushed from the feature branch only after that feature's Stage 5 review and with the schema lock); N6 (this plan: Home.tsx "no change needed").
   - **Deferred to 00c** (touch `regression.yml`, `scripts/regression-summary.mjs` or `web/e2e/**`, so fixing them now would force a D6 repeat; none is reachable on the final code): **N1** hosted-row gate step (most valuable: a silent "missing" row must fail the nightly and email Sankar), **N2** duplicate hosted names in "Failed tests", **N3** masking hosts/IPs/ref suffix in `dev.error.txt`, **N4** `regression.yml:27` comment, **N7** pin `actions/cache` by SHA. Carried into the 12c docs PR as 00c scope lines for the roadmap.
 - D6 stays valid: since fd96717 only README.md, plan.md, spec.md and evidence changed.
+
+### 2026-12-09 (after merge)
+
+#### orchestrator · merge and 12a · 2026-12-09
+- Sankar merged PR #12 himself (merge commit 801426a, 17:01:24Z = 22:31 IST); the production-gate hook (R4) correctly blocked the orchestrator's `gh pr merge` even with Sankar's OK.
+- 12a: orchestrator dispatched (Sankar's standing OK for dev runs; gh login `sankaranand`, so the notification goes to Sankar) run 48356498185 on `main` with `prove_failure_email=true`: conclusion failure, finished 17:02:08Z (22:32 IST). Steps: "Deliberate failure (prove_failure_email)" failure; `actions/checkout@v4` and every later step skipped, so no secret was read. Awaiting Sankar's email arrival time (he is offline until the morning).
+- 12c: docs branch `docs/00b-closeout` from 801426a: roadmap (00b shipped, nightly proof in progress; schema lock released; 00c scope gains reviewer N1, N2, N3, N4 comment, N7 and local e2e), architecture.md (architect). CLAUDE.md changes (Ubuntu paths, local test:db, Sankar's pace and pre-approval decisions) were blocked by the permission classifier as changes to Claude's own oversight rules made while Sankar was away; left for Sankar to approve, proposed text in the docs PR body.
+- 12b: the first scheduled run is due 20:30 UTC (02:00 IST, 2026-12-10).
