@@ -24,3 +24,8 @@ This file holds only the session log until Stage 3a.
 - Next session: Sankar answers the 9 questions; after docs PR #14 merges (schema lock released), claim the schema lock for 04 on `main`, then Stage 2 (architect + designer).
 - Open from 00b: 12a email arrival time (run 48356498185); 12b three scheduled nightlies from 2026-12-10 02:00 IST (save each summary to 00b `evidence/`).
 - Local e2e now works from a worktree without `supabase/.temp` (316 passed, 3.3 min).
+
+#### orchestrator · intent gate · 2026-12-10
+- Sankar confirmed all 9 recommendations in intent.md as written (Q7 = option b; Q8 = notice approval with 05). intent.md status → approved.
+- Sankar is merging docs PR #14 (00b closeout, releases the schema lock). Next: a docs PR on `main` that moves the schema lock to 04, then Stage 2 (architect + designer in parallel; tester writes the test strategy).
+- Note: no scheduled Regression run fired at 02:00 IST on 2026-12-10 (GitHub shows 0 schedule-event runs). Recheck after the 2026-12-11 02:00 IST slot; if it's missing again, investigate under 00b 12b.

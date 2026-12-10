@@ -1,5 +1,5 @@
 # Intent: Approvals queue (04)
-Author: Sankar (drafted by sdlc-planner) · Status: draft · Date: 2026-12-09
+Author: Sankar (drafted by sdlc-planner) · Status: approved · Date: 2026-12-09 · Approved by Sankar 2026-12-10 (all 9 recommendations confirmed)
 Roadmap item: 04-approvals-queue · Release: R1a · Moves product metric: M1 (indirectly: a flagged lead gets a decision instead of staying flagged), and it is the approval gate that 05 needs for M3
 
 Sources: the repo, plus PRD v1.2 facts read from Claude Docs by the orchestrator (quoted as "PRD v1.2 §…").
@@ -109,7 +109,7 @@ These are checked before the feature closes. The product is pre-launch, so there
 - **What needs approval in R1a:** a price below tariff, and a deposit that differs from the tariff default (§4.3). "Any line below tariff makes the proposal a price exception" (§6.3).
 - **Notifications:** email for new requests and decisions (email table), delivered by 06. Until then, signals are in-app only.
 
-## Questions for Sankar
+## Questions for Sankar (answered 2026-12-10: every recommendation confirmed as written)
 These are the functional decisions the PRD leaves open. Each one has a recommendation, so you can simply confirm it.
 
 1. **Can a super admin approve their own request?** For example, Raja wants a lower price on a lead he owns.
