@@ -13,7 +13,7 @@ Determined by branch: a branch containing `<NN-slug>` (default `feat/<NN-slug>`)
 - `cd web && npm run typecheck` → 0 errors
 - `cd web && npm test` → all pass
 - `cd web && npm run test:hooks` → all pass (at least 300 tests)
-- `cd web && npm run test:db` → ≥ 362 passed, ending with "every migration ran a second time without error" (Postgres 16; runs in CI, as this Mac has no Postgres)
+- `cd web && npm run test:db` → ≥ 551 passed, ending with "every migration ran a second time without error" (Postgres 16; runs in CI, as this Mac has no Postgres)
 - `cd web && npm run test:e2e` → all pass (CI only: no Docker in Claude's workspace)
 - `cd web && npm run build` → exits 0
 
