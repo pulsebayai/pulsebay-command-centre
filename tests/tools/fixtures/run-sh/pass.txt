@@ -359,10 +359,201 @@ ok  who sees what: aal2 user with no staff account sees no row in staff_invites
 ok  who sees what: aal2 user with no staff account sees no row in staff_user_locations
 ok  who sees what: aal2 user with no staff account sees no row in staff_users
 ok  who sees what: aal2 user with no staff account sees no row in tariffs
-ok  public holds exactly the 38 policies of FR-11 (name, table, command, kind, roles; no WITH CHECK)
-ok  every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 38 of 38
+ok  public holds exactly the 40 policies of 00b FR-11 and 04 FR-1 (name, table, command, kind, roles; no WITH CHECK)
+ok  every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 40 of 40
 ok  lead page plan: aal2 staff reads a full first page of 1000 out of 2018 leads
 ok  lead page plan: the act aggregate over lead_activities runs once per statement (Actual Loops = 1)
+## tests/approvals.sql
+ok  approvals setup: the close-or-extend silent days setting is a whole number
+ok  AC-1 setup: four unanswered calls flag the lead
+ok  AC-1: a staff user who does not own the lead asks, and one request is made
+ok  AC-1: the request is waiting, with an AP- ref, the requester, the time and the end date
+ok  AC-1: the request keeps the reason, trimmed
+ok  AC-1: approval_overview shows it as waiting
+ok  AC-1: the lead history says "Asked for more time until {date}: {reason}"
+ok  AC-1: the history note is by the person who asked
+ok  AC-1: the audit log has the insert, with the reason and the person who asked
+ok  AC-1: APPROVAL_REQUESTED is logged with the type and the lead
+ok  AC-1: lead_extension_state says a request is waiting, with no extension yet
+ok  AC-1: the lead is still flagged while the request waits
+ok  AC-1: a super admin can ask, a 10-character reason is enough, and today + the silent days is allowed
+ok  AC-2 setup: three leads are flagged and one is not
+ok  AC-2 setup: a lead with four unanswered calls after its approval is not flagged while the extension is active
+ok  AC-2: a won lead is refused (lead_closed), and nothing is written
+ok  AC-2: a lost lead is refused (lead_closed), and nothing is written
+ok  AC-2: a second ask names the first requester (approval_waiting_exists), and nothing is written
+ok  AC-2: a lead that is not flagged is refused (lead_not_flagged), and nothing is written
+ok  AC-2 (Q8): a lead whose extension is still active is refused (lead_not_flagged), and nothing is written
+ok  AC-2: today is refused (date_out_of_range, naming the last allowed date), and nothing is written
+ok  AC-2: yesterday is refused (date_out_of_range), and nothing is written
+ok  AC-2: one day past today + the silent days is refused (date_out_of_range), and nothing is written
+ok  AC-2: a 9-character reason is refused, with no hint, and nothing is written
+ok  AC-2: a landlord is refused, with no hint, and nothing is written
+ok  AC-2: a disabled staff user is refused, with no hint, and nothing is written
+ok  AC-2: a staff user at aal1 is refused, with no hint, and nothing is written
+ok  AC-2: a user with no staff account is refused, with no hint, and nothing is written
+ok  AC-2: a signed-out caller (no claims) is refused, with no hint, and nothing is written
+ok  AC-2: no request exists on any of the refused leads
+ok  AC-3: before the approval the lead has 0 extensions
+ok  AC-3: the other super admin approves a staff request with a 3-character reason; decision, reason, decider and time are kept
+ok  AC-3: the approved lead is not flagged
+ok  AC-3: lead_extension_state shows the extension active until its end date, and the count goes to 1
+ok  AC-3: the lead history says "Extension until {date} approved by {decider}: {reason}"
+ok  AC-3: the audit row for the approval carries the decision reason
+ok  AC-3: APPROVAL_APPROVED is logged with the type and the lead
+ok  AC-3: approval_overview shows approved, with the decider and requester names
+ok  AC-3: one super admin approves the other super admin's request, and that lead is not flagged
+ok  AC-4: a lead silent for 46 days is not flagged on the last day of its extension
+ok  AC-4: days of silence still count from creation, not from the approval
+ok  AC-4 (Q1): the day after the extension ends, a lead that still meets a threshold is flagged again
+ok  AC-4: an extension that ended yesterday is no longer active
+ok  AC-4 setup: four unanswered calls flag the lead before any extension
+ok  AC-4: calls before the approval time are not counted once the extension has ended
+ok  AC-4: three unanswered calls after the approval do not flag the lead
+ok  AC-4: a fourth unanswered call after the approval flags the lead again
+ok  AC-4: a reply after the approval resets the count from the reply
+ok  AC-4: after the extension ends, 35 days since the last reply flag the lead again
+ok  AC-4: rejected, withdrawn and no-longer-needed requests leave the lead flagged and the attempts counted
+ok  AC-4: they never count as an extension
+ok  AC-5: after a rejection the lead stays flagged
+ok  AC-5: a staff reader sees status rejected, the reason and the decider in approval_overview
+ok  AC-5: the lead history says "Extension request rejected by {decider}: {reason}"
+ok  AC-5: the audit log has an update on the request with the decider's reason
+ok  AC-5: APPROVAL_REJECTED is logged
+ok  AC-5: a new request is accepted after a rejection, and both requests are kept
+ok  AC-6: a super admin cannot approve their own request (approval_self, naming the others), and nothing is written
+ok  AC-6: a super admin cannot reject their own request either, and nothing is written
+ok  AC-6: the other super admin can decide it
+ok  AC-6 (Q7): a super admin can decide a staff request on a lead they own
+ok  AC-6: a direct update deciding a request as its own requester is refused by the table
+ok  AC-6: a direct insert of a self-decided request is refused by the table
+ok  AC-7: staff cannot decide, even with a fresh code; nothing is written
+ok  AC-7: a landlord cannot decide; nothing is written
+ok  AC-7: a super admin at aal1 cannot decide; nothing is written
+ok  AC-7: a user with no staff account cannot decide; nothing is written
+ok  AC-7: a signed-out caller (no claims) cannot decide; nothing is written
+ok  AC-7: a super admin whose code is 30 minutes old gets code_not_fresh; nothing is written
+ok  AC-7: approving with a reason under 3 characters is refused; nothing is written
+ok  AC-7: rejecting with a reason under 3 characters is refused; nothing is written
+ok  AC-7: the request is still waiting after every refusal
+ok  AC-7 (Q4): approving a request whose date is today gets date_passed with the exact copy; nothing is written
+ok  AC-7 (Q4): rejecting the same request succeeds
+ok  AC-8: deciding an approved request names the decider, time and reason (approval_already_decided)
+ok  AC-8: deciding a rejected request names the decider, time and reason (approval_already_decided)
+ok  AC-8: deciding a withdrawn request says who withdrew it and when (approval_already_closed)
+ok  AC-8: deciding a request closed by a won lead says so (approval_already_closed)
+ok  AC-8: deciding a request closed by a lost lead says so (approval_already_closed)
+ok  AC-8: none of the five already-decided requests changed
+ok  AC-8 setup: one waiting request is left for the two-session race
+ok  AC-9: the requester withdraws at aal2 without a fresh code; status withdrawn, with the trimmed reason
+ok  AC-9: the lead history says "Extension request withdrawn: {reason}"
+ok  AC-9: APPROVAL_WITHDRAWN is logged
+ok  AC-9: the lead stays flagged after a withdrawal
+ok  AC-9: the audit row has the withdrawal reason and the requester as actor
+ok  AC-9: another staff user cannot withdraw the request; nothing is written
+ok  AC-9: a super admin can withdraw someone else's request
+ok  AC-9: the audit row has the withdrawal reason and the super admin as actor
+ok  AC-9: a withdrawal needs a reason; nothing is written
+ok  AC-9: withdrawing an approved request is refused (approval_already_decided, withdraw form)
+ok  AC-9: withdrawing a rejected request is refused (approval_already_decided, withdraw form)
+ok  AC-9: withdrawing a withdrawn request gets the closed text (approval_already_closed)
+ok  AC-9: withdrawing a request closed by a won lead gets the closed text (approval_already_closed)
+ok  AC-10: mark_lead_won behaves as before on a lead with a waiting request
+ok  AC-10: marking the lead won closes the waiting request as no longer needed, by the closer
+ok  AC-10: approval_overview says closed because the lead was won
+ok  AC-10: the lead history says "Extension request closed without a decision because the lead was won"
+ok  AC-10: APPROVAL_CLOSED is logged with the stage won
+ok  AC-10: the request's audit row has the reason "The lead was won"
+ok  AC-10: the lead's own audit row keeps the reason given to the won call
+ok  AC-10: pb.reason is restored to the caller's reason after the won call
+ok  AC-10: the rejected request on the same lead is untouched
+ok  AC-10: closing the lead as lost closes the waiting request as no longer needed, by the closer
+ok  AC-10: approval_overview says closed because the lead was lost
+ok  AC-10: the lead history says "Extension request closed without a decision because the lead was lost"
+ok  AC-10: APPROVAL_CLOSED is logged with the stage lost
+ok  AC-10: the request's audit row has the reason "The lead was lost"
+ok  AC-10: the lead's own audit row keeps the reason given to the lost call
+ok  AC-10: pb.reason is restored to the caller's reason after the lost call
+ok  AC-10: reopening the lead does not revive the closed request
+ok  AC-10: a flagged lead closes as lost with no approval step
+ok  AC-11: the owner cannot change a request's id
+ok  AC-11: the owner cannot change a request's ref
+ok  AC-11: the owner cannot change a request's type
+ok  AC-11: the owner cannot change a request's lead_id
+ok  AC-11: the owner cannot change a request's target_type
+ok  AC-11: the owner cannot change a request's target_id
+ok  AC-11: the owner cannot change a request's target_version
+ok  AC-11: the owner cannot change a request's extend_until
+ok  AC-11: the owner cannot change a request's terms
+ok  AC-11: the owner cannot change a request's reason
+ok  AC-11: the owner cannot change a request's requested_by
+ok  AC-11: the owner cannot change a request's requested_at
+ok  AC-11: the owner cannot change a recorded decision
+ok  AC-11: the owner cannot change a recorded decision_reason
+ok  AC-11: the owner cannot change a recorded decided_by
+ok  AC-11: the owner cannot change a recorded decided_at
+ok  AC-11: the owner cannot void a waiting request
+ok  AC-11 setup: an approved price request is voided once
+ok  AC-11: the owner cannot change a recorded void reason
+ok  AC-11: the owner cannot undo a void
+ok  AC-11: the owner cannot delete a request
+ok  AC-11: the owner cannot truncate the requests
+ok  AC-11: authenticated holds only SELECT on approval_requests and both views; nothing on approval_ref_seq; anon and service_role nothing
+ok  AC-11: approval_requests, approval_overview and lead_extension_state exist
+ok  AC-12 setup: there are requests and lead extension states to see
+ok  AC-12: a super admin sees every row of the table and both views
+ok  AC-12: staff see every row of the table and both views
+ok  AC-12: a landlord sees no row in the table or either view
+ok  AC-12: a disabled staff user sees no row
+ok  AC-12: a staff user at aal1 sees no row
+ok  AC-12: a user with no staff account sees no row
+ok  AC-12: a signed-out caller (no claims) sees no row
+ok  AC-13 precondition: no holiday falls in Sat 12 to Fri 18 Dec 2026
+ok  AC-13: Mon 14 to Thu 17 Dec 2026 is 3 working days
+ok  AC-13: Mon 14 to Fri 18 Dec 2026 is 4 working days
+ok  AC-13: Sat 12 to Mon 14 Dec 2026 is 1 working day (Sunday skipped)
+ok  AC-13: a day to itself is 0 working days
+ok  AC-13: a reversed range is 0 working days
+ok  AC-13: with a holiday on Wed 16 Dec 2026, Mon 14 to Fri 18 is 3 working days
+ok  AC-13 precondition: escalation_working_days is the default 3
+ok  AC-13 setup: the computed days have exactly 3 and 4 working days up to today
+ok  AC-13: a request waiting exactly 3 working days is not overdue
+ok  AC-13: a request waiting 4 working days is overdue
+ok  AC-13: a decided request has no waiting days, is never overdue, and carries its decision working days
+ok  AC-13: a request decided the day it was sent took 0 working days
+ok  AC-13: with escalation_working_days at 2, the 3-day request is overdue
+ok  AC-13: a holiday while the request waits moves the overdue day on by one
+ok  AC-14: valid price exception, deposit change and notice change terms are accepted as waiting requests
+ok  AC-14: the price terms are stored as sent
+ok  AC-14: APPROVAL_REQUESTED is logged for a price exception
+ok  AC-14: a price exception with every line at tariff is refused
+ok  AC-14: a fractional paise amount is refused
+ok  AC-14: a negative paise amount is refused
+ok  AC-14: a deposit equal to the tariff deposit is refused
+ok  AC-14: a notice equal to the tariff notice is refused
+ok  AC-14: a notice longer than the tariff notice is refused
+ok  AC-14: an unknown terms key is refused
+ok  AC-14: a second waiting request for the same proposal version is refused (approval_waiting_exists)
+ok  AC-14: once approved, approved_request_for returns the request for that version
+ok  AC-14: approved_request_for returns null for another version
+ok  AC-14: approved_request_for returns null for a waiting request
+ok  AC-14: after void_approval, approved_request_for returns null
+ok  AC-14: approval_overview shows the request as voided, with the reason
+ok  AC-14: APPROVAL_VOIDED is logged, and the audit row carries the void reason
+ok  AC-14: voiding twice is refused
+ok  AC-14: an extension cannot be voided
+ok  AC-14: authenticated executes exactly the 4 browser functions and none of the 14 internal ones; anon and service_role none
+ok  AC-16 plan: aal2 staff reads a full first page of 1000 out of 2018 leads
+ok  AC-16 plan: the ext aggregate over approval_requests and the act aggregate each run once (Actual Loops = 1)
+ok  AC-22 setup: the first extension ended yesterday and four calls since then flag the lead again
+ok  AC-22: a second request is accepted and approved; 2 extensions, extended until the second end date
+ok  AC-22: calls between the two approvals no longer count, and the lead is not flagged
+ok  AC-22: unanswered calls count only after the second approval time
+ok  AC-22 (Q8): asking again while the second extension is active is refused (lead_not_flagged)
+## tests/approvals-race.sh
+ok  race: session B waits on session A's row lock while A's decision is open
+ok  race: the second decision is refused with the first decider, time and reason, and hint approval_already_decided
+ok  race: exactly one decision is recorded, session A's approval, and every session ended
 ## tests/parity/manifest.sql
-ok  parity manifest ran: 666 lines, identical twice, every section present
+ok  parity manifest ran: 820 lines, identical twice, every section present
 ok  every migration ran a second time without error

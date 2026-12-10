@@ -16,7 +16,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The floor is only ever raised, never lowered.
-const MIN_CHECKS = 362;
+const MIN_CHECKS = 551;
 const TAIL_LINES = 50;
 const MIGRATIONS_LINE = "every migration ran a second time without error";
 const SKIPPED_NAME = "checks after the first failure did not run";
