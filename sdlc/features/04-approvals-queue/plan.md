@@ -744,3 +744,9 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Uncertain] Phone layout (S-Q-PHONE, H2 badge on its own line, C4 label above value) isn't unit-testable in jsdom; it is left to step 6's phone `describe` (AC-U9), C4 excepted (trim e).
   - Not in 5a: the AFTER-EXTENSION `LeadFlag.test.tsx` change from Sankar's decision (236f45f) is the next tester item, before 5b.
 - Next: tester — the AFTER-EXTENSION `LeadFlag.test.tsx` change (236f45f); then builder — 5b. The verifier confirms the red reasons at 5c.
+
+#### tester · AFTER-EXTENSION copy (Sankar decision, 236f45f) · 2026-12-10
+- Produced: `test:` commit "04 AFTER-EXTENSION banner follows spec A1". `LeadFlag.test.tsx`'s S-L-FLAG-AFTER-EXTENSION case now waits on spec A1's text (line 1003). The banner body, without the heading and buttons, must equal that text exactly, and the banner contains neither "attempts without a reply" nor "No reply for". The settings are proved through the Ask sheet's "Up to 25 days from today (latest …)." because the body no longer has settings-driven text.
+- Red: `expected 'No reply for 12 days. The extension u…' to be 'The extension until 30 Nov 2026 has e…'`; `npm test` 18 failed | 201 passed. A scratch check, never committed, showed that dropping `{firstLine}` from that branch of `LeadFlag.tsx` turns `src/staff/leads` green (77).
+- State: done. The coordinator accepted "Waiting (n)" counting own cards and the `<time>` for the asked date as readings of the spec; 5c checks them.
+- Next: builder — 5b, including dropping `{firstLine}` from the AFTER-EXTENSION branch.
