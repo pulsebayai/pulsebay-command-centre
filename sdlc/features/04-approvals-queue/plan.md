@@ -31,7 +31,7 @@ Spec: ./spec.md (approved 2026-12-10, c9bec27) · Intent: ./intent.md (approved 
 | `tests/rls.sql` | mod (E1 only) | policy set 38 → 40, equally strict | tester | 2 |
 | `tests/run.sh` | mod (E5 only) | run `approvals.sql` after `rls.sql`, then the race script, before the manifest | tester | 2 |
 | `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/{pass,short}.txt` | mod (E2–E4) | floor to the real count; re-captured fixtures | tester | 3 |
-| `CLAUDE.md`, `.claude/agents/sdlc-verifier.md` | mod, **Sankar OKs** (see "Sankar OKs" below) | the `test:db` floor text "≥ 362" → the new floor (docs follow the change, as in 00b 6g) | orchestrator | 3 |
+| `CLAUDE.md`, `.claude/agents/sdlc-verifier.md` | mod (approved by Sankar 2026-12-10; see "Sankar OKs" below) | the `test:db` floor text "≥ 362" → the new floor (docs follow the change, as in 00b 6g) | orchestrator | 3 |
 | `web/src/shared/supabase.test.ts` | new | `rpc()` characterization, then AC-19 | tester | 3 |
 | `web/e2e/specs/leads-flag.spec.ts` | new | characterization: banner, Home tiles, staff nav, landlord on a lead URL | tester | 3 |
 | `web/src/staff/approvals/{effect.test.ts,data.test.ts}` | new | AC-15, AC-18 hooks, query shapes | tester | 3 |
@@ -389,7 +389,7 @@ The screens were driven red-first by step 4 and 5's unit tests. The e2e specs ar
 **Docs after merge (not a builder step):** the `architecture.md` `lead_overview` rule rewrite and the 07 roadmap note go in the 8c docs PR on `main`, by the orchestrator, with Sankar's OK.
 
 ## Sankar OKs
-- **Floor text (step 3a, orchestrator), on this branch.** `<N>` is the passed count recorded at 2d and confirmed at 3c.
+- **Floor text (step 3a, orchestrator), on this branch: approved by Sankar 2026-12-10.** `<N>` is the passed count recorded at 2d and confirmed at 3c.
   - `CLAUDE.md` line 16, before: ``- `cd web && npm run test:db` → ≥ 362 passed, ending with "every migration ran a second time without error" (Postgres 16; runs in CI, as this Mac has no Postgres)``
     after: ``- `cd web && npm run test:db` → ≥ <N> passed, ending with "every migration ran a second time without error" (Postgres 16; runs in CI, as this Mac has no Postgres)``
   - `.claude/agents/sdlc-verifier.md` line 25, before: ``- `npm run test:db` (Postgres 16 on `/tmp:5433`; ≥ 362 passed, ending with the migrations-twice line)``
@@ -497,3 +497,10 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - State: done
 - Assumptions / open issues: [Certain] I left the status as draft ("the orchestrator sets the approval status") instead of writing "approved for build". The planner role never marks anything approved; the orchestrator records the approval under Sankar's technical pre-approval. [Certain] The floor text change needs Sankar's OK (listed under "Sankar OKs"). [Likely] `useAction` doesn't await its invalidations, so D8's lead-page focus needs the caller's `onDone` to await `qc.invalidateQueries` itself before focusing; this is within step 4b's files.
 - Next: orchestrator — set the plan status, get Sankar's OK on the floor text, then start step 1 (tester).
+
+#### planner · Sankar OK recorded · 2026-12-10
+- Read: the orchestrator's message relaying Sankar's "ok" (2026-12-10) to raising the "≥ 362" floor text.
+- Produced: "Sankar OKs" floor-text item and its Files row marked "approved by Sankar 2026-12-10". Commit: `chore(sdlc): 04 plan: record Sankar's OK on the floor text`.
+- State: done
+- Assumptions / open issues: [Certain] The approval is Sankar's, as relayed by the orchestrator; the planner only records it. The plan status is still for the orchestrator to set.
+- Next: orchestrator — set the plan status, then step 1 (tester).
