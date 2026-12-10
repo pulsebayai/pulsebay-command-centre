@@ -720,3 +720,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 #### orchestrator · step 4 done · 2026-12-10
 - Ticked 4c; recorded the `onDone` deviation. The AFTER-EXTENSION copy question is with Sankar; it doesn't block step 5 (step 6's e2e doesn't check that state's copy). Once he answers, either the designer amends A1 (keep) or the tester changes that case equally strictly and the builder drops `{firstLine}` from that branch (follow the spec).
 - Next: tester — 5a.
+
+#### orchestrator · Sankar decision: AFTER-EXTENSION banner copy · 2026-12-10
+- Sankar chose **A, follow the spec**: S-L-FLAG-AFTER-EXTENSION shows only "The extension until {end date} has ended and there's still no reply. Close it as lost, or ask for more time again." (spec A1, line 1003), with no first line.
+- Order: after 5a, the tester changes that `LeadFlag.test.tsx` case equally strictly (waits on the spec text and asserts the first line is absent), as a `test:` commit citing this decision; then the builder drops `{firstLine}` from that branch of `LeadFlag.tsx` together with 5b. The 5c verifier checks it.
