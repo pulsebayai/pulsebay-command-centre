@@ -924,6 +924,7 @@ Needs the schema lock (held by 04). One migration, FR-1:
   - `decide_approval(p_request uuid, p_decision 'approved'|'rejected', p_reason text) → void`
   - `withdraw_approval(p_request uuid, p_reason text) → void`
   - `working_days_between(p_from date, p_to date) → int`
+- **Client-only code** (not a database code; added at the Stage 3a architect review, 2026-12-10): `CODE_NOT_FRESH_AGAIN = "code_not_fresh_again"`, exported from `web/src/staff/approvals/data.ts`. `useDecide` throws it when the forced fresh-code retry still gets `code_not_fresh`. No file under `supabase/migrations` may contain this string.
 - **Refusal codes** (`hint`; the errcode is always `42501`):
 
   | Code | Raised by |
