@@ -155,13 +155,14 @@ reset role;
 select _rls_check('aal2 user with no staff account');
 select set_config('request.jwt.claims', '', false);
 
--- The policy set: exactly the 38 of FR-11, same name, table, command, kind and roles, and no WITH CHECK.
+-- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, same name, table, command, kind and roles, and no WITH CHECK.
 with t(rel, grp) as (values
   ('settings', 'f'), ('locations', 'f'), ('staff_users', 'f'), ('staff_user_locations', 'f'), ('staff_invites', 'f'),
   ('audit_events', 'f'), ('business_events', 'f'),
   ('operating_entities', 's'), ('location_billing_models', 's'), ('landlords', 's'), ('landlord_locations', 's'),
   ('services', 's'), ('tariffs', 's'), ('ref_items', 's'), ('aggregators', 's'), ('holidays', 's'),
-  ('leads', 's'), ('lead_activities', 's'), ('short_term_enquiries', 's')),
+  ('leads', 's'), ('lead_activities', 's'), ('short_term_enquiries', 's'),
+  ('approval_requests', 's')),
 want as (
   select rel || '.require_aal2 RESTRICTIVE ALL {authenticated}' as p from t
   union all select rel || '.staff_read PERMISSIVE SELECT {authenticated}' from t where grp = 's'
@@ -177,8 +178,8 @@ d as (
   select (select string_agg(p, ', ' order by p) from (select p from have except select p from want) x) as extra,
          (select string_agg(p, ', ' order by p) from (select p from want except select p from have) y) as missing,
          (select count(*) from want) as n)
-select _t(extra is null and missing is null and n = 38,
-          'public holds exactly the 38 policies of FR-11 (name, table, command, kind, roles; no WITH CHECK)'
+select _t(extra is null and missing is null and n = 40,
+          'public holds exactly the 40 policies of 00b FR-11 and 04 FR-1 (name, table, command, kind, roles; no WITH CHECK)'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;
