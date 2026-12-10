@@ -150,7 +150,8 @@ test.describe("super admin's sheets", () => {
 
 test.describe("staff user's sheets", () => {
   test.use({ storageState: authFile("staff") });
-  test.describe.configure({ mode: "serial" });
+  // Not serial: each test stands alone, so one red test doesn't hide the others. After a
+  // failure the worker restarts; afterAll closes that worker's lead and beforeAll makes a new one.
 
   const company = runCompany("sheets");
   const contact = "E2E Sheets Contact";
