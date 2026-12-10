@@ -570,3 +570,27 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 #### orchestrator · step 1 done · 2026-12-10
 - Ticked 1a and 1c. Accepted the 1b deviation. Fixed the local e2e env var names in "How every step runs" (`E2E_ANON_KEY`, `E2E_SERVICE_ROLE_KEY`, as the harness reads them).
 - Next: tester — step 2a (`tests/approvals.sql`, `tests/approvals-race.sh`, E1 on `rls.sql`, E5 on `run.sh`), then the separate verifier red check 2b.
+
+#### tester · step 2a · 2026-12-10
+- Read: plan.md (step 2, Migrations, D1–D14, Risks, the step 1 log); spec.md AC-1 to AC-22, FR-1 (the SQL block), and the Test strategy (AC → test map, "Detail: DB checks", E1–E6, Fixtures); `tests/run.sh`, `reset.sh`, `shim.sql`, `foundation.sql`, `leads.sql`, `grants.sql`, `rls.sql`, `db-junit.mjs`, `tools/fixture-hygiene.test.mjs`; migrations 1–4 (audit_row, require, set_reason, lead_note, the lead functions, holidays, settings).
+- Produced: 09c892d `test:`, which holds:
+  - `tests/approvals.sql`: 186 checks, AC-1 to AC-14, AC-16 plan and AC-22;
+  - `tests/approvals-race.sh`: executable, 3 checks;
+  - E1 in `tests/rls.sql`;
+  - E5 in `tests/run.sh`.
+
+  `MIN_CHECKS` is untouched.
+- Red evidence (local Postgres 16 container):
+  - `npm run test:db`: exit 3, 356 passed, 1 failed. Every earlier check prints `ok` (foundation 54, settings 81, leads 55, grants 11, rls 155). It then stops at E1, naming the two missing `approval_requests` policies.
+  - `psql -f tests/approvals.sql` fails at line 169 with `function public.request_lead_extension(uuid, date, text) does not exist`.
+  - `tests/approvals-race.sh` gives `FAIL race: session A could not decide and hold the row: function public.decide_approval(uuid, text, text) does not exist`, exit 1. No `psql` process and no `race-*` backend is left.
+- Green proof (scratch copy only): with FR-1 extracted by the plan's awk, `tests/run.sh` exits 0 with 551 `ok` lines (362 + 186 + 3), ending "every migration ran a second time without error". It was repeated 3 times, all green. **551 is the local candidate for the E2 floor** (D13: confirm it against the step-2 push's CI `db` count at 3c).
+- State: done
+- Assumptions / open issues:
+  - [Certain] `_refused` takes a fourth argument, a fixed `ok` label, so no message text (the other-super-admins text holds foundation's `@pulsebay.in` users) reaches an `ok` line. The new `ok` lines hold no address and no regulated shape (checked).
+  - [Certain] The race script finds the waiting request that `approvals.sql` §8 leaves, by its reason. Its look-up is guarded with `to_regclass`, so before FR-1 the first failure is session A on `decide_approval`, as 2a names. After FR-1, a missing request makes session A fail with "Request not found.".
+  - [Certain] AC-2's "anon (no claims)" is checked as `authenticated` with empty claims, as in `rls.sql`'s "no claims" persona. The `anon` role itself is covered by §14's EXECUTE check (no new function) and §11's grant check (no privilege on the new relations).
+  - [Certain] Q8's "extension still active" lead and the AC-4, AC-13 and AC-22 dated rows are inserted as the table owner, with check constraints applying.
+  - [Likely] The relative overdue checks (§13) and every "today" comparison assume the run doesn't cross IST midnight. That edge is accepted, as in `leads.sql`.
+  - [Uncertain] The race script polls with `sleep 0.1` while it waits on state (bounded at 10 s), and every session has a 60 s `timeout`. The outcome never depends on time, but CI load could make the 10 s bound tight. I haven't seen this locally.
+- Next: verifier — 2b: confirm red for the expected reason, on a fresh Postgres 16 container.
