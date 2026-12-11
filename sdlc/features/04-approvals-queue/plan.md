@@ -776,3 +776,6 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 #### orchestrator · step 5 done · 2026-12-11
 - Ticked 5c; marked the 5b focus deviation accepted. "Waiting ({n})" counting own cards stays as the 5a reading (a technical UX reading, no functional change); raised with the reviewer at Stage 5 if it matters. Pushed the branch (no waiting).
 - Next: tester — 6a.
+
+#### orchestrator · Sankar decision: "Waiting ({n})" count · 2026-12-11
+- Sankar chose **keep it as built**: the `/approvals` filter "Waiting ({n})" counts every waiting card shown, the viewer's own included. The nav pill and Home tile still exclude own requests (§6, H1). Not a review finding; no change.
