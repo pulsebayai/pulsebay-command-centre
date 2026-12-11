@@ -17,7 +17,7 @@ const EXIT_CODES = JSON.parse(readFileSync(join(FIXTURES, "exit-codes.json"), "u
 const OUT = "test-results/db/junit.xml"; // same relative --out as the FR-1 test:db script
 const SKIPPED_NAME = "checks after the first failure did not run";
 const MIGRATIONS_TEXT = "every migration ran a second time without error";
-const MIN_CHECKS = 551;
+const MIN_CHECKS = 569;
 
 const temps = [];
 after(() => { for (const t of temps) rmSync(t, { recursive: true, force: true }); });
@@ -378,8 +378,8 @@ suiteFor("pass.txt minus the migrations line, exit 3 (no captured case: last 50 
   const lines = linesOf(NO_CASE);
   const last50 = lines.slice(-50);
   const before50 = lines.at(-51);
-  test("550 passed testcases and no failed testcase", () => {
-    assert.deepEqual([get().rep.passed.length, get().rep.failed.length], [550, 0]);
+  test("568 passed testcases and no failed testcase", () => {
+    assert.deepEqual([get().rep.passed.length, get().rep.failed.length], [568, 0]);
   });
   test("exactly 1 error testcase", () => assert.equal(get().rep.errors.length, 1));
   test("its body holds each of the last 50 lines", () => {
@@ -396,12 +396,12 @@ suiteFor("pass.txt minus the migrations line, exit 3 (no captured case: last 50 
   test("exits with run.sh's code (3)", () => assert.equal(get().res.status, 3));
 });
 
-// ---------------------------------------------------------------- short.txt (550 passes, exit 0: the floor)
+// ---------------------------------------------------------------- short.txt (568 passes, exit 0: the floor)
 const SHORT = capture("short");
-suiteFor(`short.txt (550 passes, exit 0, below MIN_CHECKS = ${MIN_CHECKS})`, SHORT, EXIT_CODES.short, (get) => {
-  test("550 passed testcases (the capture has 550 ok lines)", () => {
-    assert.equal(linesOf(SHORT).filter((l) => l.startsWith("ok  ")).length, 550);
-    assert.equal(get().rep.passed.length, 550);
+suiteFor(`short.txt (568 passes, exit 0, below MIN_CHECKS = ${MIN_CHECKS})`, SHORT, EXIT_CODES.short, (get) => {
+  test("568 passed testcases (the capture has 568 ok lines)", () => {
+    assert.equal(linesOf(SHORT).filter((l) => l.startsWith("ok  ")).length, 568);
+    assert.equal(get().rep.passed.length, 568);
   });
   test("exactly 1 error testcase (the floor) and no failed testcase", () => {
     assert.deepEqual([get().rep.errors.length, get().rep.failed.length], [1, 0]);
@@ -409,7 +409,7 @@ suiteFor(`short.txt (550 passes, exit 0, below MIN_CHECKS = ${MIN_CHECKS})`, SHO
   test("the floor error names the count and the floor", () => {
     const tc = get().rep.errors[0];
     const said = `${messageOf(tc, "error")}\n${bodyText(tc, "error")}`;
-    assert.ok(said.includes("550") && said.includes(String(MIN_CHECKS)), `floor error: ${JSON.stringify(said)}`);
+    assert.ok(said.includes("568") && said.includes(String(MIN_CHECKS)), `floor error: ${JSON.stringify(said)}`);
   });
   test("no skipped testcase (run.sh exited 0)", () => assert.equal(get().rep.skipped.length, 0));
   test("exits 1, although run.sh exited 0 (the recorded code)", () => {

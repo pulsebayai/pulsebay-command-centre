@@ -2,8 +2,9 @@
 -- Written from the ACs (spec 04, Test strategy "Detail: DB checks"); nothing is copied from FR-1's proof run.
 -- Everything here is made up: "E2E Approvals ..." names, @example.test addresses, no phone numbers.
 -- §1–§11, §13 (except its setting and holiday changes), §14 and §22 are committed, so run.sh's migration
--- re-run at the end runs with approval rows present. §12, §16 and §13's setting and holiday changes run
--- inside begin … rollback. §8 also leaves one waiting request for tests/approvals-race.sh.
+-- re-run at the end runs with approval rows present. §12, §16, §13's setting and holiday changes and its
+-- statement-timeout check, and §8's closed-lead decisions (Stage 5) run inside begin … rollback. §8 also leaves
+-- four waiting requests for tests/approvals-race.sh.
 -- Every `set role authenticated` has its own `reset role`; results travel back to postgres with set_config.
 -- `ok` lines are fixed strings: exact copy is compared inside each check, and only a failure prints the
 -- values (the other-super-admins text holds foundation.sql's @pulsebay.in users, which must never reach an
@@ -586,6 +587,69 @@ reset role;
 select _t((select count(*) = 1 from approval_requests where reason = 'E2E race request: two sessions decide it' and decision is null),
           'AC-8 setup: one waiting request is left for the two-session race');
 
+-- Stage 5 (T8, findings N4): three more waiting requests for tests/approvals-race.sh's lead-lock races
+-- (it finds each by its reason): decide waits for the lead row lock; decide then won; won then decide.
+select set_config('ap.lk1', _ap_lead(30, 'ap-staff@example.test')::text, false);
+select _ap_calls(_ap_k('lk1'), 4, now() - interval '1 day');
+select set_config('ap.lk2', _ap_lead(31, 'ap-staff@example.test')::text, false);
+select _ap_calls(_ap_k('lk2'), 4, now() - interval '1 day');
+select set_config('ap.lk3', _ap_lead(32, 'ap-staff@example.test')::text, false);
+select _ap_calls(_ap_k('lk3'), 4, now() - interval '1 day');
+select _as('ap-staff@example.test', 'aal2');
+set role authenticated;
+select public.request_lead_extension(_ap_k('lk1'), today_ist() + 7, 'E2E race request: decide waits for the lead lock');
+select public.request_lead_extension(_ap_k('lk2'), today_ist() + 7, 'E2E race request: decided, then won');
+select public.request_lead_extension(_ap_k('lk3'), today_ist() + 7, 'E2E race request: won, then decided');
+reset role;
+select _t((select count(*) = 3 from approval_requests
+            where reason in ('E2E race request: decide waits for the lead lock', 'E2E race request: decided, then won',
+                             'E2E race request: won, then decided') and decision is null),
+          'AC-8 setup (T8): three more waiting requests are left for the lead-lock races');
+
+-- Stage 5 (T8, finding N4): a lead that is no longer open can't have its waiting request decided, approve or
+-- reject. The close trigger is switched off as the table owner, inside a rollback, so the lead closes while its
+-- request is still waiting (the state a decision racing a won or lost close would see).
+begin;
+alter table public.leads disable trigger leads_close_waiting_approvals;
+select set_config('ap.cw8', _ap_lead(33, 'ap-staff@example.test')::text, false);
+select _ap_calls(_ap_k('cw8'), 4, now() - interval '1 day');
+select set_config('ap.cl8', _ap_lead(34, 'ap-staff@example.test')::text, false);
+select _ap_calls(_ap_k('cl8'), 4, now() - interval '1 day');
+select _as('ap-staff@example.test', 'aal2');
+set role authenticated;
+select set_config('ap.r_cw8', public.request_lead_extension(_ap_k('cw8'), today_ist() + 7, 'E2E reason: the lead is won while this waits')::text, false);
+select set_config('ap.r_cl8', public.request_lead_extension(_ap_k('cl8'), today_ist() + 7, 'E2E reason: the lead is lost while this waits')::text, false);
+reset role;
+update public.leads set stage = 'won', stage_changed_at = now(), won_note = 'E2E won: closed with the trigger off',
+       next_followup = null, check_back_on = null, closed_at = now(), updated_at = now()
+ where id = _ap_k('cw8');
+update public.leads set stage = 'lost', stage_changed_at = now(),
+       lost_reason = (select code from public.ref_items where list = 'lost_reason' and active and not needs_detail order by code limit 1),
+       lost_detail = '', check_back_on = null, next_followup = null, closed_at = now(), updated_at = now()
+ where id = _ap_k('cl8');
+select _t((select stage = 'won' from leads where id = _ap_k('cw8'))
+          and (select decision is null from approval_requests where id = _ap_k('r_cw8')),
+          'AC-8 setup (T8): a lead is won while its extension request is still waiting');
+select _t((select stage = 'lost' and lost_reason is not null from leads where id = _ap_k('cl8'))
+          and (select decision is null from approval_requests where id = _ap_k('r_cl8')),
+          'AC-8 setup (T8): a lead is lost while its extension request is still waiting');
+select _as('ap-super-a@example.test', 'fresh');
+set role authenticated;
+select _refused(format($q$select public.decide_approval(%L, 'approved', 'E2E approve: the lead is already won')$q$, _ap_k('r_cw8')),
+                'This request closed because the lead was won. Nothing was changed.', 'approval_already_closed',
+                'AC-8 (T8): approving a waiting request on a won lead is refused as closed (approval_already_closed)');
+select _refused(format($q$select public.decide_approval(%L, 'rejected', 'E2E reject: the lead is already won')$q$, _ap_k('r_cw8')),
+                'This request closed because the lead was won. Nothing was changed.', 'approval_already_closed',
+                'AC-8 (T8): rejecting a waiting request on a won lead is refused as closed (approval_already_closed)');
+select _refused(format($q$select public.decide_approval(%L, 'approved', 'E2E approve: the lead is already lost')$q$, _ap_k('r_cl8')),
+                'This request closed because the lead was lost. Nothing was changed.', 'approval_already_closed',
+                'AC-8 (T8): approving a waiting request on a lost lead is refused as closed (approval_already_closed)');
+select _refused(format($q$select public.decide_approval(%L, 'rejected', 'E2E reject: the lead is already lost')$q$, _ap_k('r_cl8')),
+                'This request closed because the lead was lost. Nothing was changed.', 'approval_already_closed',
+                'AC-8 (T8): rejecting a waiting request on a lost lead is refused as closed (approval_already_closed)');
+reset role;
+rollback;
+
 -- ── 9. Withdraw (AC-9) ──────────────────────────────────────────────────────────────────
 select set_config('ap.wd', _ap_lead(22, 'ap-staff@example.test')::text, false);
 select _ap_calls(_ap_k('wd'), 4, now() - interval '1 day');
@@ -899,6 +963,26 @@ select min(d)::date, 'E2E Approvals Holiday Two' from generate_series(_ap_back(4
 select _ap_is((select concat_ws(' | ', waiting_working_days, overdue::text) from approval_overview where id = _ap_k('r_od4')), '3 | false',
               'AC-13: a holiday while the request waits moves the overdue day on by one');
 rollback;
+
+-- Stage 5 (T9, finding N5): working_days_between is bounded and runs as its caller
+select _t(working_days_between(date '2000-01-01', date '2100-01-01') = working_days_between(date '2000-01-01', date '2000-01-01' + 3660),
+          'AC-13 (T9): working_days_between counts at most 3,660 days after the start date');
+select _t(not (select prosecdef from pg_proc where oid = 'public.working_days_between(date, date)'::regprocedure),
+          'AC-13 (T9): working_days_between is not security definer');
+begin;
+set local statement_timeout = '2s';
+select _t(working_days_between(date '0001-01-01', date '9999-12-31') between 0 and 3660,
+          'AC-13 (T9): the widest date range (year 1 to 9999) is counted within 2 seconds');
+rollback;
+-- Staff read the working-day columns through approval_overview as themselves (security invoker), so the
+-- view keeps working only while browsers may execute working_days_between and read the holidays
+select _as('ap-staff@example.test', 'aal2');
+set role authenticated;
+select set_config('ap.got', coalesce((select waiting_working_days::text from approval_overview where id = _ap_k('r_od3')), 'null'), false);
+select set_config('ap.got2', coalesce((select decision_working_days::text from approval_overview where id = _ap_k('r_odd')), 'null'), false);
+reset role;
+select _ap_is(current_setting('ap.got'), '3', 'AC-13 (T9): staff at aal2 read a waiting request''s working days through approval_overview');
+select _ap_is(current_setting('ap.got2'), '4', 'AC-13 (T9): staff at aal2 read a decided request''s decision working days through approval_overview');
 
 -- ── 14. Price, deposit and notice types are ready for 05 (AC-14) ──────────────────────
 -- The internal functions are called as postgres, with Super A's claims (browsers can't call them).

@@ -444,6 +444,13 @@ ok  AC-8: deciding a request closed by a won lead says so (approval_already_clos
 ok  AC-8: deciding a request closed by a lost lead says so (approval_already_closed)
 ok  AC-8: none of the five already-decided requests changed
 ok  AC-8 setup: one waiting request is left for the two-session race
+ok  AC-8 setup (T8): three more waiting requests are left for the lead-lock races
+ok  AC-8 setup (T8): a lead is won while its extension request is still waiting
+ok  AC-8 setup (T8): a lead is lost while its extension request is still waiting
+ok  AC-8 (T8): approving a waiting request on a won lead is refused as closed (approval_already_closed)
+ok  AC-8 (T8): rejecting a waiting request on a won lead is refused as closed (approval_already_closed)
+ok  AC-8 (T8): approving a waiting request on a lost lead is refused as closed (approval_already_closed)
+ok  AC-8 (T8): rejecting a waiting request on a lost lead is refused as closed (approval_already_closed)
 ok  AC-9: the requester withdraws at aal2 without a fresh code; status withdrawn, with the trimmed reason
 ok  AC-9: the lead history says "Extension request withdrawn: {reason}"
 ok  AC-9: APPROVAL_WITHDRAWN is logged
@@ -522,6 +529,11 @@ ok  AC-13: a decided request has no waiting days, is never overdue, and carries 
 ok  AC-13: a request decided the day it was sent took 0 working days
 ok  AC-13: with escalation_working_days at 2, the 3-day request is overdue
 ok  AC-13: a holiday while the request waits moves the overdue day on by one
+ok  AC-13 (T9): working_days_between counts at most 3,660 days after the start date
+ok  AC-13 (T9): working_days_between is not security definer
+ok  AC-13 (T9): the widest date range (year 1 to 9999) is counted within 2 seconds
+ok  AC-13 (T9): staff at aal2 read a waiting request's working days through approval_overview
+ok  AC-13 (T9): staff at aal2 read a decided request's decision working days through approval_overview
 ok  AC-14: valid price exception, deposit change and notice change terms are accepted as waiting requests
 ok  AC-14: the price terms are stored as sent
 ok  AC-14: APPROVAL_REQUESTED is logged for a price exception
@@ -553,6 +565,12 @@ ok  AC-22 (Q8): asking again while the second extension is active is refused (le
 ok  race: session B waits on session A's row lock while A's decision is open
 ok  race: the second decision is refused with the first decider, time and reason, and hint approval_already_decided
 ok  race: exactly one decision is recorded, session A's approval, and every session ended
+ok  race (T8): marking a lead won waits while a decision on its request is open
+ok  race (T8): decide, then won: the request stays approved by Super A, the lead is won, and neither session deadlocks
+ok  race (T8): a decision waits while marking its lead won is open
+ok  race (T8): won, then decide: the decision is refused as closed because the lead was won, the request is no longer needed, no deadlock
+ok  race (T8): decide_approval waits for the lead row lock that marking a lead won or lost takes
+ok  race (T8): once the lead lock is released the waiting decision goes through, and every session ended
 ## tests/parity/manifest.sql
 ok  parity manifest ran: 820 lines, identical twice, every section present
 ok  every migration ran a second time without error
