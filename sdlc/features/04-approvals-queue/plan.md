@@ -257,7 +257,7 @@ Security, RLS, grants and a migration: the separate red check stays.
   - **`web/src/main.tsx`:** `const Approvals = lazy(() => import("./staff/approvals/ApprovalsPage"));` and `<Route path="approvals" element={<Approvals />} />` inside the `Layout` route.
   - Out of scope: decisions anywhere but `/approvals`; any change to `PageTitle`, `Badge`, `ErrorNote`, `Pills`; email; queue-card flag notes (trim c); Decided paging (trim b).
   - Tests first: 5a's files turn green; every earlier unit test stays green — seen by `npm test`.
-- [ ] **5c · verifier · green check.** Local loop and local e2e (all existing specs plus `sheets.spec.ts` and `leads-flag.spec.ts`; the nightly-only `hosted/speed.spec.ts` is unchanged and its Home constraint is covered by `Home.test.tsx`). Scope checks. Then the orchestrator pushes (no waiting).
+- [x] **5c · verifier · green check.** Local loop and local e2e (all existing specs plus `sheets.spec.ts` and `leads-flag.spec.ts`; the nightly-only `hosted/speed.spec.ts` is unchanged and its Home constraint is covered by `Home.test.tsx`). Scope checks. Then the orchestrator pushes (no waiting).
   - Tests first: none new.
 
 ### Step 6 · e2e and smoke (AC-17, AC-6/8/9/12/18/24 in a browser, AC-U3/U4/U9/U10; E6) · build days 9–10
@@ -407,7 +407,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   No change to the rest of the spec'd behaviour, no other file, no test edited.
   **Accepted by the orchestrator (2026-12-10)** after the 1c verifier found it within AC-U3: a disabled opener can't keep focus in Chromium, and step 5's Approve and Reject buttons need the same fallback.
 - **Step 4b (builder, 2026-12-10), `WithdrawSheet` gains an optional `onDone?: () => void`.** The plan's signature is `{ request, onClose }`, but its text has "the caller's `onDone`" close the sheet and move focus (D8). `onDone` runs on success and falls back to `onClose`. Accepted by the orchestrator after 4c; step 5's cards use it the same way.
-- **Step 5b (builder, 2026-12-11), focus after a withdraw from a queue card.** The plan says Withdraw uses `WithdrawSheet` "with the same `gone` and `returnFocus` handling". `WithdrawSheet` has no `returnFocus` prop and isn't a 5b file, so its `onDone` hides the card, closes the sheet and records the card's index; a page effect then runs `focusAfterDecision(index)` after the commit that removed the card (the tester's 5a note allows this). Same target as D8. The decision sheet uses `returnFocus` exactly as planned. No other file, no test edited.
+- **Step 5b (builder, 2026-12-11), focus after a withdraw from a queue card.** The plan says Withdraw uses `WithdrawSheet` "with the same `gone` and `returnFocus` handling". `WithdrawSheet` has no `returnFocus` prop and isn't a 5b file, so its `onDone` hides the card, closes the sheet and records the card's index; a page effect then runs `focusAfterDecision(index)` after the commit that removed the card (the tester's 5a note allows this). Same target as D8. The decision sheet uses `returnFocus` exactly as planned. No other file, no test edited. **Accepted by the orchestrator (2026-12-11)** after the 5c verifier found the same target as D8 and AC-U3 (`ApprovalsPage.test.tsx:648`).
 
 ## Session log
 
@@ -765,3 +765,14 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Likely] "Waiting ({n})" counts every waiting card shown, own ones included (the coordinator's reading at 5a).
   - [Uncertain] S-Q-PHONE, the H2 phone row and the C4 phone layout are Tailwind classes only, unverified until step 6's phone `describe`.
 - Next: verifier — 5c green check.
+
+#### verifier · step 5 green check (5c) · 2026-12-11
+- Read: plan.md (step 5, D8, D9, D14, Deviations, "Must not change", the 5a, AFTER-EXTENSION and 5b entries); spec.md AC-U1–U10, UX §4 C1–C4, §5 H1–H3, §6; commits 7a1f138, 7adb740, 281de65, d47efb3, 71b5b34, d750699.
+- Produced: nothing (read-only; this entry recorded by the orchestrator from the verifier's report). Red at 281de65 (scratch worktree, removed): 18 failed | 201 passed. Failures are the import errors for ./ApprovalsPage and ./CommercialEffect, Home's missing "Approvals"/"My requests" h2 and order, Layout's missing "Approvals, 3 waiting"/"Approvals" link, and the AFTER-EXTENSION copy mismatch. All as stated. Green at d750699: lint 0; typecheck 0; `npm test` 286 passed; `test:hooks` 424; build 0; `test:smoke` 6. `test:db` on fresh postgres:16: **551 passed**, migrations-twice line. Local e2e (`db reset --local`, 9 migrations): **330 passed** in 3.2 min, none failed/flaky/retried/skipped; sheets 7/7, leads-flag 7/7, leads, landlord, team, prices, session and sign-in unedited and green. Stack stopped, worktree removed. Scope clean: d47efb3 touches only the five 5b files plus LeadFlag.tsx (one line, authorised by the AFTER-EXTENSION decision); no test path; the "Must not change" commands print the expected output.
+- State: PASS (fix attempts 0)
+- Assumptions / open issues: [Certain] The Withdraw-from-card focus goes through `onDone` plus a page effect, not `returnFocus`; same target as D8; acceptable (already in Deviations). [Certain] C3 toasts are raised in the sheet via `useToast` with no double toast; the NOPERM screens show PageTitle "Approvals" with no reads (AC-U7, AC-U10); the asked date is in `<time>` (AC-U7). All acceptable. [Uncertain] "Waiting ({n})" counts own cards, so it can differ from the nav pill and Home tile, which exclude them; C1 is silent, and the designer may confirm. [Uncertain] S-Q-PHONE, the H2 phone row and C4's phone layout are unverified until step 6.
+- Next: orchestrator.
+
+#### orchestrator · step 5 done · 2026-12-11
+- Ticked 5c; marked the 5b focus deviation accepted. "Waiting ({n})" counting own cards stays as the 5a reading (a technical UX reading, no functional change); raised with the reviewer at Stage 5 if it matters. Pushed the branch (no waiting).
+- Next: tester — 6a.
