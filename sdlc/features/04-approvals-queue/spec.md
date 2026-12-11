@@ -5,6 +5,7 @@ Intent: ./intent.md (approved 2026-12-10) · Status: approved (Sankar, 2026-12-1
 > **Gate (Sankar, 2026-12-10, "confirm all").** Every question below is answered as recommended (Q1–Q9), with trims (a)–(e) applied: no landlord lead-URL screen; the Decided list is fixed at the last 50; no "why flagged", "extended n times before" or S-Q-NOT-FLAGGED on queue cards; no S-CE-MISSING; C4 is tested at unit level only. The shared `Sheet` fix is in scope (FR-5), and planner gaps 1–6 are ACs (AC-20 to AC-25, plus audit rows in AC-5, AC-9 and AC-10). FR-1 is unchanged by the gate.
 > **Locks.** 04 holds the schema lock ("approvals tables and lead_overview extension", claimed 2026-12-10 on `main`) for **exactly one migration**, FR-1. There is no architecture lock, so `architecture.md` changes are listed under "Proposed architecture changes".
 > **FR-1 is proven.** It was run on Postgres 16.16 (container `postgres:16`), 2026-12-10, from `tests/shim.sql` plus every migration, with FR-1 last. Every migration was then run twice more with no error, and the full existing DB suite was run. The only failure was the expected policy-count check, and with its equally strict 38 → 40 update all 362 checks passed, including "the act aggregate runs once". A behavioural smoke run (made-up data, two-session race included) passed. Details are under FR-1 "Proof".
+> **FR-1 amended at Stage 5 (architect, 2026-12-11; reviewer findings N4 and N5).** Before any hosted push, so it is amended in place and the builder copies the block again. Two functions change, nothing else: `decide_approval` locks the lead row before the request and refuses a decision on a lead that is no longer open (T8), and `working_days_between` is capped at 3,660 days and is no longer security definer (T9). `lead_overview`'s columns, every other object, every grant and all copy are unchanged. Re-proved on Postgres 16 (FR-1 "Proof", Stage 5 amendment).
 
 ## Design decisions (architect; technical, under Sankar's standing pre-approval)
 - **T1. One table, `approval_requests`, with write-once decision columns guarded by a trigger.** I chose this over a separate append-only decisions table.
@@ -19,6 +20,16 @@ Intent: ./intent.md (approved 2026-12-10) · Status: approved (Sankar, 2026-12-1
 - **T5. Won or lost closes waiting requests** through an `after update of stage` trigger on `leads`. `close_lead_lost` and `mark_lead_won` stay byte for byte as migration 4 made them, and 07's import is covered too.
 - **T6. No `service_role` access to the new objects.** Every request writes a `lead_activities` note in the same transaction, and the e2e run scope already checks that table. `tests/grants.sql` stays unedited and green.
 - **T7. Refusals the screens tell apart carry a code in the error hint.** A new internal helper, `refuse(code, message)`, raises `42501` with `hint = code`. PostgREST passes the hint to the client, and the web `rpc()` keeps it (FR-2). The message is the designer's copy, built in the database with names, India times and the decider's reason, so S-DEC-ALREADY-DECIDED needs no second read.
+- **T8. Lock order: the lead row, then the request** (added at Stage 5, finding N4). Asking (`request_lead_extension`, lead `for update`) and marking a lead won or lost (the `update` of `leads`, then the `leads_close_waiting_approvals` trigger on its requests) already take the lead first. `decide_approval` now does the same: it reads the request's `lead_id` without a lock (the guard freezes it), takes the lead `for share`, then the request `for update`.
+  - Effect: a decision and a won or lost close on the same lead never overlap. Whichever comes second waits; a decision that waited on a close then gets the AC-8 closed text (`approval_already_closed`), and a close that waited on a decision leaves the decided request alone (AC-10).
+  - A decision on a request whose lead is no longer open is refused with the same closed text even if the request is somehow still waiting (any type, approve or reject). Before this, a reject went through and an approve got `lead_closed`.
+  - No deadlock: `for share` lets two decisions on one lead run side by side, and is compatible with the `for key share` that `withdraw_approval`'s history note takes on the lead (withdraw locks only the request first). `void_approval` locks only the request.
+  - Why: with only the request locked first, the outcome was already serial (the won/lost trigger must wait for the request lock), but only through the trigger's side effect. The explicit lead lock states the rule, covers the "lead closed, request still waiting" case, and costs one row lock.
+- **T9. `working_days_between` is capped and runs as the caller** (added at Stage 5, finding N5). It counts at most 3,660 days (about ten years) after `p_from`, and it is no longer `security definer`.
+  - The grant to `authenticated` stays: `approval_overview` is `security_invoker`, so its readers need EXECUTE. The web never calls it directly (no use in `web/src`).
+  - It needs no privilege of its own: `is_working_day` (migration 3) is already `security definer` and granted to `authenticated`, so it reads `holidays` for any caller, as before.
+  - No `is_staff()` or `aal2` gate inside it: DB checks and the metric-5 query call it as `postgres` (no claims), and the view rows it runs on are already filtered by RLS. An `aal1` caller can still call it directly; the cap bounds that call to 3,660 holiday look-ups (about 20 ms measured), and it reveals only what `is_working_day` already reveals.
+  - A range longer than the cap returns the count for its first 3,660 days (over 3,000), so `overdue` stays true for anything that old.
 
 ## User stories & acceptance criteria
 Stories:
@@ -78,6 +89,8 @@ A new request is then accepted. There is no limit on asking again, and all reque
 - withdrawn: "This request was withdrawn by {person} at {time}. Nothing was changed." (`approval_already_closed`);
 - no longer needed: "This request closed because the lead was {won | lost}. Nothing was changed." (`approval_already_closed`).
 
+A decision on a request whose lead is no longer open gets that same "no longer needed" text (`approval_already_closed`), for approve and reject alike, even if the request is still waiting; nothing is written (T8, Stage 5).
+
 **AC-9 Withdraw.** The requester or any super admin can withdraw a waiting request with a reason (no fresh code). Other staff get "Only the person who asked, or a super admin, can withdraw this request." The result:
 - `status = 'withdrawn'`;
 - the history gains "Extension request withdrawn: {reason}";
@@ -95,6 +108,11 @@ Withdrawing a decided request gets "{decider} already {approved | rejected} this
 - `APPROVAL_CLOSED` is logged.
 
 Decided requests are untouched. Closing a flagged lead as lost needs no approval, and both functions behave as before.
+
+**Won or lost while a decision is in progress (T8, Stage 5).** Deciding locks the lead row before the request, as asking and closing do. So:
+- a decision that starts while the lead is being marked won or lost waits, then gets the AC-8 "no longer needed" text, and nothing is decided;
+- a won or lost call that starts while a decision is in progress waits; the request keeps that decision and is not closed;
+- neither order deadlocks, and nothing is ever approved or rejected after its lead was closed.
 
 **AC-11 Nothing can be rewritten.** These are refused even for direct SQL as the table owner:
 - changing any request column;
@@ -114,6 +132,7 @@ Decided requests are untouched. Closing a flagged lead as lost needs no approval
 - A request is `overdue` when that number is **greater than** `escalation_working_days` (default 3). For example, a request sent on Monday 14 Dec 2026 is overdue from Friday 18 Dec. That matches the designer's "longer than 3 working days" (Q2, confirmed).
 - A holiday in between moves the day on by one.
 - Decided requests have `waiting_working_days = null`, never show overdue, and carry `decision_working_days`.
+- `working_days_between` counts at most 3,660 days after its first date: a longer range gives the count for the first 3,660 days. It is not `security definer`, and staff still read `waiting_working_days` and `decision_working_days` through `approval_overview` (T9, Stage 5).
 
 **AC-14 Price, deposit and notice types are ready for 05 (DB only, made-up data).** Via the internal functions:
 - valid `price_exception`, `deposit_change` and `notice_change` terms on a `proposal_version` are accepted;
@@ -368,10 +387,12 @@ language sql stable as $$ select to_char(p at time zone 'Asia/Kolkata', 'FMDD Mo
 create or replace function public.json_num(p jsonb) returns numeric
 language sql immutable as $$ select case when jsonb_typeof(p) = 'number' then (p #>> '{}')::numeric end $$;
 
--- Working days after p_from, up to and including p_to (Sundays and holidays skipped; PRD 7.5)
+-- Working days after p_from, up to and including p_to (Sundays and holidays skipped; PRD 7.5).
+-- Counts at most 3,660 days (about ten years) after p_from, so no caller can make it walk a huge range.
+-- Not security definer: is_working_day reads the holidays, and the views call it as the reader.
 create or replace function public.working_days_between(p_from date, p_to date) returns int
-language sql stable security definer set search_path = public as $$
-  select count(*)::int from generate_series(1, greatest(p_to - p_from, 0)) i where public.is_working_day(p_from + i)
+language sql stable set search_path = public as $$
+  select count(*)::int from generate_series(1, least(greatest(p_to - p_from, 0), 3660)) i where public.is_working_day(p_from + i)
 $$;
 
 -- A request that is no longer waiting can't be acted on; say who acted, when and why
@@ -623,10 +644,12 @@ begin
   return v_id;
 end $$;
 
--- Super admins only, never on their own request; a fresh authenticator code; the first decision wins
+-- Super admins only, never on their own request; a fresh authenticator code; the first decision wins.
+-- Locks the lead row before the request, as asking and marking a lead won or lost do, so a decision
+-- and a won or lost close never overlap: whichever comes second waits and then sees the first.
 create or replace function public.decide_approval(p_request uuid, p_decision text, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
-declare r approval_requests; v_me text := public.staff_name(auth.uid());
+declare r approval_requests; v_lead uuid; v_stage text; v_me text := public.staff_name(auth.uid());
 begin
   perform require(public.is_super(), 'Only a super admin can approve or reject requests.');
   if not public.mfa_fresh(10) then
@@ -635,20 +658,23 @@ begin
   perform require(p_decision in ('approved', 'rejected'), 'Choose approve or reject.');
   perform require(length(trim(coalesce(p_reason, ''))) between 3 and 1000,
                   'Add a reason to ' || case p_decision when 'approved' then 'approve' else 'reject' end || '.');
-  select * into r from approval_requests where id = p_request for update;
+  select lead_id into v_lead from approval_requests where id = p_request;   -- lead_id never changes (guard)
   perform require(found, 'Request not found.');
+  if v_lead is not null then
+    select stage into v_stage from leads where id = v_lead for share;
+  end if;
+  select * into r from approval_requests where id = p_request for update;
   perform refuse_if_decided(r, 'decide');
+  if v_lead is not null and not public.is_open_stage(v_stage) then
+    perform refuse('approval_already_closed', format('This request closed because the lead was %s. Nothing was changed.',
+                                                     case v_stage when 'won' then 'won' else 'lost' end));
+  end if;
   if r.requested_by = auth.uid() then
     perform refuse('approval_self', 'You can''t decide your own request. ' || other_super_admins(auth.uid()) || ' decides it.');
   end if;
-  if r.type = 'lead_extension' and p_decision = 'approved' then
-    if not (select public.is_open_stage(stage) from leads where id = r.lead_id) then
-      perform refuse('lead_closed', 'This lead was closed, so it can''t be extended.');
-    end if;
-    if r.extend_until <= public.today_ist() then
-      perform refuse('date_passed', 'The date asked for (' || ist_date_text(r.extend_until) || ') has passed, so approving it would change nothing. Reject it with a reason; '
-                                    || staff_name(r.requested_by) || ' can ask again.');
-    end if;
+  if r.type = 'lead_extension' and p_decision = 'approved' and r.extend_until <= public.today_ist() then
+    perform refuse('date_passed', 'The date asked for (' || ist_date_text(r.extend_until) || ') has passed, so approving it would change nothing. Reject it with a reason; '
+                                  || staff_name(r.requested_by) || ' can ask again.');
   end if;
   perform set_reason(trim(p_reason));
   update approval_requests set decision = p_decision, decision_reason = trim(p_reason), decided_by = auth.uid(), decided_at = now()
@@ -779,6 +805,13 @@ docker stop pb-04arch
   - notes, events and audit reasons are written;
   - overdue is false at 3 working days and true at 4; reject and withdraw work, including their refusals;
   - `working_days_between(Mon 14 Dec, Thu 17 Dec) = 3` and `(Sat 12, Mon 14) = 1`.
+- **Stage 5 amendment proof (architect, 2026-12-11; N4, N5).** On a scratch copy of `supabase/` and `tests/` with the amended block, on `postgres:16` (container `pb-04n4`, port 5434):
+  - `./tests/run.sh`: exit 0, **551 ok** (today's whole suite, every existing check unedited, race script included), ending with "every migration ran a second time without error".
+  - Lead closed with the request still waiting (the trigger disabled as owner, inside a rollback), won and lost: approve and reject both get "This request closed because the lead was {won | lost}. Nothing was changed." with hint `approval_already_closed`. **The 2026-12-10 text fails this**: approve gets `lead_closed`, and reject is accepted.
+  - Lock order (two sessions): with the lead held `for no key update` (what a won/lost `update` takes), `decide_approval` waits and hits a 2 s `lock_timeout`. **The 2026-12-10 text doesn't wait** and decides at once.
+  - Decide held open, then `mark_lead_won`: won waits; result approved and won. `mark_lead_won` held open, then decide: decide waits, then gets the "lead was won" closed text; result `no_longer_needed`.
+  - Five waves of 150 leads, four sessions in random order (decide as Super A, decide as Super B, withdraw as the requester, `mark_lead_won`): no deadlock, no unexpected error, no request approved or rejected after its lead closed, none left waiting on a closed lead.
+  - `working_days_between('2000-01-01', '2100-01-01')` equals the count for the first 3,660 days (3,137); `('0001-01-01', '9999-12-31')` takes 18 ms (**the 2026-12-10 text: 15.6 s**); `prosecdef` is false; staff at `aal2` read `waiting_working_days` through `approval_overview` as before.
 - **Rollback.** Before any hosted push: delete the file. After a hosted push the file is never edited, and a new migration (architect-specified, Sankar's OK) does this:
   1. drops the trigger `leads_close_waiting_approvals`;
   2. restores `lead_overview` with migration 4's exact text (same columns, so `create or replace` works);
@@ -860,7 +893,8 @@ Every existing caller keeps working without changes (Team, Leads, Settings, `Rev
   - Request columns are frozen, and the decision and void are each written once.
   - Delete and truncate are refused.
   - Every write carries `pb.reason` into `audit_events`.
-  - Concurrency: the request row is locked by decide, withdraw, void and the won/lost trigger; the lead row is locked by request; partial unique indexes are the backstop.
+  - Concurrency: one lock order, the lead row then the request (T8). Request and won/lost lock the lead first (`for update`, and the `update` of `leads`); decide locks the lead `for share`, then the request `for update`; withdraw and void lock only the request; the won/lost trigger then locks the waiting requests. Partial unique indexes are the backstop.
+  - Bounded work: `working_days_between` counts at most 3,660 days (T9).
 - **Dates:** India dates (`today_ist()`, `requested_at at time zone 'Asia/Kolkata'`); timestamps in UTC; money in paise as whole JSON numbers below 10¹².
 - **Privacy:** reasons are visible to all staff. `terms` holds amounts and names only. Fixtures are made up. No email in 04.
 - **Accessibility and phone:** AC-U1 to AC-U10. Technically, the queue is one read of `approval_overview` (plus the Decided list's 50 rows), not one per card. Sheets meet AC-U3 through FR-5.
@@ -875,7 +909,7 @@ Needs the schema lock (held by 04). One migration, FR-1:
 - **`lead_overview`:** the same 43 columns; `unanswered_attempts` and `close_or_extend` re-expressed.
 - **Trigger on `leads`:** `leads_close_waiting_approvals` (after update of stage, won or lost only).
 - **Functions:**
-  - for `authenticated`: `request_lead_extension(uuid, date, text) → uuid`, `decide_approval(uuid, text, text)`, `withdraw_approval(uuid, text)`, `working_days_between(date, date) → int`;
+  - for `authenticated`: `request_lead_extension(uuid, date, text) → uuid`, `decide_approval(uuid, text, text)`, `withdraw_approval(uuid, text)`, `working_days_between(date, date) → int` (security invoker, at most 3,660 days; T9);
   - internal: as listed under NFR Security.
 - **`business_events`:** `APPROVAL_REQUESTED`, `APPROVAL_APPROVED`, `APPROVAL_REJECTED`, `APPROVAL_WITHDRAWN`, `APPROVAL_CLOSED` and `APPROVAL_VOIDED`. Each has `record_type 'approval_request'`, `record_id` set to the request, and `data {type, lead_id}` (`APPROVAL_CLOSED` adds `stage`).
 - **`pb.reason`:** the typed reason for request, decide, withdraw and void; "The lead was won" or "The lead was lost" for closes (the previous `pb.reason` is restored afterwards).
@@ -929,7 +963,7 @@ Needs the schema lock (held by 04). One migration, FR-1:
 
   | Code | Raised by |
   |---|---|
-  | `lead_closed` | request; approve (extension) |
+  | `lead_closed` | request (decide no longer raises it: Stage 5, T8) |
   | `approval_waiting_exists` | request |
   | `lead_not_flagged` | request |
   | `date_out_of_range` | request |
@@ -937,7 +971,7 @@ Needs the schema lock (held by 04). One migration, FR-1:
   | `approval_self` | decide |
   | `date_passed` | approve (extension) |
   | `approval_already_decided` | decide, withdraw |
-  | `approval_already_closed` | decide, withdraw |
+  | `approval_already_closed` | decide (also when the request's lead is no longer open), withdraw |
 
   Everything else has no hint and shows as an ordinary `ErrorNote`.
 - **Read:** `approval_overview`, `lead_extension_state`, and `lead_overview` as before.
@@ -948,6 +982,11 @@ Needs the schema lock (held by 04). One migration, FR-1:
     - 05 must not raise a line without a tariff (`check_approval_terms` refuses it; there is no "tariff not found" display). 05 writes its own "asked" note.
   - **Check:** `approved_request_for('proposal_version', <id>, <version>)` returns the approval id, or null. 05 stores it as `proposal_versions.approval_id uuid references approval_requests`.
   - **Void:** `void_approval(<id>, <reason>)`.
+  - **Note for the 05 spec (Stage 5 review finding N8).** `void_approval` has no permission check of its own: it relies only on having no EXECUTE grant for any API role (checked in `approvals.sql` §14). `insert_approval_request` checks `is_staff()`; `approved_request_for` only reads. So 05 must:
+    1. call `void_approval` only from its own `security definer` function that has already checked permission with `require()` (the proposal's owner or a super admin, `aal2`), and log its own reason;
+    2. never grant `void_approval`, `insert_approval_request` or `approved_request_for` to `authenticated`, `anon` or `service_role`;
+    3. if 05 ever needs a browser path to void, add a `require()` inside `void_approval` in 05's migration (with a DB check that staff without the right are refused), rather than granting it as it is.
+  - **05 must keep T8's lock order:** any 05 function that writes both a lead (or proposal tied to a lead) and an approval request locks the lead first.
   - **`PROPOSAL_APPROVED`:** 05 adds an `after update of decision` trigger on `approval_requests` for `proposal_version` approvals.
   - **Display:** 05 adds a "Voided" status word for the designer's status table (04 never shows one, because extensions can't be voided).
 - **06 interface:**
@@ -1372,6 +1411,14 @@ The existing `team.spec.ts`, `prices.spec.ts` and `leads.spec.ts` stay **unedite
 
   A trap kills the background sessions on any exit, so a failed step can't hang CI.
 - **Why the e2e "already decided" isn't a race.** Two Playwright pages can't make two HTTP requests reach the row lock in the same instant, deterministically. So the e2e step proves the screen path, and the race script proves "exactly one decision" with real concurrent sessions.
+- **Stage 5 amendment: checks to add (architect, 2026-12-11; findings N4, N5; the tester writes them, red first against today's migration file, before the builder copies the amended FR-1).** All made-up data, fixed-string `ok` lines, no existing check edited. Names below are suggestions; the tester owns the final wording.
+  - **`approvals.sql` §8 or §10, "decide on a closed lead that still has a waiting request" (AC-8, AC-10, T8).** Inside `begin … rollback`, as the table owner: `alter table leads disable trigger leads_close_waiting_approvals`, mark a lead with a waiting extension won with a direct `update` (stage, `won_note`, `next_followup = null`, `closed_at`), then, as Super A with a fresh code, `_refused` approve and `_refused` reject, each with "This request closed because the lead was won. Nothing was changed." and hint `approval_already_closed`, nothing written. Repeat for lost (`lost_reason` from an active `lost_reason` ref item). **Red today:** approve gets `lead_closed` with "This lead was closed, so it can't be extended."; reject is accepted ("should have been refused").
+  - **`approvals-race.sh`, "decide waits for the lead row lock" (T8).** Session C (postgres) runs `begin; select 1 from leads where id = <lead> for no key update;` on a lead with a waiting request and holds it (advisory-lock pattern as today). Session D (Super B, fresh) calls `decide_approval(<its request>, 'approved', …)`. Poll `pg_stat_activity` (bounded, 10 s) until D waits on a `Lock`; fail with "decide never waited on the lead row lock" if D finishes first. C rolls back; D then succeeds and the request is `approved`. **Red today:** D decides at once (`for no key update` doesn't conflict with the history note's `for key share`, and today's decide takes no lead lock).
+  - **`approvals-race.sh`, both orders with `mark_lead_won` (AC-10, T8; regression guards, green today and after).** (1) A decides and holds; B calls `mark_lead_won` and is seen waiting; A commits; B succeeds; the request stays `approved` by A and the lead is `won`. (2) A calls `mark_lead_won` and holds; B decides and is seen waiting; A commits; B gets "This request closed because the lead was won. Nothing was changed." with hint `approval_already_closed`; the request is `no_longer_needed`. Neither session gets `40P01` (deadlock).
+  - **`approvals.sql` §13, "working_days_between is bounded" (AC-13, T9).** `working_days_between(date '2000-01-01', date '2100-01-01') = working_days_between(date '2000-01-01', date '2000-01-01' + 3660)`; and `not prosecdef` for `public.working_days_between(date, date)`. **Red today:** the 100-year count is larger, and `prosecdef` is true. (Optional: the same 100-year call inside `set local statement_timeout = '2s'` succeeds; today's text takes about 15 s for year 1 to 9999.)
+  - **`approvals.sql` §12 or §13, "staff read the working-day columns through the view" (T9; green today and after).** As `ap-staff@example.test` at `aal2` under `set role authenticated`, a waiting request in `approval_overview` has a non-null `waiting_working_days`, and a decided one a non-null `decision_working_days`. This guards the security-invoker path: dropping the EXECUTE grant would break it.
+  - The §14 EXECUTE list stays as it is (`working_days_between` still `true` for browsers).
+  - Then raise `MIN_CHECKS` and the captures (E2–E4 pattern) to the new real count; the `CLAUDE.md` and verifier floor text follows (orchestrator, as at step 3a).
 
 ### Detail: e2e journeys (`approvals.spec.ts`, `approvals-access.spec.ts`, `leads-flag.spec.ts`)
 Each `describe` creates its own run-tagged lead (`runCompany()` naming), owned by the staff fixture, and flags it with four `no_answer` calls through `rpcAs(staffToken, …)`.
@@ -1476,7 +1523,7 @@ Not changed, with the reason:
 ## Proposed architecture changes
 No rule changes. The orchestrator applies these on `main` after the merge, with Sankar's OK:
 1. **Core entities:** "`approval_requests` (AP- ref; one record for every approval type; decision and void written once; read through `approval_overview`); `lead_extension_state` per lead; `lead_overview`'s flag honours an approved extension".
-2. **Decision log:** "2026-12-10 | Approvals: one `approval_requests` table with write-once decision columns (guard trigger); status derived in a view; amounts stored, effect text derived; won and lost close waiting requests by trigger on `leads`; refusals the UI distinguishes carry a code in the error hint (`refuse()`) | One row lock gives first-decision-wins; the audit log already holds history; lead functions unchanged; screens pick states without parsing text | 04".
+2. **Decision log:** "2026-12-10 | Approvals: one `approval_requests` table with write-once decision columns (guard trigger); status derived in a view; amounts stored, effect text derived; won and lost close waiting requests by trigger on `leads`; refusals the UI distinguishes carry a code in the error hint (`refuse()`); one lock order, the lead row then the request (Stage 5) | One row lock gives first-decision-wins; the audit log already holds history; lead functions unchanged; screens pick states without parsing text; one lock order cannot deadlock | 04".
 3. **Known debt, "Version guard and audit triggers" row:** add the approval guard.
 4. **Known debt, `lead_overview` row: correct the rule.** Today's rule says "adding lead columns means recreating the view in the same migration". The proof showed that **no migration can change `lead_overview`'s column list**, because migration 4 runs a second time on every CI run and must still be able to replace the view.
    - Adding columns fails with "cannot drop columns from view".
@@ -1484,6 +1531,8 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
    - New rule: derived lead facts go in a separate view, as `lead_extension_state` does.
    - A real `leads` column (07 may want one) needs an architect decision first. One option is to replace `select l.*` with an explicit list in a migration that also leaves migration 4's re-run working. This needs Sankar's attention before 07.
 5. **Known debt, new low row:** "`tests/rls.sql` policy-set check and `tests/grants.sql` exact lists must be updated, equally strictly, by every migration that adds a policy or an API-role grant".
+6. **Known debt, new row (Stage 5 finding N6, accepted for 04):** "Refusal text built in the database (`refuse_if_decided`) | low | `approvals.sql` §8 | quotes the decider's free-text reason and staff names, and Postgres logs every `ERROR` message, so they reach the hosted Postgres log. Accepted: reasons are staff-visible business notes, and the log is visible only to project owners. Rule: no refusal message may quote KYC, ID numbers, bank details or a lead's contact details; any later refusal that would need them names a record instead, and the screen reads the detail through RLS. Revisit before 1b adds KYC-related approvals".
+7. **Known debt, new row (found while fixing N5; pre-existing, migration 3):** "`add_working_days(date, int)` | low | `tests/settings.sql` | `security definer`, granted to `authenticated`, and loops once per day with no cap on `p_days`, so one call can run until the role's statement timeout (hosted `authenticated`, likely 8 s). Cap `p_days` (as 04 capped `working_days_between`) in the next migration that touches working days, at the latest in 06, whose scheduler uses it".
 
 ## Risks & areas of concern
 - **[Certain] The `lead_overview` column freeze** (architecture change 4) will constrain 07 and any later lead column.
@@ -1493,6 +1542,7 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
 - **Timeline ties:** the won or lost note and the "closed without a decision" note share the same `now()`, so their order is arbitrary. This is cosmetic.
 - **`no_longer_needed` without a decider** when a lead is closed outside a user session (07's import). This is allowed only for that outcome.
 - **Dev parity** is one migration behind until the FR-4 push. That is expected.
+- **[Certain] Free text in the Postgres log (Stage 5 finding N6, accepted).** `refuse_if_decided`'s "already approved … : "{reason}"" refusal puts the decider's reason and staff names into the `ERROR` text, which Postgres logs. Not fixed in 04: changing it would change the designer's AC-8 copy and screens. Recorded as known debt (Proposed architecture changes item 6) for the 8c docs PR.
 
 ## Out of scope
 - Proposals, proposal versions, the `approval_id` link and `PROPOSAL_APPROVED` (05). 04 provides the interface only.
