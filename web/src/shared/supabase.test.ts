@@ -125,3 +125,28 @@ describe("rpc() refusal codes reach the screen (AC-19)", () => {
     }).toEqual({ isRpcError: true, message: "Add a reason of at least 10 characters to send.", hasHint: false });
   });
 });
+
+// Stage 5 finding N3 (spec 04 FR-2, AC-19; orchestrator triage 2026-12-11): red until the builder's fix.
+// A coded refusal (a hint is set) carries a decider's or requester's free-text reason. When that reason
+// happens to contain words friendly() maps ("permission denied", "JWT expired", "Failed to fetch"), rpc()
+// must keep the database text, because the hint says it is a deliberate refusal. Errors with no hint keep
+// the friendly mapping (the characterization cases above). Names, dates and reasons are made up.
+const CODED_WITH_TRIGGER_WORDS: [words: string, hint: string, message: string][] = [
+  ["permission denied", "approval_already_decided", "E2E Approvals Super B already approved this request at 10 Dec 2026, 2:30 pm: \"Client said permission denied by their board, then agreed.\". Nothing was changed."],
+  ["JWT expired", "approval_already_decided", "E2E Approvals Super A already rejected this request at 10 Dec 2026, 2:30 pm: \"Their JWT expired note is not a reason.\". Nothing was changed."],
+  ["Failed to fetch", "approval_already_decided", "E2E Approvals Super B already approved this request at 10 Dec 2026, 2:30 pm: \"Failed to fetch the client for the visit, so one more week.\". Nothing was changed."],
+];
+
+describe("rpc() keeps the database text when a refusal code is set (N3)", () => {
+  it.each(CODED_WITH_TRIGGER_WORDS)("a reason containing \"%s\" (hint %s): the message is the database text, not a friendly() replacement", async (_words, hint, message) => {
+    fakeRpc({ status: 403, body: pgError(message, "42501", hint) });
+    const e = await rejection(mod.rpc("decide_approval", { p_reason: "E2E reason" }));
+    expect({ isError: e instanceof Error, message: e.message, hint: e.hint }).toEqual({ isError: true, message, hint });
+  });
+
+  it("no hint: \"permission denied for function decide_approval\" still becomes \"You don't have access to do that.\"", async () => {
+    fakeRpc({ status: 403, body: pgError("permission denied for function decide_approval", "42501", null) });
+    const e = await rejection(mod.rpc("decide_approval"));
+    expect({ message: e.message, hint: e.hint }).toEqual({ message: "You don't have access to do that.", hint: undefined });
+  });
+});
