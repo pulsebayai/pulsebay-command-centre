@@ -1,5 +1,5 @@
 # Intent: Staging and the release path (00c)
-Author: Sankar (drafted by sdlc-planner) · Status: draft · Date: 2026-12-11
+Author: Sankar (drafted by sdlc-planner) · Status: approved (Sankar, 2026-12-11) · Date: 2026-12-11
 Roadmap item: 00c-staging-and-release-path · Release: R1a (needed at the release gate) · Moves product metric: none directly. It makes R1a releasable and protects M1–M4 by proving that the hosted copy we release from matches the code.
 
 Sources: the repo on `origin/main` at 9bd7a69 (04 merged), the 00b intent, spec and plan (out-of-scope list, Stage 5 review Nits N1–N7, decisions 5–7), `sdlc/releases/README.md`, `.github/workflows/{ci,regression}.yml`, `web/vercel.json`, `web/e2e/**`, `.claude/hooks/production-gate.mjs` and `allowed-supabase-refs`. The PRD and the technical design (Claude Docs) weren't read in this session.
@@ -170,6 +170,8 @@ From 00b's intent (2026-12-08):
 - Failure emails go to Sankar only, through GitHub's built-in notifications.
 
 ## Questions for Sankar
+
+> **Answered at the intent gate (Sankar, 2026-12-11): "confirm the rest".** Every recommendation below is accepted as written: Q6 is (a), Sentry moves out of 00c to an error-monitoring item (prod included) decided before R1b. 00c takes the architecture lock; it needs no schema lock.
 These are functional and owner decisions. Each has a recommendation, so you can simply confirm it.
 
 1. **Staging project details.** Where does staging live?
