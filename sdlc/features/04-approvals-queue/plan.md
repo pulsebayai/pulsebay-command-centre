@@ -880,3 +880,8 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Likely] "Confirm it's you" is included as one of AC-U9's "decision sheets"; its buttons are `Button` (44 px), so only the shared × fix applies.
   - [Likely] The spec's AC → test map rows for AC-U9 and AC-19 (N3) still name the 6a tests only; a one-line update is the tester's at the next spec touch, or the orchestrator's PR table can cite these commits.
 - Next: verifier — confirm red for the expected reasons (DB on postgres:16, `npm test`, the e2e phone describes on the local stack), then builder — copy the amended FR-1 block; `rpc()` hint skip; Sheet × and Pills in `ui.tsx`.
+
+#### orchestrator · Stage 5 floor raise · 2026-12-11
+- Tester's Stage 5 red tests in (4d04519, f452fca, 2e7ca7d; handoff 5d2e17f). New DB floor **569**: CLAUDE.md line 16 and `.claude/agents/sdlc-verifier.md` line 25 raised 551 → 569 (same edit Sankar approved at step 3a; told him).
+- I1 narrowed by the tester's finding: the LeadFlag, Extensions and Home buttons already render 44 px (Button's `h-11` wins over the dead `h-8`/`h-9`), so the builder changes only the Sheet × and `Pills` in `ui.tsx` (accepted deviation from "Sheet only"). Builder must not add `md:h-9` to those buttons.
+- Next: builder — copy the amended FR-1 block; ui.tsx × and Pills; N3 in `rpc()`.
