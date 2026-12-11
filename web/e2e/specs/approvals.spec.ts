@@ -18,10 +18,17 @@
 // reject's fresh session; page A passes "Confirm it's you"). superTotp records each code's
 // window-rule wait as a "totp" annotation (seconds).
 //
+// AC-U9 at 390 × 844 (Stage 5, finding I1): every visible button on the listed phone surfaces is at
+// least 44 px tall (expectAllTouchTargets): /approvals (filter and cards), the decision sheets with their ×
+// and "Confirm it's you", the ask and withdraw sheets, each flag-banner state the journey reaches, the
+// Extensions card's Withdraw, and "Try again" on both Home cards, /approvals and the Extensions card
+// (their error states, forced by answering approval_overview with a 500 in page.route). Desktop sizes
+// are not constrained. Red until the builder's I1 change.
+//
 // Expected red on the step-3 head: no "Ask for more time" on the lead page, and /approvals falls
 // through to Home (no h1 "Approvals"). Strings are the spec's copy (UX §2 A1–A4, §4 C1–C3, §5,
 // §6); database-built text (history notes, refusals) is built with pgDateText / pgTimeText.
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { fixtureUsers } from "../fixtures/users";
 import { authFile } from "../helpers/auth-files";
 import { installClock, makeCodeStale } from "../helpers/clock";
@@ -30,7 +37,7 @@ import { addDays, todayIST } from "../helpers/run-tag";
 import { expectHome } from "../helpers/signin";
 import {
   approvalsNavName, askAs, cardActions, cardHeading, closeIfOpen, closeOrExtendCount, decidedRow, decidersText, dialog,
-  expectNoSideScroll, expectTouchTarget, focusAfterLeaving, homeTile, leadRequests, makeFlaggedLead, navApprovals,
+  expectAllTouchTargets, expectNoSideScroll, expectTouchTarget, focusAfterLeaving, homeTile, leadRequests, makeFlaggedLead, navApprovals,
   pageFmtDateTime, pgDateText, pgTimeText, silentDays, superTotp, tabTo, toast, userId, waitingCard, waitingNotBy,
   type RunLead,
 } from "../helpers/approvals";
@@ -69,6 +76,8 @@ const T = {
   approvalsCard: "Approvals",
   waitingTile: "Waiting for your approval",
   type: "Lead extension",
+  keepIt: "Keep it",
+  tryAgain: "Try again",
 } as const;
 
 const DESKTOP = { width: 1280, height: 800 };
@@ -87,6 +96,14 @@ async function openQueue(page: Page): Promise<void> {
   await expect(page.getByRole("main").getByRole("heading", { level: 1, name: T.title, exact: true })).toBeVisible();
 }
 
+/** The flag banner (A1): its heading's container, which also holds the banner's text and actions. */
+const flagBanner = (page: Page) =>
+  page.getByRole("main").getByRole("heading", { name: T.flagHeading, exact: true }).locator("..");
+
+/** The lead page's Extensions card (§3). */
+const extensionsCard = (page: Page) =>
+  page.getByRole("main").locator("section").filter({ has: page.getByRole("heading", { name: T.extensions, exact: true }) });
+
 /** The banner's text line (A1), matched exactly inside the page's main area. */
 const line = (page: Page, text: string) => page.getByRole("main").getByText(text, { exact: true });
 
@@ -99,12 +116,14 @@ async function expectFlagState(page: Page, deciders: string): Promise<void> {
 }
 
 /** Ask in the UI (A3): date and reason, "Send request", the toast. */
-async function askInUi(page: Page, until: string, reason: string, deciders: string, button: string = T.ask): Promise<void> {
+async function askInUi(page: Page, until: string, reason: string, deciders: string, button: string = T.ask,
+  check?: (sheet: Locator) => Promise<unknown>): Promise<void> {
   await page.getByRole("main").getByRole("button", { name: button, exact: true }).click();
   const sheet = dialog(page, T.askSheet);
   await expect(sheet).toBeVisible();
   await sheet.getByLabel(new RegExp(`^${T.untilLabel}`)).fill(until);
   await sheet.getByLabel(new RegExp(`^${T.whyLabel}`)).fill(reason);
+  if (check) await check(sheet);
   await sheet.getByRole("button", { name: T.send, exact: true }).click();
   await expect(toast(page, `Request sent to ${deciders}`)).toBeVisible();
   await expect(dialog(page, T.askSheet)).toHaveCount(0);
@@ -193,8 +212,23 @@ function journey(size: Size): void {
       await expectFlagState(page, deciders);
       await expect(page.getByRole("main").getByText("No extensions yet", { exact: true })).toBeVisible();
       if (size.phone) await expectNoSideScroll(page, "the lead page with the flag banner");
-      await askInUi(page, until1, reason1, deciders);
+      if (size.phone) await expectAllTouchTargets(page, flagBanner(page), "the S-L-FLAG banner", [T.ask]);
+      await askInUi(page, until1, reason1, deciders, T.ask, size.phone
+        ? (sheet) => expectAllTouchTargets(page, sheet, "the Ask for more time sheet", [T.send, T.cancel, T.close])
+        : undefined);
       await expectWaitingState(page, deciders, until1);
+      if (size.phone) {
+        await expectAllTouchTargets(page, flagBanner(page), "the S-L-WAITING banner", [T.withdrawRequest]);
+        await expectAllTouchTargets(page, extensionsCard(page), "the Extensions card with a waiting request", [T.withdraw]);
+        // The withdraw sheet, opened from the banner and left with "Keep it" (nothing is written).
+        await flagBanner(page).getByRole("button", { name: T.withdrawRequest, exact: true }).click();
+        const withdrawSheet = dialog(page, T.withdrawSheet);
+        await expect(withdrawSheet).toBeVisible();
+        await expectAllTouchTargets(page, withdrawSheet, "the Withdraw request sheet", [T.withdrawRequest, T.keepIt, T.close]);
+        await withdrawSheet.getByRole("button", { name: T.keepIt, exact: true }).click();
+        await expect(dialog(page, T.withdrawSheet)).toHaveCount(0);
+        await expectWaitingState(page, deciders, until1);
+      }
       // The database's history note (Postgres month names).
       await expect(line(page, `Asked for more time until ${pgDateText(until1)}: ${reason1}`)).toBeVisible();
       expect((await leadRequests(theLead())).map((r) => ({ status: r.status, extend_until: r.extend_until })))
@@ -226,6 +260,8 @@ function journey(size: Size): void {
         await expectNoSideScroll(page, "/approvals");
         await expectTouchTarget(page, actions.getByRole("button", { name: T.approve, exact: true }), "the card's Approve");
         await expectTouchTarget(page, actions.getByRole("button", { name: T.reject, exact: true }), "the card's Reject");
+        await expectAllTouchTargets(page, page.getByRole("main"), "/approvals (filter and cards)",
+          [/^Waiting \(\d+\)$/, T.decided, T.approve, T.reject]);
       }
 
       await actions.getByRole("button", { name: T.reject, exact: true }).click();
@@ -236,6 +272,7 @@ function journey(size: Size): void {
         await expectNoSideScroll(page, "the open Reject request sheet");
         await expectTouchTarget(page, sheet.getByRole("button", { name: T.reject, exact: true }), "the sheet's Reject");
         await expectTouchTarget(page, sheet.getByRole("button", { name: T.cancel, exact: true }), "the sheet's Cancel");
+        await expectAllTouchTargets(page, sheet, "the Reject request sheet", [T.reject, T.cancel, T.close]);
       }
 
       await makeCodeStale(page);
@@ -244,6 +281,7 @@ function journey(size: Size): void {
       await expect(confirm, "AC-7 screen: Confirm it's you opens on top of the decision sheet").toBeVisible();
       await expect(sheet, "the decision sheet stays open underneath").toBeVisible();
       await expect(sheet.getByLabel(new RegExp(`^${T.rejectLabel}`)), "the reason is kept").toHaveValue(reject);
+      if (size.phone) await expectAllTouchTargets(page, confirm, "the Confirm it's you sheet", [T.confirm, T.cancel, T.close]);
       await confirm.getByLabel(T.codeLabel, { exact: true }).fill(await superTotp());
       await confirm.getByRole("button", { name: T.confirm, exact: true }).click();
 
@@ -275,14 +313,18 @@ function journey(size: Size): void {
       await expect(page.getByRole("main").getByText(T.flagHeading, { exact: true })).toBeVisible();
       await expect(line(page, `${T.firstLine} Your last request was rejected by ${superName} on ${await pageFmtDate(page, todayIST())}: "${reject}"`)).toBeVisible();
       await expect(page.getByRole("main").getByRole("button", { name: T.askAgain, exact: true })).toBeVisible();
+      if (size.phone) await expectAllTouchTargets(page, flagBanner(page), "the S-L-FLAG-AFTER-REJECT banner", [T.askAgain]);
       await expect(line(page, `Extension request rejected by ${superName}: ${reject}`)).toBeVisible();
     });
 
     test("4. the staff user asks again", async ({ browser, baseURL }) => {
       const page = await staff(browser, baseURL);
       const deciders = await decidersText(await userId("staff"));
-      await askInUi(page, until2, reason2, deciders, T.askAgain);
+      await askInUi(page, until2, reason2, deciders, T.askAgain, size.phone
+        ? (sheet) => expectAllTouchTargets(page, sheet, "the Ask for more time sheet (asking again)", [T.send, T.cancel, T.close])
+        : undefined);
       await expectWaitingState(page, deciders, until2);
+      if (size.phone) await expectAllTouchTargets(page, flagBanner(page), "the S-L-WAITING banner (second request)", [T.withdrawRequest]);
       expect((await leadRequests(theLead())).map((r) => r.status)).toEqual(["waiting", "rejected"]);
     });
 
@@ -297,6 +339,10 @@ function journey(size: Size): void {
       const sheet = dialog(page, T.approveSheet);
       await expect(sheet).toBeVisible();
       await sheet.getByLabel(new RegExp(`^${T.approveLabel}`)).fill(approve);
+      if (size.phone) {
+        await expectNoSideScroll(page, "the open Approve request sheet");
+        await expectAllTouchTargets(page, sheet, "the Approve request sheet", [T.approve, T.cancel, T.close]);
+      }
       await sheet.getByRole("button", { name: T.approve, exact: true }).click();
 
       await expect(toast(page, `Approved. ${theLead().contact} isn't flagged until ${await pageFmtDate(page, until2)}.`)).toBeVisible();
@@ -374,6 +420,46 @@ test.describe("withdraw from the lead page (AC-9)", () => {
 });
 
 journey({ label: "phone", viewport: PHONE, phone: true });
+
+// AC-U9 (Stage 5, I1): "Try again" in the error states, at 390 × 844. approval_overview is answered
+// with a 500 in page.route (nothing reaches the database), so Home's Approvals and My requests cards,
+// /approvals and the lead page's Extensions card show their load errors.
+test.describe("phone error states: Try again is at least 44 px tall (AC-U9)", () => {
+  test.use({ storageState: authFile("super"), viewport: PHONE, hasTouch: true });
+
+  let lead: RunLead | null = null;
+  test.beforeAll(async () => {
+    lead = await makeFlaggedLead("approvals errors", "E2E Approvals Errors");
+  });
+  test.afterAll(async () => {
+    await closeIfOpen(lead);
+  });
+
+  test("Home's Approvals and My requests cards, /approvals and the Extensions card", async ({ page }) => {
+    await page.route("**/rest/v1/approval_overview**", (route) => route.fulfill({
+      status: 500, contentType: "application/json",
+      body: JSON.stringify({ code: "XX000", details: null, hint: null, message: "E2E: approval_overview is unavailable" }),
+    }));
+    const main = page.getByRole("main");
+    const card = (heading: string) => main.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) });
+
+    await page.goto("/");
+    await expectHome(page);
+    await expect(card(T.approvalsCard).getByText("Couldn't load approvals.", { exact: true })).toBeVisible();
+    await expectAllTouchTargets(page, card(T.approvalsCard), "Home's Approvals card (load error)", [T.tryAgain]);
+    await expect(card("My requests").getByText("Couldn't load your requests.", { exact: true })).toBeVisible();
+    await expectAllTouchTargets(page, card("My requests"), "Home's My requests card (load error)", [T.tryAgain]);
+    await expectNoSideScroll(page, "Home with both cards in their load errors");
+
+    await openQueue(page);
+    await expect(main.getByText("Couldn't load approvals.", { exact: true })).toBeVisible();
+    await expectAllTouchTargets(page, main, "/approvals (load error)", [/^Waiting \(\d+\)$/, T.decided, T.tryAgain]);
+
+    await openLead(page, lead!);
+    await expect(extensionsCard(page).getByText("Couldn't load extension requests.", { exact: true })).toBeVisible();
+    await expectAllTouchTargets(page, extensionsCard(page), "the Extensions card (load error)", [T.tryAgain]);
+  });
+});
 
 test.describe("own request (AC-6 screen, AC-18)", () => {
   test.describe.configure({ mode: "serial" });

@@ -227,6 +227,32 @@ export async function expectTouchTarget(page: Page, button: Locator, what: strin
   expect(box!.x + box!.width, `${what} ends inside the ${width} px viewport`).toBeLessThanOrEqual(width);
 }
 
+/**
+ * AC-U9 (Stage 5, finding I1): every visible button-like control inside `scope` (buttons, including
+ * aria-pressed pills, and radios, tabs and switches, whatever role a control is given) is at least 44 px
+ * tall and inside the viewport. `expected` names must be visible among them first, so the check can't
+ * pass on an empty or wrong scope. Returns the labels checked, for the failure messages.
+ */
+export async function expectAllTouchTargets(page: Page, scope: Locator, what: string, expected: (string | RegExp)[]): Promise<string[]> {
+  const controls = scope.getByRole("button").or(scope.getByRole("radio")).or(scope.getByRole("tab")).or(scope.getByRole("switch"));
+  for (const name of expected) {
+    const named = scope.getByRole("button", { name, exact: true }).or(scope.getByRole("radio", { name, exact: true }))
+      .or(scope.getByRole("tab", { name, exact: true }));
+    await expect(named.first(), `${what}: "${String(name)}" is shown`).toBeVisible();
+  }
+  const labels: string[] = [];
+  const n = await controls.count();
+  for (let i = 0; i < n; i++) {
+    const c = controls.nth(i);
+    if (!(await c.isVisible())) continue;
+    const label = (await c.getAttribute("aria-label")) ?? (await c.innerText()).trim();
+    labels.push(label);
+    await expectTouchTarget(page, c, `${what}: "${label}"`);
+  }
+  expect(labels.length, `${what}: at least the ${expected.length} expected control(s) were checked`).toBeGreaterThanOrEqual(expected.length);
+  return labels;
+}
+
 /** Presses Tab until `target` has focus (keyboard only), failing after `max` presses. */
 export async function tabTo(page: Page, target: Locator, max = 200): Promise<void> {
   await expect(target).toBeVisible();
