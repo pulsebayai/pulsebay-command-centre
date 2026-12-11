@@ -141,10 +141,12 @@ language sql stable as $$ select to_char(p at time zone 'Asia/Kolkata', 'FMDD Mo
 create or replace function public.json_num(p jsonb) returns numeric
 language sql immutable as $$ select case when jsonb_typeof(p) = 'number' then (p #>> '{}')::numeric end $$;
 
--- Working days after p_from, up to and including p_to (Sundays and holidays skipped; PRD 7.5)
+-- Working days after p_from, up to and including p_to (Sundays and holidays skipped; PRD 7.5).
+-- Counts at most 3,660 days (about ten years) after p_from, so no caller can make it walk a huge range.
+-- Not security definer: is_working_day reads the holidays, and the views call it as the reader.
 create or replace function public.working_days_between(p_from date, p_to date) returns int
-language sql stable security definer set search_path = public as $$
-  select count(*)::int from generate_series(1, greatest(p_to - p_from, 0)) i where public.is_working_day(p_from + i)
+language sql stable set search_path = public as $$
+  select count(*)::int from generate_series(1, least(greatest(p_to - p_from, 0), 3660)) i where public.is_working_day(p_from + i)
 $$;
 
 -- A request that is no longer waiting can't be acted on; say who acted, when and why
@@ -396,10 +398,12 @@ begin
   return v_id;
 end $$;
 
--- Super admins only, never on their own request; a fresh authenticator code; the first decision wins
+-- Super admins only, never on their own request; a fresh authenticator code; the first decision wins.
+-- Locks the lead row before the request, as asking and marking a lead won or lost do, so a decision
+-- and a won or lost close never overlap: whichever comes second waits and then sees the first.
 create or replace function public.decide_approval(p_request uuid, p_decision text, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
-declare r approval_requests; v_me text := public.staff_name(auth.uid());
+declare r approval_requests; v_lead uuid; v_stage text; v_me text := public.staff_name(auth.uid());
 begin
   perform require(public.is_super(), 'Only a super admin can approve or reject requests.');
   if not public.mfa_fresh(10) then
@@ -408,20 +412,23 @@ begin
   perform require(p_decision in ('approved', 'rejected'), 'Choose approve or reject.');
   perform require(length(trim(coalesce(p_reason, ''))) between 3 and 1000,
                   'Add a reason to ' || case p_decision when 'approved' then 'approve' else 'reject' end || '.');
-  select * into r from approval_requests where id = p_request for update;
+  select lead_id into v_lead from approval_requests where id = p_request;   -- lead_id never changes (guard)
   perform require(found, 'Request not found.');
+  if v_lead is not null then
+    select stage into v_stage from leads where id = v_lead for share;
+  end if;
+  select * into r from approval_requests where id = p_request for update;
   perform refuse_if_decided(r, 'decide');
+  if v_lead is not null and not public.is_open_stage(v_stage) then
+    perform refuse('approval_already_closed', format('This request closed because the lead was %s. Nothing was changed.',
+                                                     case v_stage when 'won' then 'won' else 'lost' end));
+  end if;
   if r.requested_by = auth.uid() then
     perform refuse('approval_self', 'You can''t decide your own request. ' || other_super_admins(auth.uid()) || ' decides it.');
   end if;
-  if r.type = 'lead_extension' and p_decision = 'approved' then
-    if not (select public.is_open_stage(stage) from leads where id = r.lead_id) then
-      perform refuse('lead_closed', 'This lead was closed, so it can''t be extended.');
-    end if;
-    if r.extend_until <= public.today_ist() then
-      perform refuse('date_passed', 'The date asked for (' || ist_date_text(r.extend_until) || ') has passed, so approving it would change nothing. Reject it with a reason; '
-                                    || staff_name(r.requested_by) || ' can ask again.');
-    end if;
+  if r.type = 'lead_extension' and p_decision = 'approved' and r.extend_until <= public.today_ist() then
+    perform refuse('date_passed', 'The date asked for (' || ist_date_text(r.extend_until) || ') has passed, so approving it would change nothing. Reject it with a reason; '
+                                  || staff_name(r.requested_by) || ' can ask again.');
   end if;
   perform set_reason(trim(p_reason));
   update approval_requests set decision = p_decision, decision_reason = trim(p_reason), decided_by = auth.uid(), decided_at = now()
