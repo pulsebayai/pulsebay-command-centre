@@ -413,6 +413,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   2. `working_days_between` counts at most 3,660 days and is no longer `security definer`; the `authenticated` grant stays (the `security_invoker` `approval_overview` needs it).
   - Order: tester red checks first (spec Test strategy, "Stage 5 amendment: checks to add"), verifier red check, then the builder copies the block (byte check), verifier green check (local `test:db` at the new floor), then CP2. No other file changes; `lead_overview` columns, grants, copy and the web are unchanged.
   - N6 (free text in refusal messages reaches the Postgres log) is accepted for 04 and N8 (`void_approval` relies only on having no grant) is a note for the 05 spec; both are in the spec. 8c now carries "Proposed architecture changes" **1–7** (6: N6 known debt; 7: the uncapped `add_working_days` from migration 3, found while fixing N5).
+- **Stage 5 (builder, 2026-12-11), I1 fix in the shared `ui.tsx` beyond the `Sheet`.** The plan limits `ui.tsx` changes to `Sheet`; I1 (AC-U9) also needs the shared `Pills` buttons at 44 px on phones. Changes: the `Sheet` × is `inline-flex items-center justify-center size-11 md:size-9` (was `p-2`, 36 px) and `Pills` buttons are `h-11 md:h-9` (was `h-9`). Desktop sizes unchanged. The LeadFlag, Extensions and Home buttons are not touched (their `Button` `h-11` already wins). No test edited. **Accepted by the orchestrator in the Stage 5 triage entry (2026-12-11).**
 
 ## Session log
 
@@ -885,3 +886,15 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - Tester's Stage 5 red tests in (4d04519, f452fca, 2e7ca7d; handoff 5d2e17f). New DB floor **569**: CLAUDE.md line 16 and `.claude/agents/sdlc-verifier.md` line 25 raised 551 → 569 (same edit Sankar approved at step 3a; told him).
 - I1 narrowed by the tester's finding: the LeadFlag, Extensions and Home buttons already render 44 px (Button's `h-11` wins over the dead `h-8`/`h-9`), so the builder changes only the Sheet × and `Pills` in `ui.tsx` (accepted deviation from "Sheet only"). Builder must not add `md:h-9` to those buttons.
 - Next: builder — copy the amended FR-1 block; ui.tsx × and Pills; N3 in `rpc()`.
+
+#### builder · Stage 5 fixes (N4, N5, I1, N3) · 2026-12-11
+- Read: CLAUDE.md, product.md, architecture.md; plan.md (Migrations and its byte check, Deviations, the architect Stage 5 FR-1 amendment, reviewer Stage 5, orchestrator triage, tester Stage 5 and floor-raise entries); spec.md FR-1 (via the plan's awk extraction); `web/src/shared/ui.tsx`, `web/src/shared/supabase.ts`.
+- Produced:
+  - 3387e1e `build:` migration 9 replaced with the amended FR-1 block, extracted with the plan's awk command (not retyped). The diff against the old file was only `working_days_between` (cap, not security definer) and `decide_approval` (lead lock first, `approval_already_closed`). Byte check prints nothing.
+  - 6f59604 `build:` `ui.tsx`: Sheet × `inline-flex items-center justify-center size-11 md:size-9`; `Pills` `h-11 md:h-9` (Deviations entry). `supabase.ts` `rpc()`: `error.hint ? error.message : friendly(error.message)`; `friendly()` unchanged.
+  - Local loop: lint 0; typecheck 0; `npm test` 290 passed; `test:hooks` 424; build 0. `test:db` on fresh postgres:16: **569 passed**, 0 failed, "every migration ran a second time without error"; container stopped.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] No test path edited; LeadFlag, Extensions and Home buttons untouched (their dead `h-8`/`h-9` classes left in place).
+  - [Likely] The AC-U9 phone e2e cases pass with these exact classes (the tester's scratch run used the same ones); not run here, no local e2e or `test:smoke` in this pass.
+- Next: verifier — local loop, byte check, local e2e for the phone describes; then CP2.
