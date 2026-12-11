@@ -845,3 +845,18 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Likely] Hosted `authenticated` has an 8 s statement timeout, which already bounded N5's cost per call on hosted projects; the cap makes it bounded everywhere.
   - [Uncertain] The new DB check count; `MIN_CHECKS`, the captures and the CLAUDE.md/verifier floor text rise with it (orchestrator, as at 3a).
 - Next: tester — write the red checks in spec Test strategy "Stage 5 amendment: checks to add" (`approvals.sql` §8/§10 and §13, `approvals-race.sh`); verifier red check; builder — copy the amended FR-1 block into `supabase/migrations/20261210000009_approval_requests.sql` (copy, not retype; nothing else); verifier green check and byte check; then CP2.
+
+#### reviewer · Stage 5 review · 2026-12-11
+- Read: CLAUDE.md, product.md, architecture.md, REVIEW.md; spec.md (FR-1–FR-5, AC-1–AC-25, AC-U1–AC-U10, Test strategy, Fixtures), plan.md; `git diff origin/main...HEAD` (51 files), every commit's prefix vs files, migration 9 vs the FR-1 block (byte-identical); PR #16 checks at 125a63d (all green).
+- Produced: nothing (read-only; recorded by the orchestrator) · 1 Important, 8 Nit
+- State: FAIL
+- Assumptions / open issues:
+  - [Certain] FR-1 security pass clean: restrictive aal2 + InitPlan policies, security_invoker views, SELECT-only for authenticated, nothing for anon/service_role, all 18 functions revoked/granted, require()/is_super()/mfa_fresh(10)/self-block/landlord exclusion, pb.reason audit, append-only guard, idempotent single transaction, row-lock first-decision-wins.
+  - [Certain] I1 (Important): AC-U9 "every button ≥ 44 px" not met: LeadFlag.tsx:75/85/91/97 (h-9), Extensions.tsx:26/64 (h-8), /approvals filter Pills (ui.tsx:293), Home.tsx:109/157 (h-9), Sheet × (ui.tsx:235, ~36 px).
+  - Nits: N1 IST-midnight e2e date flake; N2 shared refresh token in "already decided" (spec-approved; fails red); N3 `friendly()` can replace a coded refusal whose embedded reason says "permission denied"; N4 decide vs won/lost lock order; N5 `working_days_between` uncapped and callable by aal1/landlord; N6 reasons in refusal messages reach the Postgres log; N7 WithdrawSheet copy extension-only (05); N8 `void_approval` relies on no grant (05 note).
+- Next: orchestrator.
+
+#### orchestrator · Stage 5 triage · 2026-12-11
+- Fix now (technical, pre-approved; told Sankar): **I1** per AC-U9 as written (phone `h-11`, desktop unchanged; Pills and the Sheet × in `ui.tsx` are an accepted deviation of the "Sheet only" rule); **N3** (builder: skip `friendly()` when `error.hint` is set); **N4, N5** in FR-1 (architect amended 2cda7cc; migration not yet on any hosted project). Record only: N1, N2 (known test-timing/flake risks, fail red never green), N6 and `add_working_days` (known-debt lines for 8c), N7 and N8 (notes for 05).
+- Order: tester (red: DB checks per the spec's "Stage 5 amendment: checks to add", N3 unit test, AC-U9 phone check over every button on the listed surfaces, floors) → builder (copy FR-1 block; I1; N3) → verifier (local loop, byte check) → CP2.
+- Next: tester.
