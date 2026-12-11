@@ -69,3 +69,21 @@ This file holds only the session log until Stage 3a.
   - Item 13: guard.spec's "refuses whenever E2E_BASE_URL is set" is kept unchanged (stricter than the FR-10 proposal).
   - Under Q-A (b). (a) adds a bypass project, a leak self-test, a `team.spec.ts` change and a conflict with the secret-free rehearsal step.
 - Next: architect — answer gaps 1–9 (fold them into FR-3, FR-4, FR-7, FR-9 and FR-10); planner — check the ACs against intent; orchestrator — Stage 2 gate with Q-A–Q-C and the FR-10 list.
+
+#### architect · Stage 2 tester gaps 1–9 · 2026-12-11
+- Read: spec.md Test strategy (tester c47fbe5): "Changes to existing tests" 1–16, "Gaps and questions" 1–9; my FR-3, FR-4, FR-7, FR-8, FR-9, FR-10.
+- Produced: spec.md amended (the `arch:` commit that adds this entry):
+  - FR-3.5 smoke host rule under prod (gap 7);
+  - FR-3.6 parity messages name the target (3);
+  - new FR-3.8 speed-data dev or staging (6);
+  - FR-4 N2 missing or skipped rows listed (1);
+  - N3 IPv6 tightened, times untouched (8);
+  - N7 proof split to the verifier's one-off `gh api` read (9);
+  - FR-7 auth total from `x-total-count`, recorded first by the verifier, no fallback (4);
+  - FR-8 root from the script's own path (5);
+  - FR-9 R12 covers `--json` stdin and file dispatches (2);
+  - FR-10 gains the three items outside its old list, and corrects the `guardBuild` line (the tester's item 13 is unchanged).
+  - The decisions are noted at the top of the tester's gaps list.
+- State: done
+- Assumptions / open issues: [Likely] GoTrue's admin list sends `x-total-count` on CLI 3.5.0 (verifier records it; otherwise back to the architect). Q-A (Preview protection; recommend b), Q-B (project name `pulsebay-cc`) and Q-C (dev's region) stay open for Sankar.
+- Next: planner — check the ACs against the intent; then the orchestrator stops at the Stage 2 gate.

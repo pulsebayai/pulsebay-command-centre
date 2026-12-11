@@ -207,10 +207,17 @@ Stories:
 5. **`smoke/smoke.spec.ts`** (stays self-contained):
    - With `E2E_BASE_URL` set, the Supabase origin comes from a GET of `<base>/build-target.json`, before any page opens. This replaces today's env fallback.
    - If `E2E_EXPECT_APP_ENV` is set, `appEnv` must equal it.
+   - **Host rule under `E2E_TARGET=prod`** (smoke doesn't import `guard.ts`, so it holds its own copy; settled 2026-12-11, tester gap 7). Refused at load, before any page opens, unless all of these hold:
+     - `E2E_BASE_URL` is `https:`;
+     - its host is exactly `cc.pulsebay.in` or ends `.vercel.app` (the rehearsal runs prod rules against a Preview);
+     - `E2E_EXPECT_APP_ENV` is set, to `production` or `staging`.
+
+     `guardDeployed`'s "exactly `cc.pulsebay.in`" rule in FR-3.2 applies only to the data-writing projects, which never run under prod.
    - With `E2E_TARGET=prod` and a non-empty `E2E_SERVICE_ROLE_KEY`, it throws at load: "E2E guard refused: E2E_TARGET=prod must not carry a service key".
    - Adds the header test and CSP-violation listener of FR-6. Test 4's prod skip is unchanged.
-6. **`helpers/parity.ts`:** reads `<target>.txt` and `<target>.error.txt` for `E2E_TARGET`, so dev's file names are unchanged.
+6. **`helpers/parity.ts`:** reads `<target>.txt` and `<target>.error.txt` for `E2E_TARGET`, so dev's file names are unchanged. Every message that names the environment ("not applied on dev", "on dev only", "missing on dev", "dev manifest failed", and so on) uses the target's name instead. With `dev` or unset, the text stays byte-identical, so every existing `guards/parity.spec.ts` case passes unchanged (tester gap 3).
 7. **`hosted/hosted.spec.ts`:** the SMTP row's guard allows `dev` and `staging`, and still throws for anything else.
+8. **`speed/speed-data.setup.ts`:** its dev-only assertion becomes `isHostedTarget(e2eTarget())` ("the speed data is written only on dev or staging"). Without it, `speed-data` fails on staging and AC-1 can't pass (tester gap 6; also listed in FR-10).
 - **Test hooks:**
   - the pairing table (every target × host, CI on and off);
   - `guardDeployed` against a local static server serving good, missing, non-JSON, wrong-origin and wrong-appEnv files, plus `http:` and non-allowed hosts, each refused before any Supabase call;
@@ -227,12 +234,12 @@ Stories:
     - there are not exactly `n` rows;
     - any row's `result` is not `pass`.
   - Otherwise it prints "Hosted-row gate: <n> of <n> rows passed" and exits 0.
-- **N2 Failed tests listed once.** A hosted row adds "- hosted: <name>" to "Failed tests" **only when it is missing** (no test with that title). A failed or skipped hosted test is already listed by its full title from the project rows. Identical "suite: name" lines are also collapsed. The count in the heading is the count of unique lines.
+- **N2 Failed tests listed once.** A hosted row adds "- hosted: <name>" to "Failed tests" **only when it is missing or skipped**. A failed (or timed-out or interrupted) hosted test is already listed by its full title from the project rows, so it is not added again. Skipped tests are not listed by the project rows, so a skipped hosted row needs its own line, or it would vanish (tester gap 1). Identical "suite: name" lines are also collapsed. The count in the heading is the count of unique lines.
 - **N3 Masking.** New `scripts/mask-error.mjs` (stdin to stdout, never fails; on an internal error it prints "<error text withheld>"). It replaces, in this order:
   1. URLs `postgres(ql)?://…` → `<url removed>` (as today);
   2. `parity_reader.<20 lowercase letters or digits>` → `parity_reader.<ref>`;
   3. host names ending `.supabase.co`, `.supabase.com` or `.amazonaws.com`, and any `server at "<…>"` quoted host → `<host>`;
-  4. IPv4 addresses → `<ip>`, and IPv6 addresses (two or more `:` groups of hex) → `<ip>`;
+  4. IPv4 addresses → `<ip>`, and IPv6 addresses → `<ip>`. An IPv6 address is a run of hex groups joined by `:` that either contains `::` or has exactly 8 groups. So clock times such as `20:30:00` (three decimal groups, no `::`) are left alone (tester gap 8: tightened, with a case that a time stays unchanged);
   5. any remaining 20-character lowercase token preceded by `.` or `@` → `<ref>`.
 
   The parity step pipes the psql stderr through it into `<target>.error.txt`.
@@ -242,6 +249,7 @@ Stories:
   - Each `actions/*` action moves to the latest release whose `action.yml` at that SHA declares `runs.using: node24`: `checkout`, `setup-node`, `cache`, `upload-artifact`, `download-artifact`.
   - `dorny/paths-filter` and `supabase/setup-cli` stay pinned. They are bumped only if their pinned release still declares `node20`.
   - The builder resolves tags with `gh api repos/<o>/<r>/git/ref/tags/<tag>`, dereferencing annotated tags, and lists each `<action> <tag> <sha> <runs.using>` in its log entry.
+  - **Proof split (tester gap 9):** tests have no network, so repo-config checks only the shape (`owner/repo@<40-hex>  # vX.Y.Z` on every `uses:`, and one SHA per action across both files). The `runs.using: node24` proof is the verifier's one-off `gh api repos/<o>/<r>/contents/action.yml?ref=<sha>` read for each pinned action, logged in the session log. It is repeated only when a pin changes.
   - **Watch `download-artifact`:** a major bump may change the folder layout that `ci.yml`'s summary job reads (`artifacts/<name>/…`). PR CI's summary rows prove it; if the layout changes, the paths in `ci.yml` change, never the summary test.
 - **N8 Reference-stack port collision** (from run 48763545314 attempt 1). The full analysis is under Risks.
   - (a) Both workflows reserve 54320–54329 from the kernel's ephemeral range (the step in FR-1.3.2), before any step that opens network connections. That is the first step after the deliberate-failure step in `regression.yml`, and the first step of `ci.yml`'s `e2e` job.
@@ -304,13 +312,14 @@ Stories:
 ### FR-7 Row counts for the prod-rules rehearsal (builder; `scripts/row-counts.mjs`)
 - `snapshot --out <file>` reads `E2E_SUPABASE_URL` and `E2E_SERVICE_ROLE_KEY`, and refuses unless the host is exactly the staging host or `127.0.0.1`/`localhost`. Dev and prod are refused; the staging constant equals `guard.ts`'s (repo-config).
   - For each of `staff_users`, `staff_invites`, `staff_user_locations`, `settings`, `locations`, `leads`, `lead_activities`, `tariffs` and `audit_events` (every table the hosted `service_role` can read, per `20261208000007`), it sends `HEAD /rest/v1/<t>?select=*` with `Prefer: count=exact` and parses the total from `Content-Range`.
-  - For auth users, it calls `GET /auth/v1/admin/users?page=1&per_page=1` and reads the total.
+  - For auth users, it calls `GET /auth/v1/admin/users?page=1&per_page=1` and reads the total from the **`x-total-count` response header** (GoTrue's pagination header) after checking for status 200. A missing or non-numeric header is an error naming it; there is no fallback to counting the body (tester gap 4). [Likely] the local CLI 3.5.0 stack sends it. Before the test is written, the verifier records the real response headers once from the local stack into the fixture. If the header isn't there, it goes back to the architect, not to a guess.
   - It writes `{ table: count }`.
   - `audit_events` is the catch-all: every write function in the app records one.
 - `compare <before> <after>` exits 1 on any difference, printing "<table>: <before> → <after>". Otherwise it prints "Row counts: 0 rows created or removed (10 tables)".
 - **Test hooks:** a fake `fetch` (count parsing, a refused host with 0 calls, a missing `Content-Range`, which is an error), and compare cases.
 
 ### FR-8 Local e2e in one command (builder; `scripts/local-e2e.sh`, `web/package.json` script `test:e2e:local`)
+- **Repo root:** the script finds the root from its own path (`root=$(cd "$(dirname "$0")/.." && pwd)`), never from `git rev-parse` or the current directory, and runs every step relative to it. It works from any folder and in the tester's hermetic copy (tester gap 5).
 - The steps, `set -euo pipefail`:
   1. Refuse unless `docker info` works and `supabase --version` is 3.5.0.
   2. Refuse if any container named `supabase_*_pulsebay-command-centre` is running, so Sankar's own stack is never touched.
@@ -335,12 +344,13 @@ Stories:
 - **R1, R3 and R4:** a destination of `vercel-production`, `heads/vercel-production` or `refs/heads/vercel-production` counts exactly like `main`, including `gh api` ref creation (`POST …/git/refs` with that ref) and contents writes with `branch: vercel-production`.
 - **New R12:** block when:
   - a `gh workflow run` (or `gh api … /actions/workflows/…/dispatches`) command carries `target=prod` in any form (`-f`, `-F`, `--field`, `--raw-field`, or JSON `"target":"prod"`);
-  - or an `--input` file holds that target. The hook can't read the file, so any `--input` dispatch of `regression.yml` is blocked.
+  - or the inputs come as JSON on stdin (`gh workflow run … --json`). Blocked when the command text (including a piped `echo`, `printf` or heredoc) holds `"target"` and `"prod"` as a key and value pair, with any spacing. Also blocked: any `--json` dispatch of `regression.yml` whose stdin is a redirected file (`< file`) or comes from a command the hook can't read, since the hook can't see the file (tester gap 2).
 
   The message is the standard suffix: Sankar runs prod smoke himself.
 - The allowed-refs list is unchanged: the staging ref is **not** added (intent Q5), so R6, R7, R9 and R11 block every staging `supabase` and `psql` command from Claude.
 - **Test hooks:** new allowed and blocked cases in `tests/hooks/production-gate.test.mjs`:
-  - `git push origin HEAD:vercel-production`, `git push -u origin vercel-production` (on a branch of that name), `gh api -X POST repos/o/r/git/refs -f ref=refs/heads/vercel-production`, and each `target=prod` dispatch form are **blocked**;
+  - `git push origin HEAD:vercel-production`, `git push -u origin vercel-production` (on a branch of that name), `gh api -X POST repos/o/r/git/refs -f ref=refs/heads/vercel-production`, each `target=prod` dispatch form, `echo '{"target": "prod"}' | gh workflow run regression.yml --json` and `gh workflow run regression.yml --json < in.json` are **blocked**;
+  - `echo '{"target":"staging"}' | gh workflow run regression.yml --json` is **allowed**;
   - `gh workflow run regression.yml -f target=staging` and `-f target=dev` are **allowed**.
 - Add the new rules to architecture.md's known-debt "production-gate" line only if review finds a bypass.
 
@@ -356,9 +366,13 @@ None of these is weakened. Each moves to the new design and stays at least as st
   - "every third-party action pinned" widens to every action;
   - "sdlc/releases/README.md says No release is possible until staging exists" is replaced by AC-7's checks;
   - "README Vercel setup waits for 00b" becomes "Vercel's production branch is `vercel-production`".
-- `fixtures/guard.spec.ts`: the `guardBuild` case "E2E_BASE_URL is set … remote app targets come in 00c" becomes the `guardDeployed` cases. The run-scope skip messages name `local, dev or staging`.
+- `fixtures/guard.spec.ts`: the run-scope skip messages name `local, dev or staging`, and `staging` moves from "skip" to "runs like dev". The `guardBuild` case for a set `E2E_BASE_URL` stays as it is (see the last item).
 - `tests/tools/playwright-projects.test.mjs`: the project lists per target (prod: smoke only; staging: plus `csp`).
-- `tests/tools/regression-summary.test.mjs`: the "Failed tests" expectations that today list a failed hosted test twice.
+- `tests/tools/regression-summary.test.mjs`: the "Failed tests" expectations that today list a failed hosted test twice. Missing **and skipped** hosted rows add `- hosted: <name>`, and the 20-name cap counts unique lines.
+- `speed/speed-data.setup.ts`: the dev-only assertion becomes dev or staging (FR-3.8).
+- `hosted/hosted.spec.ts`: "SMTP check runs only against dev" becomes "only against dev or staging" (FR-3.7).
+- `fixtures.setup.ts`: the `target === "dev"` check that `regression@pulsebay.in` is in the snapshot becomes dev or staging (FR-3.2).
+- The tester's Test strategy, "Changes to existing tests", lists all 16 items. Its item 13 (`guardBuild`'s refusal when `E2E_BASE_URL` is set) is **unchanged**: `guardBuild` keeps refusing, and `guardDeployed` gets new cases. That corrects this list's earlier wording.
 
 ## Non-functional requirements
 - **Security:**
@@ -822,6 +836,17 @@ No other existing assertion changes. Every existing `guards/parity.spec.ts`, smo
 - The smoke under prod rules needs the bypass too. That conflicts with "no secret in that step", so the rehearsal would no longer prove the prod job's shape exactly (to the architect if (a) is chosen).
 
 ### Gaps and questions (tester → architect unless marked)
+> **Architect's decisions, 2026-12-11 (all technical, pre-approved; folded into the FRs):**
+> 1. Accepted: missing **or skipped** hosted rows are listed (FR-4 N2).
+> 2. Accepted: R12 covers `--json` on stdin, and any `--json` dispatch from a file (FR-9).
+> 3. Accepted: parity messages name the target, and dev's text is byte-identical (FR-3.6).
+> 4. Decided: the auth total comes from the `x-total-count` header, recorded first from the local stack by the verifier, with no fallback (FR-7).
+> 5. Accepted: the script finds the root from its own path (FR-8).
+> 6. Accepted: added as FR-3.8 and to FR-10.
+> 7. Accepted as the smoke host rule under prod (FR-3.5).
+> 8. Tightened: IPv6 means it contains `::` or has exactly 8 groups; times stay unchanged, with a test case (FR-4 N3).
+> 9. Accepted: the verifier's one-off `gh api` read, logged (FR-4 N7).
+
 1. **N2 drops skipped hosted rows** [Certain]. FR-4 N2 says a hosted row is listed "only when it is missing", because a failed or skipped test "is already listed by its full title". But `regression-summary.mjs` lists only failed tests, not skipped ones, so a skipped hosted row would vanish from "Failed tests". The tests pin "missing or skipped → `- hosted: <name>`" instead. Architect to confirm.
 2. **R12 and `gh workflow run --json`** [Certain]. `gh workflow run` takes JSON inputs on stdin with `--json`, not `--input`. The tests block `--json` dispatches of `regression.yml` whose text holds `"target": "prod"` (any spacing), and any `--json` read from a redirected file. FR-9 should say so.
 3. **Parity wording on staging** [Certain]. `helpers/parity.ts` writes "not applied on dev", "on dev only" and "missing on dev". On staging these would be wrong. The tests expect the target name (dev's text byte-identical). Architect to add this to FR-3.6.
