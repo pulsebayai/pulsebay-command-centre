@@ -130,10 +130,57 @@ function unlockScroll() {
   if (openSheets === 0) document.body.style.overflow = savedOverflow === "hidden" ? "" : savedOverflow;
 }
 
+// Open sheets, bottom first. Only the top one acts on Escape and Tab, so Escape in
+// "Confirm it's you" doesn't also close the form underneath it.
+const sheetStack: string[] = [];
+const FIELDS = 'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])';
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const isWide = () => typeof window.matchMedia !== "function" || window.matchMedia("(min-width: 768px)").matches;
+
+// A button that starts a save turns busy (disabled) while it waits, and the browser then moves
+// focus to <body>. Remembering the last focused element lets a sheet opened from that wait
+// ("Confirm it's you") still find its opener, and focus goes back once the button is enabled.
+let lastFocused: Element | null = null;
+if (typeof document !== "undefined") document.addEventListener("focusin", (e) => { lastFocused = e.target as Element; }, true);
+function currentOpener(): Element | null {
+  const active = document.activeElement;
+  if (active && active !== document.body) return active;
+  return lastFocused?.isConnected && lastFocused.matches(":disabled") ? lastFocused : active;
+}
+function focusOpener(el: HTMLElement) {
+  el.focus();
+  if (document.activeElement === el || !el.matches(":disabled")) return;
+  const done = () => { obs.disconnect(); clearTimeout(timer); };
+  const obs = new MutationObserver(() => {
+    if (el.matches(":disabled")) return;
+    done();
+    const active = document.activeElement;
+    if (el.isConnected && (!active || active === document.body)) el.focus();
+  });
+  const timer = setTimeout(done, 10_000);
+  obs.observe(el, { attributes: true, attributeFilter: ["disabled"] });
+}
+
 /** Bottom sheet on phones, centred dialog on larger screens */
-export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ open, onClose, title, children, footer, busy, returnFocus }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode;
+  busy?: boolean;
+  returnFocus?: React.RefObject<HTMLElement | null> | (() => void);
+}) {
+  const id = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const returnRef = useRef(returnFocus);
+  returnRef.current = returnFocus;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The opener is read while rendering the open sheet, before a child's autoFocus moves focus into it.
+  const openerRef = useRef<Element | null>(null);
+  const wasOpenRef = useRef(false);
+  if (open && !wasOpenRef.current) openerRef.current = currentOpener();
+  wasOpenRef.current = open;
   useEffect(() => {
     if (!open) return;
     lockScroll();
@@ -141,18 +188,51 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
+    sheetStack.push(id);
+    const opener = openerRef.current;
+    const panel = panelRef.current;
+    const heading = headingRef.current;
+    if (panel && heading) {
+      const close = panel.querySelector('button[aria-label="Close"]');
+      const target = !isWide() ? heading
+        : panel.querySelector<HTMLElement>(FIELDS)
+          ?? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => el !== close)
+          ?? heading;
+      target.focus();
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || sheetStack[sheetStack.length - 1] !== id) return;
+      if (e.key === "Escape") {
+        if (busyRef.current) return;
+        e.preventDefault();
+        closeRef.current();
+      } else if (e.key === "Tab" && panelRef.current) {
+        const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+        if (!items.length) return;
+        const i = items.indexOf(document.activeElement as HTMLElement);
+        if (!e.shiftKey && (i === -1 || i === items.length - 1)) { e.preventDefault(); items[0].focus(); }
+        else if (e.shiftKey && i <= 0) { e.preventDefault(); items[items.length - 1].focus(); }
+      }
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const at = sheetStack.lastIndexOf(id);
+      if (at !== -1) sheetStack.splice(at, 1);
+      const back = returnRef.current;
+      if (opener instanceof HTMLElement && opener.isConnected) focusOpener(opener);
+      else if (typeof back === "function") back();
+      else back?.current?.focus();
+    };
+  }, [open, id]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" role="dialog" aria-modal aria-label={title}>
-      <div className="absolute inset-0 bg-ink/40" onClick={onClose} />
-      <div className="relative w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl max-h-[92vh] flex flex-col safe-bottom">
+      <div className="absolute inset-0 bg-ink/40" onClick={() => { if (!busy) onClose(); }} />
+      <div ref={panelRef} className="relative w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl max-h-[92vh] flex flex-col safe-bottom">
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} className="p-2 -mr-2 rounded-full hover:bg-mist" aria-label="Close"><X className="size-5" /></button>
+          <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">{title}</h2>
+          <button onClick={onClose} disabled={busy} className="inline-flex items-center justify-center size-11 md:size-9 -mr-2 rounded-full hover:bg-mist" aria-label="Close"><X className="size-5" /></button>
         </div>
         <div className="px-5 pb-4 overflow-y-auto">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-line flex gap-2 justify-end">{footer}</div>}
@@ -210,7 +290,7 @@ export function Pills<T extends string>({ options, value, onChange, className }:
     <div className={cx("flex flex-wrap gap-2", className)}>
       {options.map((o) => (
         <button type="button" key={o.value} onClick={() => onChange(o.value)} aria-pressed={value === o.value}
-          className={cx("h-9 px-3.5 rounded-full text-sm font-medium border transition-colors",
+          className={cx("h-11 md:h-9 px-3.5 rounded-full text-sm font-medium border transition-colors",
             value === o.value ? "bg-ink text-white border-ink" : "bg-white text-ink-2 border-line hover:border-ink-3")}>
           {o.label}
         </button>

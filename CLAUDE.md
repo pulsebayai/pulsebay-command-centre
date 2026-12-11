@@ -13,7 +13,7 @@ Determined by branch: a branch containing `<NN-slug>` (default `feat/<NN-slug>`)
 - `cd web && npm run typecheck` → 0 errors
 - `cd web && npm test` → all pass
 - `cd web && npm run test:hooks` → all pass (at least 300 tests)
-- `cd web && npm run test:db` → ≥ 362 passed, ending with "every migration ran a second time without error" (Postgres 16. Runs locally in a throwaway Docker container: `docker run -d --rm --name pb-cctest -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 postgres:16`, then `PGHOST=127.0.0.1 PGPORT=5433 npm run test:db`; also in CI)
+- `cd web && npm run test:db` → ≥ 569 passed, ending with "every migration ran a second time without error" (Postgres 16. Runs locally in a throwaway Docker container: `docker run -d --rm --name pb-cctest -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 postgres:16`, then `PGHOST=127.0.0.1 PGPORT=5433 npm run test:db`; also in CI)
 - `cd web && npm run test:e2e` → all pass (CI for now: the local Supabase stack doesn't start while `supabase/.temp` pins dev's versions; fixing that is 00c)
 - `cd web && npm run build` → exits 0
 

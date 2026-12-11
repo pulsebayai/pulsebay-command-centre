@@ -9,8 +9,9 @@ import { Button, ErrorNote, Field, Input, Sheet } from "../../shared/ui";
  * doesn't fail.
  */
 const FRESH_SECONDS = 9 * 60; // a minute's margin under the database's 10
-const Ctx = createContext<() => Promise<void>>(async () => {});
-export const useFresh = () => useContext(Ctx);
+export type EnsureFresh = (opts?: { force?: boolean }) => Promise<void>;
+export const FreshCtx = createContext<EnsureFresh>(async () => {});
+export const useFresh = () => useContext(FreshCtx);
 
 export function ReverifyProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -19,10 +20,13 @@ export function ReverifyProvider({ children }: { children: ReactNode }) {
   const [err, setErr] = useState<string | null>(null);
   const waiter = useRef<{ resolve: () => void; reject: (e: Error) => void } | null>(null);
 
-  const ensureFresh = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    const age = secondsSinceCode(data.session?.access_token);
-    if (age !== null && age < FRESH_SECONDS) return;
+  // force: always ask (the database refused the code even though the client thought it recent)
+  const ensureFresh = useCallback<EnsureFresh>(async (opts) => {
+    if (!opts?.force) {
+      const { data } = await supabase.auth.getSession();
+      const age = secondsSinceCode(data.session?.access_token);
+      if (age !== null && age < FRESH_SECONDS) return;
+    }
     setCode(""); setErr(null); setOpen(true);
     return new Promise<void>((resolve, reject) => { waiter.current = { resolve, reject }; });
   }, []);
@@ -48,9 +52,9 @@ export function ReverifyProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <Ctx.Provider value={ensureFresh}>
+    <FreshCtx.Provider value={ensureFresh}>
       {children}
-      <Sheet open={open} onClose={close} title="Confirm it's you">
+      <Sheet open={open} onClose={close} title="Confirm it's you" busy={busy}>
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-ink-3">This change needs a fresh code from your authenticator app.</p>
           <Field label="6-digit code">
@@ -65,6 +69,6 @@ export function ReverifyProvider({ children }: { children: ReactNode }) {
           </div>
         </form>
       </Sheet>
-    </Ctx.Provider>
+    </FreshCtx.Provider>
   );
 }

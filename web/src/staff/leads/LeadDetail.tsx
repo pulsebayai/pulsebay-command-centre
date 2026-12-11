@@ -1,27 +1,32 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  ArrowLeft, Building2, CalendarClock, Check, Flag, Mail, MapPin, MessageCircle, Pencil, Phone, RotateCcw, Trophy, UserRound, X,
+  ArrowLeft, Building2, CalendarClock, Check, Mail, MapPin, MessageCircle, Pencil, Phone, RotateCcw, Trophy, UserRound, X,
 } from "lucide-react";
 import { rpc } from "../../shared/supabase";
 import { Avatar, Badge, Button, Card, Empty, ErrorNote, Field, Input, Pills, Select, Sheet, Spinner, Textarea, cx, useToast } from "../../shared/ui";
 import { addDays, fmtDate, fmtDateTime, rupees, todayIST } from "../../shared/format";
 import { useAction, useAggregators, useLocations, useRefItems, useServices } from "../settings/data";
 import {
-  KIND_LABEL, OUTCOME_LABEL, STAGE_LABEL, STAGE_TONE, leadTitle, owners, personName, useActivities, useLead, usePeople,
+  KIND_LABEL, OUTCOME_LABEL, STAGE_LABEL, STAGE_TONE, leadTitle, owners, personName, useActivities, useLead, useLeadExtension, usePeople,
   whatsappLink, type Activity, type Lead, type Stage,
 } from "./data";
+import { useLeadApprovals } from "../approvals/data";
+import { LeadFlag } from "./LeadFlag";
+import { Extensions } from "./Extensions";
 import { LeadForm } from "./LeadForm";
 import { FollowupDate } from "./LeadsPage";
 
 type Panel = "log" | "followup" | "owner" | "stage" | "lost" | "won" | "reopen" | "edit" | null;
-const REFRESH = ["leads", "lead_activities"];
+const REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state"];
 
 export default function LeadDetail() {
   const { id } = useParams();
   const lead = useLead(id);
   const acts = useActivities(id);
   const people = usePeople();
+  const ext = useLeadExtension(id);
+  const reqs = useLeadApprovals(id);
   const [panel, setPanel] = useState<Panel>(null);
   const [logKind, setLogKind] = useState<Activity["kind"]>("call");
   const toast = useToast();
@@ -59,16 +64,7 @@ export default function LeadDetail() {
 
       <StageTrack stage={l.stage} />
 
-      {l.close_or_extend && (
-        <div className="mt-4 rounded-xl border border-alert/30 bg-[#FCECE8] p-3 flex gap-3 items-start">
-          <Flag className="size-5 text-alert shrink-0 mt-0.5" />
-          <div className="text-sm">
-            <p className="font-medium text-ink">Close or extend</p>
-            <p className="text-ink-2">{l.unanswered_attempts >= 4 ? `${l.unanswered_attempts} attempts without a reply` : `No reply for ${l.silent_days} days`}.
-              Close it with a reason, or keep going if there's a real chance. Super-admin extensions arrive with the approvals queue.</p>
-          </div>
-        </div>
-      )}
+      <LeadFlag lead={l} ext={ext.data} requests={reqs.data} people={people.data} />
 
       <div className="grid lg:grid-cols-[1fr_22rem] gap-4 mt-4 items-start">
         <div className="space-y-4 min-w-0">
@@ -120,6 +116,8 @@ export default function LeadDetail() {
               <Button variant="quiet" className="h-8 px-0" onClick={() => setPanel("owner")}>Change</Button>
             </div>
           </Card>
+          <Extensions lead={l} extensionCount={ext.data?.extension_count ?? 0} requests={reqs.data} loading={reqs.isLoading}
+            error={reqs.error} onRetry={() => { void reqs.refetch(); }} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center"><h2 className="font-semibold flex-1">Contact</h2>
               <button className="p-1.5 rounded-lg hover:bg-mist text-ink-2" aria-label="Edit lead" onClick={() => setPanel("edit")}><Pencil className="size-4" /></button></div>
@@ -150,8 +148,8 @@ export default function LeadDetail() {
       {panel === "followup" && <FollowupSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "owner" && <OwnerSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "stage" && <StageSheet lead={l} onClose={() => setPanel(null)} />}
-      {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} />}
-      {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} />}
+      {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} />}
+      {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} />}
       {panel === "reopen" && <ReopenSheet lead={l} onClose={() => setPanel(null)} />}
     </>
   );
@@ -323,7 +321,9 @@ function StageSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   );
 }
 
-function LostSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+const WAITING_LINE = "The waiting request for more time will close as no longer needed.";
+
+export function LostSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClose: () => void; requestWaiting: boolean }) {
   const items = useRefItems();
   const reasons = (items.data ?? []).filter((i) => i.list === "lost_reason" && i.active);
   const [reason, setReason] = useState("");
@@ -337,6 +337,7 @@ function LostSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button variant="danger" busy={save.isPending} disabled={!r || (r.needs_detail && detail.trim().length < 2)} onClick={() => save.mutate(undefined)}>Close as lost</Button></>}>
       <div className="space-y-4">
+        {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
         <Field label="Why"><Select value={reason} onChange={(e) => setReason(e.target.value)}>
           <option value="" disabled>Pick a reason</option>
           {reasons.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
@@ -351,13 +352,14 @@ function LostSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   );
 }
 
-function WonSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+export function WonSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClose: () => void; requestWaiting: boolean }) {
   const [note, setNote] = useState("");
   const save = useAction(() => rpc("mark_lead_won", { p_lead: lead.id, p_note: note }), { refresh: REFRESH, done: "Lead won", onDone: onClose });
   return (
     <Sheet open onClose={onClose} title="Mark as won"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="go" busy={save.isPending} disabled={note.trim().length < 3} onClick={() => save.mutate(undefined)}>Mark won</Button></>}>
       <div className="space-y-4">
+        {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
         <Field label="What did they sign up for?" hint="Until customer records arrive in release 1b, this note is the record."><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 4-seater cabin at ECR from 1 Jan, 11 months" /></Field>
         <ErrorNote error={save.error} />
       </div>

@@ -22,7 +22,7 @@ You check other roles' work and report what you saw. You are **read-only**: you 
 - `npm run typecheck`
 - `npm test`
 - `npm run test:hooks`
-- `npm run test:db` (Postgres 16 on `/tmp:5433`; ≥ 362 passed, ending with the migrations-twice line)
+- `npm run test:db` (Postgres 16 on `/tmp:5433`; ≥ 569 passed, ending with the migrations-twice line)
 - `npm run build`
 - `npm run test:smoke` against `vite preview` with dummy `VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=dummy`, `E2E_CHROME_PATH=/usr/bin/google-chrome`, `E2E_TARGET=smoke` (convenience; CI is the evidence)
 

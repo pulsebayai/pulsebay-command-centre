@@ -12,10 +12,17 @@ export const supabase = createClient(url ?? "http://localhost", key ?? "missing"
 /** dev | staging | production */
 export const APP_ENV = (import.meta.env.VITE_APP_ENV as string) || "dev";
 
+/** A database function's refusal: the readable message, plus the code the database put in `hint`. */
+export class RpcError extends Error {
+  hint?: string;
+  constructor(message: string, hint?: string) { super(message); this.name = "RpcError"; this.hint = hint; }
+}
+
 /** Call a database function and throw a readable error. */
 export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args ?? {});
-  if (error) throw new Error(friendly(error.message));
+  // A coded refusal (hint set) carries the database's own readable text; keep it as written.
+  if (error) throw new RpcError(error.hint ? error.message : friendly(error.message), error.hint || undefined);
   return data as T;
 }
 

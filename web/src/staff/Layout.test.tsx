@@ -1,0 +1,129 @@
+// The staff app's navigation (web/src/staff/Layout.tsx): spec 04 AC-18, AC-24, AC-U6 and UX §6; the Test
+// strategy's characterization item 5; plan step 5a. Tester-owned.
+// The second block is red until 5b: the super admin's nav has no "Approvals" item and no count today
+// (expected [..., "Enquiries", "Approvals", "Settings", "Team"], found 5 links).
+//
+// The first describe block is characterization: green on today's Layout (before step 5b) and it must stay
+// green after it. Staff and landlord nav lists are exact and in order, neither reads approvals, and the
+// header still shows the signed-in person, their role and "Sign out". The super admin's nav changes in
+// 04, so it isn't characterized here.
+//
+// Link names are read with Testing Library's role queries, so they are real accessible names (an
+// aria-label wins over the visible text). Every person and row is made up; waits are on state.
+import { act, cleanup, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const SUPABASE_URL = "https://layout-fake.example.test";
+vi.hoisted(() => {
+  vi.stubEnv("VITE_SUPABASE_URL", "https://layout-fake.example.test");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+});
+
+import { Layout } from "./Layout";
+import type { Person } from "./leads/data";
+import { fakePostgrest, type FakeRow } from "../fixtures/postgrest";
+import { LANDLORD, STAFF, STAFF_TWO, SUPER_A, SUPER_B, approvalRow, decidedRow, renderSignedIn, textOf } from "../fixtures/signed-in";
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function layout(me: Person, approvals: FakeRow[] = []) {
+  const fake = fakePostgrest({ url: SUPABASE_URL, tables: { approval_overview: approvals } });
+  vi.stubGlobal("fetch", fake.fetch);
+  const view = renderSignedIn(<Layout />, { me, path: "/", route: "/" });
+  return { ...view, fake };
+}
+
+/** Lets pending requests finish (two macrotask turns; no wall-clock wait). */
+async function settle() {
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+/** The nav's links are exactly `names` (accessible names), in this order, with these hrefs */
+function expectNav(names: string[], hrefs: string[]) {
+  const nav = screen.getByRole("navigation");
+  const links = within(nav).getAllByRole("link");
+  expect(links.length, `nav links: ${links.map(textOf).join(", ")}`).toBe(names.length);
+  names.forEach((name, i) => {
+    expect(within(nav).getByRole("link", { name }), `link ${i + 1} is "${name}"`).toBe(links[i]);
+  });
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(hrefs);
+}
+
+// ---------------------------------------------------------------------------------------------
+describe("characterization: today's nav for staff and landlords (green before and after step 5b)", () => {
+  it("staff: exactly Home, Leads, Enquiries, Settings; nothing reads approvals", async () => {
+    const { fake } = layout(STAFF);
+    await settle();
+    expectNav(["Home", "Leads", "Enquiries", "Settings"], ["/", "/leads", "/enquiries", "/settings"]);
+    expect(fake.to("approval_overview").length).toBe(0);
+  });
+
+  it("landlord: exactly Home; nothing reads approvals", async () => {
+    const { fake } = layout(LANDLORD);
+    await settle();
+    expectNav(["Home"], ["/"]);
+    expect(fake.to("approval_overview").length).toBe(0);
+  });
+
+  it("the header shows the person's name and role, and a \"Sign out\" button", async () => {
+    layout(STAFF);
+    await settle();
+    const header = screen.getByRole("banner");
+    expect(textOf(header)).toContain(STAFF.full_name);
+    expect(textOf(header)).toContain("Pulsebay staff");
+    expect(within(header).getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Red until 5b. The count is useWaitingForMe's: waiting requests the viewer didn't raise (AC-18).
+describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6)", () => {
+  /** 3 waiting from others (1 overdue), 1 of the viewer's own waiting, 2 decided */
+  const ROWS = [
+    approvalRow(1, { requested_by: STAFF.user_id }),
+    approvalRow(2, { requested_by: STAFF_TWO.user_id, overdue: true, waiting_working_days: 6 }),
+    approvalRow(3, { requested_by: SUPER_B.user_id, requester_name: SUPER_B.full_name }),
+    approvalRow(4, { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name }),
+    decidedRow(5, "approved", "2026-12-05T06:00:00+00:00"),
+    decidedRow(6, "rejected", "2026-12-06T06:00:00+00:00"),
+  ];
+  const SUPER_HREFS = ["/", "/leads", "/enquiries", "/approvals", "/settings", "/team"];
+
+  it("3 waiting for me: Home, Leads, Enquiries, \"Approvals, 3 waiting\", Settings, Team; the pill shows 3 next to the label", async () => {
+    layout(SUPER_A, ROWS);
+    const nav = screen.getByRole("navigation");
+    const link = await within(nav).findByRole("link", { name: "Approvals, 3 waiting" });
+    expectNav(["Home", "Leads", "Enquiries", "Approvals, 3 waiting", "Settings", "Team"], SUPER_HREFS);
+    // The visible text is the label then the number; the number itself is hidden from screen readers
+    expect(textOf(link).replace(/\s+/g, "")).toBe("Approvals3");
+    const pill = Array.from(link.querySelectorAll("*")).filter((el) => el.children.length === 0 && textOf(el) === "3");
+    expect(pill.length).toBe(1);
+    expect(pill[0].closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("0 waiting for me (only my own request waits): the item is \"Approvals\" with no pill", async () => {
+    const { fake } = layout(SUPER_A, [ROWS[3], ROWS[4]]);
+    await within(screen.getByRole("navigation")).findByRole("link", { name: "Approvals" });
+    await vi.waitFor(() => expect(fake.to("approval_overview").length).toBeGreaterThan(0));
+    await settle();
+    await settle();
+    expectNav(["Home", "Leads", "Enquiries", "Approvals", "Settings", "Team"], SUPER_HREFS);
+    const link = within(screen.getByRole("navigation")).getByRole("link", { name: "Approvals" });
+    expect(textOf(link)).toBe("Approvals");
+    expect(link.getAttribute("aria-label") ?? "Approvals").toBe("Approvals");
+    expect(link.querySelector('[aria-hidden="true"]:not(svg)')).toBeNull();
+  });
+
+  it("the count asks for waiting requests not raised by the viewer, as head counts only", async () => {
+    const { fake } = layout(SUPER_A, ROWS);
+    await within(screen.getByRole("navigation")).findByRole("link", { name: "Approvals, 3 waiting" });
+    const reads = fake.to("approval_overview");
+    expect(reads.length).toBeGreaterThan(0);
+    for (const r of reads) {
+      expect(r.method).toBe("HEAD");
+      expect(r.params).toContainEqual(["status", "eq.waiting"]);
+      expect(r.params).toContainEqual(["requested_by", `neq.${SUPER_A.user_id}`]);
+    }
+  });
+});
