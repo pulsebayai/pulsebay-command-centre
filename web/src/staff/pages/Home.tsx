@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import { Button, Card, ErrorNote, Field, Input, PageTitle, useToast } from "../../shared/ui";
+import { Button, Card, ErrorNote, Field, Input, PageTitle, Spinner, useToast } from "../../shared/ui";
 import { useLeads } from "../leads/data";
+import { useMyRequests, useWaitingForMe, type ApprovalRow } from "../approvals/data";
+import { OverdueBadge, StatusBadge, TimeText, waitingText } from "../approvals/status";
 import { rpc } from "../../shared/supabase";
 import { useMe } from "../auth/AuthContext";
 
@@ -42,6 +44,8 @@ export function HomePage() {
         </Card>
       )}
       {!me.isLandlord && <MyLeads userId={me.user_id} />}
+      {me.isSuper && <ApprovalsCard userId={me.user_id} />}
+      {!me.isLandlord && <MyRequestsCard userId={me.user_id} />}
       <h2 className="text-sm font-semibold text-ink-2 mt-6 mb-2">Coming in the next releases</h2>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {COMING.map(([t, d]) => (
@@ -82,6 +86,102 @@ function MyLeads({ userId }: { userId: string }) {
           </div>
         ))}
       </div>
+    </Card>
+  );
+}
+
+/** H1: requests the viewer may decide, and how many are overdue (super admins) */
+function ApprovalsCard({ userId }: { userId: string }) {
+  const counts = useWaitingForMe(userId, true);
+  const tiles: [string, number | undefined][] = [
+    ["Waiting for your approval", counts.data?.waiting],
+    ["Overdue", counts.data?.overdue],
+  ];
+  return (
+    <Card className="p-4 mt-4">
+      <div className="flex items-center mb-3">
+        <h2 className="font-semibold flex-1">Approvals</h2>
+        <Link to="/approvals" className="text-sm text-pulse inline-flex items-center gap-1">Open approvals <ArrowRight className="size-4" /></Link>
+      </div>
+      {counts.isError ? (
+        <div className="space-y-2">
+          <ErrorNote error="Couldn't load approvals." />
+          <Button variant="quiet" className="h-9" onClick={() => void counts.refetch()}>Try again</Button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {tiles.map(([label, n]) => (
+              <div key={label} className="rounded-xl bg-mist px-3 py-2.5">
+                <p className={`text-2xl font-semibold ${n ? "text-alert" : "text-ink"}`}>
+                  {n === undefined ? <><span aria-hidden="true">–</span><span className="sr-only">Loading</span></> : n}
+                </p>
+                <p className="text-xs text-ink-3">{label}</p>
+              </div>
+            ))}
+          </div>
+          {counts.data?.waiting === 0 && <p className="text-sm text-ink-3 mt-3">Nothing waiting for you.</p>}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** H2 row text after the badge and the lead */
+function requestLine(r: ApprovalRow) {
+  const when = r.decided_at ? <TimeText iso={r.decided_at} /> : null;
+  switch (r.status) {
+    case "waiting":
+      return <>{r.extend_until && <>More time until <TimeText iso={r.extend_until} /> · </>}{waitingText(r.waiting_working_days)}</>;
+    case "approved":
+      return <>Approved by {r.decider_name} · {when}.{r.extend_until && <> Extended until <TimeText iso={r.extend_until} />.</>}</>;
+    case "rejected":
+      return <>Rejected by {r.decider_name} · {when}: "{r.decision_reason}"</>;
+    case "withdrawn":
+      return <>Withdrawn · {when}</>;
+    case "no_longer_needed":
+      return <>No longer needed: the lead was {r.closed_because}</>;
+    default:
+      return <>Voided · {when}</>;
+  }
+}
+
+/** H2: the viewer's own requests, waiting first, then decided in the last 14 days */
+function MyRequestsCard({ userId }: { userId: string }) {
+  const mine = useMyRequests(userId, true);
+  let body;
+  if (mine.isLoading) body = <Spinner label="Loading your requests…" />;
+  else if (mine.isError) body = (
+    <div className="space-y-2">
+      <ErrorNote error="Couldn't load your requests." />
+      <Button variant="quiet" className="h-9" onClick={() => void mine.refetch()}>Try again</Button>
+    </div>
+  );
+  else if (!mine.data?.rows.length) body = <p className="text-sm text-ink-3">You have no requests waiting or decided in the last 14 days.</p>;
+  else body = (
+    <>
+      <ul className="divide-y divide-line">
+        {mine.data.rows.map((r) => (
+          <li key={r.id} className="py-2.5 text-sm space-y-1">
+            <div className="flex flex-col items-start gap-1 md:flex-row md:items-center md:gap-2">
+              <span className="inline-flex items-center gap-1"><StatusBadge status={r.status} />{r.status === "waiting" && r.overdue && <OverdueBadge />}</span>
+              {r.lead_id
+                ? <Link to={`/leads/${r.lead_id}`} className="font-medium text-pulse hover:underline">
+                  {r.lead_contact_name || r.lead_company}{r.lead_ref ? <span className="text-ink-3 font-normal"> {r.lead_ref}</span> : null}
+                </Link>
+                : <span className="font-medium">{r.lead_ref}</span>}
+            </div>
+            <p className="text-ink-2">{requestLine(r)}</p>
+          </li>
+        ))}
+      </ul>
+      {mine.data.more > 0 && <p className="text-sm text-ink-3 mt-2">{mine.data.more} more. Open each lead to see its requests.</p>}
+    </>
+  );
+  return (
+    <Card className="p-4 mt-4">
+      <h2 className="font-semibold mb-2">My requests</h2>
+      {body}
     </Card>
   );
 }

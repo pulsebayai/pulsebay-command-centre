@@ -25,6 +25,7 @@ const Settings = lazy(() => import("./staff/settings/SettingsPage"));
 const Leads = lazy(() => import("./staff/leads/LeadsPage"));
 const LeadDetail = lazy(() => import("./staff/leads/LeadDetail"));
 const Enquiries = lazy(() => import("./staff/leads/EnquiriesPage"));
+const Approvals = lazy(() => import("./staff/approvals/ApprovalsPage"));
 const Portal = lazy(() => import("./portal/Portal"));
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: true } } });
@@ -69,6 +70,7 @@ function StaffGate() {
             <Route path="leads" element={<Leads />} />
             <Route path="leads/:id" element={<LeadDetail />} />
             <Route path="enquiries" element={<Enquiries />} />
+            <Route path="approvals" element={<Approvals />} />
             <Route path="settings" element={<Settings />} />
             <Route path="settings/:tab" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

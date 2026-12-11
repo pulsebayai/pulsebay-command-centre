@@ -89,7 +89,7 @@ export function LeadFlag({ lead, ext, requests, people }: {
     } else if ((ext?.extension_count ?? 0) > 0) {
       body = (
         <Banner actions={<Button variant="outline" className="h-9" onClick={() => setSheet("ask")}>Ask for more time</Button>}>
-          <p className="text-ink-2">{firstLine} The extension until {fmtDate(ext?.extended_until)} has ended and there's still no reply. Close it as lost, or ask for more time again.</p>
+          <p className="text-ink-2">The extension until {fmtDate(ext?.extended_until)} has ended and there's still no reply. Close it as lost, or ask for more time again.</p>
         </Banner>
       );
     } else {
