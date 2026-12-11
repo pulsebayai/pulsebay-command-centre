@@ -407,6 +407,7 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   No change to the rest of the spec'd behaviour, no other file, no test edited.
   **Accepted by the orchestrator (2026-12-10)** after the 1c verifier found it within AC-U3: a disabled opener can't keep focus in Chromium, and step 5's Approve and Reject buttons need the same fallback.
 - **Step 4b (builder, 2026-12-10), `WithdrawSheet` gains an optional `onDone?: () => void`.** The plan's signature is `{ request, onClose }`, but its text has "the caller's `onDone`" close the sheet and move focus (D8). `onDone` runs on success and falls back to `onClose`. Accepted by the orchestrator after 4c; step 5's cards use it the same way.
+- **Step 5b (builder, 2026-12-11), focus after a withdraw from a queue card.** The plan says Withdraw uses `WithdrawSheet` "with the same `gone` and `returnFocus` handling". `WithdrawSheet` has no `returnFocus` prop and isn't a 5b file, so its `onDone` hides the card, closes the sheet and records the card's index; a page effect then runs `focusAfterDecision(index)` after the commit that removed the card (the tester's 5a note allows this). Same target as D8. The decision sheet uses `returnFocus` exactly as planned. No other file, no test edited.
 
 ## Session log
 
@@ -750,3 +751,17 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - Red: `expected 'No reply for 12 days. The extension u…' to be 'The extension until 30 Nov 2026 has e…'`; `npm test` 18 failed | 201 passed. A scratch check, never committed, showed that dropping `{firstLine}` from that branch of `LeadFlag.tsx` turns `src/staff/leads` green (77).
 - State: done. The coordinator accepted "Waiting (n)" counting own cards and the `<time>` for the asked date as readings of the spec; 5c checks them.
 - Next: builder — 5b, including dropping `{firstLine}` from the AFTER-EXTENSION branch.
+
+#### builder · step 5b · 2026-12-11
+- Read: CLAUDE.md, product.md, architecture.md; plan.md (step 5, D4, D5, D8, D9, D14, Deviations, the 4b–5a entries and both Sankar copy decisions); spec.md UX §0, §1, §4 C1–C4, §5 H1–H3, §6, AC-U1–U10; `CommercialEffect.test.tsx`, `ApprovalsPage.test.tsx`, `Home.test.tsx`, `Layout.test.tsx`, `LeadFlag.test.tsx`, `fixtures/{signed-in.tsx,postgrest.ts}` (read-only); `approvals/{data,effect,status,WithdrawSheet}.ts(x)`, `shared/ui.tsx`, `shared/format.ts`, `settings/data.ts` (`useAction`), `leads/{data.ts,LeadFlag.tsx,Extensions.tsx}`, `Home.tsx`, `Layout.tsx`, `main.tsx`.
+- Produced: d47efb3 `build:`. New `web/src/staff/approvals/CommercialEffect.tsx` (picked up from the interrupted session, checked against the plan and its test) and `web/src/staff/approvals/ApprovalsPage.tsx`; modified `web/src/staff/pages/Home.tsx`, `web/src/staff/Layout.tsx`, `web/src/main.tsx`, and `web/src/staff/leads/LeadFlag.tsx` (`{firstLine}` dropped from the AFTER-EXTENSION branch only; `firstLine` is still used by the other branches).
+  - Local loop: lint 0, typecheck 0, `npm test` 13 files / **286 passed** (3 runs), `test:hooks` 424 passed, build exit 0, `test:smoke` 6 passed. No DB change, so `test:db` and local e2e were not run (5c).
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] Withdraw focus from a card goes through a page effect after the commit, not `returnFocus` (Deviations).
+  - [Certain] `useDecide` takes no `done`, so the C3 success toasts are raised in the decision sheet's `onDone` with `useToast`. Approve on a non-extension type (not reachable in 04) toasts "Approved.".
+  - [Certain] The role checks render `PageTitle` "Approvals" above the refusal `Empty`; queue and history hooks are called with `enabled = me.isSuper` before them, and `usePeople` is only called on the super admin's queue, so staff and landlords read nothing.
+  - [Likely] Toast lead title = contact name, else company, else ref (as `leadTitle()`); card headings show "contact · company" plus the ref.
+  - [Likely] "Waiting ({n})" counts every waiting card shown, own ones included (the coordinator's reading at 5a).
+  - [Uncertain] S-Q-PHONE, the H2 phone row and the C4 phone layout are Tailwind classes only, unverified until step 6's phone `describe`.
+- Next: verifier — 5c green check.
