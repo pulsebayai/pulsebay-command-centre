@@ -1,5 +1,5 @@
 # Intent: Proposals (05)
-Author: Sankar (drafted by sdlc-planner) · Status: draft · Date: 2026-12-11
+Author: Sankar (drafted by sdlc-planner) · Status: approved (Sankar, 2026-12-11) · Date: 2026-12-11
 Roadmap item: 05-proposals · Release: R1a · Moves product metric: M3 (sent proposals that start the day 2, 5, 10 and 20 follow-up plan); also closes the R1a acceptance rule "no below-tariff proposal goes out without approval"
 
 Sources: the repo (migrations 3, 4 and 9; 04's intent and spec, including its "05 interface" and the Stage 5 notes N7 and N8), and the PRD v1.2 facts that 04's intent quotes. The PRD v1.2 itself (Claude Docs) wasn't reachable from this session, so the orchestrator should check the questions below against PRD §4.3 and §6.3 before Sankar sees them, as was done for 04.
@@ -90,6 +90,8 @@ Checked before the feature closes. The product is pre-launch, so there is no bas
 - **Zero-net Overall line:** "Overall: same as tariff" (Sankar, 2026-12-10).
 
 ## Questions for Sankar
+
+> **Answered at the intent gate (Sankar, 2026-12-11): "yes, deposit rule, and confirm the rest".** Every recommendation below is accepted as written, with Q5's space rule as amended (deposit only). 05 takes the schema lock.
 These are the functional decisions left open. Each has a recommendation, so you can simply confirm it. Questions 1, 4, 6 and 7 matter most.
 
 1. **Who can build and send a proposal?**
@@ -106,7 +108,7 @@ These are the functional decisions left open. Each has a recommendation, so you 
 5. **Validity.**
    - **Recommend:** "valid until" defaults to the send date plus `proposal_validity_days` (30). Staff can change it before sending, to any date from tomorrow up to 120 days ahead. Changing the date on a sent version starts a new version with no approval needed, unless prices, deposit or notice also change.
    - A version past its date shows "Expired" and can't be marked accepted; staff send a new version instead (it re-prices from the current tariff).
-   - **Sankar, 2026-12-11:** the 30-day validity holds the **price only, not the space**. No space is blocked until the client gives a soft confirmation or pays a token advance; until then every proposal is subject to availability, first come first served. The copy text and printable page must say so (a fixed line next to the valid-until date, not editable per proposal), and no screen may suggest that a sent or accepted proposal reserves space. Whether 05 records the soft confirmation or token advance is open (see Q8 note).
+   - **Sankar, 2026-12-11:** the 30-day validity holds the **price only, not the space**. **Space is reserved only once the security deposit is received**; until then every proposal is subject to availability, first come, first served, and the same space may be offered to several clients at once. A confirmation, purchase order or token does not reserve space. The copy text and printable page must say so (a fixed line next to the valid-until date, not editable per proposal), and no screen may suggest that a sent or accepted proposal reserves space. 05 records no reservation: "Accepted" means the client agreed to price and terms only; deposit receipts (and any "reserved" state tied to them) come in R1c.
 6. **What "sent" does to the follow-up date (M3).**
    - **Recommend:** marking a version sent sets the lead's next follow-up to the first plan day (send date + 2 calendar days, per the Settings hint "Days after sending"), replacing whatever date was there, and stores the whole plan (2, 5, 10, 20) on the version for 06. Sending a new version restarts the plan from its own send date.
    - Open point inside this: calendar days (as the Settings hint says) or working days (as the first-contact rule uses)? **Recommend calendar days**, matching the existing hint.
@@ -120,7 +122,7 @@ These are the functional decisions left open. Each has a recommendation, so you 
 8. **What goes into the copy text and the printable page?**
    - **Recommend:** the lead's contact name and company; for each location its name, address, amenities, map and photo links; each line (service, quantity, price per unit a month, excluding GST); the monthly total, GST at the tariff rate and the total including GST; the deposit and notice; the valid-until date; the availability note; the standard terms (`proposal_terms`); the preparer's name. Pulsebay's name at the top, no logo artwork or entity details (branded PDFs are Phase 2).
    - No internal facts appear: never the tariff price next to a lower price, the approval, or the reason.
-   - Must include (Sankar, 2026-12-11, Q5): "Prices are valid until {date}. Space is subject to availability on a first-come, first-served basis and is held only once you confirm or pay a token advance." (designer finalises wording.)
+   - Must include (Sankar, 2026-12-11, Q5): "Prices are valid until {date}. Space is subject to availability on a first-come, first-served basis and is reserved only once the security deposit is received." (designer finalises wording.)
 9. **Which "commercial clauses" can staff change?** §4.3 says a clause change cancels an approval.
    - **Recommend:** in R1a the only editable clause is the availability note; the standard terms come from Settings and can't be edited per proposal. A changed availability note doesn't need approval but starts a new version if the version was already submitted or sent. (If you want per-proposal terms, they would need approval too, and 05 grows.)
 10. **Withdrawing and cancelling.**
