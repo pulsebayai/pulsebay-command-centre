@@ -276,7 +276,7 @@ The screens were driven red-first by step 4 and 5's unit tests. The e2e specs ar
   - Tests first: `tests/hooks/repo-config.test.mjs` sharding cases (F2 only) — red until `ci.yml` has the matrix.
 
 ### Step 7 · Evidence and CP1 · build day 10
-- [ ] **7a · orchestrator · push and wait (CP1).** Push, `gh run watch` the PR run to the end. Every job green, `all-green` green.
+- [x] **7a · orchestrator · push and wait (CP1).** Push, `gh run watch` the PR run to the end. Every job green, `all-green` green.
 - [ ] **7b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done below, with run URL and job ids). AC-25, provisional: the step-6 run and CP1 each ≤ 10:00 (`gh run list --branch feat/04-approvals-queue --json databaseId,createdAt,updatedAt,conclusion`); if either is over, apply 6d first, and if still over: `Blocked - needs architect` (no silent tuning). The "Must not change" commands; `git diff main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except E1's two lines. The table goes in the PR body.
   - Tests first: none — evidence from runs already made.
 - [ ] **7c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar; the reviewer (read-only) runs Stage 5, including a security pass over FR-1 before any hosted push; the builder fixes Important code findings and the tester fixes test gaps (each with the verifier's local loop); **CP2**: a final full green PR run on the last commit. The final AC-25 median of the step-6 run, CP1 and CP2 (all three include step 6's tests) goes in the PR body. **Sankar merges.**
@@ -811,3 +811,8 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 
 #### orchestrator · step 6 done · 2026-12-11
 - Ticked 6a, 6c; 6b not needed (no defect). Pushed; this run is CP1 (7a), watched to the end.
+
+#### orchestrator · CP1 (7a) · 2026-12-11
+- PR #16 had stopped running checks: it conflicted with `main` (one line, CLAUDE.md's `test:db` floor: 04 raised it to 551, `main`'s 00b close-out reworded it). Merged `origin/main` into the branch (125a63d): `main`'s wording with 04's floor 551. Nothing pushed to `main`.
+- The step-6 push and CP1 are the same run, because the conflict blocked the earlier one: run 48705901636 at 125a63d, **every job green**, `all-green` green; 03:27:19 → 03:35:27 UTC = **8:08** (e2e job 7:40). Under the 10:00 target, so 6d not needed.
+- Next: verifier — 7b.
