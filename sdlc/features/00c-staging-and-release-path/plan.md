@@ -251,7 +251,17 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Full green PR run (CP2).
   - Then `gh workflow run regression.yml --ref feat/00c-staging-and-release-path -f target=staging`. Claude may dispatch staging (intent Q4). Hook R12 allows it.
   - **Pre-merge S1 runs on the branch head, not `main`** (AC check gap 1). The Preview of that commit is built by Vercel with the Preview env vars (staging), so it is the same deployment shape as `main`'s.
-- [ ] **7d · verifier · S1 check.** Every AC-1 condition, except that "Tested commit" is the branch head:
+  - **Precondition (architect, Stage 3a):** staging's migrations must equal the tested commit's `supabase/migrations/`. 00c adds none. But if `main` has gained migrations since owner step B (05 holds the schema lock), and this branch has been rebased onto them, Sankar first runs the spec's "Later releases update staging" sequence. Otherwise parity row 1 fails for a reason that isn't 00c's. The orchestrator compares `ls supabase/migrations` at the branch head with what step B pushed before dispatching.
+  - **D1 (architect, Stage 3a): a dev dispatch on the branch head, after CP2 and before S1:** `gh workflow run regression.yml --ref feat/00c-staging-and-release-path -f target=dev`. Step 5d rewrites the dev job (target expression, secret selection, `<target>.txt` names, the gate), and repo-config checks only its text. D1 proves the dev nightly still runs green with its fixed interface before the merge makes it the 02:00 job.
+- [ ] **7d · verifier · D1 and S1 checks.** **D1:**
+  - green;
+  - the 11 dev row names unchanged;
+  - "Hosted-row gate: 11 of 11 rows passed";
+  - parity read from `dev.txt`;
+  - artifact `regression-evidence-dev`;
+  - summary committed.
+
+  **S1:** every AC-1 condition, except that "Tested commit" is the branch head:
   - Base URL is a `*.vercel.app` URL;
   - every suite row passes, including `csp`, `speed-data` and `hosted`;
   - all 11 hosted rows pass;
@@ -325,7 +335,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   gh api repos/pulsebayai/pulsebay-command-centre/deployments --paginate --jq '[.[].environment] | group_by(.) | map({env: .[0], n: length})'
   ```
   The output must contain no `^Production` entry. Sankar describes Vercel's Deployments list ("every entry says Preview"). Both are written to `evidence/no-production-<date>.md` (counts and environment names only) by the orchestrator, in the docs PR (10d).
-- [ ] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
+- [ ] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Same migration precondition as 7c: if `main` holds migrations that staging doesn't (for example 05 merged first), Sankar runs the staging update sequence first. Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
 - [ ] **10c · verifier · the first dev nightly after merge and the email recipient.**
   - The dev nightly is green with the 11 rows unchanged, "Hosted-row gate: 11 of 11 rows passed", and the artifact named `regression-evidence-dev`.
   - `git log -L '/cron:/,+1:.github/workflows/regression.yml' -1 origin/main` shows Sankar's identity, so he stays the email recipient (spec, Backward compatibility).
@@ -337,12 +347,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 **Step count:** 10 steps and 44 sub-steps:
 - 7 owner actions on Sankar's critical path: A, B, D, C, E, C1 and the merge, plus the `docs/04-closeout` merge;
 - 4 PR checkpoints (CP1–CP4);
-- 6 hosted proof dispatches before merge (N1a, N1b, P1, S1, R1, S2), plus any re-runs;
+- 7 hosted proof dispatches before merge (N1a, N1b, P1, D1, S1, R1, S2), plus any re-runs;
 - 1 hosted dispatch after merge (S3).
 
 ## Decisions (technical, under Sankar's standing pre-approval)
 - **P1 (AC check gap 1)** The pre-merge staging proofs (S1, R1 and S2) run on the **branch head's** Preview, because `regression.yml`'s staging support exists only on the branch until merge. AC-1's "checked-out `main` SHA" is met after merge by S3 (10b). The orchestrator records this as a deviation from AC-1's wording, not its intent: the Preview shape and the env vars are identical.
 - **P2 (AC check gap 2)** `auth.setup.ts` gains a staging-only CSP violation assertion on the enrol screen (step 7a). Without it, `img-src data:` (the QR code) is proven only by Sankar's click-through, because the `csp` project never opens an enrol screen.
+  - *Architect, Stage 3a: accepted.* The addition is additive in a tester-owned set-up file, not under `web/e2e/specs/`, so the "Must not change" command stays as written.
+  - Two conditions:
+    - the listener is installed as an init script before the enrol page opens;
+    - the case also asserts that the QR `<img>` has loaded (`naturalWidth > 0`), so a blocked image can't pass by firing no event.
 - **P3** The `row-counts.mjs` staging host may slip from step 3 to step 5 if owner step A is late. This keeps G3 free of owner dependencies.
 - **P4** Equally strict rewrites of existing tests (the 16 FR-10 items) are technical decisions under the 2026-12-08 pre-approval (MEMORY: technical pre-approval). They are reported to Sankar, not gated. Under Q-A (a), the `team.spec.ts` change is the same kind.
 
@@ -501,3 +515,19 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Uncertain] GoTrue's `x-total-count` (3a).
   - [Uncertain] Whether owner step A arrives before step 3c (P3 covers it).
 - Next: architect — review the plan for architecture compliance (in particular P1, P2 and the step 5d / 7c split); tester — check the "Tests first" lines per step; orchestrator — the Stage 2 and 3a gate with Sankar for Q-A, Q-B and Q-C, and ask for owner step A on day 1.
+
+#### architect · Stage 3a plan review · 2026-12-11
+- Read: plan.md draft f94dd2d (whole); spec.md (6f8120b + tester c47fbe5: T1–T9, FR-1–FR-10, Test strategy, Proposed architecture changes); architecture.md (rules, release policy, locks); roadmap header (architecture lock 00c, schema lock 05).
+- Produced: plan.md amendments (the `arch:` commit that adds this entry):
+  - 7c gains a migration-parity precondition before any staging dispatch (also in 10b), because 05 holds the schema lock and may put migrations on `main` before S1 or S3;
+  - 7c and 7d gain **D1**, a dev dispatch on the branch head after CP2, because step 5d rewrites the dev job and only repo-config checks it before merge;
+  - P2 accepted with two conditions (init script before the enrol page; the QR image must load);
+  - dispatch count 6 → 7.
+- State: done. Otherwise **accepted**:
+  - P1 (pre-merge proofs on the branch head's Preview, S3 on `main` after merge for AC-1's literal wording) follows the architecture: the same Preview env vars, the same deployment shape, and per-commit URLs (T2).
+  - The 5d / 7c split is right: 5d builds the whole workflow test-first against repo-config, and 7c is its first live run, now with D1 for the dev path.
+  - P3 keeps G3 free of owner dependencies.
+  - P4: equally strict rewrites under the technical pre-approval, still listed for Sankar at the gate.
+  - **No step needs a migration** and none adds one. Schema lock not needed. architecture.md is edited only at 8f on the lock-holding branch after the rebase (T9). CLAUDE.md is untouched (10d proposal only). `allowed-supabase-refs` is untouched. Secrets appear only where FR-1.4 allows, and the `prod-smoke` job has none.
+- Assumptions / open issues: [Likely] 05 merges migrations during 00c's build, making the 7c precondition real. Q-A, Q-B and Q-C remain Sankar's.
+- Next: tester — the "Tests first" lines per step (incl. D1: none new); orchestrator — the Stage 2/3a gate with Sankar.
