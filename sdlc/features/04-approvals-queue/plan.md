@@ -277,7 +277,7 @@ The screens were driven red-first by step 4 and 5's unit tests. The e2e specs ar
 
 ### Step 7 · Evidence and CP1 · build day 10
 - [x] **7a · orchestrator · push and wait (CP1).** Push, `gh run watch` the PR run to the end. Every job green, `all-green` green.
-- [ ] **7b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done below, with run URL and job ids). AC-25, provisional: the step-6 run and CP1 each ≤ 10:00 (`gh run list --branch feat/04-approvals-queue --json databaseId,createdAt,updatedAt,conclusion`); if either is over, apply 6d first, and if still over: `Blocked - needs architect` (no silent tuning). The "Must not change" commands; `git diff main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except E1's two lines. The table goes in the PR body.
+- [x] **7b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done below, with run URL and job ids). AC-25, provisional: the step-6 run and CP1 each ≤ 10:00 (`gh run list --branch feat/04-approvals-queue --json databaseId,createdAt,updatedAt,conclusion`); if either is over, apply 6d first, and if still over: `Blocked - needs architect` (no silent tuning). The "Must not change" commands; `git diff main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except E1's two lines. The table goes in the PR body.
   - Tests first: none — evidence from runs already made.
 - [ ] **7c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar; the reviewer (read-only) runs Stage 5, including a security pass over FR-1 before any hosted push; the builder fixes Important code findings and the tester fixes test gaps (each with the verifier's local loop); **CP2**: a final full green PR run on the last commit. The final AC-25 median of the step-6 run, CP1 and CP2 (all three include step 6's tests) goes in the PR body. **Sankar merges.**
   - Tests first: none new.
@@ -816,3 +816,14 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 - PR #16 had stopped running checks: it conflicted with `main` (one line, CLAUDE.md's `test:db` floor: 04 raised it to 551, `main`'s 00b close-out reworded it). Merged `origin/main` into the branch (125a63d): `main`'s wording with 04's floor 551. Nothing pushed to `main`.
 - The step-6 push and CP1 are the same run, because the conflict blocked the earlier one: run 48705901636 at 125a63d, **every job green**, `all-green` green; 03:27:19 → 03:35:27 UTC = **8:08** (e2e job 7:40). Under the 10:00 target, so 6d not needed.
 - Next: verifier — 7b.
+
+#### verifier · step 7b evidence · 2026-12-11
+- Read: plan.md (step 7, Proof of done, "Must not change", D12, 6d, the 6a/6c/CP1 entries); spec.md AC-1–AC-25, AC-U1–U10, E1–E6; CP1 run 48705901636 (PR #16, head 125a63d, tested as merge ref f1b4c93, same tree); jobs web 149716945394, db 149716945423, e2e 149716945376, all-green 149720222982; artifacts; merge commit 125a63d.
+- Produced: nothing (read-only; recorded by the orchestrator from the verifier's report). CP1 every job green: lint 0; typecheck and build ok; unit 286; hooks 424; db **551 passed** (= MIN_CHECKS), migrations-twice line; e2e 355 in 5.1 min incl. smoke 7; 0 unexpected, flaky, skipped or retried. Every AC-1–25 and AC-U1–U10 has a passing test in CP1 (table in the PR #16 body). AC-25 provisional 8:08 ≤ 10:00; 6d not triggered. "Must not change" commands as expected. Removed lines in existing test files: E1 in `rls.sql`; `db-junit.test.mjs` E3's 1:1 renumbering (129 assertion lines before and after). Merge 125a63d brought only main's 4 docs files; CLAUDE.md line 16 is main's wording with ≥ 551.
+- State: PASS
+- Assumptions / open issues: [Certain] 7b's wording "except E1's two lines" should read E1–E4. [Certain] AC-U9 buttons under 44 px (banner Ask / Ask again / Withdraw request 36 px, Extensions Withdraw 32 px, filter pills, Home "Try again" 36 px) untested; for Stage 5. [Uncertain] AC-16 dev speed rows and AC-25 final median open until 8b and CP2.
+- Next: orchestrator.
+
+#### orchestrator · Stage 4 · 2026-12-11
+- AC table put in the PR #16 body (title now "04 approvals queue", still draft). Reported to Sankar. Stage 4 is a test gate (pre-approved), so the reviewer starts Stage 5 now.
+- Next: reviewer — Stage 5 (7c).
