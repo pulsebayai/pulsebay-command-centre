@@ -232,7 +232,7 @@ export function Sheet({ open, onClose, title, children, footer, busy, returnFocu
       <div ref={panelRef} className="relative w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl max-h-[92vh] flex flex-col safe-bottom">
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">{title}</h2>
-          <button onClick={onClose} disabled={busy} className="p-2 -mr-2 rounded-full hover:bg-mist" aria-label="Close"><X className="size-5" /></button>
+          <button onClick={onClose} disabled={busy} className="inline-flex items-center justify-center size-11 md:size-9 -mr-2 rounded-full hover:bg-mist" aria-label="Close"><X className="size-5" /></button>
         </div>
         <div className="px-5 pb-4 overflow-y-auto">{children}</div>
         {footer && <div className="px-5 py-3 border-t border-line flex gap-2 justify-end">{footer}</div>}
@@ -290,7 +290,7 @@ export function Pills<T extends string>({ options, value, onChange, className }:
     <div className={cx("flex flex-wrap gap-2", className)}>
       {options.map((o) => (
         <button type="button" key={o.value} onClick={() => onChange(o.value)} aria-pressed={value === o.value}
-          className={cx("h-9 px-3.5 rounded-full text-sm font-medium border transition-colors",
+          className={cx("h-11 md:h-9 px-3.5 rounded-full text-sm font-medium border transition-colors",
             value === o.value ? "bg-ink text-white border-ink" : "bg-white text-ink-2 border-line hover:border-ink-3")}>
           {o.label}
         </button>

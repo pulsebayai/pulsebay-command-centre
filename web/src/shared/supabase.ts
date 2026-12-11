@@ -21,7 +21,8 @@ export class RpcError extends Error {
 /** Call a database function and throw a readable error. */
 export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args ?? {});
-  if (error) throw new RpcError(friendly(error.message), error.hint || undefined);
+  // A coded refusal (hint set) carries the database's own readable text; keep it as written.
+  if (error) throw new RpcError(error.hint ? error.message : friendly(error.message), error.hint || undefined);
   return data as T;
 }
 
