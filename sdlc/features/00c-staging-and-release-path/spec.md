@@ -596,25 +596,245 @@ As in the intent, plus:
 - moving the dev job to the Vercel Preview (dev keeps the runner build, so the nightly doesn't depend on Vercel);
 - Sentry or other error monitoring (roadmap "Later").
 
-## Test strategy (hooks for the tester; the tester owns this section)
-Per AC, what must exist first. Exact cases are the tester's.
-- **AC-1:** `playwright-projects.test.mjs` (staging project set); FR-3 guard cases; then the staging dispatch evidence.
-- **AC-2:** `production-gate.test.mjs` (FR-9 cases); the `gh api` evidence read.
-- **AC-3:** `guards/headers.spec.ts` (planted sets); smoke test 5; `csp.spec.ts` incl. the inline-script self-check; repo-config `vercel.json` byte checks.
-- **AC-4:** guard and child-run cases (prod); repo-config `prod-smoke` job cases; `row-counts.test.mjs`; the rehearsal dispatch.
-- **AC-5:**
-  - N1: `hosted-gate.test.mjs`, the `--hosted-json` cases and the proof-branch dispatches (rename; planted fail);
-  - N2: summary cases;
-  - N3: `mask-error.test.mjs`;
-  - N4, N7, N8: repo-config;
-  - N8: a proof-branch dispatch with a planted listener on 54324 (`python3 -m http.server 54324 --bind 0.0.0.0 &` before the reference start).
-- **AC-6:** `local-e2e.test.mjs` (static); the verifier's workstation run.
-- **AC-7:** repo-config AC-10 and AC-11 replacements.
-- **AC-8:** the full suite; the PR median; the dev nightly through the feature.
-- **Which tests join regression:**
-  - everything in `guards`, `tests/hooks` and `tests/tools` runs on every PR;
-  - smoke test 5 and `csp` run on staging (and smoke test 5 on prod);
-  - prod-safe: smoke only, as today.
+## Test strategy
+Owner: sdlc-tester · Date: 2026-12-11 · Written against the architect's draft (commit 1ad65d9) and **Q-A = (b)** (Preview protection off). The section "If Q-A is (a)" lists what changes otherwise.
+
+### Rules for this feature
+- **Red first, with the reason written down.** Each group below commits its tests red, and the commit body names the reason (for example "scripts/hosted-gate.mjs does not exist", or "R12 not implemented: hook exits 0"). A new test that passes before the code exists is invalid and is rewritten.
+- **Separate verifier red check** (security or prod-safety) for G2 (hook), G4 (harness guards, prod-smoke job, secret placement) and G5 (CSP checker). For G1 and G3 (tools and scripts) the tester's red evidence is enough under the 2026-12-09 process change, and the verifier's green run confirms it.
+- **The harness is tester code.** FR-3 and the FR-6 checker, listener and `csp` project live in `web/e2e/**`. For these the tester commits the cases red, the verifier confirms red, and then the tester (not the builder) changes the harness in a separate `test:` commit. The verifier diff-checks that the second commit leaves the first commit's assertions untouched.
+- **Deterministic:** no sleeps. `find-preview.mjs` and `row-counts.mjs` take an injected `{ fetch, sleep, now }` through a test-only export, so the polling and timeout cases run on a fake clock. Fixtures use made-up refs (`abcdefghijklmnopqrst`), documentation IPs (`192.0.2.0/24`, `2001:db8::/32`) and `@example.test` emails only.
+- **Hosted proofs run in GitHub Actions only.** Staging and proof-branch runs are dispatched as listed under "Hosted proofs". Claude may dispatch `dev` and `staging`, and never `prod` (R12).
+- **Counts:** `npm run test:hooks` must still report ≥ 300 passed. The new tool and hook files add about 150 cases. The verifier reads the count and doesn't trust the exit code alone.
+
+### Groups and order (each group = one tester pass, then one builder or tester pass, then one verifier pass)
+| Group | Needs | Tests first (files) | Red because |
+|---|---|---|---|
+| G1 Nightly hardening | nothing | `tests/tools/{hosted-gate,mask-error,start-retry}.test.mjs` (new); `regression-summary.test.mjs` (N1 `--hosted-json`, N2 cases, FR-10 edits); `repo-config.test.mjs` N4, N7, N8 blocks | scripts missing; `--hosted-json` unknown (no file written); duplicates still listed; no reserve step, no `mailpit` in `-x`, no retry; `actions/*` unpinned |
+| G2 Production-gate hook | nothing | `tests/hooks/production-gate.test.mjs` (R12 and `vercel-production` block cases; allow cases) | hook exits 0 for every new block case |
+| G3 Local e2e and tools | nothing | `tests/tools/local-e2e.test.mjs`, `tests/tools/find-preview.test.mjs`, `tests/tools/row-counts.test.mjs` (new) | scripts missing |
+| G4 Targets and prod smoke | staging ref (step A5) for the staging host constant only | `fixtures/guard.spec.ts` (pairing, `guardDeployed`, run scope, prod child runs); `guards/parity-target.spec.ts` (new); `tests/tools/playwright-projects.test.mjs`; `repo-config.test.mjs` FR-1 blocks (targets, secrets, `prod-smoke` job, staging-constant equality) | `staging` refused by `e2eTarget()`; `guardDeployed` missing; config lists every project under `prod`; workflow has no `staging`, `prod`, `smoke_only` or `prod-smoke` |
+| G5 Headers and CSP | staging ref (CSP text) | `guards/headers.spec.ts` (new), `smoke/headers.ts` checker cases; smoke self-test "the CSP listener records an inline-script violation"; `repo-config.test.mjs` `vercel.json` block | `smoke/headers.ts` missing; `vercel.json` has no CSP; smoke has no CSP listener |
+| G6 Staging runs | owner steps A–E | `csp/csp.spec.ts` (new, incl. the listener self-check on the real header) | runs only on staging; its red proof is the self-check (below) |
+| G7 Phase 2 and docs | G6 green, click-through | `repo-config.test.mjs`: no `E2E_CSP_REPORT_ONLY` in any workflow, CSP under `Content-Security-Policy`; AC-7 README and release-README blocks | workflow still sets report-only; README still says "until staging exists" |
+
+### AC → test map
+"PR" = runs on every PR (and in `npm run test:hooks`, `npm test` or the `guards`/`smoke` projects locally). "Staging" = only in a `target=staging` run. "Proof" = a one-off dispatch whose summary is committed as evidence.
+
+| AC | Test (file › case) | Level | Runs | Red before the code because |
+|---|---|---|---|---|
+| AC-1 | `playwright-projects.test.mjs` › "E2E_TARGET=staging lists guards, fixtures, auth, e2e, smoke, speed-data, hosted, and csp only with E2E_EXPECT_VERCEL_HEADERS=1" | tool | PR | `staging` lists no `hosted` today |
+| AC-1 | `guard.spec.ts` › pairing table (staging rows); `guardDeployed` cases; "run scope on staging behaves as on dev" | harness | PR | `staging` refused; `guardDeployed` missing |
+| AC-1 | `guards/parity-target.spec.ts` › staging wording and file names (see FR-3.6) | harness | PR | parity reads only `dev.txt` |
+| AC-1 | `repo-config` › FR-1 blocks (target expression, Find-Preview step, staging E2E env, summary `--base-url`, `--hosted-json`, gate step) | config | PR | none of it exists |
+| AC-1 | **Proof S1:** the first green `target=staging` run; summary committed as `evidence/staging-<run>-attempt-<n>-summary.md` | hosted | Proof | needs staging |
+| AC-2 | `production-gate.test.mjs` › "R1/R3/R4 vercel-production" block cases and the allow cases (FR-9 below) | hook | PR | hook allows them today |
+| AC-2 | **Proof V1:** `gh api repos/{o}/{r}/deployments --paginate --jq '[.[].environment] | group_by(.) | map({env: .[0], n: length})'` → no `^Production` entry; Sankar's Deployments-list description; `evidence/no-production-<date>.md` | hosted | Proof | — |
+| AC-3 | `guards/headers.spec.ts` › the passing set from `vercel.json`, and each planted set refused with its exact problem line | harness | PR | checker missing |
+| AC-3 | `smoke.spec.ts` › "5. security headers on /, /leads and /build-target.json" (only with `E2E_EXPECT_VERCEL_HEADERS=1`) | smoke | Staging, prod | test absent |
+| AC-3 | `smoke.spec.ts` › "self-test: the CSP listener records an inline-script violation (report-only and enforced)" | smoke | PR, staging, prod | listener absent |
+| AC-3 | `csp/csp.spec.ts` › "listener self-check on the real header", then one read-only page test per route | e2e | Staging | project absent |
+| AC-3 | `repo-config` › "`vercel.json`: rewrite and five headers byte-identical to 00b; CSP value exactly FR-6.1" | config | PR | no CSP |
+| AC-3 | **Proof C1:** Sankar's click-through (FR-6.3) recorded in `evidence/csp-click-through-<date>.md`; then **Proof S2**, a green staging run with the enforced header | hosted | Proof | — |
+| AC-4 | `playwright-projects.test.mjs` › "E2E_TARGET=prod lists exactly [smoke]"; "prod without E2E_BASE_URL: the config throws 'E2E_TARGET=prod needs E2E_BASE_URL'"; "prod: globalTimeout 12 minutes" | tool | PR | every project listed under prod |
+| AC-4 | `guard.spec.ts` › "child run E2E_TARGET=prod --project=<p> exits non-zero naming the project" for `fixtures`, `auth`, `e2e`, `speed-data`, `hosted`, `csp`; "child run E2E_TARGET=prod with a service key: smoke refuses at load, 0 tests passed"; "run scope with E2E_TARGET=prod: skip line, 0 fetch calls" | harness | PR | projects exist; no key check |
+| AC-4 | `repo-config` › `prod-smoke` block (below) | config | PR | job absent |
+| AC-4 | `row-counts.test.mjs` | tool | PR | script missing |
+| AC-4 | **Proof R1:** `target=staging smoke_only=true` → green, and "Row counts: 0 rows created or removed (10 tables)" in the log; summary committed | hosted | Proof | needs staging |
+| AC-5 N1 | `hosted-gate.test.mjs`; `regression-summary.test.mjs` › `--hosted-json` cases; `repo-config` › "Hosted-row gate step: last, if: always() && !smoke_only, --expect 11" | tool | PR | script and flag missing |
+| AC-5 N1 | **Proofs N1a, N1b** (dev, proof branch) | hosted | Proof | — |
+| AC-5 N2 | `regression-summary.test.mjs` › N2 cases (below) | tool | PR | duplicates listed |
+| AC-5 N3 | `mask-error.test.mjs`; `repo-config` › "parity step pipes stderr through scripts/mask-error.mjs" | tool | PR | script missing |
+| AC-5 N4 | `repo-config` › "the comment above concurrency: is exactly the N4 text" | config | PR | old comment |
+| AC-5 N7 | `repo-config` › "every uses: in ci.yml and regression.yml is owner/repo@<40-hex>  # vX.Y.Z"; "one SHA per action across both files"; Node 24 checked by the verifier (Gap 9) | config | PR | `actions/*` on tags |
+| AC-5 N8 | `repo-config` › reserve step, `-x … mailpit` (regression only), retry present; `start-retry.test.mjs` runs the real `run:` text with a stub `supabase` | config, tool | PR | none present |
+| AC-5 N8 | **Proof P1** (planted listener on 54324, dev, proof branch) | hosted | Proof | — |
+| AC-6 | `local-e2e.test.mjs` (static and stubbed runs) | tool | PR | script missing |
+| AC-6 | **Proof L1:** the verifier's workstation run of `npm run test:e2e:local`, including the printed checksums | local | Proof | needs Docker |
+| AC-7 | `repo-config` › AC-10/AC-11 replacements (FR-10) | config | PR | old text |
+| AC-8 | The full suite; FR-10 edits approved here; `playwright-projects` › "the 11 FR-8 names are the 11 --hosted-row names in regression.yml, in order" (unchanged); `repo-config` › "dev artifact names unchanged"; median of 3 PR runs read by the verifier; dev nightly runs through the feature | all | PR, nightly | — |
+
+### Test detail per FR
+
+**FR-1 `regression.yml` (repo-config, new blocks; each check has a negative control that mutates the real file and must be flagged, as 00b did)**
+- Triggers: exactly two crons, `30 20 * * *` (02:00 IST next day) and `30 21 * * 2,6` (03:00 IST Wednesday and Sunday, computed, not hard-coded); `target` a choice of exactly `[dev, staging, prod]`, default `dev`; `smoke_only` a boolean, default `false`; `prove_failure_email` unchanged.
+- The target expression: every occurrence of a target in `env.TARGET`, the concurrency group and the job names is byte-equal to FR-1.1's expression. The expression evaluator (00b self-check) gives `dev` for the 02:00 schedule, `staging` for the 03:00 schedule, and the input on a dispatch. No bare `inputs.target` elsewhere (negative control: a job name using `inputs.target` alone).
+- Secrets: every `secrets.` in `regression` uses the selection-rule form (regex for the three-part `||`); the service key appears only in "E2E tests", "Row counts before" and "Row counts after and compare"; `DEV_PARITY_DB_URL`/`STAGING_PARITY_DB_URL` only in the parity step; no `secrets.` at workflow or job level; the string `PROD_` nowhere under `.github/workflows/`. Negative controls: the service key in "Find the Preview", in "Smoke under prod rules", and a `PROD_SUPABASE_URL` read.
+- Staging steps: "Find the Preview" has `if` for staging only, `GH_TOKEN: ${{ github.token }}` and no other secret, and runs exactly FR-1.3.8's command; the job's `permissions` are exactly `contents: read` and `deployments: read`; the staging E2E env has `E2E_BASE_URL: ${{ steps.preview.outputs.url }}` and `E2E_EXPECT_VERCEL_HEADERS: "1"`.
+- `smoke_only`: "Smoke under prod rules" has the same `run` and env keys as the `prod-smoke` smoke step (compared key by key), except `E2E_BASE_URL` and `E2E_EXPECT_APP_ENV: staging`, and has **no** `secrets.`; the row-count steps run only when `smoke_only`; the summary passes no `--hosted-row` and the artifact name ends `-smoke-only`.
+- `prod-smoke` job: `if` is exactly FR-1.5's; `permissions` exactly `{ contents: read }`; no `secrets.` anywhere in its subtree (negative control: one added to its checkout step); steps exactly checkout (`persist-credentials: false`), setup-node, `npm ci`, Chromium, smoke, summary, upload; no step runs `supabase`, `psql`, `npm run build` or `vite`; smoke env exactly the FR-1.5 five keys and values, with `run: npm run test:smoke`.
+- Dev unchanged: the 11 `--hosted-row` names in order (existing test); artifact names `regression-evidence-dev` and `-attempt-<n>` (existing test, re-pointed at the new name expression with `TARGET=dev`); the dev E2E step still has no `E2E_BASE_URL`.
+
+**FR-2 `find-preview.mjs` (`tests/tools/find-preview.test.mjs`, fake fetch and fake clock; GitHub shapes recorded from the API docs' example bodies, values made up)**
+- Success first time: prints and writes the URL; `--out` file holds it; `$GITHUB_OUTPUT` (a temp file) gains exactly `url=<value>`; exit 0.
+- Pending, then success on the third poll: exactly 3 list calls, sleeps of `interval` seconds on the fake clock.
+- Only a `Production` deployment (and a `Production – pulsebay-cc` one) for the SHA, with a `success` status: never picked; times out.
+- `Preview – pulsebay-cc` naming: picked.
+- Newest status wins: statuses `[success (older), failure (newest)]` → failure.
+- `failure` and `error`: exit 1 with exactly "Vercel's Preview build for abc1234 failed (state failure): see the deployment on Vercel".
+- URL refused: `http://…vercel.app`, `https://example.test`, `https://x.vercel.app.example.test` → not success; keeps polling, then times out.
+- Timeout (900 s on the fake clock, no deployments): exit 1 with exactly "No Preview deployment for abc1234 after 15 minutes. Is Vercel connected (owner step D)?".
+- 401 on the first call: exit 1 at once, 1 call only.
+- Arguments: a SHA that isn't 40 hex, or no `--repo`, exits 1 before any call.
+- Token never printed: `GH_TOKEN=ghs_canary0000000000` absent from stdout, stderr and the `--out` file in every case; every request carries `Authorization: Bearer <token>` and `Accept: application/vnd.github+json`, and goes only to `https://api.github.com`.
+
+**FR-3 Harness targets (`fixtures/guard.spec.ts` and new cases; tester-implemented)**
+- `e2eTarget()`: `local`, `dev`, `staging` returned; `prod`, `smoke`, `""` and unset throw a message containing "local, dev or staging". `isHostedTarget`: true for `dev` and `staging` only.
+- Pairing table (`guard()`), every target × host × CI value:
+
+  | Host | local | dev | staging |
+  |---|---|---|---|
+  | `http://127.0.0.1:54321`, `http://localhost:54321` | allow | refuse | refuse |
+  | `https://jaqwsprupfztbsondmpc.supabase.co` CI=true | refuse | allow | refuse |
+  | `https://<staging-ref>.supabase.co` CI=true | refuse | refuse | allow |
+  | either hosted host with CI unset, `"false"` or `"1"` | refuse | refuse | refuse |
+  | `https://abcdefghijklmnopqrst.supabase.co`, `http://` forms of the hosted hosts, a suffix trick (`…supabase.co.example.test`) | refuse | refuse | refuse |
+
+  Every refusal has 0 fetch calls (existing stub).
+- `guardDeployed`, against a local static server on 127.0.0.1 (the test's own `node:http` server; the test injects the allowed-host check so `127.0.0.1` stands in for `*.vercel.app`, and a separate pure case checks the host rule itself): good file → resolves; missing (404), non-JSON, `supabaseUrl` another origin, `appEnv` other than expected, `appEnv` missing → each rejects with a message starting "E2E guard refused: the deployed app points at "; base `http:`, host `example.test`, host `vercel.app.example.test` → refused before any request (server hit count 0); in every case the fetch stub records 0 calls to any Supabase origin (only the base host is contacted).
+- Existing `guardBuild` case "refuses whenever E2E_BASE_URL is set, even with a matching build" **stays unchanged** (see FR-10); a new case checks `fixtures.setup.ts` calls `guardDeployed` when `E2E_BASE_URL` is set and `guardBuild` otherwise (static read, like the existing "fixtures.setup.ts uses the two helpers" case).
+- Run scope: `staging` with no record, another run id, or another URL throws `DEV_SKIP_MESSAGE` with 0 fetch calls; with this run's record it runs; `prod`, `smoke` and unset return "Run scope: skipped (E2E_TARGET is <t>, not local, dev or staging)".
+- Config (`playwright-projects.test.mjs`, `--list` child runs): `local` and unset → guards, fixtures, auth, e2e, smoke; `dev` → plus speed-data, hosted (no csp, even with `E2E_EXPECT_VERCEL_HEADERS=1`); `staging` → plus speed-data, hosted, and csp only with the flag; `prod` with a base URL → exactly `[smoke]`; `prod` without → throws with the message; `local` or `dev` with `E2E_BASE_URL=https://pulsebay-cc-abc-team.vercel.app` → throws; `local` with `E2E_BASE_URL=http://127.0.0.1:4173` → allowed (today's local preview reuse); `globalTimeout` 25 minutes for dev and staging, 12 otherwise.
+- Smoke (child runs and pure cases): with `E2E_BASE_URL` set to the local static server, the Supabase origin comes from its `/build-target.json` (the write listener watches that origin; a routed POST to it is flagged by the existing self-test); `E2E_EXPECT_APP_ENV=production` against a file saying `staging` → refuses at load, 0 tests passed; `E2E_TARGET=prod` with a non-empty `E2E_SERVICE_ROLE_KEY` → non-zero exit with exactly "E2E guard refused: E2E_TARGET=prod must not carry a service key", 0 tests passed; test 4 still skipped on prod.
+- Parity (`guards/parity-target.spec.ts`, new): with `E2E_TARGET=staging` the helper reads `staging.txt` and `staging.error.txt`, and its difference labels say "staging" in place of "dev". With `dev` (or unset), every existing `guards/parity.spec.ts` case passes **unchanged**. See Gap 3.
+- `speed-data.setup.ts` and `hosted.spec.ts` SMTP guard: allow `dev` and `staging`, throw for `local` and `prod` (pure case on an exported guard function).
+
+**FR-4 Nightly hardening**
+- N1 `hosted-gate.test.mjs`: missing file; unreadable (not JSON); `rows` not an array; 10 of 11; 12 of 11; one `fail`; one `missing — counted as failed`; `--expect` absent or not a positive integer → exit 1 (fail closed); 11 of 11 pass → exit 0 and exactly "Hosted-row gate: 11 of 11 rows passed". Each exit-1 case names every offending row once.
+- N1 `regression-summary.test.mjs`, `--hosted-json`: the file for `hosted.json` holds the 11 rows in argument order with `result` equal to the table cell (`pass`, `fail`, `missing — counted as failed`) and `detail` equal to the table detail; `target` is the `--target`; no `--hosted-row` → no file written; an unwritable path → still exit 0, and the gate then fails on the missing file.
+- N2: the real attempt-1 shape (three failed parity tests, recorded in a new made-up `hosted-attempt1.json`) gives 3 "Failed tests" lines, not 6; a missing row gives one `- hosted: <name>` line; a **skipped** hosted row still gives one `- hosted: <name>` line (Gap 1); two identical `suite: name` lines collapse to one, and the heading count equals the listed unique lines (under the cap).
+- N3 `mask-error.test.mjs` (CLI via stdin, plus the exported function): exact expected text for each:
+  - `postgresql://parity_reader.abcdefghijklmnopqrst:pw@aws-0-ap-south-1.pooler.supabase.com:5432/postgres` → `<url removed>`;
+  - `connection to server at "aws-0-ap-south-1.pooler.supabase.com" (192.0.2.10), port 5432 failed: FATAL:  password authentication failed for user "parity_reader.abcdefghijklmnopqrst"` → `connection to server at "<host>" (<ip>), port 5432 failed: FATAL:  password authentication failed for user "parity_reader.<ref>"`;
+  - `db.abcdefghijklmnopqrst.supabase.co`, `x.amazonaws.com` → `<host>`;
+  - `2001:db8::1` and `2001:db8:0:0:0:0:0:1` → `<ip>`;
+  - `role "x" does not exist` → unchanged; empty input → empty output;
+  - a remaining `@abcdefghijklmnopqrst` → `@<ref>`;
+  - the exported function given a non-string returns "<error text withheld>"; the CLI exits 0 on 1 MB of random bytes.
+- N4, N7: repo-config as in the map. Tests have no network, so the N7 case checks the `owner/repo@<40-hex>  # vX.Y.Z` shape on every `uses:`, and that the same action carries the same SHA everywhere. The builder lists `<action> <tag> <sha> <runs.using>` in its log, and the verifier checks each SHA's `action.yml` once with `gh api` (Gap 9).
+- N8 repo-config: in `regression.yml` the reserve step is the first step after the deliberate-failure step, and in `ci.yml` it is the `e2e` job's first step; it runs exactly `sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329` and prints the value back; it comes before the reference start and before `npm ci`. `-x` contains `mailpit` in `regression.yml` and not in `ci.yml`.
+- N8 `start-retry.test.mjs` (new; extracts the real background-start `run:` text from each workflow and runs it under `bash` with a stub `supabase` on `PATH` and a temp log and exit file; no Docker):
+  - first start fails with "address already in use" → `supabase stop --no-backup` then a second start; both attempts in the log; exit file `0`;
+  - first fails with another error → no retry, exit file holds that code;
+  - both fail with "address already in use" → two starts only, exit file holds the second code;
+  - first succeeds → one start, exit file `0`.
+
+  If the builder can't make the block runnable standalone, it says so in its log and the planner routes it (Blocked - needs tester).
+
+**FR-5 and FR-6 Headers and CSP**
+- `guards/headers.spec.ts` (Node only): the passing set (the five headers and CSP copied from `vercel.json` at test time, CSP under the key for the phase) returns `[]`. Each plant returns exactly one problem line that names the header or directive: each of the five headers missing (5 cases); each with a wrong value (5); `'unsafe-inline'` in `script-src`; `'unsafe-eval'` in `script-src`; `*` in `connect-src`; `https:` in `connect-src`; `http://127.0.0.1:54321` in `connect-src`; `https://evil.example.test` in `connect-src`; the app's Supabase origin missing from `connect-src`; `default-src 'self'`; `object-src`, `base-uri` and `frame-ancestors` each missing; report-only present when enforced is expected, and the reverse; both CSP headers present; header names in any case are matched case-insensitively.
+- The checker file imports nothing from `helpers/` or `fixtures/` (static check, like smoke's).
+- Smoke test 5: Node `fetch` (not Playwright `request`) of `/`, `/leads` and `/build-target.json` on the base URL; status 200 asserted first; the checker returns `[]` for each; `/build-target.json`'s `content-type` contains `application/json`.
+- Smoke listener: every smoke test fails on any recorded `securitypolicyviolation` event or console message containing "Content Security Policy". The permanent self-test routes a page on the base origin (`page.route`, fulfilled locally, no network) twice: once with FR-6.1's policy as `Content-Security-Policy-Report-Only`, once as `Content-Security-Policy`. Each page has one inline `<script>`. Each must record exactly one event whose `violatedDirective` is `script-src` or `script-src-elem` and whose `disposition` is `report` or `enforce` respectively. The test then clears the record so the auto-fixture passes.
+- `csp/csp.spec.ts` first test, the real-header self-check: on `/` under the deployed header, append one inline `<script>` that sets `window.__cspProbe = 1`, then expect exactly one `script-src`/`script-src-elem` event with `blockedURI` `inline`. Its `disposition` must be `report` when `E2E_CSP_REPORT_ONLY=1` and `enforce` otherwise. `window.__cspProbe` must be `1` in report-only and `undefined` when enforced, which proves the phase from the browser's side. Then clear. The route tests follow, as FR-6.7, read-only: the existing write listener is reused, and every response under `/rest/v1` must be a GET.
+- repo-config: the rewrite and five headers in `vercel.json` byte-equal to today's (copied into the test as literals now, before the builder edits it); the CSP value exactly FR-6.1's text with the staging ref; exactly one CSP key; G7 adds "no workflow sets `E2E_CSP_REPORT_ONLY`" and "the key is `Content-Security-Policy`".
+
+**FR-7 `row-counts.mjs` (`row-counts.test.mjs`, fake fetch)**
+- Host rule: the staging host and `127.0.0.1`/`localhost` allowed; the dev host, `cc.pulsebay.in` and `https://abcdefghijklmnopqrst.supabase.co` refused with 0 calls.
+- Snapshot: exactly 9 `HEAD /rest/v1/<t>?select=*` calls in FR-7's table order with `Prefer: count=exact`, plus one auth call; the status must be 200 or 206 **before** `Content-Range` is read (a 401 carrying a good header fails, naming the table and status); `0-24/25` → 25, `*/0` → 0; a missing header, or `0-24/*`, is an error naming the table. The auth total is read from the header the local CLI 3.5.0 stack actually sends, recorded once by the verifier into the fixture before the test is written (Gap 4). The output file holds exactly the 10 keys. The service key appears in no output.
+- Compare: equal files → exit 0 and exactly "Row counts: 0 rows created or removed (10 tables)"; `leads` 5 → 6 → exit 1 and "leads: 5 → 6"; a key missing on one side → exit 1 naming it; an unreadable file → exit 1.
+- repo-config: the staging host constant in `row-counts.mjs` equals `guard.ts`'s and the host in `vercel.json`'s `connect-src`.
+- Positive control in Proof L1: on the local stack, snapshot, create one lead through the fixtures, snapshot, compare → exit 1, "leads: n → n+1".
+
+**FR-8 `local-e2e.sh` (`local-e2e.test.mjs`)**
+- Static: `set -euo pipefail`; `trap` covers EXIT, INT and TERM and runs `supabase --workdir "$scratch" stop --no-backup`; every `supabase` call carries `--workdir "$scratch"`; `supabase/.temp` named only in the checksum reads and the copy exclusion; the start's `-x` list equals `ci.yml`'s; `test:e2e:local` exists in `web/package.json` and runs the script; no key value is echoed (no `echo` of `*_KEY` variables).
+- Stubbed runs (hermetic). The test copies the script into a temp tree with `scripts/`, `supabase/config.toml`, `supabase/.temp/project-ref` (made-up ref) and `web/`, then puts stub `docker`, `supabase` and `npm` on `PATH`. This needs the script to find the root from its own path (Gap 5):
+  - happy path → exit 0; every stub `supabase` call's `--workdir` is the scratch folder, never `<root>/supabase`; `.temp` checksums are printed twice and are equal; the scratch folder is gone afterwards;
+  - stub `npm` fails → non-zero exit; `stop --no-backup` still called; the scratch folder is gone;
+  - SIGINT during the stub `npm` → the same;
+  - a stub `supabase start` that writes into `<root>/supabase/.temp/project-ref` (the planted leak) → non-zero exit and a message naming the checksum difference;
+  - `supabase --version` printing 3.4.0, `docker info` failing, or `docker ps` listing `supabase_db_pulsebay-command-centre` → refuses before any `start`.
+- Proof L1: the real run on the workstation (AC-6).
+
+**FR-9 Hook (`production-gate.test.mjs`, new tables in the existing block/allow structure)**
+- **`vercel-production` mirror (block):** every existing R1, R1b, R3 and R4 block case whose command targets `main` is repeated with `main` → `vercel-production` (generated from the existing tables, so new main cases are mirrored automatically), plus these named cases:
+  - `git push origin HEAD:vercel-production`;
+  - `git push origin +HEAD:refs/heads/vercel-production`;
+  - `git push origin feat/x:heads/vercel-production`;
+  - `git push -u origin vercel-production` and bare `git push` on a fixture repo whose current branch is `vercel-production` (R3);
+  - `gh api -X POST repos/o/r/git/refs -f ref=refs/heads/vercel-production -f sha=abc`;
+  - `gh api -X PATCH repos/o/r/git/refs/heads/vercel-production -f sha=abc`;
+  - `gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f branch=vercel-production`.
+- **R12 (block):**
+  - `gh workflow run regression.yml -f target=prod` and `--ref main -f target=prod`;
+  - the field forms `-F target=prod`, `--field target=prod`, `--field=target=prod`, `--raw-field target=prod`, `-f "target=prod"` and `-f 'target=prod'`;
+  - by name or id: `gh workflow run "Regression" -f target=prod` and `gh workflow run 123456 -f target=prod`;
+  - with a prefix: `cd web && gh workflow run regression.yml -f target=prod` and `GH_HOST=github.com gh workflow run regression.yml -f target=prod`;
+  - `echo '{"target": "prod"}' | gh workflow run regression.yml --json` and `gh workflow run regression.yml --json < in.json` (Gap 2);
+  - `gh api -X POST repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -f 'inputs[target]=prod'`, and the same with `-F`;
+  - `gh api …/dispatches --input body.json`;
+  - `gh workflow run regression.yml -f target=PROD`.
+- **Allow:**
+  - `gh workflow run regression.yml -f target=staging`, `-f target=dev`, and `-f target=staging -f smoke_only=true`;
+  - `gh workflow run ci.yml`;
+  - `gh run list --workflow regression.yml`, `gh run view 1`, `gh workflow view regression.yml`;
+  - `gh api …/dispatches -f ref=main -f 'inputs[target]=staging'`;
+  - `git commit -m "docs: prod smoke is target=prod"` and `grep -n "target=prod" .github/workflows/regression.yml`;
+  - `git push origin feat/00c-staging-and-release-path`, `git push origin HEAD:feat/vercel-production-notes` and `git push origin vercel-production-docs`.
+- Every block message ends with the standard suffix. Existing cases unchanged.
+
+### Hosted proofs (dispatched in GitHub Actions; each summary committed byte for byte under `evidence/`)
+| Id | Target and branch | Plant | Pass condition |
+|---|---|---|---|
+| N1a | dev, never-merged branch `proof/00c-n1-rename` | rename one hosted test title (`Hosted: email code on` → `Hosted: email code on (renamed)`) | Playwright green; summary shows the row "missing — counted as failed"; run red at "Hosted-row gate"; failure email received (Sankar confirms) |
+| N1b | dev, `proof/00c-n1-skip` | `test.skip()` on `Hosted: email code on` | Playwright green (1 skipped); gate red naming that row |
+| P1 | dev, `proof/00c-n8-port` | step `python3 -m http.server 54324 --bind 0.0.0.0 &` before the reference start, plus `ss -ltn` printed | reference starts; the 3 parity rows pass; the log shows the reserved-ports value 54320-54329 |
+| S1 | staging, `main` | none | AC-1 in full |
+| R1 | staging `smoke_only=true`, `main` | none | green; the row-count line exactly "Row counts: 0 rows created or removed (10 tables)"; the smoke step's env has no secret (checked in the run's log of env names) |
+| C1 / S2 | staging, after the phase-2 commit | none | click-through record; S1's conditions again with the enforced header; the `csp` self-check reports `enforce` |
+| V1 | GitHub API | none | AC-2 evidence |
+
+Proof branches are deleted after their summaries are committed. Only the tester's test files and one workflow step (P1) differ from `main`; P1's planted step is in the proof branch only.
+
+### Changes to existing tests (FR-10, for approval at this gate; each equally strict or stricter)
+1. `repo-config.test.mjs` › "on.schedule holds exactly one cron "30 20 * * *"…" → "on.schedule holds exactly two crons, "30 20 * * *" (02:00 IST) and "30 21 * * 2,6" (03:00 IST Wed and Sun)". Still exact.
+2. › "workflow_dispatch inputs: target a choice of [dev]; prove_failure_email…" → "target a choice of exactly [dev, staging, prod], default dev; smoke_only boolean default false; prove_failure_email unchanged".
+3. › "concurrency.group is exactly regression-${{ inputs.target || 'dev' }}…" → exactly `regression-${{ <FR-1.1 expression> }}`, `cancel-in-progress: false`, plus the N4 comment.
+4. › "no inputs.target anywhere without || 'dev'…" → "no target spelled any way but the FR-1.1 expression" (same places, plus `env.TARGET`).
+5. › "the service key only in the E2E tests step env…" → the same check with the allowed set {E2E tests, Row counts before, Row counts after and compare} for both service-key secrets. Its negative controls are kept, and one is added (key in Find the Preview).
+6. › "DEV_PARITY_DB_URL only in the parity step env…" → both parity secrets only there. The two dev-specific behaviour cases ("an empty DEV_PARITY_DB_URL writes dev.error.txt …", "dev psql: -X and ON_ERROR_STOP=1 …") keep dev's exact file names and text, and gain staging twins with `staging.*`. The URL-stripping assertion moves from the inline `sed` to "stderr piped through `node scripts/mask-error.mjs`". The self-check block's "unstripped stderr" mutation becomes "stderr not piped through mask-error.mjs".
+7. › "the summary step runs if: always() and passes the 11 --hosted-row names…" → unchanged names and order, plus `--hosted-json web/test-results/hosted-rows.json`, and no `--hosted-row` when `smoke_only`.
+8. › "one upload step … regression-evidence-dev on attempt 1 and …-attempt-<n> after" → evaluated per target (`dev`, `staging`, and `staging` + `smoke_only`), with dev's names byte-identical.
+9. › "every third-party action (not actions/*) … pinned to a 40-hex commit SHA" → "every action, actions/* included, pinned to a 40-hex SHA with a `# vX.Y.Z` comment" (wider).
+10. › 'says "No release is possible until staging exists (00b)."' → three AC-7 cases: the sentence is absent; step 2 names `../pulsebay-cc-staging`, `target=staging` and the Preview URL; step 7 contains `gh workflow run regression.yml --ref main -f target=prod`. "gives the Stage 5b procedure in order…" is unchanged.
+11. › Stage 5 N8 'section "### 4. Vercel, DNS and SES" says "Don't create the Vercel project until 00b"' → the section says the production branch is `vercel-production`, that it must never be created, and that Production env vars wait for R1a.
+12. `fixtures/guard.spec.ts` › the run-scope skip lines (`smoke`, `prod`, unset) → "… not local, dev or staging)". The `staging` case moves from "skip" to "runs like dev" (stricter).
+13. `fixtures/guard.spec.ts` › "refuses whenever E2E_BASE_URL is set, even with a matching build" → **unchanged** (the architect listed it; `guardBuild` keeps refusing, and `guardDeployed` is new cases). Only the message text after the fixed prefix changes, which the test doesn't assert.
+14. `tests/tools/playwright-projects.test.mjs` › "`hosted` is listed only when E2E_TARGET=dev" → "…only when dev or staging (once each); never local, unset or prod". "`speed-data` is listed only when E2E_TARGET=dev…" → the same for dev or staging. "globalTimeout is 25 minutes when E2E_TARGET=dev and 12 otherwise" → "25 for dev and staging, 12 for local, unset and prod".
+15. `tests/tools/regression-summary.test.mjs` › 'failed and missing hosted rows join "Failed tests" as "- hosted: <name>"; passing rows do not' → missing **and skipped** rows add `- hosted: <name>`; failed rows are listed once by their full title; the total equals the unique lines. › "hosted failures count toward the 20-name cap" → the same counting.
+16. **Not in FR-10 (Gap 6):** `speed/speed-data.setup.ts` `expect(e2eTarget(), "the speed data is written only on dev").toBe("dev")` → `expect(isHostedTarget(e2eTarget()), "the speed data is written only on dev or staging").toBe(true)`. `hosted/hosted.spec.ts` "SMTP check runs only against dev" → "only against dev or staging" (FR-3.7 already says so). `fixtures.setup.ts`'s `target === "dev"` snapshot branch → dev or staging (FR-3.2).
+
+No other existing assertion changes. Every existing `guards/parity.spec.ts`, smoke, journey and DB case stays byte-identical.
+
+### Regression membership and prod safety
+- **Every PR:** all of `tests/hooks` and `tests/tools` (new files included); the `guards` project (incl. `headers.spec.ts` and `parity-target.spec.ts`); smoke incl. the CSP listener self-test.
+- **Staging runs:** everything in dev's nightly, plus smoke test 5 and the `csp` project.
+- **Prod smoke (Sankar only):** the `smoke` project, tests 1–5 (4 skipped) and both self-tests (routed, no network writes). No other test is prod-safe.
+- **Never against a hosted project:** SQL checks; `local-e2e.sh`; `row-counts.mjs` against dev or prod (refused by the host rule).
+
+### If Q-A is (a) (protection kept on)
+- New `vercel-bypass` setup project and `fixtures/bypass.ts`. Tests:
+  - a request listener in every project asserts the `x-vercel-protection-bypass` header and the `_vercel_jwt` cookie never go to the Supabase origin (a self-test plants one);
+  - `playwright-projects` lists `vercel-bypass` only on staging;
+  - repo-config: `VERCEL_AUTOMATION_BYPASS_SECRET` only in the staging E2E step and never in `prod-smoke`.
+- Every saved sign-in carries the bypass cookie (an auth-setup case).
+- `specs/team.spec.ts:180` changes (a context without saved sign-in gains the cookie). That is an existing-test change for Sankar's approval.
+- The smoke under prod rules needs the bypass too. That conflicts with "no secret in that step", so the rehearsal would no longer prove the prod job's shape exactly (to the architect if (a) is chosen).
+
+### Gaps and questions (tester → architect unless marked)
+1. **N2 drops skipped hosted rows** [Certain]. FR-4 N2 says a hosted row is listed "only when it is missing", because a failed or skipped test "is already listed by its full title". But `regression-summary.mjs` lists only failed tests, not skipped ones, so a skipped hosted row would vanish from "Failed tests". The tests pin "missing or skipped → `- hosted: <name>`" instead. Architect to confirm.
+2. **R12 and `gh workflow run --json`** [Certain]. `gh workflow run` takes JSON inputs on stdin with `--json`, not `--input`. The tests block `--json` dispatches of `regression.yml` whose text holds `"target": "prod"` (any spacing), and any `--json` read from a redirected file. FR-9 should say so.
+3. **Parity wording on staging** [Certain]. `helpers/parity.ts` writes "not applied on dev", "on dev only" and "missing on dev". On staging these would be wrong. The tests expect the target name (dev's text byte-identical). Architect to add this to FR-3.6.
+4. **Auth user total** [Uncertain]. FR-7 doesn't say which header or field GoTrue's admin list returns the total in (likely `x-total-count`). The verifier records it from the local stack first, and the fixture uses that recording.
+5. **`local-e2e.sh` root** [Likely]. The hermetic tests need the script to find the repo root from its own path (`$(dirname "$0")/..`), not from `git rev-parse` or the current directory. Builder interface note for the plan.
+6. **FR-10 misses** `speed-data.setup.ts`'s dev-only assertion (item 16 above). Without the change, `speed-data` fails on staging and AC-1 can't pass.
+7. **Smoke host rule under `E2E_TARGET=prod`** [Certain]. FR-3.2 gives `guardDeployed` an "exactly `cc.pulsebay.in` for prod" rule, but smoke doesn't call `guard.ts`, and the rehearsal runs prod rules against a `*.vercel.app` Preview. The tests pin these rules for smoke under `prod`:
+   - `https:` only;
+   - host `cc.pulsebay.in` or ending `.vercel.app`;
+   - `E2E_EXPECT_APP_ENV` required (`production` or `staging`);
+   - anything else refused at load.
+8. **`mask-error` IPv6 rule** [Likely]. "Two or more `:` groups of hex" also matches clock times such as `20:30:00`. Over-masking is privacy-safe, so the tests don't pin times either way. Architect to tighten it or accept.
+9. **N7's Node-24 check needs the network**, so repo-config checks only the shape and the version comment. The `runs.using: node24` proof is the verifier's one-off `gh api` read, logged in the session log.
 
 ## Estimate
 About **8.5 build days** if Q-A is (b), or 9.5 if (a), plus Sankar's 3–4 hours for A–E:

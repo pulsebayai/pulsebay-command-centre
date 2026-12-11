@@ -53,3 +53,19 @@ This file holds only the session log until Stage 3a.
   - [Uncertain] Dev's region (Q-C); staging speed on a Vercel-served app (Risks).
   - FR-10 lists the existing tests whose expectations move; none is weakened. Sankar approves at the gate.
 - Next: tester — write "Test strategy" from AC-1–AC-8 and the FR test hooks (incl. FR-10's changed expectations); planner — check the ACs against intent; designer — none needed (no UI change). Then the orchestrator merges and stops at the Stage 2 gate with Q-A–Q-C for Sankar.
+
+#### tester · Stage 2 test strategy · 2026-12-11
+- Read: CLAUDE.md, product.md, architecture.md; SKILL.md Stage 2; 00c intent.md, spec.md (architect draft 1ad65d9) and this plan; `tests/hooks/{repo-config,production-gate}.test.mjs`; `tests/tools/{playwright-projects,regression-summary,build-target}.test.mjs` and `fixtures/summary`; `scripts/regression-summary.mjs` (failed-list logic); `web/e2e/{playwright.config.ts, fixtures.setup.ts, helpers/env.ts, fixtures/{guard,guard.spec,run-scope.teardown}.ts, smoke/smoke.spec.ts, speed/speed-data.setup.ts, hosted/hosted.spec.ts, guards/*.spec.ts}`; `.github/workflows/{ci,regression}.yml` (start blocks); `.claude/hooks/production-gate.mjs` (rule list).
+- Produced: spec.md "Test strategy" (replaces the architect's hooks list): rules, groups G1–G7 with red reasons, AC → test map, test detail per FR, hosted proofs N1a/N1b/P1/S1/R1/C1–S2/V1, the 16 FR-10 items for approval, regression membership, the Q-A (a) delta, gaps 1–9. Commit: the `test:` commit that adds this entry.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Gap 1: as written, N2 would drop **skipped** hosted rows from "Failed tests" (the summary lists only failed tests). The tests pin "missing or skipped → `- hosted: <name>`".
+  - [Certain] Gap 6: FR-10 misses `speed-data.setup.ts`'s dev-only assertion. Without the change, staging's `speed-data` fails.
+  - [Certain] Gap 3: parity difference labels say "dev". The tests expect the target name on staging and keep dev byte-identical.
+  - [Certain] Gaps 2 and 7: R12 also needs `gh workflow run --json`. Smoke under `E2E_TARGET=prod` needs its own host rule (`cc.pulsebay.in` or `*.vercel.app`, https, `E2E_EXPECT_APP_ENV` required), because the rehearsal runs prod rules on a Preview.
+  - [Likely] Gap 5: `local-e2e.sh` must find the root from its own path, for the hermetic stub tests.
+  - [Uncertain] Gap 4: the GoTrue admin-list total header. The verifier records it from the local stack before the row-counts fixture is written.
+  - [Likely] Gap 8: the mask-error IPv6 rule over-masks clock times. Privacy-safe, so it isn't pinned.
+  - Item 13: guard.spec's "refuses whenever E2E_BASE_URL is set" is kept unchanged (stricter than the FR-10 proposal).
+  - Under Q-A (b). (a) adds a bypass project, a leak self-test, a `team.spec.ts` change and a conflict with the secret-free rehearsal step.
+- Next: architect — answer gaps 1–9 (fold them into FR-3, FR-4, FR-7, FR-9 and FR-10); planner — check the ACs against intent; orchestrator — Stage 2 gate with Q-A–Q-C and the FR-10 list.
