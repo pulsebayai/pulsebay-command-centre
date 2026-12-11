@@ -1,5 +1,5 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-08 · Architecture lock: none · Schema lock: 00b (service_role grants migration)
+Updated: 2026-12-10 · Architecture lock: none · Schema lock: 04 (approvals tables and lead_overview extension, claimed 2026-12-10)
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -7,9 +7,9 @@ Updated: 2026-12-08 · Architecture lock: none · Schema lock: 00b (service_role
 | 02 | settings | Tariffs, locations, entities and billing, lead lists, follow-up rules, landlords | M1 | 01 | settings tables; Settings | no | — | R1a | shipped |
 | 03 | leads | Leads, contact attempts, duplicates, close-or-extend, short-term enquiries | M1, M2 | 02 | leads, lead_activities, enquiries; Leads, Home | no | — | R1a | shipped |
 | 00 | sdlc-foundations | 00a — checks on every pull request: verification commands, lint and unit tests, e2e for every must-not-break flow and smoke in the repo, PR CI with the full suite and evidence, one manual regression run on dev, release kit, role agents, REVIEW.md, production-gate hook | — | 01–03 | tests, CI, config, `web/package.json` | no | — | R1a | shipped |
-| 00b | hosted-regression | Hosted `service_role` grants fix, first green dev regression run and dev smoke, nightly regression on dev at 02:00 IST with the three hosted checks (parity incl. grants, speed, hosted-only settings), failure emails to Sankar | — | 00 | migration (service_role grants), CI, `regression.yml`, e2e harness | no | — | R1a | in-progress |
-| 00c | staging-and-release-path | Staging (Supabase free + Vercel Preview in the Pro account), header and CSP checks, prod-smoke target, Sentry (free) on dev and staging | — | 00b | CI, Vercel, `vercel.json`, app start-up | no (unless CSP or Sentry needs one) | — | R1a | planned |
-| 04 | approvals-queue | One approvals queue for Sankar and Raja: price exceptions and close-or-extend extensions, each with a reason and audit | M1 | 00b | new approvals table; Home; lead page | no | — | R1a | planned |
+| 00b | hosted-regression | Hosted `service_role` grants fix, first green dev regression run and dev smoke, nightly regression on dev at 02:00 IST with the three hosted checks (parity incl. grants, speed, hosted-only settings), failure emails to Sankar | — | 00 | migrations (service_role grants; RLS policy InitPlans), CI, `regression.yml`, e2e harness, `useLeads` (18 columns, parallel pages) | no | — | R1a | shipped (merged 2026-12-09; nightly proof in progress) |
+| 00c | staging-and-release-path | Staging (Supabase free + Vercel Preview in the Pro account), header and CSP checks, prod-smoke target, Sentry (free) on dev and staging; carried from 00b review: a hosted-row gate so a missing or failed hosted row fails the nightly (N1), no duplicate names in "Failed tests" (N2), mask hosts, IPs and the ref suffix in `dev.error.txt` (N3), the `regression.yml` concurrency comment (N4), pin `actions/cache` by SHA (N7); local e2e on the Ubuntu workstation (`supabase/.temp` pins dev's versions) | — | 00b | CI, Vercel, `vercel.json`, app start-up | no (unless CSP or Sentry needs one) | — | R1a | planned |
+| 04 | approvals-queue | One approvals queue for Sankar and Raja: price exceptions and close-or-extend extensions, each with a reason and audit | M1 | 00b | new approvals table; Home; lead page | no | — | R1a | in-progress |
 | 05 | proposals | Proposal builder from tariffs: versions, validity, availability note, below-tariff approval through 04, copy or download, outcomes; moves the lead to Proposal sent | M3 | 04 | new proposal tables; leads stage; lead page | no | — | R1a | planned |
 | 06 | action-list-scheduler | Timed rules (first contact, proposal days 2/5/10/20, check-backs, escalation), staff action list, SES email outbox (proposal emails, daily digest at 09:00 IST) | M2, M3 | 05 | scheduler, outbox, settings; Home | no (pg_cron, pg_net, SES already in the design) | — | R1a | planned |
 | 07 | converted-leads-import | Import the Converted Leads sheet with a dry run and duplicate report; make the sheet read-only | M4 | 03 (00 for the checks) | leads; import screen | no | — | R1a | planned |
@@ -25,7 +25,7 @@ Later: R1b customers, onboarding and KYC (S3, portal, Hub link) · R1c subscript
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
-- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05, 06, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03 and 00 shipped to dev).
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05, 06, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03, 00 and 00b shipped to dev).
 - R1b — Customers, onboarding and KYC · Status: planned
 - R1c — Subscriptions, agreements and activation · Status: planned
 - R1d — Invoices, landlords, Customer 360 and exit · Status: planned
