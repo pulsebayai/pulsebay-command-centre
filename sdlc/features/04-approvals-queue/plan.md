@@ -898,3 +898,16 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
   - [Certain] No test path edited; LeadFlag, Extensions and Home buttons untouched (their dead `h-8`/`h-9` classes left in place).
   - [Likely] The AC-U9 phone e2e cases pass with these exact classes (the tester's scratch run used the same ones); not run here, no local e2e or `test:smoke` in this pass.
 - Next: verifier — local loop, byte check, local e2e for the phone describes; then CP2.
+
+#### verifier · Stage 5 fixes · 2026-12-11
+- Read: CLAUDE.md, product.md, architecture.md; plan.md (reviewer Stage 5, triage, architect FR-1 amendment 2cda7cc, tester Stage 5, floor raise 51f6049, builder Stage 5); commits 4d04519, f452fca, 2e7ca7d, 5d2e17f, 51f6049, 3387e1e, 6f59604, 62307de.
+- Produced: nothing (read-only; recorded by the orchestrator).
+  - Red at 51f6049: `tests/run.sh` exit 3, 444 ok, first FAIL AC-8 (T8) `lead_closed` vs `approval_already_closed`; with ON_ERROR_STOP off, approve/reject won/lost, cap, prosecdef, statement timeout and race "decide never waited on the lead row lock" all red; vitest 3 failed / 287 (N3); e2e phone 2 failed (Close 36, "Waiting (0)" 36).
+  - Green at 62307de: lint 0; typecheck 0; npm test 290; test:hooks 424; build 0; test:smoke 7; test:db (fresh postgres:16) **569 passed**, migrations-twice line; byte check prints nothing. Local e2e **356 passed in 5.2 min**, 0 flaky/retries; TOTP 4 waits, 73.8 s.
+  - Scope: builder only migration, ui.tsx, supabase.ts, plan.md; tester only test paths; 51f6049 only the two floor lines plus plan.md. "Must not change" clean.
+- State: PASS
+- Assumptions / open issues: [Certain] ui.tsx changes only the Sheet × and Pills; desktop unchanged. [Certain] LeadFlag, Extensions and Home buttons are ≥ 44 px on phones unchanged. [Certain] No assertion weakened in 4d04519, f452fca, 2e7ca7d.
+- Next: orchestrator — CP2.
+
+#### orchestrator · CP2 pushed · 2026-12-11
+- Stage 5 Important (I1) and the fixed Nits (N3, N4, N5) closed. Pushed for CP2.
