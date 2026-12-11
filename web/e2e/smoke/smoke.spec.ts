@@ -189,3 +189,13 @@ test("self-test: the write listener flags a routed POST to the Supabase host", a
   await expect.poll(() => supabaseWrites.length).toBe(1);
   expect(supabaseWrites.splice(0)).toEqual([`POST ${target}`]);
 });
+
+// Spec 04 E6 (plan step 6a): the read-only check for the new route. Signed out, /approvals renders
+// the sign-in form; the write listener above (auto fixture) still fails the test on any write.
+test("3b. no console errors or page errors on /approvals", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/approvals");
+  await expect(page).toHaveURL(new URL("/approvals", page.url()).href);
+  await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
