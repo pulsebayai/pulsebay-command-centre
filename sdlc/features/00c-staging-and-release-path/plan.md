@@ -854,3 +854,9 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - G10 blocks only quotes *inside* the value word, not quotes around the whole field;
     - G2 needs the exact name, so `vercel-production-notes` is allowed.
 - Next: verifier — re-check the 27 new reds; then builder 2c.
+
+#### verifier · step 2b red re-check (G1–G10) · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only). production-gate.test.mjs 314/225/89, all "expected exit 2 (blocked), got 0": the earlier 62 plus 27 under "00c FR-9 hook gaps G1–G10"; gap allow cases 13/13; test:hooks 662/573/89; lint 0; typecheck 0; f84d661 additions only (fixtures written by `before()` to a temp folder).
+- State: PASS
+- Open: [Likely] optional extra forms (dispatches API `-finputs[target]=prod`, `-F 'inputs[target]=@file'`, G2 via `--raw-field`/`-F`/`--field=`); the 2d green check tries them ad hoc, and any that pass get a case and a fix. [Uncertain] 2c may block every `@file` and every `$` in a `target` value, staging included — consistent with G10; the architect states it in FR-9.
+- Next: builder — 2c.
