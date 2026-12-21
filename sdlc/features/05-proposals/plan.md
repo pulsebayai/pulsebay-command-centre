@@ -527,3 +527,10 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] No test path, other migration, seed, config or grant touched. [Certain] The Migrations section's sha256 comment still shows the old `121bd29d…` value; the plan's text is not the builder's to change (planner or orchestrator; the verifier should check against `7876bd93…`). [Certain] `MIN_CHECKS` is still 569; 1e raises it to 885.
 - Next: verifier — 1d green check.
+
+#### verifier · step 1d green check · 2026-12-21 (logged by the orchestrator; the verifier is read-only)
+- Read: CLAUDE.md, architecture.md, this plan (Migrations, step 1, entries tester 1a → builder 1c), spec.md FR-1; commits 71aa1fe, b520a7f.
+- Produced: nothing (read-only; own container on 5439, stopped). Byte check empty; sha256 `7876bd93…adcdaccb`. `test:db` exit 0, 885 passed (foundation 54, settings 81, leads 55, grants 11, rls 159, approvals 198, approvals-race 9, proposals 301, proposals-race 15, manifest 2 at 1300 lines), ends with the migrations-twice line with proposal rows present. lint 0, typecheck 0, `npm test` 290/290, `test:hooks` 424/424, build 0, `test:smoke` 7/7. Scope checks empty; migration sorts last. Catalog diff migrations 1–9 vs 1–10: 0 of 655 rows changed, 233 added (proposal objects, `price_basis_word`, 04's new trigger and index). One transaction; third run clean; RLS on all three tables, six `(select …)` policies; no anon/service_role privileges; authenticated SELECT on tables and views, EXECUTE on the seven actions and `price_basis_word` only; 18 definer functions with `search_path=public`, the seven actions call `require()`; money bigint paise.
+- State: PASS · N = 885
+- Open: [Likely] `proposal_version_overview` totals are `numeric` (sum of bigint); step 2's data layer reads them as paise numbers safely.
+- Next: tester — 1e (MIN_CHECKS 885, "568" → 884, re-capture pass/short fixtures); orchestrator — CLAUDE.md and verifier-agent floor text once Sankar OKs; push CP0.
