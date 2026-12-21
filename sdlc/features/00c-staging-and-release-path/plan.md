@@ -821,3 +821,36 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - G1–G7, G9, G10: **test and fix in 2c.** The tester adds block cases first (additive `test:` commit); the verifier re-checks only the new reds; then 2c. G10: block any `target=` value containing `$`, a backtick, or a quote inside the word.
   - G8: **known-debt line, no block.** The hook can't see a run's inputs, and blocking all reruns would stop the evidence policy's "Re-run failed jobs" on dev. Prod smoke has no secrets and only reads. The architect adds the line to architecture.md's production-gate row at 8f and to FR-9.
   - The architect folds G1–G10 into FR-9's wording at the next spec pass.
+
+#### tester · Step 2a hook gaps G1–G10 (red) · 2026-12-21
+- Read: the entries "verifier · step 2b red check" and "orchestrator · hook gaps G1–G10" (ff0542e); `tests/hooks/production-gate.test.mjs`.
+- Produced: the `test:` commit that adds this entry. Additive only: no existing line changed. `tests/hooks/production-gate.test.mjs` gains 40 tests, 27 block and 13 allow, plus 3 fixture files in `before()`: `createref.graphql`, `createref-feat.graphql` and `target.txt` (holds `prod`).
+  - G1: GraphQL `createRef` of `refs/heads/vercel-production`, inline and `-F query=@file`.
+  - G2: `branches/feat/x/rename` with `new_name=vercel-production`, `-f` and `--field`.
+  - G3: `-F target=@target.txt`.
+  - G4: `-ftarget=prod` and `-Ftarget=prod`.
+  - G5: dispatches API with `--raw-field`, `--field`, `--field=` and `--input -` with piped JSON.
+  - G6: `--json` with a here-string, escaped double-quoted JSON, `<in.json` and `0< in.json`.
+  - G7: dispatch by id in the API path (`workflows/123456/dispatches`), and `gh workflow run .github/workflows/regression.yml -f target=prod`.
+  - G9: `gh alias set rp '… -f target=prod'`, alone and `&& gh rp`.
+  - G10: `target=` values with `$T`, `${T}`, `$(…)`, a backtick, `pr"o"d`, `p'ro'd` and `"target=pr"od`, plus the API form `"inputs[target]=$T"`.
+  - G8: no case (known debt, per the decision).
+  - **Allow cases (13):**
+    - createRef of `refs/heads/feat/x`, inline and from a file;
+    - rename to `feat/y` and to `vercel-production-notes`;
+    - `-ftarget=staging` and `--field target=dev`;
+    - `--raw-field 'inputs[target]=staging'`, and `--input -` with piped staging JSON;
+    - a here-string with staging;
+    - by path with `target=staging`;
+    - a normal `gh alias set prs 'pr list --author @me'`;
+    - `-f "target=staging"` and `-f 'target=dev'` (quotes around the whole field are not G10).
+- Red: `node --test tests/hooks/production-gate.test.mjs` gives 314 tests: 225 pass, 89 fail (the 62 from 18e4e96 plus all 27 new). Every failure is `expected exit 2 (blocked), got 0.` No new case is already blocked today. All 13 new allow cases pass.
+  - `cd web && npm run test:hooks`: 662 tests, 573 pass, 89 fail (only these). lint and typecheck green.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **Verifier re-check (new reds only):** `node --test --test-reporter=spec --test-name-pattern="^(G1|G2|G3|G4|G5|G6|G7|G9|G10) " tests/hooks/production-gate.test.mjs`. That pattern matches the describe names. Simplest is the whole file, which expects 89 failures: the 27 new ones under "00c FR-9 hook gaps G1–G10", all `expected exit 2 (blocked), got 0`.
+  - [Likely] For the builder, contracts the allow cases pin:
+    - G5 `--input -` and G6 here-strings are read like `echo` (staging is allowed, prod is blocked);
+    - G10 blocks only quotes *inside* the value word, not quotes around the whole field;
+    - G2 needs the exact name, so `vercel-production-notes` is allowed.
+- Next: verifier — re-check the 27 new reds; then builder 2c.

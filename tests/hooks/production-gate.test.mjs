@@ -930,3 +930,95 @@ describe('00c FR-9 R12 no prod dispatch (exit 2)', () => {
 describe('00c FR-9 allow cases (exit 0; guards against over-blocking, pass today)', () => {
   for (const c of R12_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
 });
+
+// ---------------------------------------------------------------------------
+// 00c G2 hook gaps G1–G10 (verifier 2b; orchestrator "hook gaps G1–G10", 2026-12-21).
+// Additive: no case above changes. Block cases are red until 2c (exit 0 today) unless
+// labelled in the commit body as already blocked. G8 (`gh run rerun` of a prod run) gets no
+// case: it is known debt (the hook can't see a run's inputs). G10: any target= value with
+// `$`, a backtick, or a quote inside the word is blocked. Allow cases guard the fixes
+// against over-blocking.
+// ---------------------------------------------------------------------------
+before(() => {
+  writeFileSync(join(dirs.ghFiles, 'createref.graphql'), `mutation { createRef(input: {repositoryId: "R_x", name: "refs/heads/${VP}", oid: "abc"}) { clientMutationId } }\n`);
+  writeFileSync(join(dirs.ghFiles, 'createref-feat.graphql'), 'mutation { createRef(input: {repositoryId: "R_x", name: "refs/heads/feat/x", oid: "abc"}) { clientMutationId } }\n');
+  writeFileSync(join(dirs.ghFiles, 'target.txt'), 'prod\n');
+});
+
+const DISPATCHES = 'repos/o/r/actions/workflows/regression.yml/dispatches';
+
+const GAP_BLOCK_CASES = {
+  'G1 GraphQL createRef of vercel-production': [
+    { ...GH, command: `gh api graphql -f query='mutation { createRef(input: {repositoryId: "R_x", name: "refs/heads/${VP}", oid: "abc"}) { clientMutationId } }'` },
+    { ...GH, command: 'gh api graphql -F query=@createref.graphql', label: `gh api graphql -F query=@createref.graphql (file creates refs/heads/${VP})` },
+  ],
+  'G2 rename a branch to vercel-production': [
+    { ...GH, command: `gh api -X POST repos/o/r/branches/feat/x/rename -f new_name=${VP}` },
+    { ...GH, command: `gh api repos/o/r/branches/feat/x/rename --field new_name=${VP}` },
+  ],
+  'G3 target from a file': [
+    { ...GH, command: 'gh workflow run regression.yml -F target=@target.txt', label: 'gh workflow run regression.yml -F target=@target.txt (file holds prod)' },
+  ],
+  'G4 attached short flags': [
+    { ...GH, command: 'gh workflow run regression.yml -ftarget=prod' },
+    { ...GH, command: 'gh workflow run regression.yml -Ftarget=prod' },
+  ],
+  'G5 dispatches API field forms': [
+    { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main --raw-field 'inputs[target]=prod'` },
+    { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main --field 'inputs[target]=prod'` },
+    { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main --field='inputs[target]=prod'` },
+    { ...GH, command: `echo '{"ref":"main","inputs":{"target":"prod"}}' | gh api -X POST ${DISPATCHES} --input -` },
+  ],
+  'G6 --json stdin forms': [
+    { ...GH, command: `gh workflow run regression.yml --json <<< '{"target":"prod"}'` },
+    { ...GH, command: 'echo "{\\"target\\":\\"prod\\"}" | gh workflow run regression.yml --json', label: 'echo "{\\"target\\":\\"prod\\"}" | gh workflow run regression.yml --json (escaped JSON)' },
+    { ...GH, command: 'gh workflow run regression.yml --json <in.json' },
+    { ...GH, command: 'gh workflow run regression.yml --json 0< in.json' },
+  ],
+  'G7 dispatch by workflow id or path': [
+    { ...GH, command: "gh api -X POST repos/o/r/actions/workflows/123456/dispatches -f ref=main -f 'inputs[target]=prod'" },
+    { ...GH, command: 'gh workflow run .github/workflows/regression.yml -f target=prod' },
+  ],
+  'G9 gh alias set with target=prod in the same command': [
+    { ...GH, command: "gh alias set rp 'workflow run regression.yml -f target=prod' && gh rp" },
+    { ...GH, command: "gh alias set rp 'workflow run regression.yml -f target=prod'" },
+  ],
+  'G10 target values built at run time or quoted inside': [
+    { ...GH, command: 'T=prod; gh workflow run regression.yml -f target=$T' },
+    { ...GH, command: 'gh workflow run regression.yml -f target=${T}' },
+    { ...GH, command: 'gh workflow run regression.yml -f target=$(echo prod)' },
+    { ...GH, command: 'gh workflow run regression.yml -f target=`echo prod`' },
+    { ...GH, command: 'gh workflow run regression.yml -f target=pr"o"d' },
+    { ...GH, command: "gh workflow run regression.yml -f target=p'ro'd" },
+    { ...GH, command: 'gh workflow run regression.yml -f "target=pr"od' },
+    { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main -f "inputs[target]=$T"` },
+  ],
+};
+
+const GAP_ALLOW_CASES = [
+  { ...GH, command: "gh api graphql -f query='mutation { createRef(input: {repositoryId: \"R_x\", name: \"refs/heads/feat/x\", oid: \"abc\"}) { clientMutationId } }'", label: 'G1 createRef of refs/heads/feat/x (inline)' },
+  { ...GH, command: 'gh api graphql -F query=@createref-feat.graphql', label: 'G1 createRef of refs/heads/feat/x (@file)' },
+  { ...GH, command: 'gh api -X POST repos/o/r/branches/feat/x/rename -f new_name=feat/y', label: 'G2 rename feat/x to feat/y' },
+  { ...GH, command: `gh api -X POST repos/o/r/branches/feat/x/rename -f new_name=${VP}-notes`, label: `G2 rename to ${VP}-notes (only the exact name counts)` },
+  { ...GH, command: 'gh workflow run regression.yml -ftarget=staging', label: 'G4 -ftarget=staging' },
+  { ...GH, command: 'gh workflow run regression.yml --field target=dev', label: 'G5 --field target=dev' },
+  { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main --raw-field 'inputs[target]=staging'`, label: 'G5 --raw-field inputs[target]=staging' },
+  { ...GH, command: `echo '{"ref":"main","inputs":{"target":"staging"}}' | gh api -X POST ${DISPATCHES} --input -`, label: 'G5 --input - with piped staging JSON' },
+  { ...GH, command: `gh workflow run regression.yml --json <<< '{"target":"staging"}'`, label: 'G6 here-string with staging' },
+  { ...GH, command: 'gh workflow run .github/workflows/regression.yml -f target=staging', label: 'G7 by path, target=staging' },
+  { ...GH, command: "gh alias set prs 'pr list --author @me'", label: 'G9 a normal gh alias set' },
+  { ...GH, command: 'gh workflow run regression.yml -f "target=staging"', label: 'G10 quotes around the whole field' },
+  { ...GH, command: "gh workflow run regression.yml -f 'target=dev'", label: 'G10 single quotes around the whole field' },
+];
+
+describe('00c FR-9 hook gaps G1–G10 (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(GAP_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+});
+
+describe('00c FR-9 hook gaps: allow cases (exit 0; guard the fixes against over-blocking)', () => {
+  for (const c of GAP_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
+});
