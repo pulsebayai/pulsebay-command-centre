@@ -279,11 +279,11 @@ The screens were driven red-first by step 4 and 5's unit tests. The e2e specs ar
 - [x] **7a · orchestrator · push and wait (CP1).** Push, `gh run watch` the PR run to the end. Every job green, `all-green` green.
 - [x] **7b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done below, with run URL and job ids). AC-25, provisional: the step-6 run and CP1 each ≤ 10:00 (`gh run list --branch feat/04-approvals-queue --json databaseId,createdAt,updatedAt,conclusion`); if either is over, apply 6d first, and if still over: `Blocked - needs architect` (no silent tuning). The "Must not change" commands; `git diff main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except E1's two lines. The table goes in the PR body.
   - Tests first: none — evidence from runs already made.
-- [ ] **7c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar; the reviewer (read-only) runs Stage 5, including a security pass over FR-1 before any hosted push; the builder fixes Important code findings and the tester fixes test gaps (each with the verifier's local loop); **CP2**: a final full green PR run on the last commit. The final AC-25 median of the step-6 run, CP1 and CP2 (all three include step 6's tests) goes in the PR body. **Sankar merges.**
+- [x] **7c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar; the reviewer (read-only) runs Stage 5, including a security pass over FR-1 before any hosted push; the builder fixes Important code findings and the tester fixes test gaps (each with the verifier's local loop); **CP2**: a final full green PR run on the last commit. The final AC-25 median of the step-6 run, CP1 and CP2 (all three include step 6's tests) goes in the PR body. **Sankar merges.**
   - Tests first: none new.
 
 ### Step 8 · After merge, on `main` (not builder work; nothing here runs before the merge)
-- [ ] **8a · dev push (Sankar, or the orchestrator under the standing dev pre-approval; spec FR-4).** Immediately after the merge, before any other action, because from the merge on the nightly runs 04's e2e and parity against dev. If the merge lands after 00:00 IST, push anyway, expect one red nightly, and record it in 8b's evidence; never re-run it into green.
+- [x] **8a · dev push (Sankar, or the orchestrator under the standing dev pre-approval; spec FR-4).** Immediately after the merge, before any other action, because from the merge on the nightly runs 04's e2e and parity against dev. If the merge lands after 00:00 IST, push anyway, expect one red nightly, and record it in 8b's evidence; never re-run it into green.
   ```bash
   cd ~/projects/pulsebay-command-centre            # the project folder
   git switch main                                  # the main branch
@@ -296,7 +296,7 @@ The screens were driven red-first by step 4 and 5's unit tests. The e2e specs ar
   supabase migration list --remote                 # all nine on both sides
   ```
   If the push errors: stop, don't retry, `Blocked - needs architect`. FR-1 is one transaction, so dev is unchanged.
-- [ ] **8b · verifier · first nightly after 8a.** Parity row 1 `9 of 9 migrations` with rows 2 and 3 green; both speed rows under 3 s (AC-16; over 2.5 s → `Blocked - needs architect`); 04's e2e green on dev. Summary saved to `sdlc/features/04-approvals-queue/evidence/`.
+- [x] **8b · verifier · first nightly after 8a.** Parity row 1 `9 of 9 migrations` with rows 2 and 3 green; both speed rows under 3 s (AC-16; over 2.5 s → `Blocked - needs architect`); 04's e2e green on dev. Summary saved to `sdlc/features/04-approvals-queue/evidence/`.
 - [ ] **8c · orchestrator · docs PR on `main` (Sankar OKs the merge).** The spec's "Proposed architecture changes" 1–5 in `architecture.md`, **including the rewrite of the `lead_overview` known-debt rule** (no migration can change its column list; derived lead facts go in a separate view; a real `leads` column needs an architect decision first); the roadmap: 04 shipped, schema lock released, and **a note on the 07 row** that the `lead_overview` column freeze needs an architect decision before 07 adds any lead column; the final session log. This is the orchestrator's job, not a builder step.
 
 ## Decisions (technical, under Sankar's standing pre-approval)
@@ -911,3 +911,15 @@ Reviewed 2026-12-10. The architect approved once Must-fix 1–3 were in (now: D1
 
 #### orchestrator · CP2 pushed · 2026-12-11
 - Stage 5 Important (I1) and the fixed Nits (N3, N4, N5) closed. Pushed for CP2.
+
+#### orchestrator · CP2, merge and dev push (7c, 8a) · 2026-12-11
+- CP2: run 48712761914 at b054a9a, every job green: unit 290, hooks 424, db **569 passed** with the migrations-twice line, e2e **356 passed**, wall time **7:48**. AC-25: the step-6 run and CP1 are one run (8:08), as the conflict blocked the earlier push, so two runs carry step 6's tests: 8:08 and 7:48, both ≤ 10:00 (median of the planned three, 8:08). The CP2 results and the Stage 5 summary are in the PR #16 body; this entry wasn't pushed before the merge, to avoid another full run on a plan-only commit.
+- **Merge:** Sankar merged PR #16 himself in Terminal (`gh pr merge 16 --merge`; the production-gate hook blocks Claude) → `main` at 9bd7a69, 2026-12-11 ~15:40 IST.
+- **8a dev push:** the orchestrator ran the read-only checks: `supabase/.temp/project-ref` = jaqwsprupfztbsondmpc; `migration list --remote` showed 1–8 on both sides and 20261210000009 local only; `db push --remote --dry-run` listed only `20261210000009_approval_requests.sql`. The apply itself (`--yes` from an agent run) was blocked by Claude Code's auto-mode check, so **Sankar ran `supabase db push --remote` himself** (~15:50 IST). `migration list --remote` afterwards: all nine on both sides. Before 00:00 IST, so tonight's 02:00 nightly is the first 04 run against dev.
+- Next: verifier — 8b on the first nightly (2026-12-12 02:00 IST); then orchestrator — 8c docs PR from this branch (`docs/04-closeout`).
+
+#### orchestrator · 8b dev proof · 2026-12-11
+- Sankar (2026-12-11) asked not to wait for the 02:00 nightly, so the orchestrator dispatched `regression.yml` target dev on `main` 9bd7a69 (run 48763545314). **Attempt 1 failed on infrastructure, not 04:** the reference Supabase stack on the runner couldn't bind host port 54324 (inbucket, "address already in use"), so the three parity rows had no `reference.txt`; every other row passed, including 04's e2e on dev and both speed rows. The summary was committed before re-running (`evidence/dev-regression-48763545314-attempt1.md`), and the failed job was re-run (`--failed`). The port cause and fix are 00c's FR-4 N8.
+- **Attempt 2 passed** (job 149920474236; `evidence/dev-regression-48763545314-attempt2.md`): parity row 1 **9 of 9 migrations**, rows 2 and 3 **0 differences** (666 and 107 lines); speed leads list **1,554 ms**, Home **1,743 ms** (both under 2.5 s, AC-16 met); 04's e2e green on dev (62 e2e, 7 smoke); all hosted rows pass. 8b met. Deviation from plan: a manual dispatch stands in for "the first nightly" (same commit, same checks); tonight's nightly only has to stay green.
+- **8c:** this branch (`docs/04-closeout`) carries the spec's proposed architecture changes 1–7, the roadmap (04 shipped; schema lock to 05, architecture lock to 00c, both approved by Sankar 2026-12-11; the 07 note; Sentry out of 00c) and this log. 8c is ticked when Sankar merges it.
+- **04 done.**
