@@ -1,7 +1,333 @@
-# Plan: Proposals (05)
-Spec: ./spec.md (not written yet) · Intent: ./intent.md · Status: stub (Stage 1; the plan is written at Stage 3a)
+# Plan: Proposals, part 05a
+Spec: ./spec.md (Stage 2 gate approved by Sankar 2026-12-21; FR-1 sha256 `121bd29d4b7e44a9a1d6f2550d838d7824c7e49bff575776eb201191f5c5d4b0`) · UX: ./ux.md · Intent: ./intent.md (approved 2026-12-11) · Status: **draft for the architect's plan review and Sankar's plan gate** · Schema lock: 05 (exactly one migration, `20261211000010_proposals.sql`; released when 05a merges, because 05b has no migration) · Architecture lock: none (00c holds it)
 
-This file holds only the session log until Stage 3a.
+**How to read this plan.** This branch (`feat/05-proposals`) builds **05a** only, as Sankar approved on 2026-12-21: the whole FR-1 migration with every DB check (outcomes and discard included), the builder, ask for approval, the N7 withdraw text, mark sent, copy text, make changes, the lead's Proposals card, the approvals card line, zero-net, D-6 (a) and (b) (tester's P7–P9), the AC-18 e2e, the landlord refusal and smoke 3c. **05b** (outcome sheets, discard screens, printable page, Home "My requests" proposal rows, the accepted strip) is a later feature with no migration. Steps 1–7 run on this branch; steps 8–9 are checkpoints, the dev push and after-merge work, not builder steps. Every copy string, state ID, SQL text and test row comes from spec.md and ux.md; this plan says where each piece goes and in what order, not what it says.
+
+**Gate answers and FR-1 (planner check, 2026-12-21).**
+- Sankar took every recommendation: D-1 offered rent with a fixed deposit per unit, D-2 carry-over, D-3 third sentence, D-4 frozen, D-5 no changes after accepted, D-6 (a) and (b) in 05a, D-7 no outcome after expiry, A-1 one notice per proposal (the longest), A-2 04's notes kept.
+- **FR-1 needs no change for any of them.** I checked the FR-1 block in spec.md (its extract hashes to `121bd29d…f5c5d4b0`, as the spec states):
+  - D-1: `proposal_write_draft` already uses `v_price` (the offered price) for a months deposit and `t.deposit_paise * v_qty` for a fixed one.
+  - D-2 (carry), D-4 (frozen), D-5 (`proposal_accepted`), D-7 (`proposal_expired` for both outcomes), A-1 (`max(notice_months)`) and A-2 (04's functions not re-created, T8) are built as recommended.
+- **D-3's third sentence lives in the web code only (FR-4), not in FR-1.** The {SPACE LINE} is a constant in `web/src/staff/proposals/text.ts`, as ux.md §0 gives it: "Prices are valid until {valid until}. Space is subject to availability on a first-come, first-served basis and is reserved only once the security deposit is received. A confirmation, purchase order or token payment doesn't reserve space." FR-1 mentions space only in two SQL comments. No database text, note or refusal carries the line. `text.test.ts` pins all three sentences (Test strategy "Detail: unit tests", D-3 dependent).
+- **Nothing for the architect to change in FR-1.** Spec housekeeping only, for the architect or orchestrator before 1c: the spec header still says "Status: draft (Stage 2)" and "schema lock … not yet on `main`" (it is on `main` now, `39ead32`); FR-5's first bullet (merge `docs/04-closeout`) is done (PR #17); the Test strategy header says the gate answers are "not yet answered" (all went as recommended, so no check changes).
+
+## Files that change
+| Path | New/mod | Why | Owner | Step |
+|---|---|---|---|---|
+| `supabase/migrations/20261211000010_proposals.sql` | new | FR-1, byte for byte from the spec block | builder | 1 |
+| `web/src/staff/approvals/effect.ts` | mod | FR-3 zero-net "Overall: same as tariff" | builder | 2 |
+| `web/src/staff/proposals/data.ts` | new | FR-2 types, reads, five 05a mutations, `PROPOSAL_REFRESH` | builder | 2 |
+| `web/src/staff/proposals/text.ts` | new | FR-4 `proposalText()` and the {SPACE LINE} constant (D-3: three sentences) | builder | 2 |
+| `web/src/staff/proposals/status.tsx` | new | the 13 version status badges (word + icon), line-result words and icons (AC-U2) | builder | 2 |
+| `web/src/staff/proposals/ProposalsCard.tsx` | new | ux §3 lead-page card (S-LP-*) | builder | 3 |
+| `web/src/staff/leads/LeadDetail.tsx` | mod | mount `ProposalsCard`; StageSheet helper text; the Won and Lost sheets' line per waiting proposal request; `REFRESH` gains `"proposals"` | builder | 3 |
+| `web/src/staff/approvals/ApprovalsPage.tsx` | mod | ux §9.1 proposal line (one `useProposalRefs` read), §9.3 decision-sheet copy, §9.4 Voided row, §9.6 staff refusal (D-6 (b)) | builder | 3 |
+| `web/src/staff/approvals/WithdrawSheet.tsx` | mod | N7 text and placeholder for the three commercial types (ux §7.6) | builder | 3 |
+| `web/src/staff/pages/Home.tsx` | mod (`COMING` only) | D-6 (a): drop the "Proposals" card | builder | 3 |
+| `web/src/staff/proposals/ProposalEditor.tsx` | new | ux §4 builder (lines, deposit, notice, term, note, summary, "Save draft", S-LN-*, S-ED-*) | builder | 4 |
+| `web/src/staff/proposals/ProposalPage.tsx` | new (default export) | step 4: route shell, version picker, page states (S-P-LOADING, -ERROR, -NOT-FOUND, -NOPERM-LANDLORD), a draft renders the editor; step 5: read-only view, status panel, send panel, copy | builder | 4, 5 |
+| `web/src/staff/proposals/NewProposalPage.tsx` | new (default export) | `/leads/:id/proposals/new` (the editor for an unsaved proposal) | builder | 4 |
+| `web/src/main.tsx` | mod | lazy routes `leads/:id/proposals/new`, `proposals/:id`, `proposals/:id/versions/:n` (no print route in 05a; see Q-S1) | builder | 4 |
+| `web/src/staff/proposals/sheets.tsx` | new | ux §5 Ask, §7.1 Mark as sent, §7.5 Make changes, §6.3 S-CT-FALLBACK "Copy the text"; the editor's "Save and ask for approval"; Withdraw wired to 04's sheet | builder | 6 |
+| `tests/proposals.sql`, `tests/proposals-race.sh` | new | AC-1 to AC-14, AC-16 (hints), AC-17, AC-19, AC-20, NFR-02 plan check; the lock-order race (T5) | tester | 1 |
+| `tests/rls.sql` | mod (P1 only) | policy set 40 → 46, equally strict | tester | 1 |
+| `tests/run.sh` | mod (P5 only) | `proposals.sql` after `approvals.sql`; the race script after `approvals-race.sh`, before the manifest | tester | 1 |
+| `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/{pass,short}.txt` | mod (P2–P4) | floor to the real count of the first green run; re-captured fixtures | tester | 1 |
+| `CLAUDE.md`, `.claude/agents/sdlc-verifier.md` | mod (floor text "≥ 569" → the new floor) | docs follow P2 (see Decision P-D8 for when) | orchestrator | 1 |
+| `web/src/fixtures/proposals.ts` | new | made-up row builders for the fake PostgREST | tester | 2–6 |
+| `web/src/staff/approvals/effect.test.ts` | mod (new cases only) | AC-15, plus the ₹1-net characterization | tester | 2 |
+| `web/src/staff/proposals/{data.test.ts,text.test.ts,status.test.tsx}` | new | FR-2 shapes, FR-4 template, AC-U2, AC-U10, AC-U12 (text) | tester | 2 |
+| `web/src/staff/proposals/ProposalsCard.test.tsx`, `web/src/staff/leads/LeadDetail.test.tsx` | new | S-LP-*, the Won/Lost line, StageSheet characterization then helper text | tester | 3 |
+| `web/src/staff/approvals/WithdrawSheet.test.tsx` | new | extension-copy characterization, then N7 | tester | 3 |
+| `web/src/staff/approvals/ApprovalsPage.test.tsx` | mod (new `describe("proposal requests (05)")` + P9) | §9.1–§9.4; D-6 (b) | tester | 3 |
+| `web/src/staff/pages/Home.test.tsx` | mod (P7 only) | D-6 (a) | tester | 3 |
+| `web/e2e/specs/leads-flag.spec.ts` | mod (P8 only, lines 38 and 159) | D-6 (a): "five" → "four" cards | tester | 3 |
+| `web/src/staff/proposals/ProposalEditor.test.tsx` | new | ux §4, AC-U1/U3/U4/U5/U8/U11/U12 (hint) on the editor | tester | 4 |
+| `web/src/staff/proposals/ProposalPage.test.tsx` | new | ux §6, S-SEND-BLOCKED, S-CT-*, AC-U9, AC-U13 | tester | 4, 5 |
+| `web/src/staff/proposals/sheets.test.tsx` | new | ux §5, §7.1, §7.5 states, coded errors | tester | 6 |
+| `web/e2e/specs/{proposals,proposals-access}.spec.ts`, `web/e2e/helpers/proposals.ts` | new | AC-18 journey ×2, AC-12 and AC-U9 in a browser, AC-U4, AC-U6 | tester | 7 |
+| `web/e2e/smoke/smoke.spec.ts` | mod (P6: test "3c" appended) | read-only check of `/proposals/{zero uuid}` | tester | 7 |
+| `sdlc/features/05-proposals/plan.md` | mod | ticks, deviations, session log | orchestrator and each role's handoff | all |
+
+**Not in 05a** (05b, later): `PrintPage.tsx` and its route (unless Sankar answers Q-S1 with (c)), the Accepted, Declined and Discard sheets, the S-P-ACCEPTED, S-P-DECLINED and S-P-DISCARDED panels, S-L-ACCEPTED, Home "My requests" proposal rows (§9.5), the `record_proposal_outcome` and `discard_proposal_version` hooks, `PrintPage.test.tsx`, `outcomes.test.tsx`, `proposals-outcomes.spec.ts`, and `Home.test.tsx`'s new `describe`.
+
+**Must not change all feature long** (verifier, every green check):
+```bash
+cd ~/projects/pulsebay-command-centre                       # the project folder (the verifier runs this in its worktree)
+git diff --name-only origin/main...HEAD -- tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/approvals.sql \
+  tests/approvals-race.sh tests/shim.sql tests/parity tests/hooks tests/tools/playwright-projects.test.mjs \
+  web/e2e/specs/team.spec.ts web/e2e/specs/prices.spec.ts web/e2e/specs/leads.spec.ts web/e2e/specs/landlord.spec.ts \
+  web/e2e/specs/session.spec.ts web/e2e/specs/sign-in.spec.ts web/e2e/specs/sheets.spec.ts web/e2e/specs/approvals.spec.ts \
+  web/e2e/specs/approvals-access.spec.ts web/e2e/playwright.config.ts web/e2e/fixtures web/e2e/hosted web/e2e/guards \
+  web/e2e/helpers/parity.ts web/e2e/helpers/approvals.ts web/src/staff/leads/data.test.ts web/src/staff/leads/LeadFlag.test.tsx \
+  web/src/staff/leads/Extensions.test.tsx web/src/staff/approvals/status.test.tsx web/src/staff/approvals/data.test.ts \
+  web/src/staff/approvals/CommercialEffect.test.tsx web/src/shared web/package.json web/package-lock.json \
+  .github supabase/config.toml supabase/seed.sql supabase/functions .claude/hooks
+# prints nothing
+git diff --name-only origin/main...HEAD -- supabase/migrations
+# prints only supabase/migrations/20261211000010_proposals.sql (from step 1c)
+git diff origin/main...HEAD -- web/src/staff/approvals/effect.test.ts web/src/staff/approvals/ApprovalsPage.test.tsx \
+  web/src/staff/pages/Home.test.tsx web/e2e/specs/leads-flag.spec.ts web/e2e/smoke/smoke.spec.ts | grep -E '^-[^-]'
+# prints only the P7, P8 and P9 lines (the old COMING list, comingCards list, "five" title, the old S-Q-NOPERM-STAFF sentence)
+git diff --name-only origin/main...HEAD -- web/src | grep -vE '\.test\.tsx?$|/fixtures/'
+# prints only the builder files in the table above, each from its own step onwards
+```
+No new npm dependency (no axe-core) and no new Playwright project (phone runs use `test.use({ viewport, hasTouch })` inside a `describe`).
+
+## Migrations
+Exactly one, under 05's schema lock:
+- **`supabase/migrations/20261211000010_proposals.sql`**: the spec's FR-1 block, byte for byte, whatever the build date. One transaction, safe to run twice. It adds `proposals`, `proposal_versions`, `proposal_lines` (guard, no-truncate and audit triggers; RLS `require_aal2` and `staff_read`: 6 policies), `proposal_ref_seq`, the views `proposal_version_overview` and `proposal_price_list` (dropped and re-made, T9), the trigger `approval_requests_proposal_approved` and the partial index `approval_requests_proposal_target_idx` on 04's table, the seven browser actions plus `price_basis_word(text)`, and 14 internal functions. No `service_role` grant (T7). No 04 function is re-created (T8).
+- Copy it with a tool, never by retyping. The verifier's byte check:
+  ```bash
+  diff <(awk '/^### FR-1 /{f=1} f&&/^```sql$/{g=1;next} g&&/^```$/{exit} g' sdlc/features/05-proposals/spec.md) \
+       supabase/migrations/20261211000010_proposals.sql        # prints nothing
+  sha256sum supabase/migrations/20261211000010_proposals.sql     # 121bd29d4b7e44a9a1d6f2550d838d7824c7e49bff575776eb201191f5c5d4b0
+  ```
+- Until the dev push (step 8d), the file may change only through an architect amendment of the spec block, re-proved, then copied again (as 04's Stage 5). From the dev push on it is never edited; a fix is a new migration with Sankar's OK (Risks R1).
+- **Dev push (step 8d):** `supabase db push --remote` on dev after the Stage 5 review and CP2, announced first (CLAUDE.md standing permission; schema lock held). Staging and prod get it with their first push (00c, then the R1a release).
+
+## Steps
+**How every step runs** (Sankar's pace rules, 2026-12-09):
+- **One group per step:** one tester pass, one builder pass, one verifier pass. The tester commits `test:` with the red evidence in the commit body (each new test, its failure line, the count). The builder commits `build:`. The orchestrator ticks boxes and commits the log as `chore(sdlc):`.
+- **Red check.** Step 1 (migration, RLS, grants, `security definer` functions, money in paise) keeps a **separate verifier red check** before the builder starts. Step 2 keeps a **light separate red check** because `effect.ts` and `text.ts` print money (one `vitest run` of the two files). Steps 3–6 are screens: the tester's exact red messages are enough, and the verifier confirms them at the green check. Step 7's e2e is written after the screens; its red is a run on an earlier head (Decision P-D5).
+- **Characterization before change.** Where a step changes untested code (`effect.ts`'s ₹1 net, `WithdrawSheet`'s extension copy, LeadDetail's StageSheet options, the `leads` and `lead_overview` column lists), the tester first commits characterization tests green on today's code, and the verifier proves non-vacuity by mutating the code in a scratch worktree.
+- **Local loop (every verifier pass):**
+  ```bash
+  cd ~/projects/pulsebay-command-centre/web                                       # the verifier runs this in its own worktree
+  npm run lint && npm run typecheck && npm test && npm run test:hooks && npm run build && npm run test:smoke
+  docker run -d --rm --name pb-05db -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 postgres:16   # throwaway Postgres 16
+  PGHOST=127.0.0.1 PGPORT=5433 npm run test:db     # ends with "ok  every migration ran a second time without error"
+  docker stop pb-05db
+  ```
+  **Local e2e** (steps 3–7): if 00c's `npm run test:e2e:local` is on `main` and merged into this branch, use it. Otherwise 04's scratch-worktree method (04 plan, "How every step runs"): `git worktree add --detach <scratch>/e2e-wt HEAD`; in it `supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta`, `supabase db reset --local`, build with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` from `supabase status -o json`, `npm run test:e2e` with `E2E_TARGET=local` and `E2E_SUPABASE_URL`/`E2E_ANON_KEY`/`E2E_SERVICE_ROLE_KEY`; then `supabase stop` and remove the worktree. Never touch `supabase/.temp` in the main checkout.
+- **GitHub runs (checkpoints only).** A full green PR run is needed only at **CP1** (before the reviewer), **CP2** (before the dev push and dispatch, and before merge). One unwaited push after step 1 (**CP0**) confirms the CI `db` count equals the local floor (P-D6); it is read at step 2's verifier pass. No other pushes; never push while a run is still going (`ci.yml` cancels it).
+- **Retries.** At most 3 builder fix attempts per step after a verifier FAIL; the same failure twice stops early. Then `Blocked - needs <planner|architect|designer|tester>: <question + options>`.
+- **Build days** count from the day step 1 starts. Estimate: about 11 build days to CP1, about 13–14 to merge (≈ 2 weeks with review), matching the spec's 05a size.
+
+### Step 1 · Migration and DB checks (FR-1; AC-1 to AC-14, AC-16 DB, AC-17, AC-19, AC-20, NFR-02 plan) · build days 1–3
+Migration, RLS, grants, definer functions and money: the separate red check stays.
+
+- [ ] **1a · tester · `test:`.** Write `tests/proposals.sql` and `tests/proposals-race.sh` (executable) as the Test strategy's "Detail: DB checks" and "Detail: `tests/proposals-race.sh`" describe: personas and the made-up catalogue (`PPX1`–`PPX3`, Seat, Cabin, Desk, Suite, Day Pass), `_pp_` helpers, settings read into `set_config` (never "day 2"), §1–§16 with the committed/rollback split as written, the two fixture-only states (status `voided`, "Version {m} was sent instead") built through 04's own functions inside `begin … rollback`, §15's T6 existence and AC-19 checks. Include the AC-14 characterization (the `leads` and `lead_overview` column lists captured from `main`; green before FR-1 by design). Apply **P1** to `tests/rls.sql` and **P5** to `tests/run.sh`. `MIN_CHECKS` is not touched yet.
+  - Tests first: `tests/proposals.sql`, `tests/proposals-race.sh`, `tests/rls.sql` (P1), `tests/run.sh` (P5) — must fail because FR-1 doesn't exist: <tester: exact red lines, e.g. `run.sh` stops at rls.sql §1 naming the 6 missing proposal policies; `psql -v ON_ERROR_STOP=0 -f tests/proposals.sql` lists each check failing on a missing 05 object, with the AC-14 column characterization printing `ok`; the race script fails "proposals-race setup: fixture … not found"> — seen failing by the local Postgres 16 run.
+- [ ] **1b · verifier · red check.** On a fresh Postgres 16 container: confirm the red reasons above; every check in `foundation.sql`, `settings.sql`, `leads.sql`, `grants.sql`, `approvals.sql`, `approvals-race.sh` and `rls.sql` up to P1 prints `ok`; the AC-14 column characterization prints `ok` (non-vacuity: add a column to `leads` in the scratch DB and see it fail). Any other failure reason (syntax, helper name, persona clash, a catalogue collision with seed data) goes back to the tester. The race script's trap leaves no `psql` process.
+  - Tests first: as 1a.
+- [ ] **1c · builder · `build:`.** Create `supabase/migrations/20261211000010_proposals.sql` from the FR-1 block (copy, don't retype). Nothing else.
+  - Out of scope: any other migration or earlier migration, `seed.sql`, `config.toml`, any grant not in FR-1. If a check fails because of FR-1's text: `Blocked - needs architect` (allowed to amend until the dev push; never the builder alone).
+  - Tests first: 1a's files turn green — seen by local `test:db`.
+- [ ] **1d · verifier · green check.** Byte check and sha256 (Migrations section). Local `test:db`: every check `ok`, including `rls.sql` §2 (the policy form now covers the six new policies), `leads.sql`, `grants.sql`, `approvals.sql` and `approvals-race.sh` **unedited**, the race script's six lines, the parity manifest line, and "every migration ran a second time without error" with proposal rows present. Record the exact passed count `<N>`. Full local loop and the "Must not change" commands.
+  - Tests first: none new — green check of 1a.
+- [ ] **1e · tester · `test:` (floor, P2–P4).** `MIN_CHECKS` in `tests/db-junit.mjs` and `tests/tools/db-junit.test.mjs` → `<N>`; the "568" literals → `<N>` − 1; re-capture `tests/tools/fixtures/run-sh/pass.txt` from a real green local run, `short.txt` = `pass.txt` minus exactly one `ok` line (00b and 04's procedure); the classnames list gains `tests/proposals.sql` and `tests/proposals-race.sh` if the capture forces it. The orchestrator changes the "≥ 569" text per P-D8. Then the orchestrator pushes (**CP0**, not waited on).
+  - Tests first: `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/{pass,short}.txt` — green after the change (they follow a real capture); `npm run test:hooks` and `test:db` both pass at `<N>`.
+
+### Step 2 · Pure functions and the data layer (FR-2, FR-3, FR-4; AC-15, AC-U2, AC-U10, AC-U12 text) · build days 4–5
+- [ ] **2a · tester · `test:` (two commits).**
+  1. **Characterization (green today):** `effect.test.ts` gains the ₹1-net case (exact string captured from today's code). Existing cases stay byte for byte.
+  2. **New behaviour (red):** `effect.test.ts` zero-net cases (S-CE-PRICE-NET-ZERO, equal and unequal quantities); `web/src/staff/proposals/text.test.ts` (one full literal fixture, then one case per rule; money from the view, one paisa off a naive sum; {SPACE LINE} with **all three sentences** (D-3); AC-U10 cases 1–3; AC-U12's text part); `data.test.ts` (exact request shapes for `useLeadProposals`, `useProposal`, `useProposalLines`, `usePriceList`, `useProposalRefs` (none for an empty list), `useProposalLocations`, and the five mutations' rpc names and args; `p_seen_at` byte-identical; `price_paise: null` at tariff; every line's `tariff_id`; invalidation of `PROPOSAL_REFRESH`); `status.test.tsx` (AC-U2: 13 words and icons incl. "Request closed" and "Approval cancelled"; "Approved" with "Ready to send"; line results). Row builders in `web/src/fixtures/proposals.ts`.
+  - Tests first: `effect.test.ts` (₹1 characterization green; zero-net red: <tester: exact received string, e.g. `expected 'Overall: ₹0 less a month than tariff (0%)' to equal 'Overall: same as tariff'`>), `text.test.ts`, `data.test.ts`, `status.test.tsx` (red: <tester: `Failed to resolve import "./text"` / `"./data"` / `"./status"`>) — seen by `npm test`.
+- [ ] **2b · verifier · light red check.** `cd web && npx vitest run src/staff/approvals/effect.test.ts src/staff/proposals/text.test.ts`: the reasons match 2a's; the ₹1 case is green (non-vacuity: change the Overall wording in a scratch worktree and see it fail). Read CP0's PR `db` job: its passed count equals `MIN_CHECKS`; if not, the tester re-captures from the CI log (equally strict) before 2c.
+  - Tests first: as 2a.
+- [ ] **2c · builder · `build:`.** Exactly these interfaces (names fixed here so the red tests can import them):
+  - **`effect.ts` (FR-3):** one change: two or more lines with `Σ (tariff_paise − requested_paise) × quantity = 0` give `overall: "Overall: same as tariff"`. Nothing else changes.
+  - **`proposals/data.ts` (FR-2):**
+    ```ts
+    export type ProposalStatus = "draft" | "waiting" | "approved" | "rejected" | "withdrawn" | "closed" | "voided"
+      | "sent" | "expired" | "accepted" | "declined" | "replaced" | "discarded";
+    export type SendBlocker = "lead_closed" | "discarded" | "sent" | "not_current" | "waiting" | "line_not_offered"
+      | "tariff_changed" | "below_min_quantity" | "below_min_term" | "approval_needed";
+    export type ProposalVersionRow = { /* every proposal_version_overview column; approval_terms: ApprovalTerms */ };
+    export type ProposalLineRow = { /* every proposal_lines column */ };
+    export type PriceListRow = { /* every proposal_price_list column */ };
+    export type ProposalLocation = { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null };
+    export const PROPOSAL_REFRESH = ["proposals", "approvals", "leads", "lead_activities"];
+    export const useLeadProposals = (leadId?: string) => …   // ["proposals", "lead", leadId]; order created_at (proposal), version_no
+    export const useProposal = (proposalId?: string) => …    // ["proposals", "versions", proposalId]
+    export const useProposalLines = (versionId?: string) => … // ["proposals", "lines", versionId]; order position
+    export const usePriceList = (enabled: boolean) => …      // ["proposals", "price-list"]; order location_sort, service_sort
+    export const useProposalRefs = (ids: string[]) => …      // ["proposals", "refs", …ids]; proposals?id=in.(…)&select=id,ref; disabled when empty
+    export const useProposalLocations = (ids: string[]) => … // ["proposals", "locations", …ids]; locations: id,name,address,amenities,maps_url,photos_url only
+    export function useCreateProposal(opts) …            // rpc create_proposal { p_lead, p } → proposal id
+    export function useSaveProposalDraft(opts) …         // save_proposal_draft { p_version, p, p_seen_at }
+    export function useStartProposalVersion(opts) …      // start_proposal_version { p_proposal } → version id
+    export function useRequestProposalApproval(opts) …   // request_proposal_approval { p_version, p_reason }
+    export function useMarkProposalSent(opts) …          // mark_proposal_sent { p_version, p_valid_until, p_note }
+    ```
+    Each mutation through `useAction`, refreshing `PROPOSAL_REFRESH`. Settings come from the existing `useSettings()`; `{deciders}` from 04's `deciders()`. The outcome and discard hooks come with 05b (P-D2). Never `manager_name` or `manager_phone` in the locations read.
+  - **`proposals/text.ts` (FR-4):** `export const spaceLine = (validUntilText: string) => string` (the three sentences, D-3) and `export function proposalText(i: { version: ProposalVersionRow; lines: ProposalLineRow[]; contactName: string | null; company: string | null; locations: ProposalLocation[]; preparerName: string; validUntil: string; datePrepared: string }): string`, following ux §10.1 exactly. Pure: no fetch, no `Date.now()`.
+  - **`proposals/status.tsx`:** `export function VersionBadge({ status }: { status: ProposalStatus })` (ux §0.1 word, tone, icon inside `Badge`; "Ready to send" sub-text for `approved`) and `export function LineResult({ tariff, price, per }: …)` (at tariff / below / above, words plus icon). If a lucide name isn't exported by the installed lucide-react, use its current name for the same glyph.
+  - Out of scope: any screen, route, 04's `data.ts`, `CommercialEffect.tsx`, `must()`, `useAction`.
+  - Tests first: 2a's red files turn green; the ₹1 characterization stays green — seen by `npm test`.
+- [ ] **2d · verifier · green check.** Local loop (with `test:db` at `<N>`). Scope checks.
+  - Tests first: none new.
+
+### Step 3 · Existing screens: lead page, approvals queue, Home (ux §3, §7.6, §9.1–§9.4, §9.6, §9.7; P7–P9) · build days 5–6
+- [ ] **3a · tester · `test:` (two commits).**
+  1. **Characterization (green today):** `web/src/staff/approvals/WithdrawSheet.test.tsx` (the extension copy: title, text, label, placeholder, footer), unless `LeadFlag.test.tsx` already asserts all of it (then nothing new; say so in the commit body). `web/src/staff/leads/LeadDetail.test.tsx`: the StageSheet's offered stages exactly (no "Proposal sent").
+  2. **New behaviour (red):** `ProposalsCard.test.tsx` (renders `LeadDetail` on the fake: S-LP-LOADING, -ERROR with "Try again", -EMPTY-OPEN with `{deciders}`, -EMPTY-CLOSED, -LIST's 13 line-3 variants and the "Client has version {m}" line, -CLOSED-LEAD; the Won and Lost sheets' proposal line per waiting proposal request beside 04's extension line; the Extensions card and banner list no proposal request); `LeadDetail.test.tsx` gains the new StageSheet helper sentence; `WithdrawSheet.test.tsx` N7 text and placeholder for the three commercial types; `ApprovalsPage.test.tsx` new `describe("proposal requests (05)")` (one `proposals?id=in.(…)` read per page, the line and link under the heading, in the decision summary and in Decided rows; C4 order; §9.3 copy; §9.4 Voided row); **P9**, **P7** and **P8** as listed in the Test strategy.
+  - Tests first: <tester: exact red lines per file, e.g. `Unable to find text "Proposals"` on the lead page; the N7 text absent; no request to `proposals`; P7 `expected [5 items] to equal [4 items]`; P9's sentence missing; P8 red on local e2e> — seen by `npm test` and local e2e (`leads-flag.spec.ts`).
+- [ ] **3b · builder · `build:`.**
+  - **`ProposalsCard.tsx`:** `export function ProposalsCard({ lead }: { lead: Lead })`; reads `useLeadProposals(lead.id)`, picks each proposal's `is_current` row and its `latest_sent_version_no` row (selection, no status maths); ux §3 copy and states. "New proposal" links to `/leads/{id}/proposals/new` (the route lands in step 4; until then the link falls through to Home, which no test in this step follows).
+  - **`LeadDetail.tsx`:** mount `<ProposalsCard lead={l} />` in the main column between the action buttons and History; StageSheet helper per ux §3; `WonSheet` and `LostSheet` add one line per waiting proposal request (`approval_overview` with `lead_id`, `target_type = proposal_version`, `status = waiting`; refs from `useProposalRefs`); `REFRESH` gains `"proposals"`. With the proposal relations missing (as in `LeadFlag.test.tsx`'s fake), the card shows S-LP-ERROR and nothing else on the page changes.
+  - **`ApprovalsPage.tsx`:** one `useProposalRefs` for the page's `proposal_version` targets; the "Proposal {ref}, version {n}" line linked to `/proposals/{id}/versions/{n}`; §9.3 placeholders, hint and toasts; §9.4 Voided row; §9.6 staff refusal sentence. The card still renders C4 when the refs read fails (the existing card test's fake has no `proposals` table).
+  - **`WithdrawSheet.tsx`:** pick the N7 text and placeholder by `request.type`; extension copy unchanged.
+  - **`Home.tsx`:** `COMING` drops "Proposals". Nothing else in Home (Home's "Your leads" error debt stays with 06, P-D10).
+  - Out of scope: any proposal page, the editor, Home "My requests" rows (05b), `approval_overview`, `CommercialEffect.tsx`.
+  - Tests first: 3a's red tests turn green; characterization, `LeadFlag.test.tsx`, `Extensions.test.tsx` and the existing `ApprovalsPage.test.tsx` cases (except P9) stay green unedited — seen by `npm test` and local e2e.
+- [ ] **3c · verifier · green check.** Local loop; local e2e (`leads-flag.spec.ts` with P8, `leads.spec.ts`, `landlord.spec.ts`, `approvals.spec.ts`, `approvals-access.spec.ts` unedited and green). Non-vacuity of the WithdrawSheet and StageSheet characterization in a scratch worktree. Scope checks.
+  - Tests first: none new.
+
+### Step 4 · The builder page and routes (ux §4, §6.4 page states; AC-U1, U3, U4, U5, U8, U11, U12 hint) · build days 6–8
+The largest single builder session. If 4b can't finish in one session, the orchestrator splits it at "lines" vs "deposit, notice, term, summary" and logs a deviation; the tests don't change.
+- [ ] **4a · tester · `test:`.** `ProposalEditor.test.tsx`: every builder row of the State map (lines §4.2, summary and page §4.3–§4.7) **except** "Save and ask for approval" and the ask sheet (step 6) and "Discard" (05b); AC-U1's editor labels and "Line {i}" groups; AC-U3 (add/remove line focus, first invalid field, `h1` on route change); AC-U4 (Enter); AC-U5 (live approval line, `role="alert"` for coded save refusals, ordinary `ErrorNote` otherwise, `aria-invalid`/`aria-describedby`); AC-U8; AC-U11 money input; the availability-note hint (AC-U12) and "{n} of 500"; S-ED-DRAFT-CHANGED sends `p_seen_at` back byte-identical; S-ED-CARRY-LOST and S-ED-APPROVAL-CARRIED. `ProposalPage.test.tsx` (first part): S-P-LOADING, S-P-ERROR, S-P-NOT-FOUND (both forms), S-P-NOPERM-LANDLORD (checked before any read: the fake records no `proposal*` request), and a draft version rendering the editor.
+  - Tests first: <tester: `Failed to resolve import "./ProposalEditor"` / `"./ProposalPage"` / `"./NewProposalPage"`> — seen by `npm test`.
+- [ ] **4b · builder · `build:`.**
+  - **`ProposalEditor.tsx`:** `export function ProposalEditor({ lead, version, lines }: { lead: Lead; version?: ProposalVersionRow; lines?: ProposalLineRow[] })` (no `version` = new proposal). Lines from `usePriceList`; default lines from the lead's locations × long-term services; the live preview of totals and deviations is a preview only (FR-2 exceptions), confirmed by the server on save. "Save draft" calls `useCreateProposal` (first save; navigate to `/proposals/{id}`, toast "Draft saved as {ref}") or `useSaveProposalDraft` with the loaded `updated_at`. Coded refusals by `hint` (S-ED-NOT-DRAFT, -DRAFT-CHANGED, -TARIFF-CHANGED, -DISCARDED, -NOT-CURRENT, -LEAD-CLOSED; `below_min_*`, `line_not_offered` on the line). S-ED-LEAVE for in-app navigation with unsaved changes. "Cancel" on a new proposal returns to the lead.
+  - **`NewProposalPage.tsx`:** reads the lead (`useLead`), landlord refusal first (S-ED-NOPERM-LANDLORD), S-ED-NO-LOCATIONS, then `ProposalEditor`.
+  - **`ProposalPage.tsx` (shell):** route params `:id` and optional `:n`; role check first; `useProposal(id)`; the version picker (named `role="group"`); the page states above; a draft version renders `ProposalEditor`, every other status a placeholder heading only until step 5.
+  - **`main.tsx`:** `lazy` imports for `NewProposalPage` and `ProposalPage`; routes `leads/:id/proposals/new`, `proposals/:id`, `proposals/:id/versions/:n` inside the `Layout` route.
+  - Out of scope: status and send panels, sheets, print, outcome and discard UI.
+  - Tests first: 4a's red tests turn green — seen by `npm test`.
+- [ ] **4c · verifier · green check.** Local loop and local e2e (all existing specs green). Scope checks.
+  - Tests first: none new.
+
+### Step 5 · The proposal page: read-only view, status panel, send panel, copy text (ux §6.1–§6.3; AC-U7, AC-U9, AC-U12 S-P-SENT, AC-U13) · build days 8–9
+- [ ] **5a · tester · `test:`.** `ProposalPage.test.tsx` (second part): the read-only view; every 05a status panel of the State map (S-P-DRAFT-AT-TARIFF, -DRAFT-NEEDS-APPROVAL, -DRAFT-CARRIED, -WAITING, -APPROVED, -REJECTED, -WITHDRAWN, -NO-LONGER-NEEDED both forms, -VOIDED, -SENT, -EXPIRED, -REPLACED's sentences); the closed-lead line hiding actions; where "Make changes" and "Ask again" show (the buttons open sheets built in step 6, so here only presence and absence are asserted); the send panel's show/hide rule (`send_blocker` null and no unsaved changes), S-SEND-BLOCKED 4 × 2, the valid-until default, min, max and field error; S-CT-COPIED (clipboard gets exactly `proposalText()` for the page's date, no rpc call); S-CT-FALLBACK (AC-U13); the reduced panel for sent and expired; AC-U7 (`h1`, `h2`, `<time>`); for accepted, declined and discarded versions only what P-D4 says.
+  - Tests first: <tester: exact red lines, e.g. `Unable to find role "heading" name "Send this version"`> — seen by `npm test`.
+- [ ] **5b · builder · `build:`.** In `ProposalPage.tsx`: the read-only view (ux §6.1); `StatusPanel` and `SendPanel` (local components or a sibling file; the tests import only `ProposalPage`); copy through `navigator.clipboard.writeText(proposalText(…))` with the S-CT-FALLBACK sheet on a missing or rejected clipboard (the sheet lives in `sheets.tsx` as `CopyFallbackSheet`, built here because the send panel needs it). The Print button, the Accepted, Declined and Discard actions are not rendered (P-D4; Q-S1). "Make changes", "Ask again", "Mark as sent" and "Withdraw request" render as buttons whose sheets arrive in step 6 (until then they do nothing; no test presses them in this step).
+  - Out of scope: sheets other than `CopyFallbackSheet`; outcome panels; print.
+  - Tests first: 5a's red tests turn green — seen by `npm test`.
+- [ ] **5c · verifier · green check.** Local loop and local e2e. Scope checks.
+  - Tests first: none new.
+
+### Step 6 · Sheets: ask, mark sent, make changes, withdraw (ux §5, §7.1, §7.5, §7.6; AC-U3, AC-U5, AC-U8 there; AC-16 on screen) · build day 10
+- [ ] **6a · tester · `test:`.** `sheets.test.tsx`: S-ASKP-* (summary with C4 and `{deciders}`, the super-admin line, every coded S-ASKP-ERROR with stubbed messages different from the screen copy, the uncoded case, Cancel after "Save and ask" keeps the draft); S-MS-* (the "What happens next" list from the settings, every coded S-MS-ERROR incl. `date_out_of_range` resetting the date and the four readiness codes then showing S-SEND-BLOCKED); S-MC-* (four texts by state, the carry sentences, S-MC-EXISTS, coded S-MC-ERROR incl. `line_not_offered`'s added sentence); S-WD-SUCCESS from the proposal page (04's sheet). `ProposalEditor.test.tsx` gains "Save and ask for approval" (shown only in S-ED-NEEDS-APPROVAL; saves, then opens the ask sheet). Focus after mark sent and withdraw on the status panel heading (AC-U3).
+  - Tests first: <tester: `Failed to resolve import "./sheets"` for the new exports, or the button press opens no dialog> — seen by `npm test`.
+- [ ] **6b · builder · `build:`.** `sheets.tsx`: `export function AskProposalSheet`, `MarkSentSheet`, `MakeChangesSheet` (plus the existing `CopyFallbackSheet`), each on the shared `Sheet` with `busy`, coded errors by `hint` in `role="alert"` with footer "Close" and a refetch, uncoded errors as an ordinary `ErrorNote`. Wire them to the step-5 buttons and the editor's "Save and ask for approval". Withdraw opens 04's `WithdrawSheet` with `onDone` focusing the status panel heading.
+  - Out of scope: Accepted, Declined, Discard sheets (05b).
+  - Tests first: 6a's red tests turn green — seen by `npm test`.
+- [ ] **6c · verifier · green check.** Local loop and local e2e. Scope checks.
+  - Tests first: none new.
+
+### Step 7 · e2e and smoke (AC-18, AC-12 and AC-U9 in a browser, AC-U4, AC-U6; P6) · build day 11
+- [ ] **7a · tester · `test:`.** `web/e2e/helpers/proposals.ts`, `web/e2e/specs/proposals.spec.ts` (the AC-18 journey `test.describe.serial`, run twice: staff 1280 × 800 with the super admin at 390 × 844, then the reverse, each on its own run lead; step 8 expects the carried draft, D-2) and `proposals-access.spec.ts`, exactly as "Detail: e2e" describes, incl. the spec-local proposal scope watermark (T7 decision 1) and every `afterAll` closing its lead as lost. **P6:** append smoke test "3c". TOTP: one `nextTotp()` per approval, budgeted as 04's F1.
+  - Tests first: the three e2e files and smoke 3c — red on a scratch worktree of the **step-3 head** (data layer and card present, no proposal routes): <tester: e.g. "New proposal" leads to Home, not the builder `h1`; `/proposals/{id}` falls through to Home>; the access spec's security cases (landlord REST `[]`, `rpc/create_proposal` refused) are expected **green** there (red proved in step 1, `proposals.sql` §12); smoke 3c passes there too (a no-error check, green by design) — seen by local e2e on that worktree, then green on `HEAD`.
+- [ ] **7b · builder · `build:` (only if 7c finds a defect).** Fix app code within steps 2–6's files only. No planned work.
+  - Tests first: 7a's files — seen green by local e2e.
+- [ ] **7c · verifier · red and green.** Red: 7a's specs on the step-3 worktree with the stated reasons. Green: the whole local e2e suite on `HEAD` (desktop and phone `describe`s), `npm run test:smoke`, and the full local loop with `test:db`. Record the local e2e duration and the number and seconds of TOTP waits. Any flake is reported, never retried into green.
+  - Tests first: none new.
+
+### Step 8 · Checkpoints, review, dev push, merge (orchestrator, reviewer, Sankar; not builder work)
+- [ ] **8a · CP1 (orchestrator).** Push; watch the PR run to the end; every job and `all-green` green. If the e2e job pushes the run past 10 minutes, apply 04's 6d fallbacks (F1 TOTP ordering, then F2 sharding with its repo-config test change, tester first) before the reviewer; still over → `Blocked - needs architect`.
+- [ ] **8b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done) with run URL and job ids; the "Must not change" commands; `git diff origin/main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except P1–P9's lines. Summaries of any run cited as evidence copied to `sdlc/features/05-proposals/evidence/` before any re-run.
+- [ ] **8c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar. The reviewer (read-only) runs Stage 5, **including a security pass over FR-1 before the dev push** (definer functions, `require()`, RLS, grants, refusal texts against the no-contact-details rule, N8). Fixes: builder for code, tester for test gaps, architect amendment for FR-1 (re-proved, re-copied, byte check), each with the verifier's local loop. **CP2**: a full green PR run on the last commit.
+- [ ] **8d · dev push and dev proof (orchestrator, under the standing dev permission; announce first).** Only after 8c and CP2, and planned so Sankar can merge the same day before 02:00 IST (P-D7):
+  ```bash
+  cd ~/projects/pulsebay-command-centre                 # the project folder
+  git switch feat/05-proposals && git pull --ff-only     # the 05a branch at CP2's commit
+  cat supabase/.temp/project-ref                         # must print jaqwsprupfztbsondmpc (dev)
+  supabase migration list --remote                       # 20261211000010 only on the local side
+  supabase db push --remote --dry-run                    # must list only 20261211000010_proposals.sql
+  supabase db push --remote                              # apply it to dev; answer Y
+  supabase migration list --remote                       # all ten on both sides
+  gh workflow run regression.yml --ref feat/05-proposals -f target=dev   # dev regression from this branch
+  ```
+  The dispatched run must be green: parity `10 of 10 migrations` with rows 2 and 3 green (the reference is built from this branch's migrations), both speed rows under 3 s, 05a's e2e green on dev. Its summary goes to `evidence/`. If the push errors: stop, don't retry, `Blocked - needs architect` (one transaction, so dev is unchanged). From this push on, FR-1 is never edited.
+- [ ] **8e · merge (Sankar).** Sankar merges the PR with CP2 and the 8d run as evidence. If the merge lands after 02:00 IST following 8d, that night's nightly from `main` shows parity red ("applied on dev but has no file", objects "on dev only"); record it, never re-run it into green.
+
+### Step 9 · After merge, on `main` (orchestrator; Sankar OKs each docs PR)
+- [ ] **9a · first nightly after the merge (verifier).** Parity `10 of 10`, rows 2 and 3 green; speed rows under 3 s; 05a's e2e green on dev. Summary to `evidence/`.
+- [ ] **9b · docs PR on `main`.** The spec's "Proposed architecture changes" 1–6 in `architecture.md` (00c holds the architecture lock: the orchestrator sequences this PR with 00c's, or 00c's owner agrees, see Risks R6); roadmap: 05a shipped, schema lock released, 05b row as returned in this plan's handoff; `CLAUDE.md` floor text if not already merged with 05a (P-D8); the final session log.
+
+## Decisions (technical, under Sankar's standing pre-approval; planner)
+- **P-D1 Module names.** `web/src/staff/proposals/{data.ts, text.ts, status.tsx, ProposalsCard.tsx, ProposalEditor.tsx, ProposalPage.tsx, NewProposalPage.tsx, sheets.tsx}`, with the exports in steps 2–6, are fixed now so the tester's red tests import the right paths (the Test strategy's file names are kept; `LeadDetail.test.tsx` is added for the StageSheet characterization).
+- **P-D2 Five mutation hooks in 05a.** `record_proposal_outcome` and `discard_proposal_version` get their hooks with 05b's screens, so 05a ships no unused code. Both functions are fully proven at DB level in step 1.
+- **P-D3 "Save and ask for approval" is built in step 6** with the ask sheet, so step 4's editor has no button that opens nothing.
+- **P-D4 05a's proposal page for 05b states.** Accepted, Declined, Discard and Print are not rendered in 05a. A version with status `accepted`, `declined` or `discarded` (reachable in 05a only by direct RPC or DB fixture) shows its status badge and the read-only view, with no status panel actions; the reduced copy panel shows for `sent` and `expired` only. The lead card's line 3 covers all 13 statuses from 05a (the State map marks S-LP-LIST 05a). [Likely] the designer confirms at plan review; any interim copy is the designer's (see Q-S1).
+- **P-D5 e2e after screens.** As 04's D10: the screens are driven red-first by unit tests; the e2e specs' red is a run on the step-3 head; their security cases were proved red in step 1.
+- **P-D6 Floor.** `MIN_CHECKS` and the run-sh captures come from the local Postgres 16 run (1d) and are confirmed against CP0's PR `db` count at 2b.
+- **P-D7 Dev push before merge, timed to the merge.** CLAUDE.md allows the dev push from the branch after Stage 5 with the schema lock. Parity compares dev with the migrations of the ref that runs, so a pushed-but-unmerged migration turns the `main` nightly's parity rows red. Hence: CP2, then push, then a branch-ref dispatch as the dev proof, then the merge the same day.
+- **P-D8 `CLAUDE.md` floor text.** `main`'s suite reaches `<N>` only when 05a merges. So the "≥ 569" text in `CLAUDE.md` and `.claude/agents/sdlc-verifier.md` changes **with** the merge (on this branch at 1e, as 04 did at 3a with Sankar's OK) or in 9b straight after it, never on `main` before. Until then "≥ 569" stays true on this branch, because the floor only rises.
+- **P-D9 Pushes.** CP0 (unwaited, the `db` count), CP1, CP2. No others, to save Actions minutes.
+- **P-D10 Home's "Your leads" error debt** (architecture.md: fix in "04 or 06, whichever next touches Home") is **not** taken on by 05a's one-line `COMING` change. It stays with 06, which reworks Home.
+
+## Questions for the plan gate
+- **Q-S1 (Sankar, functional): where does the printable page go?** Several 05a panel bodies say "copy or print it below" (S-P-DRAFT-AT-TARIFF, S-P-DRAFT-CARRIED, S-P-APPROVED), the send panel names "Print or save as PDF" in step 2, and the reduced panel is "Copy or print again". With print in 05b, those words are wrong in the gap between merges, the same problem D-D fixed for Home.
+  - (a) Keep print in 05b and ship the designer's words as written. Simplest, but the screens promise a button that isn't there.
+  - (b) Keep print in 05b; the designer gives interim 05a wording without "print"; 05b restores it, changing those test assertions with Sankar's OK.
+  - **(c) Recommend: move the printable page (ux §10.2, `PrintPage.tsx`, its route and `PrintPage.test.tsx`, about 0.5–1 day) into 05a, as a step 5 sub-part.** No interim copy, no later test edits, and 05a's send panel is complete. 05a grows to about 12 build days; 05b shrinks to about 3–4 days. 05b's e2e keeps the print check in its Flow P run.
+- **Q-D1 (designer, at plan review):** confirm P-D4 (how 05a shows `accepted`, `declined`, `discarded` versions without their panels).
+
+## Risks
+**Riskiest steps (self-critique)**
+1. **R1 · Step 1, the migration.** 22 functions, three guarded tables, carry and void, a trigger on 04's table.
+   - What could break: 04's checks (proved unedited green by the architect, three times); the carry/void rules (the subtlest part: note-only carry, any commercial change voiding an unused approval, a used approval never voided); the lock order against `decide_approval` and won/lost (race script, two and three sessions); migration 4's re-run with proposal rows present; a refusal text leaking a contact detail (reviewer pass).
+   - Mitigation: FR-1 proven three times on Postgres 16.16; byte check and sha256; separate red check; about 150 DB checks plus six race lines; the reviewer's security pass before 8d.
+   - Rollback: before 8d, an architect amendment of the spec block (re-proved, re-copied). After 8d, never edited: a new migration as FR-1 "Rollback" (drop the trigger, the index, the two views, the 22 functions, the three tables and the sequence), with Sankar's OK and the schema lock; proposal data lost (dev and staging only); leads already at "Proposal sent" stay there.
+2. **R2 · Step 4, the editor.** Live preview, 20 lines, money input, carry states, coded refusals and stale-draft handling in one component.
+   - What could break: preview and server disagreeing (the server wins on save; FR-2's preview exceptions); `p_seen_at` re-serialised and always `draft_changed` (test pins the string); focus jumps on re-render.
+   - Mitigation: about 60 unit cases; the split point named in step 4; the e2e journey drives it twice.
+   - Rollback: app-only; revert the step-4 `build:` commit. The database is unaffected.
+3. **R3 · Step 7, e2e time.** About 20 new e2e tests with two real approvals (TOTP) could push PR CI past 10 minutes (intent metric 8).
+   - Mitigation: one `nextTotp()` per approval; the local duration recorded at 7c; 04's F1 then F2 (sharding) before the reviewer; no test dropped or loosened.
+   - Rollback: F2 is reverted with its repo-config test change as a pair, with Sankar's OK.
+4. **R4 · Step 8d, the dev push.** A pushed migration can't be edited, and a pre-merge push turns the `main` nightly's parity red.
+   - Mitigation: only after Stage 5 and CP2; dry run first; same-day merge (P-D7); a red nightly recorded, not re-run.
+   - Rollback: as R1 after the push.
+
+**Other risks**
+- **R5 · Floor and capture conflicts.** If 00c merges to `main` first and touches `tests/tools/**` or `run-sh` captures, merging `main` into this branch conflicts in P2–P4. Mitigation: after any `main` merge, the tester re-captures from a real green run (equally strict); the verifier re-reads the CI count at the next checkpoint.
+- **R6 · Architecture lock.** 00c holds it, so 05a can't edit `architecture.md`; the six proposed changes wait for 9b, sequenced with 00c's own docs changes.
+- **R7 · `LeadFlag.test.tsx` renders the whole `LeadDetail`** on a fake without proposal relations: the card must fall back to S-LP-ERROR silently. If a case fails, it's a builder fix or a proposal to Sankar, never a test edit.
+- **R8 · `hosted/speed.spec.ts`'s Home readiness rule** (one `<p>` each for "Overdue follow-ups", "Due today", "Close or extend"): 05a's Home change touches only `COMING`.
+- **R9 · Dev leftovers.** Proposals can't be deleted, so run-tagged proposals stay on dev; 06's scheduler must skip `@example.test` owners (existing architecture rule; 06's tests include one).
+- **R10 · Copy in the database.** A wording change after 8d needs a new migration; screens key off hint codes.
+- **R11 · The 05a–05b gap.** Staff can't record accepted or declined until 05b ships; expiry is derived, and the lead can be closed as lost. Nothing in 06 depends on outcomes yet.
+
+## Proof of done (05a only)
+| AC | Test / evidence | Step |
+|---|---|---|
+| 1 Build from tariffs | `proposals.sql` §1; `ProposalEditor.test.tsx` first save; `proposals.spec.ts` journey step 2 | 1, 4, 7 |
+| 2 Editing a draft | `proposals.sql` §2 (`_pp_refused`); `ProposalEditor.test.tsx` S-ED-* coded states | 1, 4 |
+| 3 What needs approval | `proposals.sql` §3 (₹47,000, D-1 offered rent, fixed deposit per unit) | 1 |
+| 4 Ask for approval | `proposals.sql` §4; `sheets.test.tsx` S-ASKP-*; journey step 4 | 1, 6, 7 |
+| 5 Decisions from 04 | `proposals.sql` §5 (A-2: 04's notes unchanged); journey step 5 | 1, 7 |
+| 6 Mark as sent | `proposals.sql` §6; `sheets.test.tsx` S-MS-*; journey step 7 | 1, 6, 7 |
+| 7 Start a new version | `proposals.sql` §7 (D-5 `proposal_accepted`); `sheets.test.tsx` S-MC-*; journey step 8 | 1, 6, 7 |
+| 8 Carry and void | `proposals.sql` §8 (five reasons, cancelled note, fixture-only send case); journey step 8 (D-2) | 1, 7 |
+| 9 Outcomes | `proposals.sql` §9 (D-7 both outcomes); screens in 05b | 1 |
+| 10 Discard | `proposals.sql` §10; screens in 05b | 1 |
+| 11 Nothing rewritten | `proposals.sql` §11 | 1 |
+| 12 Who sees, who writes | `proposals.sql` §12; `rls.sql` §1 (P1) and §2; `grants.sql` unedited; `proposals-access.spec.ts` | 1, 7 |
+| 13 Status worked out | `proposals.sql` §13 (13 statuses, blocker pairing); `status.test.tsx` | 1, 2 |
+| 14 Lead rules unchanged | `proposals.sql` §14 (+ column characterization); `leads.sql` unedited; `LeadDetail.test.tsx` StageSheet | 1, 3 |
+| 15 Zero-net Overall | `effect.test.ts` new cases; existing cases unedited | 2 |
+| 16 Codes reach the screen | every `_pp_refused` hint; coded states in `ProposalEditor`, `ProposalPage`, `sheets` tests | 1, 4–6 |
+| 17 Unchanged behaviour | `approvals.sql`, `approvals-race.sh`, `leads.sql`, `settings.sql`, `foundation.sql`, `grants.sql` unedited; "every migration ran a second time" | 1 |
+| 18 End to end | `proposals.spec.ts` journey ×2 (desktop/phone, phone/desktop) | 7 |
+| 19 M3 from day one | `proposals.sql` §15 | 1 |
+| 20 Price list | `proposals.sql` §1 | 1 |
+| NFR-02 | `proposals.sql` §16 plan check; 8d and 9a speed rows | 1, 8d, 9a |
+| U1 Labels | `ProposalEditor`, `ProposalPage`, `sheets` tests (05a's 13 labels incl. "Proposal text") | 4–6 |
+| U2 No colour only | `status.test.tsx` | 2 |
+| U3 Focus | `ProposalEditor`, `ProposalPage`, `sheets` tests; journey | 4–7 |
+| U4 Keyboard | `ProposalEditor.test.tsx` Enter; journey keyboard ask | 4, 7 |
+| U5 Announcements | `ProposalEditor`, `ProposalPage`, `sheets` tests | 4–6 |
+| U6 Phone | journey phone `describe`s (05a screens and the approval card) | 7 |
+| U7 Structure | `ProposalEditor`, `ProposalPage` tests (print part: 05b, or 05a under Q-S1 (c)) | 4, 5 |
+| U8 Disabled explains | `ProposalEditor`, `ProposalPage`, `sheets` tests | 4–6 |
+| U9 Refusals | `ProposalPage.test.tsx`; `proposals-access.spec.ts` | 4, 7 |
+| U10 No internal facts | `text.test.ts` cases 1–3 | 2 |
+| U11 Money input | `ProposalEditor.test.tsx` | 4 |
+| U12 No reservation wording | `text.test.ts`; `ProposalPage.test.tsx` S-P-SENT; editor hint | 2, 4, 5 |
+| U13 Copy fallback | `ProposalPage.test.tsx` | 5 |
+| D-6 (a), (b) | P7 `Home.test.tsx`, P8 `leads-flag.spec.ts`, P9 `ApprovalsPage.test.tsx` | 3 |
+| Smoke | `smoke.spec.ts` 3c (P6) | 7 |
+
+**Full suite green:** CP1 and CP2 (lint, typecheck, unit, hooks ≥ 300, DB at `<N>` ending with the migrations-twice line, e2e, smoke, build), every job green, and the 8d dev run green. **Existing behaviour unchanged:** every existing test file unedited except P1–P9 (P1–P6 under the technical pre-approval, P7–P9 approved by Sankar 2026-12-21); `effect.test.ts`, `ApprovalsPage.test.tsx` and `smoke.spec.ts` additions only (apart from P9); the "Must not change" commands print nothing; characterization green before and after.
+
+**Orchestrator only:** every push (CP0, CP1, CP2), ticking this plan, the floor text (P-D8), the 8d dev push (announced) and dispatch, evidence copies, the 9b docs PR. **Sankar only:** the plan gate (incl. Q-S1), the merge, the 9b docs PR and the roadmap split PR, anything on staging or prod.
+
+## Deviations from plan
+(none yet)
 
 ## Session log
 
@@ -67,3 +393,17 @@ This file holds only the session log until Stage 3a.
 - FR-1 already follows every recommendation except D-3's added sentence, which is client text (FR-4 template), not migration SQL — the planner/architect confirm at Stage 3a.
 - Roadmap split (05 → 05a, 05b) goes to `main` through a docs PR for Sankar to merge.
 - Next: planner — Stage 3a plan for 05a; architect — plan review; tester — tests-first lines.
+
+#### planner · Stage 3a plan (05a) · 2026-12-21
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md; `.claude/skills/ai-native-sdlc/SKILL.md` (Stage 3a); 05 intent.md, spec.md (T1–T12, AC-1–AC-20, FR-1 block and proofs, FR-2–FR-5, data model, existing code, API, reconciliation, Test strategy with 05a/05b marks, P1–P9, step order), ux.md (§0, §1, §3, §4.6, §6, §9.8, §10, §14); this plan's session log (orchestrator's Stage 2 gate entry); 04 plan.md (format, local e2e method, 6d fallbacks, 8a); 00c plan (`test:e2e:local`, branch `feat/00c-staging-and-release-path`); code read-only: `web/src/main.tsx`, `staff/pages/Home.tsx` (`COMING`, `requestLine`), `staff/leads/data.ts`, `supabase/migrations/` list and migration 3 (`locations` columns), `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `web/e2e/helpers/parity.ts` (rows 1–3), `.github/workflows/regression.yml` (dispatch input).
+- Produced: this plan (files, migration, steps 1–9 as seven tester/builder/verifier groups plus checkpoints, decisions P-D1–P-D10, questions Q-S1 and Q-D1, risks R1–R11, proof of done for 05a). Commit "plan: 05a Stage 3a plan draft".
+- State: done (draft for the architect's plan review and Sankar's plan gate)
+- Assumptions / open issues:
+  - [Certain] FR-1 needs no change for any gate answer. The extracted block hashes to `121bd29d…f5c5d4b0`. D-1 is `v_price` for months and `deposit_paise × qty` for fixed; D-2, D-4, D-5, D-7, A-1 and A-2 are built as recommended. D-3's third sentence is FR-4 client text (`text.ts`), not FR-1: the migration mentions space only in two SQL comments.
+  - [Certain] A dev push before the merge turns the `main` nightly's parity rows red (the comparator diffs dev against the running ref's migration files). So 8d is CP2, then the push, then a branch-ref dispatch, then a same-day merge (P-D7).
+  - [Certain] The "≥ 569" floor text in CLAUDE.md and the verifier agent must move with the merge, not on `main` before it, because `main`'s suite reaches the new count only when 05a merges (P-D8).
+  - [Likely] The printable page belongs in 05a (Q-S1 (c)). Otherwise 05a's panels say "copy or print" with no print button. Sankar decides at the plan gate.
+  - [Likely] Step 4 (the editor) is the one builder step that may need two sessions. Its split point is named.
+  - [Uncertain] Whether 00c merges first and conflicts with P2–P4's captures (R5). If it does, re-capture.
+  - Spec housekeeping for the architect or orchestrator: the spec's status line, the lock note and the Test strategy's "not yet answered" line are stale; FR-5's first bullet is done.
+- Next: architect — plan review (P-D1 interfaces, P-D7, step 1); designer — Q-D1 (and the interim words if Sankar picks Q-S1 (b)); tester — fill the "Tests first:" red lines for steps 1–7; orchestrator — the roadmap split PR on `main` (row text in the planner's handoff), then Sankar's plan gate with Q-S1.
