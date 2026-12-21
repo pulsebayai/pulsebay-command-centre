@@ -1022,3 +1022,53 @@ describe('00c FR-9 hook gaps G1–G10 (exit 2)', () => {
 describe('00c FR-9 hook gaps: allow cases (exit 0; guard the fixes against over-blocking)', () => {
   for (const c of GAP_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
 });
+
+// ---------------------------------------------------------------------------
+// 00c G2 regression cases (after 2c, f105861): the forms the builder tried by hand, made
+// permanent. They pass on arrival (the 2c hook blocks or allows them): regression cases,
+// not red proof. The last block group pins the agreed over-blocking as a stated contract:
+// a target taken from a file or a variable is blocked even when it would be staging.
+// ---------------------------------------------------------------------------
+before(() => {
+  writeFileSync(join(dirs.ghFiles, 't.txt'), 'prod\n');
+  writeFileSync(join(dirs.ghFiles, 'staging.txt'), 'staging\n');
+});
+
+const REGRESSION_BLOCK_CASES = {
+  'dispatches API field forms (regression)': [
+    { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main -finputs[target]=prod` },
+    { ...GH, command: `gh api -X POST ${DISPATCHES} -f ref=main -F 'inputs[target]=@t.txt'`, label: `gh api -X POST …/dispatches -f ref=main -F 'inputs[target]=@t.txt' (file holds prod)` },
+  ],
+  'rename to vercel-production, every field form (regression)': [
+    { ...GH, command: `gh api -X POST repos/o/r/branches/feat/x/rename --raw-field new_name=${VP}` },
+    { ...GH, command: `gh api -X POST repos/o/r/branches/feat/x/rename -F new_name=${VP}` },
+    { ...GH, command: `gh api -X POST repos/o/r/branches/feat/x/rename --field=new_name=${VP}` },
+    { ...GH, command: `gh api -X POST repos/o/r/branches/feat/x/rename -fnew_name=${VP}` },
+  ],
+  'gh global flags and aliases (regression)': [
+    { ...GH, command: 'gh -R o/r workflow run regression.yml -f target=prod' },
+    { ...GH, command: "gh alias set --shell rp 'gh workflow run regression.yml -f target=prod'" },
+    { ...GH, command: "gh alias set rp '!gh workflow run regression.yml -f target=prod'" },
+  ],
+  'agreed over-blocking: target from a file or a variable, even if staging (contract)': [
+    { ...GH, command: 'gh workflow run regression.yml -f target=@staging.txt', label: 'gh workflow run regression.yml -f target=@staging.txt (file holds staging; blocked by contract)' },
+    { ...GH, command: 'gh workflow run regression.yml -f target=$STAGING', label: 'gh workflow run regression.yml -f target=$STAGING (blocked by contract)' },
+  ],
+};
+
+const REGRESSION_ALLOW_CASES = [
+  { ...GH, command: 'npm test |& gh workflow run regression.yml -f target=dev' },
+  { ...GH, command: 'gh workflow run regression.yml -f target=staging || echo x' },
+];
+
+describe('00c FR-9 regression block cases after 2c (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(REGRESSION_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+});
+
+describe('00c FR-9 regression allow cases after 2c (exit 0)', () => {
+  for (const c of REGRESSION_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
+});

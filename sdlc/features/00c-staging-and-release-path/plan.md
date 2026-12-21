@@ -876,3 +876,20 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] G8 (`gh run rerun`) is not blocked (known debt, per the orchestrator).
   - For the tester (optional): the ad hoc forms above could become permanent cases.
 - Next: verifier — 2d green check.
+
+#### tester · Step 2 hook regression cases after 2c · 2026-12-21
+- Read: the builder's 2c entry and commit f105861 (the forms it tried by hand); `tests/hooks/production-gate.test.mjs`.
+- Produced: the `test:` commit that adds this entry. Additive: no existing line changed. 13 cases plus 2 fixture files (`t.txt` holds prod, `staging.txt` holds staging).
+  - **Block, regression (9):**
+    - the dispatches API with `-finputs[target]=prod` and `-F 'inputs[target]=@t.txt'`;
+    - rename to `vercel-production` via `--raw-field`, `-F`, `--field=` and `-fnew_name=`;
+    - `gh -R o/r workflow run regression.yml -f target=prod`;
+    - `gh alias set --shell rp 'gh workflow run … -f target=prod'`, and `gh alias set rp '!gh workflow run … -f target=prod'`.
+  - **Block, contract (2), the agreed over-blocking stated as a case:** `-f target=@staging.txt` and `-f target=$STAGING`. A target taken from a file or a variable is blocked even when it would be staging.
+  - **Allow (2):** `npm test |& gh workflow run regression.yml -f target=dev`, and `gh workflow run regression.yml -f target=staging || echo x`.
+- Result: these pass on arrival against the 2c hook. They are regression cases, not red proof.
+  - `node --test tests/hooks/production-gate.test.mjs`: 327 tests, 327 pass.
+  - `cd web && npm run test:hooks`: 675 tests, 675 pass (min-tests floor 300). lint and typecheck green.
+- State: done
+- Assumptions / open issues: [Certain] The session's primary directory moved to a `feat/05-proposals` worktree. This work stayed in the 00c worktree (`agent-a07d0b38d5d9c8fac`) on `feat/00c-staging-and-release-path`, and nothing was written on the 05 branch.
+- Next: verifier — 2d green check.
