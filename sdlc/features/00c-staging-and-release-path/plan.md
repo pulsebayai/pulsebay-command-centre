@@ -147,7 +147,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - Separate verifier red check: **kept** (2b; the hook is a security control).
 - [ ] **2b · verifier · red check.** Every new block case fails because the hook exits 0, and every allow case passes. Any other failure reason goes back to the tester.
   - Tests first: none (the red check of 2a).
-- [ ] **2c · builder · `build:`.** `.claude/hooks/production-gate.mjs` only:
+- [x] **2c · builder · `build:`.** `.claude/hooks/production-gate.mjs` only:
   - `vercel-production`, `heads/vercel-production` and `refs/heads/vercel-production` count as `main` in R1, R1b, R3 and R4;
   - new R12 per FR-9;
   - the rule list at the top of the file gains R12.
@@ -860,3 +860,19 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: PASS
 - Open: [Likely] optional extra forms (dispatches API `-finputs[target]=prod`, `-F 'inputs[target]=@file'`, G2 via `--raw-field`/`-F`/`--field=`); the 2d green check tries them ad hoc, and any that pass get a case and a fix. [Uncertain] 2c may block every `@file` and every `$` in a `target` value, staging included — consistent with G10; the architect states it in FR-9.
 - Next: builder — 2c.
+
+#### builder · Step 2c G2 hook · 2026-12-21
+- Read: plan.md Step 2 and every entry since 1b (tester 2a and gaps G1–G10 with the builder contracts, verifier 2b and re-check, the orchestrator's G1–G10 decisions); spec FR-9; `tests/hooks/production-gate.test.mjs` (new suites); `.claude/hooks/production-gate.mjs`.
+- Produced: the `build:` commit that adds this entry. `.claude/hooks/production-gate.mjs` only (`allowed-supabase-refs` untouched; no test path touched, `git diff 2a83f9a -- tests web/e2e` empty):
+  - rule list: R1 note (vercel-production counts as main), R4 additions, new R12;
+  - `vercel-production`, `heads/…` and `refs/heads/…` count as main in R1 (`countsAsMain`), R3 (current branch, upstream, `remote.<r>.push`) and R4 (`git/refs/heads/…`, `branches/…/**`, contents `branch`). R1b was already key-based. New in R4: `POST git/refs` with `ref` naming main or vercel-production; a branch rename whose `new_name` is either (G2; any field form); GraphQL `createRef` of either (G1, inline and `@file`).
+  - R12: `gh workflow run` (any workflow: name, id or path; global flags before `workflow` too), the dispatches API (any workflow), and `gh alias set` whose expansion (plain, `!…` or `--shell`) is such a dispatch (G9). Blocks a `target` / `inputs[target]` field that is `prod` (any case; quotes inside the word are removed by the parser, so `pr"o"d` is `prod`), or a value the gate can't read (`$`, backtick, a quote, `@file`; G3, G10), in every field form through one shared field reader (`-f`/`-F`/`--field`/`--raw-field`, attached `-ftarget=…`, `--field=`; G4, G5). JSON inputs (`--json`, `--input -`): blocked if the command text holds `"target": "prod"` (any spacing, escaped quotes; covers piped `echo`/`printf`, heredocs and here-strings, G6), or if stdin is a redirected file (`<`, `0<`) or piped from any other command; `--input <file>` on the dispatches API is always blocked.
+  - Parser: each simple command now records the command piped into it (`pipeFrom`); `||` and `|&` are handled explicitly. No other parsing change.
+- Checks: `production-gate.test.mjs` 314/314 (was 225/89); `npm run test:hooks` 662/662; lint 0; typecheck 0; `npm test` 290 passed; build 0. Ad hoc (no case yet; all blocked): dispatches `-finputs[target]=prod`, `-F 'inputs[target]=@t.txt'`, rename via `--raw-field`, `-F`, `--field=`, `-fnew_name=`; `gh -R o/r workflow run … -f target=prod`; `gh alias set --shell rp 'gh workflow run … -f target=prod'` and `'!gh …'`. Allowed: `-finputs[target]=staging`, `|& gh workflow run … -f target=dev`, `… target=staging || echo x`.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] Per the 2b re-check note, every `@file` and every `$`/backtick/quote in a target value is blocked, staging included (G10 decision). The architect states it in FR-9.
+  - [Likely] A `--json` dispatch with staging inputs is blocked if `"target": "prod"` appears anywhere else in the same command line (the scan is over the whole text). Over-blocking only.
+  - [Certain] G8 (`gh run rerun`) is not blocked (known debt, per the orchestrator).
+  - For the tester (optional): the ad hoc forms above could become permanent cases.
+- Next: verifier — 2d green check.
