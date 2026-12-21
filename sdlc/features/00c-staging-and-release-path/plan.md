@@ -1021,3 +1021,25 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · hook F1–F3, final round · 2026-12-21
 - Decisions (technical): F1–F3 fixed in builder attempt 2 of 3 (F1: `--json`/`--input -` with no pipe, here-string or heredoc source is blocked; F2: block `gh alias set` whose expansion starts with `workflow` or `api` or contains `actions/workflows`; F3: block `createRef` with no literal `name:`). The heredoc-to-shell form goes on the known-debt row (architect at 8f).
 - **This is the last hook round for 00c.** The verifier's next check confirms F1–F3 and no regression only; anything newly found is listed for the known-debt row, per the stopping rule.
+
+#### tester · Step 2 hook final round F1–F3 and T10 cases (red) · 2026-12-21
+- Read: "orchestrator · hook F1–F3, final round" (b0d0400); spec FR-9's T10 note; `tests/hooks/production-gate.test.mjs`.
+- Produced: the `test:` commit that adds this entry. Additive: no existing line changed. 12 block cases, using the verifier's exact commands:
+  - F1: `cat in.json | (gh workflow run regression.yml --json)`, the `while read … done < in.json` loop, `f(){ …; }; f < in.json`, `cat in.json | bash -c '…'`, and the bare `gh workflow run regression.yml --json`.
+  - F2:
+    - `gh alias set w workflow && gh w run … -f target=prod`;
+    - `gh alias set a api && gh a -X POST …/dispatches … 'inputs[target]=prod'`;
+    - `gh alias set a api && gh a -X PATCH repos/o/r/git/refs/heads/main -f sha=a`.
+  - F3: `createRef(input:$i)` with `-f 'i[name]=refs/heads/vercel-production'`.
+  - T10 (characterization, blocked today): `git push origin --delete vercel-production`, `git push origin -d vercel-production` and `git push --delete origin vercel-production`. The generated mirror held no `--delete` form.
+  - The allow case `gh alias set co 'pr checkout'` was already present (B1–B9 allow list), so it was not duplicated.
+- Red: `node --test tests/hooks/production-gate.test.mjs` gives 388 tests: 379 pass, 9 fail.
+  - The 9 are all F1–F3, each `expected exit 2 (blocked), got 0.`
+  - The 3 T10 cases pass (characterization, not red proof).
+  - Every earlier case passes on the attempt-1 hook (d42381d).
+  - `cd web && npm run test:hooks`: 736 tests, 727 pass, 9 fail (only these). lint and typecheck green.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **Red-check command:** `node --test --test-reporter=spec tests/hooks/production-gate.test.mjs`. Expect 9 failures, all under "00c FR-9 hook final round F1–F3 and T10".
+  - [Certain] Not done here: the T10 `vercel.json` `git.deploymentEnabled` repo-config case (step 6a).
+- Next: builder — attempt 2 of 3 (F1–F3); then the verifier's final hook check.

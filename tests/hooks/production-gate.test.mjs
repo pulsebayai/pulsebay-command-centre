@@ -1201,3 +1201,42 @@ describe('00c FR-9 hook bypasses follow-up (exit 2)', () => {
 describe('00c FR-9 hook bypasses follow-up: JSON with no target (exit 0)', () => {
   for (const c of BYPASS_FOLLOWUP_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
 });
+
+// ---------------------------------------------------------------------------
+// 00c G2 final hook round F1–F3 (verifier after attempt 1; orchestrator "hook F1–F3, final
+// round", 2026-12-21). Additive; the verifier's exact commands. F1: `--json` with no pipe,
+// here-string or heredoc source the hook can read is blocked. F2: `gh alias set` whose
+// expansion starts with `workflow` or `api` (or holds `actions/workflows`). F3: createRef with
+// no literal `name:`. Plus the T10 note (spec FR-9): the three `--delete` push forms against
+// vercel-production, characterization (blocked today), not red proof.
+// ---------------------------------------------------------------------------
+const FINAL_BLOCK_CASES = {
+  'F1 --json stdin the hook cannot read': [
+    { ...GH, command: `cat in.json | (${WR})` },
+    { ...GH, command: `while read l; do ${WR}; done < in.json` },
+    { ...GH, command: `f(){ ${WR}; }; f < in.json` },
+    { ...GH, command: `cat in.json | bash -c '${WR}'` },
+    { ...GH, command: WR, label: `${WR} (bare: no visible stdin source)` },
+  ],
+  'F2 aliases for workflow or api': [
+    { ...GH, command: 'gh alias set w workflow && gh w run regression.yml -f target=prod' },
+    { ...GH, command: "gh alias set a api && gh a -X POST repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -f 'inputs[target]=prod'" },
+    { ...GH, command: 'gh alias set a api && gh a -X PATCH repos/o/r/git/refs/heads/main -f sha=a' },
+  ],
+  'F3 createRef with the name in a GraphQL input object': [
+    { ...GH, command: `gh api graphql -f query='mutation($i: CreateRefInput!){createRef(input:$i){clientMutationId}}' -f 'i[name]=refs/heads/${VP}' -f 'i[repositoryId]=R' -f 'i[oid]=a'` },
+  ],
+  'T10 deleting vercel-production (characterization: blocked today)': [
+    { ...FEAT, command: `git push origin --delete ${VP}` },
+    { ...FEAT, command: `git push origin -d ${VP}` },
+    { ...FEAT, command: `git push --delete origin ${VP}` },
+  ],
+};
+
+describe('00c FR-9 hook final round F1–F3 and T10 (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(FINAL_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+});
