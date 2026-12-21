@@ -1,5 +1,5 @@
 # Architecture: Pulsebay Command Centre
-Status: approved · Updated: 2026-12-09
+Status: approved · Updated: 2026-12-11
 Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Coworking project; see `docs/README.md`). This file holds the rules every session needs.
 
 ## Stack (as built)
@@ -16,6 +16,7 @@ Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Cow
 - `services` → `tariffs` (dated versions; a location's own price overrides the all-locations price).
 - `ref_items` (lead sources, lost reasons), `aggregators`, `holidays`, `settings` (day counts).
 - `leads` (LD- ref, one owner) → `lead_activities` (append-only); `short_term_enquiries` → optional lead.
+- `approval_requests` (AP- ref; one record for every approval type; decision and void written once; read through `approval_overview`); `lead_extension_state` per lead; `lead_overview`'s flag honours an approved extension.
 - `audit_events` (who changed what, append-only) and `business_events` (what happened).
 - From 1b: customers (PBC- IDs), legal entities, contacts, proposals, subscriptions, agreements, deposits, invoice periods.
 
@@ -97,8 +98,8 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 | 5 React Compiler advisories, lint rules off | low | — | revisit when touching those files |
 | RLS, `aal2`, `mfa_fresh`, `require` helpers (migration 1) | high | DB tests | DB tests first for any change; policies call helpers as `(select …)` (FR-11 form check) |
 | RLS policy helpers called per row made the planner misestimate (1 row) and re-run `lead_overview`'s activity aggregate once per lead: quadratic, 1.3 s per page at 2,000 leads (fixed in 00b, `20261209000008`) | high | FR-11 DB checks: who-sees-what matrix, policy form for every policy, lead-page plan | every policy calls `is_aal2`, `is_staff`, `is_super`, `is_landlord`, `my_role` and `auth.uid` as `(select …)`; new tables follow it, test first |
-| Version guard and audit triggers | high | DB tests | never bypass; new migration only |
-| `lead_overview` is `select l.*` | medium | DB tests | adding lead columns means recreating the view in the same migration |
+| Version guard and audit triggers (incl. the `approval_requests` guard: request fields frozen, decision and void written once) | high | DB tests | never bypass; new migration only |
+| `lead_overview` is `select l.*` | medium | DB tests | **No migration can change `lead_overview`'s column list:** migration 4 runs a second time on every CI run and must still replace the view (adding columns fails with "cannot drop columns from view", and a new `leads` column shifts `l.*`). Derived lead facts go in a separate view, as `lead_extension_state` does. A real `leads` column needs an architect decision first (e.g. an explicit column list in a migration that keeps migration 4's re-run working); Sankar's attention before 07 |
 | `lead_overview` sorts every lead on each page request (offset paging over the full view) | medium | nightly speed rows | fine to about 10,000 leads (~0.2–0.3 s database time per page); past that, keyset paging or server-side filters. 00b's D4 attempt 2 (2,784 / 2,563 ms) led to the list reading 18 columns in parallel batches of three (AC-10) |
 | Leads list pages through `lead_overview` 1,000 rows at a time, three pages in parallel, reading 18 columns, and loads every lead | low | `data.test.ts`, nightly completeness check | each environment's PostgREST Max rows stays ≥ 1,000; a column the list needs is added to `LEADS_COLUMNS` and `LeadRow` together; filter server-side if lead volume grows past about 10,000 |
 | 2,000 speed-test leads on dev | low | — | 06's scheduler and digest must skip `@example.test` owners and `.test` emails |
@@ -109,6 +110,9 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 | Supabase's "auto-enable RLS" option installs `public.rls_auto_enable()` and an event trigger | low | parity rows 2 and 3 | untick it when creating a project, or drop both; every migration enables RLS itself |
 | Local DB tests use `@pulsebay.in` test users | low | local only | hosted runs use `.test` fixtures |
 | Supabase CLI defaults to a local stack | low | — | always add `--remote` |
+| `tests/rls.sql` policy-set check and `tests/grants.sql` exact lists | low | DB tests | every migration that adds a policy or an API-role grant updates them, equally strictly |
+| Refusal text built in the database (`refuse_if_decided`) | low | `approvals.sql` §8 | quotes the decider's free-text reason and staff names, and Postgres logs every `ERROR` message, so they reach the hosted Postgres log. Accepted: reasons are staff-visible business notes, and the log is visible only to project owners. Rule: no refusal message may quote KYC, ID numbers, bank details or a lead's contact details; any later refusal that would need them names a record instead, and the screen reads the detail through RLS. Revisit before 1b adds KYC-related approvals |
+| `add_working_days(date, int)` (migration 3) | low | `tests/settings.sql` | `security definer`, granted to `authenticated`, loops once per day with no cap on `p_days`, so one call can run until the statement timeout. Cap `p_days` (as 04 capped `working_days_between`) in the next migration that touches working days, at the latest in 06 |
 | Foundation gate (PRD 14.1): counsel and CA sign-offs, entity details, restore drill | high | — | must be done before the R1a release |
 
 ## Decision log
@@ -139,3 +143,4 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 | 2026-12-09 | Evidence per run attempt: per-attempt artifact names; an attempt cited as evidence has its summary committed before any re-run; failed runs re-run with `--failed`; job logs (90 days) are the record for earlier attempts | "Re-run all jobs" deletes earlier attempts' artifacts | 00b |
 | 2026-12-09 | An Actions budget is set for the organisation, so runs continue past the included private-repo minutes; the repo stays private | The nightly plus PR runs project to about 2,000–2,400 of 2,000 included minutes; real emails and the security design stay private | 00b |
 | 2026-12-09 | Claude's workspace moves to an always-on Ubuntu machine with Docker; local DB tests run there. Hosted checks stay in GitHub Actions, with no hosted Supabase access or prod secrets for Claude | Faster local checks; the hosted controls are unchanged | 00b |
+| 2026-12-10 | Approvals: one `approval_requests` table with write-once decision columns (guard trigger); status derived in a view; amounts stored, effect text derived; won and lost close waiting requests by trigger on `leads`; refusals the UI distinguishes carry a code in the error hint (`refuse()`); one lock order, the lead row then the request (Stage 5) | One row lock gives first-decision-wins; the audit log already holds history; lead functions unchanged; screens pick states without parsing text; one lock order cannot deadlock | 04 |
