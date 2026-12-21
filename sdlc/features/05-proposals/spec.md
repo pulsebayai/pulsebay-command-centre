@@ -1,8 +1,8 @@
 # Spec: Proposals (05)
-Intent: ./intent.md (approved 2026-12-11) · Status: draft (Stage 2) · Authors: sdlc-architect (technical sections), sdlc-designer (UX flows & screens, in ./ux.md until the orchestrator merges it) · Date: 2026-12-11
+Intent: ./intent.md (approved 2026-12-11) · Status: approved (Stage 2 gate, Sankar, 2026-12-21; every recommendation taken; split into 05a and 05b) · Authors: sdlc-architect (technical sections), sdlc-designer (UX flows & screens, in ./ux.md) · Date: 2026-12-11 · Updated: 2026-12-21
 
 > **Who owns what.** The architect owns the design decisions, the functional ACs, FR-1 to FR-5 and the technical sections. The designer owns "UX flows & screens" (./ux.md), every piece of copy (including the database messages and lead-history notes in FR-1, which use the designer's ux.md §12 wording except where "Reconciliation with ux.md" says otherwise) and the UX ACs. "Test strategy" is the tester's.
-> **Locks.** 05 holds the schema lock ("proposal tables and approval link", claimed 2026-12-11; recorded on `docs/04-closeout`, not yet on `main`) for **exactly one migration**, FR-1. There is no architecture lock (00c holds it), so `architecture.md` changes are listed under "Proposed architecture changes".
+> **Locks.** 05 holds the schema lock ("proposal tables and approval link", claimed 2026-12-11; on `main` in roadmap.md since PR #17, `39ead32`) for **exactly one migration**, FR-1, built in 05a. 05b adds no migration; the lock is released after 05a's first green dev proof from `main` (plan.md 9a, 9b). There is no architecture lock (00c holds it), so `architecture.md` changes are listed under "Proposed architecture changes".
 > **FR-1 is proven** (re-proved twice on 2026-12-21: after the tester's gaps A1 and A2, then after the designer's final void wording from ux §12; see FR-1 "Proof"). It was first run on Postgres 16.16 (container `postgres:16`), 2026-12-11, from `tests/shim.sql` plus every migration, with FR-1 last. Every migration was then run twice more with no error (also with proposal data present), and the full existing DB suite passed with one equally strict test change (the policy set, 40 → 46): **569 ok**, race script included, ending "every migration ran a second time without error". A behavioural smoke run (58 checks, made-up data, two-session lock check included) passed. Details under FR-1 "Proof".
 > **Source note.** The PRD v1.2 (Claude Docs) wasn't reachable from this session; §4.3, §6.3 and the ProposalVersion row were taken from the intent's quotes. The orchestrator should check them before the gate, as for 04.
 
@@ -1133,7 +1133,7 @@ docker stop pb-05arch
   - Mutations through `useAction`, refreshing `["proposals", "approvals", "leads", "lead_activities"]`: `create_proposal { p_lead, p }`, `save_proposal_draft { p_version, p, p_seen_at }` (`p_seen_at` is the `updated_at` the editor loaded, sent back unchanged as the ISO string PostgREST returned), `start_proposal_version { p_proposal }`, `request_proposal_approval { p_version, p_reason }`, `mark_proposal_sent { p_version, p_valid_until, p_note }`, `record_proposal_outcome { p_version, p_outcome, p_reason, p_detail, p_note }`, `discard_proposal_version { p_version, p_reason }`. Withdraw stays 04's `withdraw_approval`.
   - The editor sends each line's `tariff_id` from `usePriceList` (T11), and `price_paise: null` for "at tariff".
 - **No client-side status maths.** `status`, `send_blocker`, `needs_approval`, `is_current`, `approval_type`, the totals and `first_followup_on` come from the view. Exceptions: the valid-until picker's range (tomorrow to today + 120, mirroring `date_out_of_range`), the plan dates shown before sending (today + each setting day, mirroring T10), and the builder's live preview of totals and deviations before saving. Each is shown as a preview and confirmed by the server on save.
-- **Approvals (04 screens):** cards for `proposal_version` targets show "Proposal {ref}, version {n}" from `useProposalRefs`, linking to the version. `WithdrawSheet` picks the designer's N7 text by type. `TYPE_LABEL` and the "Voided" badge already exist.
+- **Approvals (04 screens):** cards for `proposal_version` targets show "Proposal {ref}, version {n}" from `useProposalRefs`, linking to the version. `WithdrawSheet` picks the designer's N7 text by type. `TYPE_LABEL` and the "Voided" badge already exist. 04's `APPROVAL_REFRESH` gains `"proposals"`, so a withdraw or a decision refreshes the proposal reads (Stage 3a review, plan A-R2).
 - **Routes:** in `web/src/main.tsx`, the designer's routes (ux.md §1). The printable page is inside the signed-in staff app (it needs `aal2` reads).
 
 ### FR-3 Commercial-effect text (builder; `web/src/staff/approvals/effect.ts`)
@@ -1143,8 +1143,8 @@ One change: when there are 2 or more lines and `Σ (tariff_paise − requested_p
 `web/src/staff/proposals/text.ts` exports one pure function (designer ux.md §10 names it `proposalText`). It builds the client text from the version row, its lines, the lead's contact name and company, each location's details, the preparer's name, `terms_text` and the valid-until date, following the designer's template exactly. The fixed space line is a constant in the web code, never a setting and never editable. The printable page renders the same content. Money comes from the view and lines (paise), so the text and the database agree to the paisa. No internal fact appears: no tariff price, no approval, no reason. No email is sent (06).
 
 ### FR-5 Owner and orchestrator steps
-- Merge `docs/04-closeout` (roadmap: schema lock to 05) to `main` with Sankar's OK before 05's PR, so the lock is on record where the build runs.
-- After 05's merge, apply the migration to dev with `supabase db push --remote` (the standing dev pre-approval). Until then, nightly parity reports dev one migration behind.
+- ~~Merge `docs/04-closeout` (roadmap: schema lock to 05) to `main`~~ Done: PR #17 (`39ead32`), 2026-12-11; the lock is on record on `main`.
+- Apply the migration to dev with `supabase db push --remote` (the standing dev pre-approval), after 05a's Stage 5 review and its CP2 run, from the branch, and only when Sankar will merge the same day; then a dev regression dispatched from the branch is the hosted proof before the merge (plan.md P-D7, 8d). If he can't merge that day, 04's order: merge first, push straight after. Either way, `main`'s nightly is red for any night that falls between the push and the merge (or the merge and the push); record it, never re-run it into green.
 - Apply "Proposed architecture changes" on `main` after the merge, with Sankar's OK.
 
 ## Non-functional requirements
@@ -1209,7 +1209,7 @@ Needs the schema lock (held by 05). One migration, FR-1:
 - **Data:** none to move. No lead changes until a proposal is sent.
 - **`lead_overview`, `approval_overview`, `lead_extension_state`:** no column change. 04's screens read exactly what they read today, plus one `proposals` read for refs.
 - **04 behaviour:** unchanged. Every 04 DB check passes unedited with FR-1 applied (proved). Extension requests never touch the new trigger (`target_type = 'lead'`).
-- **Hosted:** dev after merge (FR-5). No `service_role` change. Staging and prod get it with their first push.
+- **Hosted:** dev on the merge day (FR-5). No `service_role` change. Staging and prod get it with their first push.
 - **No feature flag.** Until the web ships, the functions exist with nothing calling them.
 
 ## API / interfaces
@@ -1507,7 +1507,7 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
 - **[Likely] Draft lines churn the audit log** (proposed change 6).
 - **[Uncertain] PRD text not read directly** (source note). If §6.3 or the ProposalVersion row differs from the intent's quotes, the orchestrator flags it before the gate.
 - **Timeline ties:** a send note and a void note in one transaction share `now()`, so their order is arbitrary. This is cosmetic, as in 04.
-- **Dev parity** is one migration behind until the FR-5 push. That is expected.
+- **Dev parity** differs from `main` between the FR-5 push and the merge (or the reverse). Kept to one day (FR-5).
 
 ## Out of scope
 - Proposal emails, the follow-up actions and expiry reminders (06). Branded PDFs (Phase 2).
@@ -1518,6 +1518,8 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
 - Capping `add_working_days` (architecture.md debt; 05 doesn't touch working days, so it is still due by 06).
 
 ## Questions for Sankar (functional only)
+**Answered at the Stage 2 gate, 2026-12-21: Sankar approved every recommendation below** (D-1 offered rent with a fixed deposit per unit, D-2 carry-over, D-4 frozen, D-5 refused, D-7 both outcomes refused, A-1 confirmed, A-2 kept), plus the designer's D-3 (third availability sentence, FR-4 client text only) and D-6 (a) and (b) in 05a, and the 05a/05b split. FR-1 already builds every answer; it is unchanged (sha256 `121bd29d…d4b0`).
+
 The designer's D-1 to D-7 (ux.md §14) cover the functional choices FR-1 depends on. FR-1 is built on the designer's recommendation for each:
 - **D-1 (deposit basis):** months × the **offered** rent. One expression changes if you pick the tariff rent (T12). Also confirm that a **fixed** deposit (the registration desk's ₹18,000) is per unit, so 2 desks need ₹36,000.
 - **D-2 (carry-over):** carried when prices, deposit, notice and term are unchanged. Intent Q5 and Q9 already imply this.
