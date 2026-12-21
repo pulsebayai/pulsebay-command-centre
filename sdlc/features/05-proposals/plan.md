@@ -116,7 +116,7 @@ Migration, RLS, grants, definer functions and money: the separate red check stay
     - The tester's `test:` commit body carries these lines and the counts. — seen failing by the local Postgres 16 run.
 - [ ] **1b · verifier · red check.** On a fresh Postgres 16 container: confirm the red reasons above; every check in `foundation.sql`, `settings.sql`, `leads.sql`, `grants.sql`, `approvals.sql`, `approvals-race.sh` and `rls.sql` up to P1 prints `ok`; the AC-14 column characterization prints `ok` (non-vacuity: add a column to `leads` in the scratch DB and see it fail). Any other failure reason (syntax, helper name, persona clash, a catalogue collision with seed data) goes back to the tester. The race script's trap leaves no `psql` process.
   - Tests first: as 1a.
-- [ ] **1c · builder · `build:`.** Create `supabase/migrations/20261211000010_proposals.sql` from the FR-1 block (copy, don't retype). Nothing else.
+- [x] **1c · builder · `build:`.** Create `supabase/migrations/20261211000010_proposals.sql` from the FR-1 block (copy, don't retype). Nothing else.
   - Out of scope: any other migration or earlier migration, `seed.sql`, `config.toml`, any grant not in FR-1. If a check fails because of FR-1's text: `Blocked - needs architect` (allowed to amend until the dev push; never the builder alone).
   - Tests first: 1a's files turn green — seen by local `test:db`.
 - [ ] **1d · verifier · green check.** Byte check and sha256 (Migrations section). Local `test:db`: every check `ok`, including `rls.sql` §2 (the policy form now covers the six new policies), `leads.sql`, `grants.sql`, `approvals.sql` and `approvals-race.sh` **unedited**, the race script's six lines, the parity manifest line, and "every migration ran a second time without error" with proposal rows present. Record the exact passed count `<N>`. Full local loop and the "Must not change" commands.
@@ -519,3 +519,11 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: done
 - Assumptions / open issues: [Certain] The 1e floor capture will count `proposals.sql` at 301 and the whole DB run at 885 `ok` lines (db-junit's own count comes from that capture). [Uncertain] none.
 - Next: builder — 1c (copy FR-1 at sha256 `7876bd93…`); verifier — the new cases need no separate red check beyond this entry unless the orchestrator wants one.
+
+#### builder · step 1c · 2026-12-21
+- Read: CLAUDE.md, architecture.md (migration rules), spec.md FR-1 and its Proof note, this plan's step 1, Migrations section and every entry since 1a (verifier 1b, architect 58d5118, tester 8e43899).
+- Produced: `supabase/migrations/20261211000010_proposals.sql`, extracted from spec.md FR-1 with the plan's awk (no hand edits), 914 lines. Byte check (`diff` against the spec block) prints nothing; sha256 `7876bd9369bd224ef0c8305499d08b79b1ef4d12d796114f21830112adcdaccb` (the architect's 58d5118 value). Commit "build: 05a step 1c proposals migration (FR-1)".
+- Proof (own Postgres 16 container `pb-cctest05b` on 5438, stopped after): `PGHOST=127.0.0.1 PGPORT=5438 npm run test:db` exit 0, db-junit 885 passed, 0 failed, 0 errors, 0 skipped; per file `foundation` 54, `settings` 81, `leads` 55, `grants` 11, `rls` 159, `approvals` 198, `approvals-race` 9, `proposals` 301, `proposals-race` 15, parity manifest 2 (1300 lines, identical twice), ending "ok  every migration ran a second time without error". `lint` 0, `typecheck` 0, `npm test` 290/290 (13 files), `test:hooks` 424/424 (floor 300), `build` exit 0. `test:smoke` not run (no screen change in this step; the verifier's loop runs it).
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] No test path, other migration, seed, config or grant touched. [Certain] The Migrations section's sha256 comment still shows the old `121bd29d…` value; the plan's text is not the builder's to change (planner or orchestrator; the verifier should check against `7876bd93…`). [Certain] `MIN_CHECKS` is still 569; 1e raises it to 885.
+- Next: verifier — 1d green check.
