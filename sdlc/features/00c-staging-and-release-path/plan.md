@@ -1001,3 +1001,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     5. Any existing or planned "`vercel.json` has only these top-level keys" check must allow `git`.
   - [Likely] If Sankar keeps the Vercel login under Q-D, proposed architecture change 5 carries the alternative clause, and reviewer 9c checks that Vercel settings writes are a known residual.
 - Next: orchestrator — put Q-D to Sankar in plain English (spec Q-D; recommend a). On "a", send him D4 then D7 (spec owner step D, exact Terminal lines), set the Toolbar → Preview Off if still pending, and record D4's commit and the first-deployment id in the session log. Keep the Ignored Build Step guard as it is. Tester: items 1–5 above at 6a and 8b.
+
+#### tester · Step 2 hook bypass follow-up cases (red) · 2026-12-21 (logged by the orchestrator)
+- Produced: 2c36510 `test:` (test file only, additive). Block: `(cat in.json) | gh workflow run regression.yml --json`; `… --json < <(cat in.json)`; JSON `\u` escape of target; duplicate `target` key; case-variant `TARGET` key. Allow (workflow default dev): `echo '{}' | … --json`, `echo '{"ref":"main"}' | … --json`. Red: 2 new (cat subshell, `\u` escape); 3 already blocked (not red proof). File 376/343/33; test:hooks 724/691/33; lint and typecheck green.
+- Orchestrator decision: JSON with no target is allowed (the workflow default is dev).
+
+#### builder · Step 2 hook bypasses B1–B9 (attempt 1 of 3) · 2026-12-21 (logged by the orchestrator)
+- Produced: d42381d `build:`, `.claude/hooks/production-gate.mjs` only. R12 stdin JSON is an allow-list (one-literal-word `echo` without flags, `printf` without `%`/`\`, here-string, quoted-delimiter heredoc; no `$` or backtick; parses as a JSON object with `\u` decoded; keys compared case-insensitively; more than one `target` blocks; every `target` incl. `inputs.target` must be `dev` or `staging`; no target allowed; earlier `exec … <`, `<` redirects, `<(…)`, pipes from subshells, groups or other commands blocked). B6 alias set with `workflow run`/`dispatches` and `gh alias import` blocked; B7 non-literal `createRef` name blocked; B8 `ref=@file` blocked; B9 `https?://host/` and `api/v3/` stripped before R4 and R12. Parser keeps heredoc bodies and here-string words; pipes from subshells or groups marked unreadable.
+- Checks: production-gate 376/376; test:hooks 724/724; lint 0; typecheck 0; `npm test` 290; build 0.
+- State: done · attempts 1 of 3. Over-blocks (deliberate): any echo flag, upper-case `Staging`, any earlier `exec … <`, a non-literal `name:` anywhere in a `createRef` mutation.
+
+#### orchestrator · Vercel toolbar · 2026-12-21
+- Sankar turned the Vercel Toolbar off for Preview and Production (Production too: the CSP would block its scripts, and it isn't needed).
