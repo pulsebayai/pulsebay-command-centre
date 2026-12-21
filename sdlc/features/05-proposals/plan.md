@@ -598,3 +598,9 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] `LineResult` doesn't add "Needs approval." (S-LN-BELOW) because the same component is used on read-only sent versions; the editor (step 4) appends it.
   - [Certain] `ProposalDraft` is exported as an extra type for the mutations' `p`. The locations read has no `order`; the text orders locations by their first line.
 - Next: verifier — 2d green check.
+
+#### verifier · step 2d green check · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only). lint 0; typecheck 0; `npm test` 352/352; `test:hooks` 424/424; build 0; `test:smoke` 7/7; no SQL or test change since 2b (885). 98e61c0 touches only the four 2c files and plan.md; "Must not change" empty. Money from whole paise, view totals `Number()`-converted, no re-adding of GST, exact zero-net comparison. Locations read without `manager_*`; no logging. Status words, tones and icons match ux §0.1.
+- State: PASS
+- Open: designer to confirm "Minimum term:" and "Terms:" are left out when `term_months` is null or `terms_text` is blank; step 4 tester pins "… (12.5%). Needs approval." (editor adds the sentence); step 5 tester pins `datePrepared` = India date of `created_at` for unsent versions. CP0 still held for 00c Q-D.
+- Next: tester — step 3; designer — the two omissions.
