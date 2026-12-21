@@ -499,3 +499,23 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: PASS
 - Assumptions / open issues: [Certain] rls.sql 40 → 46 exact both ways; run.sh only adds the two files. [Certain] refusals pin message and hint and unchanged counts; money exact paise; zero-row guards on every count check; landlord, disabled, aal1, no-account, anon reads covered on all tables and views; grants and EXECUTE exact. [Likely] optional for 1e: disabled/aal1/no-account refusals on all seven actions (now `save_proposal_draft` only); no column-level grant checks (matches `grants.sql`).
 - Next: tester — the architect's extra shape cases (58d5118); builder — 1c at FR-1 sha `7876bd93…`.
+
+#### tester · step 1a follow-up: FR-1 shape checks and non-staff refusals · 2026-12-21
+- Read: the architect's 05a step 1a gap entry (58d5118, FR-1 sha256 `7876bd93…adcdaccb`), the verifier's 1b entry, `tests/proposals.sql`.
+- Produced: `tests/proposals.sql` gains 26 checks (275 → 301):
+  - 8 AC-11 checks as the table owner, each one update on the unsent draft `at`:
+    - `proposal_version_sent_shape` refuses a null valid-until, a plan `'{3,null}'`, a day 0, a day 91, and a two-level plan `'{{3},{5}}'`;
+    - a control: a plan of `'{1,90}'` is accepted (applied, then undone in the same check);
+    - `proposal_version_outcome_shape` refuses outcome details with a null outcome, written in the same update as a valid sent group;
+    - `proposal_version_approval_shape` refuses non-empty terms with a null approval type.
+  - 18 AC-12 refusals: disabled, `aal1` and no-account users are refused on create, start, ask, send, outcome and discard with the exact "Only the Pulsebay team …" texts. Save was already covered in §2, so all seven actions are now covered for each of the three.
+  - Commit "test: 05a step 1a follow-up: FR-1 shape checks and non-staff refusals".
+- Red without FR-1 (own container, port 5435, stopped):
+  - `npm run test:db` fails as in 1a: exit 3 at `rls.sql` §1 (the six proposal policies missing); db-junit 356 passed, 1 failed.
+  - `proposals.sql` on its own: 8 `ok` (the same six setup lines and two AC-14 lines) and 428 `ERROR` (417 + 11). The extra errors are the 8 new shape checks and one per `_pp_not_staff` call, all `relation "public.proposal_versions"` / `"public.proposals"` does not exist; nothing else is new.
+  - The race script fails in setup on the same fixture, and no `psql` process is left.
+- Against the old FR-1 (`121bd29d…`): all 7 new refusal checks fail with "should have been refused" (plus the 1a null-plan check), and the control passes. So each new case is red for the gap it names.
+- Green against FR-1 at `7876bd93…` (scratch tree): the full `run.sh` exits 0 with 885 `ok`. That is `proposals.sql` 301 and `proposals-race.sh` 15, plus the parity manifest and the second run of every migration. No `ok` line holds an `@pulsebay.in` address. `npm run lint` 0, `npm run typecheck` 0.
+- State: done
+- Assumptions / open issues: [Certain] The 1e floor capture will count `proposals.sql` at 301 and the whole DB run at 885 `ok` lines (db-junit's own count comes from that capture). [Uncertain] none.
+- Next: builder — 1c (copy FR-1 at sha256 `7876bd93…`); verifier — the new cases need no separate red check beyond this entry unless the orchestrator wants one.

@@ -1408,6 +1408,37 @@ select _pp_violates(format('update public.proposal_versions set frozen_at = now(
 select _pp_violates(format('update public.proposal_versions set frozen_at = now(), sent_at = now(), sent_by = %L, sent_on = public.today_ist(), '
                            || 'valid_until = public.today_ist() + 1, followup_days = ''{}'' where id = %L', _pp_u('pp-staff@example.test'), _pp_v('at', 1)),
                     'proposal_version_sent_shape', 'AC-11: a sent version with an empty follow-up plan is refused');
+-- The sent group is all or nothing, and the plan is a flat list of 1 to 8 days, each 1 to 90 (architect, 58d5118)
+create function public._pp_sent_sql(p_key text, p_valid text, p_days text, p_extra text default '') returns text language plpgsql stable as $$
+begin
+  return format('update public.proposal_versions set frozen_at = now(), sent_at = now(), sent_by = %L, sent_on = public.today_ist(), '
+                || 'valid_until = %s, followup_days = %s%s where id = %L',
+                public._pp_u('pp-staff@example.test'), p_valid, p_days, p_extra, public._pp_v(p_key, 1));
+end $$;
+-- A direct write that must be accepted (it is undone at once)
+create function public._pp_accepts(p_sql text, p_label text) returns void language plpgsql as $$
+declare v_msg text;
+begin
+  begin
+    execute p_sql;
+    raise exception 'pp: accepted';
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+  end;
+  if v_msg <> 'pp: accepted' then raise exception 'FAIL: % (refused: %)', p_label, v_msg; end if;
+  raise notice 'ok  %', p_label;
+end $$;
+select _pp_violates(_pp_sent_sql('at', 'null', '''{3}'''), 'proposal_version_sent_shape', 'AC-11: a sent version without a valid-until date is refused');
+select _pp_violates(_pp_sent_sql('at', 'public.today_ist() + 1', '''{3,null}'''), 'proposal_version_sent_shape', 'AC-11: a follow-up plan with an empty day is refused');
+select _pp_violates(_pp_sent_sql('at', 'public.today_ist() + 1', '''{0,3}'''), 'proposal_version_sent_shape', 'AC-11: a follow-up plan with day 0 is refused');
+select _pp_violates(_pp_sent_sql('at', 'public.today_ist() + 1', '''{3,91}'''), 'proposal_version_sent_shape', 'AC-11: a follow-up plan with day 91 is refused');
+select _pp_violates(_pp_sent_sql('at', 'public.today_ist() + 1', '''{{3},{5}}'''), 'proposal_version_sent_shape', 'AC-11: a two-level follow-up plan is refused');
+select _pp_accepts(_pp_sent_sql('at', 'public.today_ist() + 1', '''{1,90}'''), 'AC-11 control: a sent group with a plan of days 1 and 90 is accepted');
+select _pp_violates(_pp_sent_sql('at', 'public.today_ist() + 1', '''{3}''',
+                                 format(', outcome_at = now(), outcome_by = %L, outcome_note = ''E2E note''', _pp_u('pp-staff@example.test'))),
+                    'proposal_version_outcome_shape', 'AC-11: outcome details without an outcome are refused');
+select _pp_violates(format('update public.proposal_versions set approval_terms = ''{"notice": {"tariff_months": 2, "requested_months": 1}}'' where id = %L', _pp_v('at', 1)),
+                    'proposal_version_approval_shape', 'AC-11: approval terms without an approval type are refused');
 select _pp_violates(format('update public.proposal_versions set frozen_at = now(), sent_at = now(), sent_by = %L, sent_on = public.today_ist(), '
                            || 'valid_until = public.today_ist(), followup_days = ''{3}'' where id = %L', _pp_u('pp-staff@example.test'), _pp_v('at', 1)),
                     'proposal_version_sent_shape', 'AC-11: a valid-until date on the send date is refused');
@@ -1647,6 +1678,31 @@ select _pp_refused(_pp_q_ask('rd', 1), 'Only the Pulsebay team can ask for appro
 select _pp_refused(_pp_q_send('at', 1), 'Only the Pulsebay team can send proposals.', null, 'AC-12: a landlord can''t mark a version sent');
 select _pp_refused(_pp_q_outcome('s12', 1, 'accepted'), 'Only the Pulsebay team can record outcomes.', null, 'AC-12: a landlord can''t record an outcome');
 select _pp_refused(_pp_q_discard('at', 1), 'Only the Pulsebay team can discard proposals.', null, 'AC-12: a landlord can''t discard');
+reset role;
+-- The other six actions for a disabled user, an email-code-only session and a user with no account (save is in §2)
+create function public._pp_not_staff(p_who text) returns void language plpgsql as $$
+begin
+  perform public._pp_refused(public._pp_q_create(public._pp_k('l_at'), public._pp_two()), 'Only the Pulsebay team can prepare proposals.', null,
+                             'AC-12: ' || p_who || ' can''t create a proposal');
+  perform public._pp_refused(public._pp_q_start('s12'), 'Only the Pulsebay team can prepare proposals.', null, 'AC-12: ' || p_who || ' can''t start a version');
+  perform public._pp_refused(public._pp_q_ask('rd', 1), 'Only the Pulsebay team can ask for approval.', null, 'AC-12: ' || p_who || ' can''t ask for approval');
+  perform public._pp_refused(public._pp_q_send('at', 1), 'Only the Pulsebay team can send proposals.', null, 'AC-12: ' || p_who || ' can''t mark a version sent');
+  perform public._pp_refused(public._pp_q_outcome('s12', 1, 'accepted'), 'Only the Pulsebay team can record outcomes.', null,
+                             'AC-12: ' || p_who || ' can''t record an outcome');
+  perform public._pp_refused(public._pp_q_discard('at', 1), 'Only the Pulsebay team can discard proposals.', null, 'AC-12: ' || p_who || ' can''t discard');
+end $$;
+grant execute on function public._pp_not_staff(text) to authenticated;
+select _as('pp-disabled@example.test', 'aal2');
+set role authenticated;
+select _pp_not_staff('a disabled user');
+reset role;
+select _as('pp-staff@example.test', 'aal1');
+set role authenticated;
+select _pp_not_staff('staff with only the email code');
+reset role;
+select _as('pp-unknown@example.test', 'aal2');
+set role authenticated;
+select _pp_not_staff('a user with no staff account');
 reset role;
 
 -- ── 13. Status is worked out, never typed (AC-13) ─────────────────────────────────────
