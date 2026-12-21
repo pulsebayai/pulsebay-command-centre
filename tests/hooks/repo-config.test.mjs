@@ -476,22 +476,14 @@ describe('Stage 5 N5 ci.yml summary cannot end green without the ci-summary arti
 });
 
 describe('Stage 5 N6 action pinning and checkout credentials', () => {
-  test('every third-party action (not actions/*) in .github/workflows is pinned to a 40-hex commit SHA', () => {
-    const unpinned = [];
-    let thirdParty = 0;
-    for (const f of workflowFiles()) {
-      const lines = readRepoFile(join(WORKFLOW_DIR, f)).split(/\r?\n/);
-      lines.forEach((l, i) => {
-        const m = /^\s*(?:-\s+)?uses:\s*(['"]?)([^\s'"#]+)\1\s*(#.*)?$/.exec(l);
-        if (!m) return;
-        const ref = m[2];
-        if (ref.startsWith('actions/') || ref.startsWith('./') || ref.startsWith('docker://')) return;
-        thirdParty++;
-        if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(ref)) unpinned.push(`${f}:${i + 1} ${ref}`);
-      });
-    }
-    assert.ok(thirdParty >= 2, `expected at least dorny/paths-filter and supabase/setup-cli, found ${thirdParty}`);
-    assert.deepStrictEqual(unpinned, [], `not pinned to a commit SHA: ${unpinned.join('; ')}`);
+  // 00c FR-10 item 9 (approved at the Stage 2/3a gate, 2026-12-21): the third-party-only pin
+  // check widens to every action, actions/* included, with a "  # vX.Y.Z" comment (FR-4 N7).
+  // Tests have no network, so this is the shape only; the node24 proof is the verifier's gh api
+  // read (gap 9). Its negative controls are in the 00c N7 block below.
+  test('every action in .github/workflows, actions/* included, is owner/repo@<40-hex>  # vX.Y.Z', () => {
+    const { problems, seen } = pinProblems(workflowTexts());
+    for (const must of N7_ACTIONS) assert.ok(seen.has(must), `${must} is used in a workflow (found ${[...seen].join(', ')})`);
+    assert.deepStrictEqual(problems, []);
   });
 
   test('every actions/checkout step in regression.yml has persist-credentials: false', () => {
@@ -924,7 +916,9 @@ describe('00b AC-7 regression.yml: where secrets live', () => {
 });
 
 describe('00b AC-7 regression.yml: summary and evidence (FR-7 step 9, FR-8, FR-3 N2c)', () => {
-  test('the summary step runs if: always() and passes the 11 --hosted-row names in FR-8 order, character for character', () => {
+  // 00c FR-10 item 7 (approved 2026-12-21), the --hosted-json half (the smoke_only half is 5a's):
+  // unchanged names and order, plus --hosted-json web/test-results/hosted-rows.json (FR-4 N1).
+  test('the summary step runs if: always(), passes the 11 --hosted-row names in FR-8 order, character for character, and --hosted-json web/test-results/hosted-rows.json', () => {
     const steps = stepBlocks(jobLines(readRepoFile(REGRESSION_YML), 'regression'));
     const summary = steps.filter((s) => s.includes('scripts/regression-summary.mjs'));
     assert.equal(summary.length, 1, 'exactly one step runs scripts/regression-summary.mjs');
@@ -933,6 +927,8 @@ describe('00b AC-7 regression.yml: summary and evidence (FR-7 step 9, FR-8, FR-3
     const names = [...summary[0].matchAll(/--hosted-row\s+(?:"([^"]*)"|'([^']*)')/g)].map((m) => m[1] ?? m[2]);
     assert.equal(names.length, flags.length, 'every --hosted-row value is quoted');
     assert.deepStrictEqual(names, HOSTED_ROW_NAMES);
+    const json = [...summary[0].matchAll(/--hosted-json\s+(['"]?)([^\s'"]+)\1/g)].map((m) => m[2]);
+    assert.deepStrictEqual(json, [HOSTED_ROWS_JSON], `the summary passes --hosted-json ${HOSTED_ROWS_JSON} once`);
   });
 
   test('one upload step: if: always(), retention-days: 30, named regression-evidence-dev on attempt 1 and regression-evidence-dev-attempt-<n> after', () => {
@@ -1091,6 +1087,11 @@ for a in "$@"; do case "$a" in *"$FAKE_REFERENCE_URL"*) echo "relation reference
 if [ -n "$FAKE_DEV_URL" ]; then
   for a in "$@"; do case "$a" in *"$FAKE_DEV_URL"*)
     if [ "$FAKE_DEV_MODE" = ok ]; then echo "relation dev kind=r owner=postgres rls=t force=f"; exit 0; fi
+    if [ "$FAKE_DEV_MODE" = fail-hosted ]; then
+      echo "psql: error: connection to server at \\"aws-0-ap-south-1.pooler.supabase.com\\" (192.0.2.10), port 5432 failed: FATAL:  password authentication failed for user \\"parity_reader.abcdefghijklmnopqrst\\"" >&2
+      echo "connection to server at \\"db.abcdefghijklmnopqrst.supabase.co\\" (2001:db8::5), port 5432 failed: Network is unreachable" >&2
+      exit 2
+    fi
     echo "relation partial kind=r owner=postgres rls=t force=f"
     echo "psql: error: connection to server at \\"pooler.example.test\\" (192.0.2.1), port 5432 failed: FATAL:  password authentication failed for user \\"parity_reader\\"" >&2
     echo "while connecting with $FAKE_DEV_URL" >&2
@@ -1112,6 +1113,12 @@ function runParityStep(step, devUrl, mode) {
     mkdirSync(join(root, 'tests', 'parity'), { recursive: true });
     writeFileSync(join(root, 'tests', 'parity', 'manifest.sql'), 'select 1;\n');
     mkdirSync(join(root, 'web'), { recursive: true });
+    // 00c FR-10 item 6 (mask-error half): the step may pipe psql's stderr through
+    // scripts/mask-error.mjs (FR-4 N3), so the scratch copy carries it when it exists.
+    if (existsSync(join(REPO, MASK_SCRIPT))) {
+      mkdirSync(join(root, 'scripts'), { recursive: true });
+      writeFileSync(join(root, MASK_SCRIPT), readFileSync(join(REPO, MASK_SCRIPT)));
+    }
     const bin = join(root, '.bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'psql'), FAKE_PSQL);
@@ -1402,5 +1409,375 @@ describe('00b S6a parity-step checks (self-check on synthetic steps)', () => {
     const mutated = text.split('\n').filter((l) => !l.includes('web/test-results/parity/')).join('\n');
     assert.notEqual(mutated, text, 'mutation anchor found');
     assert.deepStrictEqual(parityUploadProblems(mutated), ['the upload path does not include web/test-results/parity/']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00c G1 nightly hardening (step 1a; spec FR-4 N1, N3, N4, N7, N8; FR-1.3.2, FR-1.3.16).
+// Each check is a function returning its problems, run on the real workflows (red until
+// step 1b) and, as negative controls, on mutated copies (green now), as 00b did.
+// Phase-aware: the gate's `if` must be exactly always() while regression.yml has no smoke_only
+// input, and always() && <not smoke_only> once it has one (step 5), so step 5 never rewrites
+// a 1a assertion.
+// ---------------------------------------------------------------------------
+const CI_YML = join(WORKFLOW_DIR, 'ci.yml');
+const MASK_SCRIPT = join('scripts', 'mask-error.mjs');
+const HOSTED_ROWS_JSON = 'web/test-results/hosted-rows.json';
+const GATE_RUN = `node scripts/hosted-gate.mjs --file ${HOSTED_ROWS_JSON} --expect ${HOSTED_ROW_NAMES.length}`;
+const N4_TEXT = 'One run per target at a time. A run started while another is running waits. Only one run can wait per target: a newer waiting run replaces (cancels) an older waiting one.';
+const RESERVE = 'sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329';
+const N7_ACTIONS = ['actions/checkout', 'actions/setup-node', 'actions/cache', 'actions/upload-artifact', 'actions/download-artifact', 'dorny/paths-filter', 'supabase/setup-cli'];
+const START_EXCLUDED = ['studio', 'imgproxy', 'storage-api', 'realtime', 'logflare', 'vector', 'supavisor', 'postgres-meta'];
+
+/** { file name: text } for every workflow. */
+function workflowTexts() {
+  return Object.fromEntries(workflowFiles().map((f) => [f, readRepoFile(join(WORKFLOW_DIR, f))]));
+}
+
+/** FR-4 N7: every `uses:` is owner/repo@<40-hex>  # vX.Y.Z, and one SHA (and tag) per action. */
+function pinProblems(texts) {
+  const problems = [];
+  const actions = new Map(); // action → Set of "sha  # vX.Y.Z" (well-shaped pins only)
+  const seen = new Set(); // every action used, pinned or not
+  for (const [f, text] of Object.entries(texts)) {
+    text.split(/\r?\n/).forEach((l, i) => {
+      if (l.trim().startsWith('#') || !/^\s*(?:-\s+)?uses:/.test(l)) return;
+      const ref = /^\s*(?:-\s+)?uses:\s*(['"]?)([^\s'"#]+)\1/.exec(l)?.[2] ?? '';
+      if (ref.startsWith('./')) return;
+      seen.add(ref.split('@')[0]);
+      const m = /^\s*(?:-\s+)?uses:\s*([\w.-]+\/[\w.-]+(?:\/[\w./-]+)?)@([0-9a-f]{40}) {2}# (v\d+\.\d+\.\d+)$/.exec(l);
+      if (!m) { problems.push(`${f}:${i + 1} not owner/repo@<40-hex>  # vX.Y.Z: ${l.trim()}`); return; }
+      if (!actions.has(m[1])) actions.set(m[1], new Set());
+      actions.get(m[1]).add(`${m[2]}  # ${m[3]}`);
+    });
+  }
+  for (const [a, pins] of actions) if (pins.size > 1) problems.push(`${a} has ${pins.size} different pins: ${[...pins].join(' ; ')}`);
+  return { problems, actions, seen };
+}
+
+/** FR-4 N4: the comment lines directly above the top-level `concurrency:`, joined. */
+function n4Comment(text) {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^concurrency:\s*$/.test(l));
+  if (at < 0) return null;
+  const out = [];
+  for (let i = at - 1; i >= 0 && lines[i].startsWith('#'); i--) out.unshift(lines[i].replace(/^#\s?/, '').trim());
+  return out.join(' ');
+}
+
+/** The run text of a step (a `|` block dedented, or a one-line value). */
+function runOf(step) {
+  const run = childOf(step.split('\n'), 'run');
+  if (!run) return '';
+  if (!/^[|>][-+]?$/.test(run.value)) return unquote(run.value);
+  const body = run.lines.filter((l) => l.trim() !== '');
+  const min = Math.min(...body.map(indentOf));
+  return body.map((l) => l.slice(min)).join('\n');
+}
+
+const BG_START = /(^|[;&|(]|\bthen|\bdo)\s*supabase start(\s|$)/m;
+const isBackgroundStart = (step) => BG_START.test(runOf(step)) && /"\$RUNNER_TEMP\/supabase-start\.exit"/.test(runOf(step));
+const isNpmCi = (step) => /^npm ci\b/m.test(runOf(step));
+const isCheckout = (step) => /^\s*-?\s*uses:\s*actions\/checkout@/m.test(step);
+
+/** FR-4 N8 (a) / FR-1.3.2: the reserve step in `job` is step number `index`, before the start, checkout and npm ci. */
+function reserveProblems(text, job, index) {
+  const steps = stepBlocks(jobLines(text, job));
+  const problems = [];
+  const at = steps.map((s, i) => (s.includes('ip_local_reserved_ports') ? i : -1)).filter((i) => i >= 0);
+  if (at.length !== 1) return [`${job}: ${at.length} steps touch ip_local_reserved_ports (expected exactly 1, the reserve step)`];
+  const step = steps[at[0]];
+  if (at[0] !== index) problems.push(`${job}: the reserve step is step ${at[0] + 1}, expected step ${index + 1}`);
+  const run = runOf(step).split('\n').map((l) => l.trim());
+  if (!run.includes(RESERVE)) problems.push(`${job}: the reserve step does not run exactly "${RESERVE}"`);
+  const reads = run.some((l) => /^(sudo\s+)?sysctl\s+(-n\s+)?net\.ipv4\.ip_local_reserved_ports$/.test(l) || /^(sudo\s+)?cat\s+\/proc\/sys\/net\/ipv4\/ip_local_reserved_ports$/.test(l));
+  if (!reads) problems.push(`${job}: the reserve step does not print the value back (sysctl net.ipv4.ip_local_reserved_ports)`);
+  if (/\bsecrets\./.test(step)) problems.push(`${job}: the reserve step reads a secret`);
+  if (/^\s*-?\s*uses:/m.test(step)) problems.push(`${job}: the reserve step is an action, not a run step`);
+  for (const [what, pred] of [['the background supabase start', isBackgroundStart], ['actions/checkout', isCheckout], ['npm ci', isNpmCi]]) {
+    const i = steps.findIndex(pred);
+    if (i < 0) problems.push(`${job}: no ${what} step`);
+    else if (i < at[0]) problems.push(`${job}: ${what} (step ${i + 1}) comes before the reserve step (step ${at[0] + 1})`);
+  }
+  return problems;
+}
+
+/** FR-4 N8 (b), (c): the -x list of every start in the background block, and the retry. */
+function startProblems(text, job, excluded) {
+  const steps = stepBlocks(jobLines(text, job)).filter(isBackgroundStart);
+  if (steps.length !== 1) return [`${job}: ${steps.length} background supabase start steps (expected 1)`];
+  const run = runOf(steps[0]);
+  const problems = [];
+  const lists = [...run.matchAll(/-x\s+([\w,-]+)/g)].map((m) => m[1].split(',').sort().join(','));
+  const want = [...excluded].sort().join(',');
+  if (lists.length === 0) problems.push(`${job}: supabase start has no -x list`);
+  for (const l of lists) if (l !== want) problems.push(`${job}: -x ${l}, expected exactly ${want}`);
+  if (!run.includes('address already in use')) problems.push(`${job}: the background start has no "address already in use" retry`);
+  if (!/(^|[;&|(]|\bthen|\bdo)\s*supabase stop --no-backup(\s|$)/m.test(run)) problems.push(`${job}: the background start never runs "supabase stop --no-backup"`);
+  return problems;
+}
+
+/** FR-1.3.16 / FR-4 N1: the Hosted-row gate is the regression job's last step. */
+function gateProblems(text) {
+  const steps = stepBlocks(jobLines(text, 'regression'));
+  const gates = steps.filter((s) => s.includes('scripts/hosted-gate.mjs'));
+  if (gates.length !== 1) return [`${gates.length} steps run scripts/hosted-gate.mjs (expected 1)`];
+  const gate = gates[0];
+  const problems = [];
+  if (steps[steps.length - 1] !== gate) problems.push('the Hosted-row gate is not the last step of the regression job');
+  if (stepName(gate) !== 'Hosted-row gate') problems.push(`the gate step is named ${JSON.stringify(stepName(gate))}, not "Hosted-row gate"`);
+  if (runOf(gate).trim() !== GATE_RUN) problems.push(`the gate runs ${JSON.stringify(runOf(gate).trim())}, not "${GATE_RUN}"`);
+  for (const k of ['working-directory', 'continue-on-error', 'uses', 'env']) if (stepValue(gate, k) !== null) problems.push(`the gate step has ${k}:`);
+  if (/\bsecrets\./.test(gate)) problems.push('the gate step reads a secret');
+  const raw = stepValue(gate, 'if');
+  const cond = raw === null ? null : unquote(raw).replace(/^\$\{\{\s*/, '').replace(/\s*\}\}$/, '').trim();
+  const inputs = childOf(childOf(topLevelLines(text, 'on'), 'workflow_dispatch')?.lines, 'inputs');
+  const hasSmokeOnly = Boolean(inputs && childOf(inputs.lines, 'smoke_only'));
+  if (cond === null) problems.push('the gate step has no if: (it must run even when an earlier step failed)');
+  else if (!hasSmokeOnly) {
+    if (cond !== 'always()') problems.push(`the gate's if is ${JSON.stringify(cond)}, expected exactly always() (no smoke_only input yet)`);
+  } else {
+    const m = /^always\(\)\s*&&\s*(.+)$/.exec(cond);
+    if (!m) problems.push(`the gate's if is ${JSON.stringify(cond)}, expected always() && <not smoke_only>`);
+    else {
+      const evalIf = (inp) => !ghFalsy(ghEval(m[1], { inputs: inp, github: { event_name: Object.keys(inp).length ? 'workflow_dispatch' : 'schedule' }, env: { TARGET: targetEnv(text, inp) } }));
+      if (evalIf({ target: 'staging', smoke_only: true })) problems.push('the gate runs on a staging smoke_only dispatch');
+      if (!evalIf({ target: 'staging', smoke_only: false })) problems.push('the gate is skipped on a staging dispatch without smoke_only');
+      if (!evalIf({})) problems.push('the gate is skipped on a scheduled run');
+    }
+  }
+  return problems;
+}
+
+/** FR-4 N3 (static): the parity step pipes psql's stderr through scripts/mask-error.mjs into the error file; no inline sed. */
+function maskPipeProblems(step) {
+  const run = runOf(step);
+  const problems = [];
+  if (!run.split('\n').some((l) => /\bnode\s+scripts\/mask-error\.mjs\b/.test(l) && /\.error\.txt/.test(l))) {
+    problems.push('the parity step does not pipe stderr through "node scripts/mask-error.mjs" into the .error.txt file');
+  }
+  if (/\bsed\b[^\n]*postgres/.test(run)) problems.push('the parity step still masks with an inline sed');
+  if (stepValue(step, 'working-directory') !== null) problems.push('the parity step has a working-directory (scripts/mask-error.mjs is read from the repo root)');
+  return problems;
+}
+
+/** FR-4 N3 (behaviour): a hosted-shaped psql failure leaves no host, IP or ref in dev.error.txt. */
+function maskedErrorProblems(step) {
+  const r = runParityStep(step, FAKE_DEV_URL, 'fail-hosted');
+  const problems = [];
+  if (r.status !== 0 && !r.continueOnError) problems.push(`the step exits ${r.status}: ${r.output.trim().slice(0, 300)}`);
+  if (r.devError === null) return [...problems, 'no dev.error.txt after a failed dev psql'];
+  if (!r.devError.includes('password authentication failed')) problems.push(`dev.error.txt lacks psql's error: ${JSON.stringify(r.devError)}`);
+  for (const bad of ['pooler.supabase.com', 'supabase.co', '192.0.2.10', '2001:db8', 'abcdefghijklmnopqrst', 'postgresql://', 'not-a-real-password']) {
+    if (r.devError.includes(bad)) problems.push(`dev.error.txt contains "${bad}"`);
+  }
+  return problems;
+}
+
+/**
+ * `text` with every step of job `job` whose block matches `pred` removed (blank and comment
+ * lines after a removed step are kept, as in withoutParitySteps). The negative controls insert
+ * their own step into this base, so they hold before and after step 1b changes the real file.
+ */
+function removeSteps(text, job, pred) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l === `  ${job}:` || l.startsWith(`  ${job}: `));
+  assert.ok(start >= 0, `self-check base: job "${job}" found`);
+  let jobEnd = start + 1;
+  while (jobEnd < lines.length && (isBlankOrComment(lines[jobEnd]) || indentOf(lines[jobEnd]) > 2)) jobEnd++;
+  const stepsAt = lines.findIndex((l, i) => i > start && i < jobEnd && /^\s*steps:\s*$/.test(l));
+  assert.ok(stepsAt > 0, `self-check base: job "${job}" has steps:`);
+  const starts = [];
+  let d = -1;
+  for (let i = stepsAt + 1; i < jobEnd; i++) {
+    const l = lines[i];
+    if (isBlankOrComment(l)) continue;
+    if (d < 0) d = indentOf(l);
+    if (indentOf(l) < d) break;
+    if (indentOf(l) === d && /^\s*- /.test(l)) starts.push(i);
+  }
+  const drop = new Set();
+  starts.forEach((s0, k) => {
+    let end = k + 1 < starts.length ? starts[k + 1] : jobEnd;
+    while (end > s0 + 1 && isBlankOrComment(lines[end - 1])) end--;
+    if (pred(lines.slice(s0, end).join('\n'))) for (let i = s0; i < end; i++) drop.add(i);
+  });
+  return lines.filter((_, i) => !drop.has(i)).join('\n');
+}
+const isReserveStep = (step) => step.includes('ip_local_reserved_ports');
+const isGateStep = (step) => step.includes('scripts/hosted-gate.mjs');
+
+describe('00c FR-4 N4 regression.yml: the concurrency comment', () => {
+  test('the comment directly above concurrency: is exactly the N4 text', () => {
+    assert.equal(n4Comment(readRepoFile(REGRESSION_YML)), N4_TEXT);
+  });
+
+  test('negative control: the reader sees a changed or missing comment', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    assert.notEqual(n4Comment(text.replace(/^concurrency:\s*$/m, '# Something else.\nconcurrency:')), N4_TEXT);
+    assert.equal(n4Comment('name: x\n\nconcurrency:\n  group: g\n'), '');
+    assert.equal(n4Comment(`x: 1\n# ${N4_TEXT.slice(0, 60)}\n# ${N4_TEXT.slice(61)}\nconcurrency:\n`), N4_TEXT, 'a comment wrapped over lines is joined');
+  });
+});
+
+describe('00c FR-4 N7 every action pinned by SHA with a version comment', () => {
+  test('one SHA (and one version comment) per action across ci.yml and regression.yml', () => {
+    const { problems, actions } = pinProblems(workflowTexts());
+    assert.deepStrictEqual(N7_ACTIONS.filter((a) => !actions.has(a)), [], 'actions not pinned in the owner/repo@<40-hex>  # vX.Y.Z shape anywhere');
+    assert.deepStrictEqual(problems.filter((p) => p.includes('different pins')), []);
+  });
+
+  test('negative controls: a tag, one space before #, "# v3", "# v1 (v1.7.3)", a short SHA and two SHAs for one action are each flagged', () => {
+    const sha = (c) => c.repeat(40);
+    const good = `      - uses: actions/checkout@${sha('a')}  # v5.0.0\n      - uses: dorny/paths-filter@${sha('b')}  # v3.0.2\n      - uses: ./local-action\n`;
+    assert.deepStrictEqual(pinProblems({ 'x.yml': good }).problems, [], 'the good shape and a local ./ action pass');
+    const bad = {
+      tag: '      - uses: actions/checkout@v4\n',
+      'one space': `      - uses: actions/checkout@${sha('a')} # v5.0.0\n`,
+      'major only': `      - uses: dorny/paths-filter@${sha('b')}  # v3\n`,
+      'old setup-cli comment': `      - uses: supabase/setup-cli@${sha('c')}  # v1 (v1.7.3)\n`,
+      'no comment': `      - uses: actions/cache@${sha('d')}\n`,
+      'short sha': '      - uses: actions/cache@1dedf2c  # v4.2.0\n',
+      'uses: not in a list item': `        uses: actions/upload-artifact@v4\n`,
+    };
+    for (const [name, text] of Object.entries(bad)) assert.notDeepStrictEqual(pinProblems({ 'x.yml': text }).problems, [], `"${name}" was not flagged`);
+    const two = { 'a.yml': `      - uses: actions/checkout@${sha('a')}  # v5.0.0\n`, 'b.yml': `      - uses: actions/checkout@${sha('e')}  # v5.0.0\n` };
+    assert.ok(pinProblems(two).problems.some((p) => p.includes('2 different pins')), 'two SHAs for one action across files');
+    const twoTags = { 'a.yml': `      - uses: actions/checkout@${sha('a')}  # v5.0.0\n      - uses: actions/checkout@${sha('a')}  # v5.0.1\n` };
+    assert.ok(pinProblems(twoTags).problems.some((p) => p.includes('2 different pins')), 'one SHA with two version comments');
+  });
+});
+
+describe('00c FR-4 N8 the reference-stack port collision', () => {
+  test('regression.yml: the reserve step is step 2, right after the deliberate-failure step, before the reference start, checkout and npm ci', () => {
+    assert.deepStrictEqual(reserveProblems(readRepoFile(REGRESSION_YML), 'regression', 1), []);
+  });
+
+  test("ci.yml: the reserve step is the e2e job's first step, before the start, checkout and npm ci", () => {
+    assert.deepStrictEqual(reserveProblems(readRepoFile(CI_YML), 'e2e', 0), []);
+  });
+
+  test('regression.yml: every reference start excludes mailpit as well as the 8 services; the start retries once on "address already in use"', () => {
+    assert.deepStrictEqual(startProblems(readRepoFile(REGRESSION_YML), 'regression', [...START_EXCLUDED, 'mailpit']), []);
+  });
+
+  test('ci.yml: the e2e start keeps Mailpit (exactly the 8 services in -x) and retries once on "address already in use"', () => {
+    assert.deepStrictEqual(startProblems(readRepoFile(CI_YML), 'e2e', START_EXCLUDED), []);
+  });
+
+  test('negative controls: the reserve check flags a missing, late, wrong-range or silent reserve step and a wrong position', () => {
+    const text = removeSteps(readRepoFile(REGRESSION_YML), 'regression', isReserveStep);
+    assert.deepStrictEqual(stepBlocks(jobLines(text, 'regression')).filter(isReserveStep), [], 'self-check base: no reserve step');
+    const lines = text.split(/\r?\n/);
+    const checkoutAt = lines.findIndex((l) => /^\s*- uses: actions\/checkout@/.test(l));
+    // setup-node comes after the reference start and before npm ci (FR-1.3.3, 1.3.4).
+    const afterStartAt = lines.findIndex((l) => /^\s*- uses: actions\/setup-node@/.test(l));
+    assert.ok(checkoutAt > 0 && afterStartAt > checkoutAt, 'mutation anchors (checkout, setup-node) found in regression.yml');
+    const reserve = (cmds) => ['      - name: Reserve the CLI ports', '        run: |', ...cmds.map((c) => `          ${c}`), ''];
+    const at = (i, add) => [...lines.slice(0, i), ...add, ...lines.slice(i)].join('\n');
+    const good = at(checkoutAt, reserve([RESERVE, 'sysctl net.ipv4.ip_local_reserved_ports']));
+    assert.deepStrictEqual(reserveProblems(good, 'regression', 1), [], 'a reserve step written as FR-1.3.2 says passes');
+    assert.deepStrictEqual(reserveProblems(at(checkoutAt, reserve([RESERVE, 'cat /proc/sys/net/ipv4/ip_local_reserved_ports'])), 'regression', 1), [], 'printing with cat passes too');
+    const flagged = {
+      'no reserve step': text,
+      'after the reference start': at(afterStartAt, reserve([RESERVE, 'sysctl net.ipv4.ip_local_reserved_ports'])),
+      'another range': at(checkoutAt, reserve(['sudo sysctl -w net.ipv4.ip_local_reserved_ports=54321-54329', 'sysctl net.ipv4.ip_local_reserved_ports'])),
+      'value not printed back': at(checkoutAt, reserve([RESERVE])),
+      'two reserve steps': at(checkoutAt, [...reserve([RESERVE, 'sysctl net.ipv4.ip_local_reserved_ports']), ...reserve([RESERVE, 'sysctl net.ipv4.ip_local_reserved_ports'])]),
+    };
+    for (const [name, mutated] of Object.entries(flagged)) assert.notDeepStrictEqual(reserveProblems(mutated, 'regression', 1), [], `negative control "${name}" was not flagged`);
+    assert.notDeepStrictEqual(reserveProblems(good, 'regression', 2), [], 'a wrong position is flagged');
+  });
+
+  test('negative controls: the start check flags a missing mailpit, an extra mailpit, a missing retry and a missing stop', () => {
+    const job = (x, retry) => [
+      'jobs:', '  j:', '    steps:', '      - name: Start (background)', '        run: |', '          (',
+      '            rc=0', `            supabase start -x ${x} || rc=$?`,
+      ...(retry ? [
+        '            if [ "$rc" -ne 0 ] && grep -q "address already in use" "$RUNNER_TEMP/supabase-start.log"; then',
+        ...(retry === 'no-stop' ? [] : ['              supabase stop --no-backup || true']),
+        `              rc=0; supabase start -x ${x} || rc=$?`, '            fi'] : []),
+      '            echo "$rc" > "$RUNNER_TEMP/supabase-start.exit"', '          ) >> "$RUNNER_TEMP/supabase-start.log" 2>&1 &', '',
+    ].join('\n');
+    const x8 = START_EXCLUDED.join(',');
+    const x9 = `${x8},mailpit`;
+    assert.deepStrictEqual(startProblems(job(x9, true), 'j', [...START_EXCLUDED, 'mailpit']), [], 'the regression shape passes');
+    assert.deepStrictEqual(startProblems(job(x8, true), 'j', START_EXCLUDED), [], 'the ci shape passes');
+    assert.notDeepStrictEqual(startProblems(job(x8, true), 'j', [...START_EXCLUDED, 'mailpit']), [], 'no mailpit is flagged (regression)');
+    assert.notDeepStrictEqual(startProblems(job(x9, true), 'j', START_EXCLUDED), [], 'mailpit is flagged (ci keeps Mailpit)');
+    assert.notDeepStrictEqual(startProblems(job(x9, false), 'j', [...START_EXCLUDED, 'mailpit']), [], 'no retry is flagged');
+    assert.notDeepStrictEqual(startProblems(job(x9, 'no-stop'), 'j', [...START_EXCLUDED, 'mailpit']), [], 'a retry without supabase stop --no-backup is flagged');
+    assert.notDeepStrictEqual(startProblems(job(x9, true).replace(`rc=0; supabase start -x ${x9}`, `rc=0; supabase start -x ${x8}`), 'j', [...START_EXCLUDED, 'mailpit']), [], 'a second start with another list is flagged');
+  });
+});
+
+describe('00c FR-4 N1 regression.yml: the Hosted-row gate', () => {
+  test(`the last step is "Hosted-row gate": run exactly "${GATE_RUN}", if: always() (and not on smoke_only once that input exists), no secret`, () => {
+    assert.deepStrictEqual(gateProblems(readRepoFile(REGRESSION_YML)), []);
+  });
+
+  test('the gate reads the file the summary writes with --hosted-json', () => {
+    const steps = stepBlocks(jobLines(readRepoFile(REGRESSION_YML), 'regression'));
+    const summary = steps.find((s) => s.includes('scripts/regression-summary.mjs')) ?? '';
+    const gate = steps.find((s) => s.includes('scripts/hosted-gate.mjs')) ?? '';
+    const file = /--file\s+(\S+)/.exec(gate)?.[1];
+    const json = /--hosted-json\s+(\S+)/.exec(summary)?.[1];
+    assert.ok(file && json, `both paths found (gate --file ${file}, summary --hosted-json ${json})`);
+    assert.equal(file, json);
+  });
+
+  test('negative controls: a gate that is missing, not last, not always(), wrong count, smoke_only-blind or reading a secret is flagged', () => {
+    const text = removeSteps(readRepoFile(REGRESSION_YML), 'regression', isGateStep);
+    assert.deepStrictEqual(stepBlocks(jobLines(text, 'regression')).filter(isGateStep), [], 'self-check base: no gate step');
+    const gateStep = (ifLine, run = GATE_RUN, extra = []) => ['', '      - name: Hosted-row gate', ...(ifLine ? [`        if: ${ifLine}`] : []), ...extra, `        run: ${run}`];
+    const append = (add) => `${text.replace(/\s*$/, '')}\n${add.join('\n')}\n`;
+    const good = append(gateStep('always()'));
+    assert.deepStrictEqual(gateProblems(good), [], 'a gate written as FR-1.3.16 says (no smoke_only yet) passes');
+    const lines = text.split(/\r?\n/);
+    const summaryAt = lines.findIndex((l) => /^\s*- name: Summary\s*$/.test(l));
+    assert.ok(summaryAt > 0, 'mutation anchor "- name: Summary" found');
+    const flagged = {
+      'no gate': text,
+      'not last': [...lines.slice(0, summaryAt), ...gateStep('always()').slice(1), '', ...lines.slice(summaryAt)].join('\n'),
+      'no if': append(gateStep(null)),
+      'if: success()': append(gateStep('success()')),
+      'if: ${{ always() }} && something extra without a smoke_only input': append(gateStep("always() && github.event_name == 'schedule'")),
+      'expect 10': append(gateStep('always()', `node scripts/hosted-gate.mjs --file ${HOSTED_ROWS_JSON} --expect 10`)),
+      'another file': append(gateStep('always()', 'node scripts/hosted-gate.mjs --file web/test-results/other.json --expect 11')),
+      'continue-on-error': append(gateStep('always()', GATE_RUN, ['        continue-on-error: true'])),
+      'a secret': append(gateStep('always()', GATE_RUN, ['        env:', '          X: ${{ secrets.DEV_SUPABASE_URL }}'])),
+    };
+    for (const [name, mutated] of Object.entries(flagged)) assert.notDeepStrictEqual(gateProblems(mutated), [], `negative control "${name}" was not flagged`);
+    // Phase 2 (step 5): with a smoke_only input, always() alone is flagged and the FR-1.3.16 form passes.
+    const withInput = (t) => t.replace(/^(\s+)prove_failure_email:\s*$/m, '$1smoke_only:\n$1  description: Smoke only\n$1  type: boolean\n$1  default: false\n$1prove_failure_email:');
+    assert.notEqual(withInput(good), good, 'mutation anchor "prove_failure_email:" found');
+    assert.notDeepStrictEqual(gateProblems(withInput(good)), [], 'always() alone is flagged once smoke_only exists');
+    assert.deepStrictEqual(gateProblems(withInput(append(gateStep('${{ always() && !inputs.smoke_only }}')))), [], 'always() && !inputs.smoke_only passes once smoke_only exists');
+    assert.notDeepStrictEqual(gateProblems(withInput(append(gateStep('always() && inputs.smoke_only')))), [], 'an inverted smoke_only test is flagged');
+  });
+});
+
+describe('00c FR-4 N3 regression.yml: the parity step masks the error text', () => {
+  test('the parity step pipes psql stderr through node scripts/mask-error.mjs into the .error.txt file; no inline sed', () => {
+    const steps = parityDevSteps(readRepoFile(REGRESSION_YML));
+    assert.equal(steps.length, 1, `exactly one parity step (found ${steps.length})`);
+    assert.deepStrictEqual(maskPipeProblems(steps[0]), []);
+  });
+
+  test('the real parity step: a hosted-shaped psql failure leaves no host name, IP address or ref in dev.error.txt', () => {
+    const steps = parityDevSteps(readRepoFile(REGRESSION_YML));
+    assert.equal(steps.length, 1, `exactly one parity step (found ${steps.length})`);
+    assert.deepStrictEqual(maskedErrorProblems(steps[0]), []);
+  });
+
+  test('self-check: the inline sed is flagged by both checks; a masked step and a mask-error pipe pass', () => {
+    const base = withoutParitySteps(readRepoFile(REGRESSION_YML));
+    const sedStep = onlyStep(withStep(base, GOOD_STEP));
+    assert.ok(maskPipeProblems(sedStep).length >= 1, 'the inline sed is flagged (static)');
+    assert.ok(maskedErrorProblems(sedStep).some((p) => p.includes('contains "pooler.supabase.com"')), 'the sed leaves the host (behaviour)');
+    const pipe = replaceLine(GOOD_STEP, '<url removed>', '            node scripts/mask-error.mjs < "$tmp.err" > web/test-results/parity/dev.error.txt');
+    assert.deepStrictEqual(maskPipeProblems(onlyStep(withStep(base, pipe))), [], 'a mask-error pipe passes the static check');
+    const fixed = replaceLine(GOOD_STEP, '<url removed>', '            echo "psql: password authentication failed for user parity_reader.<ref>" > web/test-results/parity/dev.error.txt');
+    assert.deepStrictEqual(maskedErrorProblems(onlyStep(withStep(base, fixed))), [], 'a fully masked error file passes the behaviour check');
   });
 });

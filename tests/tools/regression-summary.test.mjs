@@ -499,6 +499,12 @@ const FAILED_HOSTED = [
   "Hosted: public sign-up off",
   "Hosted: admin function deployed",
 ];
+// 00c FR-4 N2: of the failing rows, only the skipped and the missing one get their own
+// "- hosted: <name>" line; the four failed ones are already listed by full title.
+const LISTED_HOSTED = [
+  "Hosted: public sign-up off", // skipped
+  "Hosted: admin function deployed", // missing
+];
 const hostedArgs = (names) => names.flatMap((n) => ["--hosted-row", n]);
 const HOSTED_INPUTS = [
   "--junit", `unit=${fx("unit.xml")}`,
@@ -640,23 +646,32 @@ describe("regression summary: hosted checks section (00b FR-8)", () => {
     assert.deepEqual(hostedRowLines(r.md), HOSTED_ROWS.map((n) => `| ${n} | ${MISSING} | — |`));
   });
 
-  test('failed and missing hosted rows join "Failed tests" as "- hosted: <name>"; passing rows do not', T, () => {
+  // 00c FR-10 item 15 (approved at the Stage 2/3a gate, 2026-12-21): FR-4 N2. Only missing and
+  // skipped hosted rows add "- hosted: <name>"; a failed (timed-out, interrupted) hosted test is
+  // already listed once by its full title from the project rows, so it is not added again. The
+  // total is the number of unique lines. Equally strict: every row is still accounted for once.
+  test('missing and skipped hosted rows join "Failed tests" as "- hosted: <name>"; failed rows are listed once by their full title; passing rows are not listed', T, () => {
     const plain = run(HOSTED_INPUTS, { env: GH, target: "dev" });
     const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
     assert.equal(plain.status, 0, plain.stderr);
     assert.equal(r.status, 0, r.stderr);
     const base = failedList(plain.md);
     const withRows = failedList(r.md);
-    assert.equal(withRows.total, base.total + FAILED_HOSTED.length, `${base.heading} → ${withRows.heading}`);
+    assert.equal(withRows.total, base.total + LISTED_HOSTED.length, `${base.heading} → ${withRows.heading}`);
     assert.equal(withRows.items.length, withRows.total, "under the cap, every failure is listed");
-    for (const n of FAILED_HOSTED) assert.equal(withRows.items.filter((l) => l === `- hosted: ${n}`).length, 1, `"- hosted: ${n}" in:\n${r.md}`);
+    for (const n of LISTED_HOSTED) assert.equal(withRows.items.filter((l) => l === `- hosted: ${n}`).length, 1, `"- hosted: ${n}" (missing or skipped) once in:\n${r.md}`);
+    for (const n of FAILED_HOSTED.filter((x) => !LISTED_HOSTED.includes(x))) {
+      assert.equal(withRows.items.filter((l) => l === `- hosted: ${n}`).length, 0, `failed row "${n}" is not listed a second time as "- hosted: ${n}":\n${r.md}`);
+      assert.equal(withRows.items.filter((l) => l.startsWith("- hosted: ") && l.endsWith(` › ${n}`)).length, 1, `failed row "${n}" listed once by its full title:\n${r.md}`);
+    }
     for (const n of HOSTED_ROWS.filter((x) => !FAILED_HOSTED.includes(x))) {
       assert.ok(!withRows.items.includes(`- hosted: ${n}`), `passing row "${n}" is not listed:\n${r.md}`);
     }
     for (const item of base.items) assert.ok(withRows.items.includes(item), `existing failure "${item}" kept`);
+    assert.equal(new Set(withRows.items).size, withRows.items.length, `no line twice:\n${r.md}`);
   });
 
-  test("hosted failures count toward the 20-name cap", T, () => {
+  test("listed hosted rows count toward the 20-name cap, as unique lines", T, () => {
     const args = ["--junit", `unit=${fx("many-failures.xml")}`, "--playwright-json", fx("hosted.json")];
     const plain = run(args, { env: GH, target: "dev" });
     const r = run([...args, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
@@ -664,8 +679,8 @@ describe("regression summary: hosted checks section (00b FR-8)", () => {
     assert.equal(r.status, 0, r.stderr);
     const base = failedList(plain.md);
     const withRows = failedList(r.md);
-    assert.equal(withRows.total, base.total + FAILED_HOSTED.length, `${base.heading} → ${withRows.heading}`);
-    assert.equal(withRows.heading, `Failed tests (first 20 of ${base.total + FAILED_HOSTED.length}):`);
+    assert.equal(withRows.total, base.total + LISTED_HOSTED.length, `${base.heading} → ${withRows.heading}`);
+    assert.equal(withRows.heading, `Failed tests (first 20 of ${base.total + LISTED_HOSTED.length}):`);
     assert.equal(withRows.items.length, 20, r.md);
   });
 
@@ -718,5 +733,193 @@ describe("regression summary: hosted checks section (00b FR-8)", () => {
     }
     const unreadable = run(cases[0], { env: GH, target: "dev" });
     assert.deepEqual(hostedRowLines(unreadable.md), HOSTED_ROWS.map((n) => `| ${n} | ${MISSING} | — |`));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00c FR-4 N1 (step 1a): --hosted-json <path>. When given, the script also writes
+//   { "target": "<--target>", "rows": [{ "name", "result", "detail" }, …] }
+// with one row per --hosted-row in argument order, `result` equal to the table's Result cell
+// (pass, fail, "missing — counted as failed") and `detail` equal to the table's Detail. The
+// markdown is unchanged, and the script still always exits 0. scripts/hosted-gate.mjs reads
+// the file (tests/tools/hosted-gate.test.mjs).
+// Red before step 1b: the flag is unknown (stderr says ignoring unknown argument
+// "--hosted-json"), so no file is written and the read fails with ENOENT.
+// ---------------------------------------------------------------------------
+const UNKNOWN_HOSTED_JSON = 'ignoring unknown argument "--hosted-json"';
+
+/** Runs with --hosted-json <dir>/<rel> and returns the run plus the parsed file. */
+function runJson(args, { target = "dev", rel = join("web", "test-results", "hosted-rows.json") } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "hosted-json-"));
+  temps.push(dir);
+  const path = join(dir, rel);
+  const r = run([...args, "--hosted-json", path], { env: GH, target });
+  assert.equal(r.status, 0, r.stderr);
+  const json = JSON.parse(readFileSync(path, "utf8"));
+  assert.ok(!r.stderr.includes(UNKNOWN_HOSTED_JSON), `--hosted-json is not a known flag:\n${r.stderr}`);
+  return { r, path, json };
+}
+
+/** The expected JSON row for a table line "| name | result | detail |". */
+const rowFromLine = (line) => {
+  const [name, result, detail] = cellsOf(line);
+  return { name, result, detail };
+};
+
+describe("regression summary: --hosted-json (00c FR-4 N1)", () => {
+  test('writes { target, rows } with the 11 rows in argument order, result and detail equal to the table', T, () => {
+    const { r, json } = runJson([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)]);
+    assert.deepEqual(Object.keys(json).sort(), ["rows", "target"], "exactly the keys target and rows");
+    assert.equal(json.target, "dev");
+    assert.deepEqual(json.rows, HOSTED_ROWS.map((n) => rowFromLine(EXPECTED_HOSTED[n])));
+    for (const row of json.rows) assert.deepEqual(Object.keys(row), ["name", "result", "detail"], `row keys for ${row.name}`);
+    assert.deepEqual(json.rows.map((x) => `| ${x.name} | ${x.result} | ${x.detail} |`), hostedRowLines(r.md), "each JSON row is its table row");
+  });
+
+  test(`pass, fail, skipped (→ fail) and missing (→ "${MISSING}") rows`, T, () => {
+    const names = [
+      "Parity: every migration applied", // passed
+      "Parity: no unrecorded objects", // failed
+      "Hosted: public sign-up off", // skipped
+      "Hosted: admin function deployed", // missing (only in e2e)
+    ];
+    const { json } = runJson(["--playwright-json", fx("hosted.json"), ...hostedArgs(names)]);
+    assert.deepEqual(json.rows.map((x) => [x.name, x.result]), [
+      [names[0], "pass"],
+      [names[1], "fail"],
+      [names[2], "fail"],
+      [names[3], MISSING],
+    ]);
+    assert.deepEqual(json.rows.map((x) => x.detail), ["7 of 7 migrations", "2 differences in 512 lines", "—", "—"]);
+  });
+
+  test("the argument order, not the order of the tests in the JSON", T, () => {
+    const order = [...HOSTED_ROWS].reverse();
+    const { json } = runJson([...HOSTED_INPUTS, ...hostedArgs(order)]);
+    assert.deepEqual(json.rows.map((x) => x.name), order);
+  });
+
+  test("target is the --target value", T, () => {
+    const { json } = runJson(["--playwright-json", fx("hosted.json"), ...hostedArgs(HOSTED_ROWS.slice(0, 1))], { target: "staging-example" });
+    assert.equal(json.target, "staging-example");
+  });
+
+  test("the attempt-1 shape: three parity rows fail with the error line as detail, eight pass", T, () => {
+    const { json } = runJson(["--playwright-json", fx("hosted-attempt1.json"), ...hostedArgs(HOSTED_ROWS)]);
+    assert.deepEqual(json.rows.map((x) => x.result), [...Array(3).fill("fail"), ...Array(8).fill("pass")]);
+    assert.deepEqual(json.rows.slice(0, 3).map((x) => x.detail), Array(3).fill("Error: reference.txt is missing"));
+  });
+
+  test("an unreadable or missing --playwright-json: every row missing", T, () => {
+    for (const pw of [fx("not-json.json"), join(FX, "does-not-exist.json")]) {
+      const { json } = runJson(["--playwright-json", pw, ...hostedArgs(HOSTED_ROWS)]);
+      assert.deepEqual(json.rows, HOSTED_ROWS.map((name) => ({ name, result: MISSING, detail: "—" })), pw);
+    }
+  });
+
+  test("creates the parent folders of the path", T, () => {
+    const { path } = runJson(["--playwright-json", fx("hosted.json"), ...hostedArgs(HOSTED_ROWS)], { rel: join("a", "b", "c", "rows.json") });
+    assert.ok(existsSync(path), path);
+  });
+
+  test("characterization (passes today, guards the builder): the markdown is the same with and without --hosted-json", T, () => {
+    const dir = mkdtempSync(join(tmpdir(), "hosted-json-"));
+    temps.push(dir);
+    const args = [...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS)];
+    const plain = run(args, { env: GH, target: "dev" });
+    const withJson = run([...args, "--hosted-json", join(dir, "rows.json")], { env: GH, target: "dev" });
+    assert.equal(withJson.status, 0, withJson.stderr);
+    assert.equal(normaliseDate(withJson.md), normaliseDate(plain.md));
+  });
+
+  test("characterization (passes today, guards the builder): no --hosted-row → no file written", T, () => {
+    const dir = mkdtempSync(join(tmpdir(), "hosted-json-"));
+    temps.push(dir);
+    const path = join(dir, "rows.json");
+    const r = run([...HOSTED_INPUTS, "--hosted-json", path], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!existsSync(path), "no hosted-rows file without --hosted-row");
+  });
+
+  test("characterization (passes today, guards the builder): an unwritable path → still exit 0 and summary.md written", T, () => {
+    const dir = mkdtempSync(join(tmpdir(), "hosted-json-"));
+    temps.push(dir);
+    writeFileSync(join(dir, "not-a-folder"), "a file where a folder should be\n");
+    const r = run([...HOSTED_INPUTS, ...hostedArgs(HOSTED_ROWS), "--hosted-json", join(dir, "not-a-folder", "rows.json")], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.md && r.md.includes(HOSTED_HEADING), "summary.md written with the hosted section");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00c FR-4 N2 (step 1a): each failure appears once in "Failed tests".
+// hosted-attempt1.json is made up in the shape of dev run 48763545314 attempt 1 (seven
+// projects; in `hosted`, the three parity tests failed with "Error: reference.txt is missing"
+// and the eight other hosted tests passed). Today it gives "Failed tests (6):" (each parity
+// test by full title and again as "- hosted: <name>"); N2 gives 3.
+// duplicate-failures.xml (made up): two failing testcases share one name in two suites, so
+// "unit: <name>" would appear twice; N2 collapses identical lines and counts unique ones.
+// ---------------------------------------------------------------------------
+const ATTEMPT1_FAILED = [
+  "- hosted: hosted/parity.spec.ts › Parity: every migration applied",
+  "- hosted: hosted/parity.spec.ts › Parity: no unrecorded objects",
+  "- hosted: hosted/parity.spec.ts › Parity: grants match the migrations",
+];
+
+describe("regression summary: each failure listed once (00c FR-4 N2)", () => {
+  test('the attempt-1 shape: "Failed tests (3):" with the three parity tests by full title, not 6 lines', T, () => {
+    const r = run(["--playwright-json", fx("hosted-attempt1.json"), "--job", `db=${B2}`, ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const list = failedList(r.md);
+    assert.equal(list.heading, "Failed tests (3):");
+    assert.deepEqual(list.items, ATTEMPT1_FAILED);
+  });
+
+  test("the attempt-1 shape: the hosted table still shows the three parity rows as fail", T, () => {
+    const r = run(["--playwright-json", fx("hosted-attempt1.json"), ...hostedArgs(HOSTED_ROWS)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(hostedRowLines(r.md).slice(0, 3).map((l) => cellsOf(l).slice(0, 3)), HOSTED_ROWS.slice(0, 3).map((n) => [n, "fail", "Error: reference.txt is missing"]));
+  });
+
+  test('a failed hosted row adds no "- hosted: <name>" line (timedOut and interrupted too)', T, () => {
+    const names = ["Parity: no unrecorded objects", "Speed: leads list under 3 s", "Speed: Home under 3 s"]; // failed, timedOut, interrupted
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs(names)], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const list = failedList(r.md);
+    for (const n of names) assert.ok(!list.items.includes(`- hosted: ${n}`), `"- hosted: ${n}" is not added for a failed test:\n${r.md}`);
+    assert.equal(list.total, list.items.length);
+  });
+
+  test('characterization (passes today, guards the builder): a missing hosted row gives exactly one "- hosted: <name>" line', T, () => {
+    const name = "Hosted: admin function deployed";
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs([name])], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(failedList(r.md).items.filter((l) => l === `- hosted: ${name}`).length, 1, r.md);
+  });
+
+  test('characterization (passes today, guards the builder): a skipped hosted row still gives exactly one "- hosted: <name>" line (gap 1)', T, () => {
+    const name = "Hosted: public sign-up off";
+    const r = run(["--playwright-json", fx("hosted.json"), ...hostedArgs([name])], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const list = failedList(r.md);
+    assert.equal(list.items.filter((l) => l === `- hosted: ${name}`).length, 1, r.md);
+    assert.equal(list.items.filter((l) => l.endsWith(name)).length, 1, `a skipped test is listed only by its "- hosted:" line:\n${r.md}`);
+  });
+
+  test('two identical "suite: name" lines collapse to one, and the heading counts unique lines', T, () => {
+    const r = run(["--junit", `unit=${fx("duplicate-failures.xml")}`], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    const list = failedList(r.md);
+    assert.equal(list.heading, "Failed tests (2):");
+    assert.deepEqual(list.items, [
+      "- unit: the same name in two suites, fails on purpose",
+      "- unit: a different case that fails on purpose",
+    ]);
+  });
+
+  test("characterization (passes today, guards the builder): the suite row still counts both failed testcases", T, () => {
+    const r = run(["--junit", `unit=${fx("duplicate-failures.xml")}`], { env: GH, target: "dev" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(counts(r.md, "unit"), [1, 3, 0, 0]);
   });
 });

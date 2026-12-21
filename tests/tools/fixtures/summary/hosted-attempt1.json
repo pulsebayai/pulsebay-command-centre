@@ -1,0 +1,887 @@
+{
+  "config": {
+    "configFile": "/work/web/e2e/playwright.config.ts",
+    "rootDir": "/work/web/e2e",
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalTimeout": 1500000,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "guards",
+        "name": "guards",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "fixtures",
+        "name": "fixtures",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "auth",
+        "name": "auth",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "e2e",
+        "name": "e2e",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "smoke",
+        "name": "smoke",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "speed-data",
+        "name": "speed-data",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/work/web/test-results/e2e/output",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "hosted",
+        "name": "hosted",
+        "testDir": "/work/web/e2e",
+        "testIgnore": [],
+        "testMatch": [],
+        "timeout": 60000
+      }
+    ],
+    "reporter": [
+      [
+        "json",
+        {
+          "outputFile": "test-results/e2e/results.json"
+        }
+      ]
+    ],
+    "shard": null,
+    "updateSnapshots": "missing",
+    "version": "1.65.2",
+    "workers": 1
+  },
+  "suites": [
+    {
+      "title": "fixtures/guard.spec.ts",
+      "file": "fixtures/guard.spec.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "guard refuses a non-allowed host",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "guards",
+              "projectName": "guards",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 901,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-1",
+          "file": "fixtures/guard.spec.ts",
+          "line": 11,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "fixtures.setup.ts",
+      "file": "fixtures.setup.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "fixture users exist",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "fixtures",
+              "projectName": "fixtures",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 902,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-2",
+          "file": "fixtures.setup.ts",
+          "line": 12,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "auth.setup.ts",
+      "file": "auth.setup.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "staff signs in",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "auth",
+              "projectName": "auth",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 903,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-3",
+          "file": "auth.setup.ts",
+          "line": 13,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "specs/leads.spec.ts",
+      "file": "specs/leads.spec.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "a lead gets an owner and a follow-up date",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "e2e",
+              "projectName": "e2e",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 904,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-4",
+          "file": "specs/leads.spec.ts",
+          "line": 14,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "smoke/smoke.spec.ts",
+      "file": "smoke/smoke.spec.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "1. the sign-in page loads",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "smoke",
+              "projectName": "smoke",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 905,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-5",
+          "file": "smoke/smoke.spec.ts",
+          "line": 15,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "speed/speed-data.setup.ts",
+      "file": "speed/speed-data.setup.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "speed data present",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "speed-data",
+              "projectName": "speed-data",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 906,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-6",
+          "file": "speed/speed-data.setup.ts",
+          "line": 16,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "hosted/parity.spec.ts",
+      "file": "hosted/parity.spec.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "Parity: every migration applied",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 907,
+                  "errors": [
+                    {
+                      "message": "Error: reference.txt is missing",
+                      "stack": "Error: reference.txt is missing\n    at hosted/parity.spec.ts:20:11"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "error": {
+                    "message": "Error: reference.txt is missing",
+                    "stack": "Error: reference.txt is missing\n    at hosted/parity.spec.ts:20:11"
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "attempt1-7",
+          "file": "hosted/parity.spec.ts",
+          "line": 17,
+          "column": 5
+        },
+        {
+          "title": "Parity: no unrecorded objects",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 908,
+                  "errors": [
+                    {
+                      "message": "Error: reference.txt is missing",
+                      "stack": "Error: reference.txt is missing\n    at hosted/parity.spec.ts:20:11"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "error": {
+                    "message": "Error: reference.txt is missing",
+                    "stack": "Error: reference.txt is missing\n    at hosted/parity.spec.ts:20:11"
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "attempt1-8",
+          "file": "hosted/parity.spec.ts",
+          "line": 18,
+          "column": 5
+        },
+        {
+          "title": "Parity: grants match the migrations",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 909,
+                  "errors": [
+                    {
+                      "message": "Error: reference.txt is missing",
+                      "stack": "Error: reference.txt is missing\n    at hosted/parity.spec.ts:20:11"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [],
+                  "attachments": [],
+                  "error": {
+                    "message": "Error: reference.txt is missing",
+                    "stack": "Error: reference.txt is missing\n    at hosted/parity.spec.ts:20:11"
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "attempt1-9",
+          "file": "hosted/parity.spec.ts",
+          "line": 19,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "hosted/speed.spec.ts",
+      "file": "hosted/speed.spec.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "Speed: leads list under 3 s",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "median 1,900 ms (1,800 / 2,000 / 1,900); 2,001 rows"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 910,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "median 1,900 ms (1,800 / 2,000 / 1,900); 2,001 rows"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-10",
+          "file": "hosted/speed.spec.ts",
+          "line": 20,
+          "column": 5
+        },
+        {
+          "title": "Speed: Home under 3 s",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "median 1,600 ms (1,600 / 1,700 / 1,200); 2,001 rows"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 911,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "median 1,600 ms (1,600 / 1,700 / 1,200); 2,001 rows"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-11",
+          "file": "hosted/speed.spec.ts",
+          "line": 21,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "hosted/hosted.spec.ts",
+      "file": "hosted/hosted.spec.ts",
+      "column": 0,
+      "line": 0,
+      "suites": [],
+      "specs": [
+        {
+          "title": "Hosted: public sign-up off",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "disable_signup is true"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 912,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "disable_signup is true"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-12",
+          "file": "hosted/hosted.spec.ts",
+          "line": 22,
+          "column": 5
+        },
+        {
+          "title": "Hosted: email code on",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "external.email is true"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 913,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "external.email is true"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-13",
+          "file": "hosted/hosted.spec.ts",
+          "line": 23,
+          "column": 5
+        },
+        {
+          "title": "Hosted: authenticator (TOTP) on",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "aal is \"aal2\""
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 914,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "aal is \"aal2\""
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-14",
+          "file": "hosted/hosted.spec.ts",
+          "line": 24,
+          "column": 5
+        },
+        {
+          "title": "Hosted: admin function deployed",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "OPTIONS answered 200; POST with only the anon key answered 401"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 915,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "OPTIONS answered 200; POST with only the anon key answered 401"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-15",
+          "file": "hosted/hosted.spec.ts",
+          "line": 25,
+          "column": 5
+        },
+        {
+          "title": "Hosted: RLS with real tokens",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "anon refused with 401; landlord read 0 rows"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 916,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "anon refused with 401; landlord read 0 rows"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-16",
+          "file": "hosted/hosted.spec.ts",
+          "line": 26,
+          "column": 5
+        },
+        {
+          "title": "Hosted: SMTP sign-in email accepted",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "detail",
+                  "description": "POST /auth/v1/otp answered 200"
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "hosted",
+              "projectName": "hosted",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 917,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-10T20:40:00.000Z",
+                  "annotations": [
+                    {
+                      "type": "detail",
+                      "description": "POST /auth/v1/otp answered 200"
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "attempt1-17",
+          "file": "hosted/hosted.spec.ts",
+          "line": 27,
+          "column": 5
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-10T20:40:00.000Z",
+    "duration": 600000,
+    "expected": 14,
+    "skipped": 0,
+    "unexpected": 3,
+    "flaky": 0
+  }
+}
