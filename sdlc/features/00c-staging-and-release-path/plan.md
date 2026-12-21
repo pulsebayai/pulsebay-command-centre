@@ -906,3 +906,51 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - B9: strip `https?://<host>/` (and `api/v3/`) from `gh api` endpoints before every R4 and R12 match.
   - Flow: tester cases (block + allow for literal dev/staging) → verifier red re-check → builder fix attempt 1 of 3 → verifier green re-check.
   - **Stopping rule:** the hook is a guard against mistakes, not a security boundary (architecture.md). After this round, a further bypass that needs deliberate shell construction goes to the known-debt row unless the fix is a few lines; Claude's real controls remain no prod secrets and Sankar's OK for merges and deploys.
+
+#### tester · Step 2 hook bypass cases B1–B9 (red) · 2026-12-21
+- Read: the entries "verifier · step 2d green check" and "orchestrator · hook bypasses B1–B9" (e6ba3a4); `tests/hooks/production-gate.test.mjs`.
+- Produced: the `test:` commit that adds this entry. Additive: no existing line changed. 42 cases, 36 block and 6 allow, plus fixture files `r.txt` (holds `refs/heads/vercel-production`) and `aliases.yml`. Cases marked "(contract)" pin a deliberate over-block of a staging, dev or feat form:
+  - B1: a subshell, a `{ }` group or `< <(…)` feeding stdin; `(echo '{"target":"staging"}') | …` (contract).
+  - B2: `$T`, a backtick or `$(…)` inside a piped double-quoted `echo` or `printf`.
+  - B3:
+    - `printf '{"target":"%s"}' prod`;
+    - quote splitting `'pr''od'` and `'"'prod'"'`;
+    - `echo -e`, and `printf` with `\x70`;
+    - echo with two words (contract).
+  - B4: an unquoted heredoc with `$T`; here-strings `"…$T…"` and `"$J"`; a quoted heredoc holding a backtick (contract).
+  - B5: `exec 0<in.json;`, `exec 0< in.json &&`, `exec <in.json;`.
+  - B6:
+    - `gh alias set wr 'workflow run' && gh wr … -f target=prod`;
+    - the split alias `wrr 'workflow run regression.yml' && gh wrr -f target=prod`;
+    - an alias for the `/dispatches` endpoint;
+    - an alias with `target=staging` (contract);
+    - `gh alias import aliases.yml` and `gh alias import -`.
+  - B7: `createRef` with `name: \"$N\"` in a shell variable, and `name: $n` as a GraphQL variable (for `vercel-production`, and for `feat/x` as a contract).
+  - B8: `git/refs` with `-F ref=@r.txt`, explicit POST and implied.
+  - B9: full-URL `https://api.github.com/…/dispatches` with `inputs[target]=prod`; PATCH `…/git/refs/heads/main` on api.github.com and on `https://github.example.test/api/v3/…`; PATCH of `refs/heads/vercel-production`.
+  - **Allow (6):**
+    - `echo '{"target":"staging"}' | … --json`;
+    - `printf '{"target":"dev"}' | … --json`;
+    - a quoted-delimiter heredoc with staging;
+    - the here-string `<<< '{"target":"dev"}'`;
+    - `gh alias set co 'pr checkout'`;
+    - a full-URL GET `gh api https://api.github.com/repos/o/r/pulls/6`.
+- Red: `node --test tests/hooks/production-gate.test.mjs` gives 369 tests: 338 pass, 31 fail, every failure `expected exit 2 (blocked), got 0.`
+  - **Already blocked today, not red proof (5).** `prod` is visible in the text in each:
+    - `(echo '{"target":"prod"}') | …`;
+    - `{ echo '{"target":"prod"}'; } | …`;
+    - `… < <(echo '{"target":"prod"}')`;
+    - echo with two words;
+    - `J='{"target":"prod"}'; … <<< "$J"`.
+  - All 6 allow cases pass today.
+  - `cd web && npm run test:hooks`: 717 tests, 686 pass, 31 fail (only these). lint and typecheck green.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **Red-check command:** `node --test --test-reporter=spec tests/hooks/production-gate.test.mjs`. Expect 31 failures, all under "00c FR-9 hook bypasses B1–B9", each `expected exit 2 (blocked), got 0`.
+  - [Likely] **An existing allow case the allow-list flip could turn into a block** (not edited; for the builder and orchestrator):
+    - G5 allow `echo '{"ref":"main","inputs":{"target":"staging"}}' | gh api -X POST …/dispatches --input -`. Its JSON has no top-level `target`. It stays allowed only if the builder reads `inputs.target` for `--input -` (the dispatches body shape).
+    - No other existing allow case uses stdin JSON in a form outside the allow-list:
+      - the R12 `echo '{"target":"staging"}'` and the G6 here-string with staging both match it;
+      - the `|& … -f target=dev` case has no `--json`.
+  - [Certain] The decision's stopping rule applies to further bypasses; these cases cover every form named in the verifier's entry.
+- Next: verifier — red re-check of the 31; then builder fix (attempt 1 of 3).

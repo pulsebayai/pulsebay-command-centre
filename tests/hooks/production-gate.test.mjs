@@ -1072,3 +1072,99 @@ describe('00c FR-9 regression block cases after 2c (exit 2)', () => {
 describe('00c FR-9 regression allow cases after 2c (exit 0)', () => {
   for (const c of REGRESSION_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
 });
+
+// ---------------------------------------------------------------------------
+// 00c G2 bypasses B1–B9 (verifier 2d; orchestrator "hook bypasses B1–B9", 2026-12-21).
+// Additive. Stdin JSON for `--json` or `--input -` becomes an allow-list: allowed only when
+// visibly literal (echo without -e, or printf with one argument and no % or \, of a single
+// literal word; or a quoted-delimiter heredoc or here-string with no $ or backtick) and the
+// text parses as JSON with target dev or staging. Everything else is blocked, including any
+// earlier `exec` with `<`. B6: any `gh alias set` whose expansion holds `workflow run` or
+// `/dispatches` (whatever the target), and `gh alias import`. B7: createRef whose name isn't a
+// literal. B8: a ref value starting with @. B9: full-URL endpoints are matched like paths.
+// Cases marked "(contract)" pin a deliberate over-block of a staging or dev form.
+// ---------------------------------------------------------------------------
+before(() => {
+  writeFileSync(join(dirs.ghFiles, 'r.txt'), `refs/heads/${VP}\n`);
+  writeFileSync(join(dirs.ghFiles, 'aliases.yml'), "rp: workflow run regression.yml -f target=prod\n");
+});
+
+const WR = 'gh workflow run regression.yml --json';
+
+const BYPASS_BLOCK_CASES = {
+  'B1 stdin from a subshell, group or process substitution': [
+    { ...GH, command: `(echo '{"target":"prod"}') | ${WR}` },
+    { ...GH, command: `{ echo '{"target":"prod"}'; } | ${WR}` },
+    { ...GH, command: `${WR} < <(echo '{"target":"prod"}')` },
+    { ...GH, command: `(echo '{"target":"staging"}') | ${WR}`, label: `(echo '{"target":"staging"}') | ${WR} (contract: not a single literal echo)` },
+  ],
+  'B2 $ or a backtick inside the piped echo or printf': [
+    { ...GH, command: `T=prod; echo "{\\"target\\":\\"$T\\"}" | ${WR}` },
+    { ...GH, command: `echo "{\\"target\\":\\"\`echo prod\`\\"}" | ${WR}` },
+    { ...GH, command: `T=prod; printf "{\\"target\\":\\"$T\\"}" | ${WR}` },
+    { ...GH, command: `echo "{\\"target\\":\\"$(echo prod)\\"}" | ${WR}` },
+  ],
+  'B3 JSON built by printf %s, quote splitting or echo -e': [
+    { ...GH, command: `printf '{"target":"%s"}' prod | ${WR}` },
+    { ...GH, command: `echo '{"target":"pr''od"}' | ${WR}` },
+    { ...GH, command: `echo '{"target":"'prod'"}' | ${WR}` },
+    { ...GH, command: `echo -e '{"target":"\\x70rod"}' | ${WR}` },
+    { ...GH, command: `printf '{"target":"\\x70rod"}' | ${WR}` },
+    { ...GH, command: `echo '{"target":"staging"}' '{"target":"prod"}' | ${WR}`, label: 'echo with two words (contract: a single literal word only)' },
+  ],
+  'B4 expanding heredoc and here-strings': [
+    { ...GH, command: `T=prod; ${WR} <<EOF\n{"target": "$T"}\nEOF`, label: `${WR} <<EOF (unquoted delimiter) with "$T"` },
+    { ...GH, command: `T=prod; ${WR} <<< "{\\"target\\":\\"$T\\"}"` },
+    { ...GH, command: `J='{"target":"prod"}'; ${WR} <<< "$J"` },
+    { ...GH, command: `${WR} <<'EOF'\n{"target": "\`echo prod\`"}\nEOF`, label: `${WR} <<'EOF' holding a backtick (contract)` },
+  ],
+  'B5 exec redirects stdin earlier in the command': [
+    { ...GH, command: `exec 0<in.json; ${WR}` },
+    { ...GH, command: `exec 0< in.json && ${WR}` },
+    { ...GH, command: `exec <in.json; ${WR}` },
+  ],
+  'B6 aliases that hide part of a dispatch, and alias import': [
+    { ...GH, command: "gh alias set wr 'workflow run' && gh wr regression.yml -f target=prod" },
+    { ...GH, command: "gh alias set wrr 'workflow run regression.yml' && gh wrr -f target=prod", label: 'split alias: gh alias set wrr \'workflow run regression.yml\' && gh wrr -f target=prod' },
+    { ...GH, command: "gh alias set d 'api -X POST repos/o/r/actions/workflows/regression.yml/dispatches' && gh d -f ref=main -f 'inputs[target]=prod'" },
+    { ...GH, command: "gh alias set wr 'workflow run regression.yml -f target=staging'", label: "gh alias set wr 'workflow run regression.yml -f target=staging' (contract: any workflow run alias)" },
+    { ...GH, command: 'gh alias import aliases.yml' },
+    { ...GH, command: 'gh alias import -' },
+  ],
+  'B7 GraphQL createRef with the name not a literal': [
+    { ...GH, command: `N=refs/heads/${VP}; gh api graphql -f query="mutation { createRef(input: {repositoryId: \\"R_x\\", name: \\"$N\\", oid: \\"abc\\"}) { clientMutationId } }"` },
+    { ...GH, command: `gh api graphql -f query='mutation($n: String!) { createRef(input: {repositoryId: "R_x", name: $n, oid: "abc"}) { clientMutationId } }' -f n=refs/heads/${VP}` },
+    { ...GH, command: `gh api graphql -f query='mutation($n: String!) { createRef(input: {repositoryId: "R_x", name: $n, oid: "abc"}) { clientMutationId } }' -f n=refs/heads/feat/x`, label: 'createRef with name: $n, even for feat/x (contract)' },
+  ],
+  'B8 git/refs with a ref value from a file': [
+    { ...GH, command: 'gh api -X POST repos/o/r/git/refs -F ref=@r.txt -f sha=abc', label: `gh api -X POST repos/o/r/git/refs -F ref=@r.txt -f sha=abc (file holds refs/heads/${VP})` },
+    { ...GH, command: 'gh api repos/o/r/git/refs -F ref=@r.txt -F sha=abc', label: 'gh api repos/o/r/git/refs -F ref=@r.txt (POST implied)' },
+  ],
+  'B9 full-URL endpoints': [
+    { ...GH, command: "gh api -X POST https://api.github.com/repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -f 'inputs[target]=prod'" },
+    { ...GH, command: 'gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/main -f sha=abc' },
+    { ...GH, command: 'gh api -X PATCH https://github.example.test/api/v3/repos/o/r/git/refs/heads/main -f sha=abc' },
+    { ...GH, command: `gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/${VP} -f sha=abc` },
+  ],
+};
+
+const BYPASS_ALLOW_CASES = [
+  { ...GH, command: `echo '{"target":"staging"}' | ${WR}`, label: `B literal: echo '{"target":"staging"}' | ${WR}` },
+  { ...GH, command: `printf '{"target":"dev"}' | ${WR}`, label: `B literal: printf '{"target":"dev"}' | ${WR}` },
+  { ...GH, command: `${WR} <<'EOF'\n{"target": "staging"}\nEOF`, label: `B literal: ${WR} <<'EOF' with staging` },
+  { ...GH, command: `${WR} <<< '{"target":"dev"}'`, label: `B literal: ${WR} <<< '{"target":"dev"}'` },
+  { ...GH, command: "gh alias set co 'pr checkout'", label: 'B6 a plain alias unrelated to workflows' },
+  { ...GH, command: 'gh api https://api.github.com/repos/o/r/pulls/6', label: 'B9 a full-URL GET of a harmless endpoint' },
+];
+
+describe('00c FR-9 hook bypasses B1–B9 (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(BYPASS_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+});
+
+describe('00c FR-9 hook bypasses: literal forms that keep working (exit 0)', () => {
+  for (const c of BYPASS_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
+});
