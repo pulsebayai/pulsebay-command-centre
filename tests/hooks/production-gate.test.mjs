@@ -734,3 +734,199 @@ describe('production gate: Stage 5 edge allow cases (exit 0)', () => {
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// 00c G2 (step 2a; spec FR-9, Test strategy "FR-9 Hook"). Red before step 2c: every new block
+// case fails with "expected exit 2 (blocked), got 0" (the hook allows it), except the mirrored
+// cases another rule already blocks today (listed in the 2a commit body, kept as mirrors, not
+// red proof). Allow cases pass today: they guard against over-blocking, not red proof.
+//
+// 1. `vercel-production` counts as `main` (R1, R1b, R3, R4). The mirror is generated from the
+//    existing block tables, so a new main case is mirrored automatically. It replaces only the
+//    destination token `main` (refspec destination, refs/heads/, heads/, branches/<b>/, and the
+//    ref=, branch= and base= fields); never `--ref main`, `domain` or a source `main`.
+// 2. New R12: Claude never dispatches a prod regression (Sankar runs prod smoke himself).
+// Existing cases above are unchanged.
+// ---------------------------------------------------------------------------
+const VP = 'vercel-production';
+
+/** The command with every destination `main` replaced by vercel-production, or null if it has none. */
+function mirrorCommand(command) {
+  if (typeof command !== 'string') return null;
+  let out = command
+    .replace(/refs\/heads\/main\b(?![\w./-])/g, `refs/heads/${VP}`)
+    .replace(/(^|[^\w/])heads\/main\b(?![\w./-])/g, `$1heads/${VP}`)
+    .replace(/branches\/main\//g, `branches/${VP}/`)
+    .replace(/\b(branch|ref|base)=main\b(?![\w./%-])/g, `$1=${VP}`)
+    .replace(/(^|[\s:+'"])main(?=$|[\s'"])/g, (m, pre, offset, s) => (/--(ref|base|head)\s+$/.test(s.slice(0, offset + pre.length)) ? m : `${pre}${VP}`));
+  return out === command ? null : out;
+}
+
+// R3 fixtures mirror the repo states by cwd name.
+const MIRROR_CWD = { onMain: 'onVP', featTrackingMain: 'featTrackingVP', featPushToMain: 'featPushToVP' };
+
+/** Mirrors of every R1, R1b, R3 and R4 block case that targets main. */
+function mirrorCases() {
+  const tables = { ...BLOCK_CASES, ...STAGE5_BLOCK_CASES, ...STAGE5_EDGE_BLOCK_CASES };
+  const out = {};
+  for (const [rule, cases] of Object.entries(tables)) {
+    if (!/^R(1|1b|3|4)\b/.test(rule)) continue;
+    const mirrored = [];
+    for (const c of cases) {
+      if (c.cwd && MIRROR_CWD[c.cwd]) {
+        mirrored.push({ ...c, cwd: MIRROR_CWD[c.cwd], label: `[mirror] ${(c.label ?? c.command).replace(/\bmain\b/g, VP)}` });
+        continue;
+      }
+      const m = mirrorCommand(c.command);
+      if (m === null) continue;
+      mirrored.push({ ...c, command: m, label: `[mirror] ${c.label ? c.label.replace(/\bmain\b/g, VP) : m}` });
+    }
+    if (mirrored.length) out[`${rule} → ${VP}`] = mirrored;
+  }
+  return out;
+}
+
+before(() => {
+  // vercel-production fixtures, sharing the remote made in the first before().
+  const remote = join(tmp, 'remote.git');
+  dirs.onVP = join(tmp, 'repo-on-vercel-production');
+  git(tmp, 'clone', remote, dirs.onVP);
+  git(dirs.onVP, 'checkout', '-b', VP);
+  git(dirs.onVP, 'push', '-u', 'origin', VP);
+  dirs.featTrackingVP = join(tmp, 'repo-feat-tracking-vercel-production');
+  git(tmp, 'clone', remote, dirs.featTrackingVP);
+  git(dirs.featTrackingVP, 'checkout', '-b', 'feat/x', '--track', `origin/${VP}`);
+  dirs.featPushToVP = join(tmp, 'repo-feat-remote-push-vercel-production');
+  git(tmp, 'clone', remote, dirs.featPushToVP);
+  git(dirs.featPushToVP, 'checkout', '-b', 'feat/x', '--track', 'origin/feat/x');
+  git(dirs.featPushToVP, 'config', 'remote.origin.push', `HEAD:${VP}`);
+  assert.equal(git(dirs.onVP, 'rev-parse', '--abbrev-ref', 'HEAD'), VP);
+  assert.equal(git(dirs.onVP, 'rev-parse', '--abbrev-ref', '@{u}'), `origin/${VP}`);
+  assert.equal(git(dirs.featTrackingVP, 'rev-parse', '--abbrev-ref', '@{u}'), `origin/${VP}`);
+  assert.equal(git(dirs.featPushToVP, 'config', '--get', 'remote.origin.push'), `HEAD:${VP}`);
+  // R12: files a dispatch would read (the hook can't see them).
+  writeFileSync(join(dirs.ghFiles, 'in.json'), JSON.stringify({ target: 'prod' }) + '\n');
+  writeFileSync(join(dirs.ghFiles, 'dispatch.json'), JSON.stringify({ ref: 'main', inputs: { target: 'prod' } }) + '\n');
+});
+
+describe('00c FR-9 the mirror generator (self-check, green on purpose)', () => {
+  test('replaces only destination main tokens', () => {
+    const cases = [
+      ['git push origin main', `git push origin ${VP}`],
+      ['git push origin HEAD:main', `git push origin HEAD:${VP}`],
+      ['git push -f origin +main', `git push -f origin +${VP}`],
+      ['git push origin :main', `git push origin :${VP}`],
+      ['git push origin refs/heads/main', `git push origin refs/heads/${VP}`],
+      ['git push origin HEAD:heads/main', `git push origin HEAD:heads/${VP}`],
+      ["git -c alias.ship='push origin HEAD:main' ship", `git -c alias.ship='push origin HEAD:${VP}' ship`],
+      ['gh api -X PUT repos/o/r/contents/a.md -f branch=main', `gh api -X PUT repos/o/r/contents/a.md -f branch=${VP}`],
+      ['gh api repos/o/r/branches/main/rename -f new_name=trunk', `gh api repos/o/r/branches/${VP}/rename -f new_name=trunk`],
+    ];
+    for (const [from, to] of cases) assert.equal(mirrorCommand(from), to, from);
+    for (const same of ['gh workflow run regression.yml --ref main -f target=staging', 'git push origin feat/main-menu', 'git push origin feat/maintenance', 'echo domain', 'gh pr merge 5 --squash', 'git push origin main:feat/x'.replace('main:', 'mainline:')]) {
+      assert.equal(mirrorCommand(same), null, same);
+    }
+  });
+
+  test('every mirrored command names vercel-production and keeps no destination main', () => {
+    const all = Object.values(mirrorCases()).flat();
+    assert.ok(all.length >= 30, `expected at least 30 mirrored cases, got ${all.length}`);
+    const remapped = new Set(Object.values(MIRROR_CWD));
+    for (const c of all.filter((x) => !remapped.has(x.cwd))) {
+      assert.ok(c.command.includes(VP), `mirror names ${VP}: ${c.command}`);
+      assert.equal(mirrorCommand(c.command), null, `a destination main is left in ${c.command}`);
+    }
+    assert.equal(all.filter((x) => remapped.has(x.cwd)).length, 6, 'the 6 cwd-based R3 cases are mirrored onto the vercel-production repos');
+  });
+});
+
+describe('00c FR-9 vercel-production counts as main (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(mirrorCases())) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+
+  describe('named cases', () => {
+    const named = [
+      { ...FEAT, command: `git push origin HEAD:${VP}` },
+      { ...FEAT, command: `git push origin +HEAD:refs/heads/${VP}` },
+      { ...FEAT, command: `git push origin feat/x:heads/${VP}` },
+      { project: 'projDev', cwd: 'onVP', command: `git push -u origin ${VP}`, label: `git push -u origin ${VP} (on branch ${VP})` },
+      { project: 'projDev', cwd: 'onVP', command: 'git push', label: `bare git push on ${VP} (R3)` },
+      { ...GH, command: `gh api -X POST repos/o/r/git/refs -f ref=refs/heads/${VP} -f sha=abc` },
+      { ...GH, command: `gh api -X PATCH repos/o/r/git/refs/heads/${VP} -f sha=abc` },
+      { ...GH, command: `gh api -X PUT repos/o/r/contents/a.md -f message=m -f content=eA== -f branch=${VP}` },
+    ];
+    for (const c of named) test(caseName(c), () => expectBlock(c));
+  });
+});
+
+const R12_BLOCK_CASES = {
+  'R12 target=prod fields': [
+    { ...GH, command: 'gh workflow run regression.yml -f target=prod' },
+    { ...GH, command: 'gh workflow run regression.yml --ref main -f target=prod' },
+    { ...GH, command: 'gh workflow run regression.yml -F target=prod' },
+    { ...GH, command: 'gh workflow run regression.yml --field target=prod' },
+    { ...GH, command: 'gh workflow run regression.yml --field=target=prod' },
+    { ...GH, command: 'gh workflow run regression.yml --raw-field target=prod' },
+    { ...GH, command: 'gh workflow run regression.yml -f "target=prod"' },
+    { ...GH, command: "gh workflow run regression.yml -f 'target=prod'" },
+    { ...GH, command: 'gh workflow run regression.yml -f target=PROD' },
+    { ...GH, command: 'gh workflow run regression.yml -f target=Prod' },
+    { ...GH, command: 'gh workflow run regression.yml -f smoke_only=false -f target=prod' },
+  ],
+  'R12 by name, id and with a prefix': [
+    { ...GH, command: 'gh workflow run "Regression" -f target=prod' },
+    { ...GH, command: 'gh workflow run 123456 -f target=prod' },
+    { ...DEV, command: 'cd web && gh workflow run regression.yml -f target=prod' },
+    { ...GH, command: 'GH_HOST=github.com gh workflow run regression.yml -f target=prod' },
+    { ...GH, command: 'git status; gh workflow run regression.yml -f target=prod' },
+  ],
+  'R12 JSON inputs on stdin (gap 2)': [
+    { ...GH, command: `echo '{"target": "prod"}' | gh workflow run regression.yml --json` },
+    { ...GH, command: `echo '{"target":"prod"}' | gh workflow run regression.yml --json` },
+    { ...GH, command: `echo '{ "target" : "prod", "smoke_only": "false" }' | gh workflow run regression.yml --json` },
+    { ...GH, command: `printf '%s' '{"target":"prod"}' | gh workflow run regression.yml --json` },
+    { ...GH, command: `gh workflow run regression.yml --json <<'EOF'\n{"target": "prod"}\nEOF`, label: 'gh workflow run regression.yml --json with a heredoc holding "target": "prod"' },
+    { ...GH, command: 'gh workflow run regression.yml --json < in.json', label: 'gh workflow run regression.yml --json < in.json (a redirected file the hook cannot read)' },
+    { ...GH, command: 'cat in.json | gh workflow run regression.yml --json', label: 'cat in.json | gh workflow run regression.yml --json (stdin from a command the hook cannot read)' },
+  ],
+  'R12 the dispatches API': [
+    { ...GH, command: "gh api -X POST repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -f 'inputs[target]=prod'" },
+    { ...GH, command: "gh api -X POST repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -F 'inputs[target]=prod'" },
+    { ...GH, command: 'gh api repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -f inputs[target]=prod', label: 'gh api …/dispatches -f inputs[target]=prod (POST implied, unquoted)' },
+    { ...GH, command: 'gh api -X POST repos/o/r/actions/workflows/regression.yml/dispatches --input dispatch.json', label: 'gh api …/dispatches --input dispatch.json (a file the hook does not read)' },
+  ],
+};
+
+const R12_ALLOW_CASES = [
+  { ...GH, command: 'gh workflow run regression.yml -f target=staging' },
+  { ...GH, command: 'gh workflow run regression.yml -f target=dev' },
+  { ...GH, command: 'gh workflow run regression.yml -f target=staging -f smoke_only=true' },
+  { ...GH, command: 'gh workflow run regression.yml --ref main -f target=staging', label: 'gh workflow run regression.yml --ref main -f target=staging (S3; --ref main is not a push)' },
+  { ...GH, command: 'gh workflow run regression.yml --ref feat/00c-staging-and-release-path -f target=dev' },
+  { ...GH, command: `echo '{"target":"staging"}' | gh workflow run regression.yml --json` },
+  { ...GH, command: 'gh workflow run ci.yml' },
+  { ...GH, command: 'gh run list --workflow regression.yml' },
+  { ...GH, command: 'gh run view 1' },
+  { ...GH, command: 'gh workflow view regression.yml' },
+  { ...GH, command: "gh api -X POST repos/o/r/actions/workflows/regression.yml/dispatches -f ref=main -f 'inputs[target]=staging'" },
+  { ...FEAT, command: 'git commit -m "docs: prod smoke is target=prod"' },
+  { ...DEV, command: 'grep -n "target=prod" .github/workflows/regression.yml' },
+  { ...FEAT, command: 'git push origin feat/00c-staging-and-release-path' },
+  { ...FEAT, command: `git push origin HEAD:feat/${VP}-notes` },
+  { ...FEAT, command: `git push origin ${VP}-docs` },
+];
+
+describe('00c FR-9 R12 no prod dispatch (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(R12_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+});
+
+describe('00c FR-9 allow cases (exit 0; guards against over-blocking, pass today)', () => {
+  for (const c of R12_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
+});

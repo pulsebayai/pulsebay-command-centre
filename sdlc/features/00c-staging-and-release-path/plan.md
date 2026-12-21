@@ -779,3 +779,33 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: PASS
 - Assumptions / open issues: [Likely] setup-cli v1→v3 and download-artifact v4→v8 are proven only by CP1's PR run. [Uncertain] the 6-minute wait budget now also covers a retry. An unquoted space inside a password value would leave the remainder (libpq requires quotes there; not a realistic leak).
 - Next: tester — 2a (G2 hook tests).
+
+#### tester · Step 2a G2 hook tests (red) · 2026-12-21
+- Read: spec FR-9 and Test strategy "FR-9 Hook"; this plan's Step 2; `tests/hooks/production-gate.test.mjs` (all tables); the hook's rule list in `.claude/hooks/production-gate.mjs` (read-only).
+- Produced: the `test:` commit that adds this entry. `tests/hooks/production-gate.test.mjs` gains 90 tests; no existing line changed (`git diff` removes none).
+  - **`vercel-production` mirror:** generated from the existing block tables (rules R1, R1b, R3 and R4; `BLOCK_CASES`, `STAGE5_*`), so a new `main` case is mirrored automatically.
+    - Only destination `main` tokens are replaced: refspec destinations, `refs/heads/`, `heads/`, `branches/<b>/`, and the `ref=`, `branch=` and `base=` fields.
+    - `--ref main`, `domain` and a source `main` are never replaced, and a green self-check proves it.
+    - The 6 cwd-based R3 cases run on new fixture repos: on `vercel-production`; tracking `origin/vercel-production`; and `remote.origin.push=HEAD:vercel-production`.
+    - Plus the 8 named cases.
+  - **R12 blocks (27):**
+    - every `target=prod` field form, including `PROD` and `Prod`;
+    - by name, by id, with `cd` and env prefixes;
+    - JSON on stdin from `echo`, `printf` and a heredoc, with any spacing;
+    - `--json < in.json` and `cat in.json | …` (stdin the hook can't read);
+    - `…/dispatches` with `-f`/`-F 'inputs[target]=prod'` and `--input dispatch.json`.
+  - **Allow cases (16):** the spec list, plus `--ref main -f target=staging` (the S3 dispatch) and `--ref <branch> -f target=dev`.
+- Red: `node --test tests/hooks/production-gate.test.mjs` gives 274 tests (184 before): 212 pass, 62 fail. All 62 fail with `expected exit 2 (blocked), got 0.`
+  - **Already blocked today** (kept as mirrors, not red proof), 10 cases:
+    - R4, the merges API: `gh api repos/o/r/merges -f base=vercel-production`;
+    - R4, a contents DELETE with only a query branch: `gh api -X DELETE 'repos/o/r/contents/README.md?branch=vercel-production' …`;
+    - R1b, the 8 config overrides: `git -c remote.origin.push=HEAD:vercel-production push`, `git -c branch.feat/x.merge=refs/heads/vercel-production push`, `git -c alias.ship='push origin HEAD:vercel-production' ship`, `GIT_CONFIG_COUNT=1 … GIT_CONFIG_VALUE_0=HEAD:vercel-production git push`, `git config remote.origin.push HEAD:vercel-production`, `git config alias.ship '…'`, `git config set remote.origin.push …`, and the edge `export GIT_CONFIG_COUNT=1 … && git push origin feat/x`.
+  - Every allow case and both self-checks pass today.
+  - Block messages are asserted with the standard prefix and suffix.
+  - `cd web && npm run test:hooks`: 622 tests, 560 pass, 62 fail (only these). lint and typecheck green.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **Separate verifier red check (2b):** `node --test --test-reporter=spec tests/hooks/production-gate.test.mjs`. Expect 62 failures, each `expected exit 2 (blocked), got 0`, all under "00c FR-9 vercel-production counts as main" or "00c FR-9 R12 no prod dispatch". Every allow case and every existing case passes.
+  - [Likely] Allowing `echo '{"target":"staging"}' | … --json` (the spec says so) means the hook must read the visible `echo`, `printf` or heredoc text. Stdin from any other command (`cat file |`) or a redirect is blocked. The tests pin exactly that.
+  - [Certain] R12's message is asserted as the standard prefix and suffix only. FR-9 gives no extra wording to pin.
+- Next: verifier — 2b red check; then builder 2c.
