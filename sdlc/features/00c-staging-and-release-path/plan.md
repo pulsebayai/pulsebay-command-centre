@@ -102,7 +102,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - in `repo-config.test.mjs`: the N4 comment, the N7 shape (every `uses:` is `owner/repo@<40-hex>  # vX.Y.Z`, one SHA per action), the N8 reserve step and its position, `mailpit` in `-x` (regression only), the retry in both workflows, the gate step's position and `if:`, and FR-10 item 7.
 
   Commit red. The body lists each red reason (for example "scripts/hosted-gate.mjs does not exist").
-  - Tests first: these are the tests.
+  - Tests first: these are the tests. Red reasons (the commit body lists them; no separate verifier red check, except the N3 cases, see below):
+    - `hosted-gate.test.mjs`, `mask-error.test.mjs`: every case fails with `ERR_MODULE_NOT_FOUND` for `scripts/hosted-gate.mjs` or `scripts/mask-error.mjs`. The script is loaded inside each case (spawned, or a dynamic import), so each case is red on its own and the count shows it. `mask-error` also pins the architect's gap-8 decision: `20:30:00` comes out unchanged (the Test strategy's "times not pinned" is superseded by FR-4 N3).
+    - `start-retry.test.mjs`: one "address already in use" → 1 `start` call, expected 2, and no `stop --no-backup`; two of them → 1 start, expected 2, and the exit file holds the first code. "Another error" and "first start succeeds" pass today. They are characterization, labelled so in their titles and not counted as red proof. If the block can't be found, the extractor fails with "background-start block not found in <file>", never a silent pass.
+    - `regression-summary.test.mjs`: `--hosted-json` cases fail with ENOENT on the JSON file, because the script prints `ignoring unknown argument "--hosted-json"`. N2: the attempt-1 shape gives 6 "Failed tests" lines (expected 3), duplicate `suite: name` lines aren't collapsed, and the heading count is wrong. Characterization (passes today, guards the builder): no `--hosted-row` → no file; an unwritable path → exit 0; a **skipped** hosted row → one `- hosted: <name>` line (today a skipped row is `fail`).
+    - `repo-config.test.mjs`: the N4 comment is the old text; N7: `actions/*@v4` isn't 40-hex, and `dorny/paths-filter … # v3` and `supabase/setup-cli … # v1 (v1.7.3)` fail the `  # vX.Y.Z` comment shape, so the builder rewrites those two comments even without a bump; N8: no reserve step, `mailpit` missing from `-x`, no `address already in use` retry; no "Hosted-row gate" step; the summary has no `--hosted-json`.
+    - **Phase-aware assertions** (so no later step rewrites a 1a assertion): the gate's `if` must be exactly `always()` while the workflow has no `smoke_only` input, and exactly FR-1.3.16's form once it has one.
+    - **FR-10 edits** (only after the gate approves the list; each hunk named in the commit body): item 7 (the `--hosted-json` half; the `smoke_only` half is 5a's), item 9 (replaced by the N7 shape block, so 8b has no item 9), item 15.
+    - **Separate red check, recommended:** the verifier also sees `mask-error.test.mjs` red before 1b. N3 is the privacy control on hosted error text, so it follows the security rule. One command: `node --test tests/tools/mask-error.test.mjs`.
 - [ ] **1b · builder · `build:`.**
   - `scripts/hosted-gate.mjs`, `scripts/mask-error.mjs` and the `regression-summary.mjs` changes, exactly per FR-4.
   - `regression.yml`:
@@ -121,6 +128,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The N7 Node-24 proof: `gh api repos/<o>/<r>/contents/action.yml?ref=<sha>` for each pinned action, with `runs.using` logged (spec FR-4 N7, gap 9).
   - The 1a assertions are unchanged by 1b (`git diff <1a>..HEAD -- tests/` prints nothing).
   - The "Must not change" commands.
+  - Tests first: none (the green check of 1a). Each case red in 1a's commit body is now green, and the characterization cases are still green.
 
 ### Step 2 · G2 production-gate hook (FR-9; AC-2 hook part) · build day 2 · no Sankar action
 - [ ] **2a · tester · `test:`.** In `tests/hooks/production-gate.test.mjs`, add every case in the Test strategy's "FR-9 Hook":
@@ -129,8 +137,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - every allow case.
 
   Existing cases stay unchanged. Commit red.
-  - Tests first: these are the tests.
+  - Tests first: these are the tests. Red reason: every new block case fails with "expected exit 2, got 0" (the hook allows it). Details:
+    - The mirror replaces only the destination token `main` (refspec destination, `refs/heads/`, `heads/`, the `ref=` and `branch=` fields). It never touches `--ref main`, `domain` or a source `main`.
+    - R3's bare `git push` uses a new fixture repo whose current branch is `vercel-production`.
+    - Any mirrored case that some other rule already blocks today (for example R2 or R1b) is listed in the commit body as "already blocked by Rn, kept as a mirror". It is not counted as red proof.
+    - Allow cases pass today. They guard against over-blocking and aren't red proof.
+    - The block message suffix is asserted exactly.
+    - The `test:hooks` count rises, and the commit body gives the new total.
+    - Separate verifier red check: **kept** (2b; the hook is a security control).
 - [ ] **2b · verifier · red check.** Every new block case fails because the hook exits 0, and every allow case passes. Any other failure reason goes back to the tester.
+  - Tests first: none (the red check of 2a).
 - [ ] **2c · builder · `build:`.** `.claude/hooks/production-gate.mjs` only:
   - `vercel-production`, `heads/vercel-production` and `refs/heads/vercel-production` count as `main` in R1, R1b, R3 and R4;
   - new R12 per FR-9;
@@ -139,16 +155,32 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   `allowed-supabase-refs` is not touched (intent Q5).
   - Tests first: 2a.
 - [ ] **2d · verifier · green check.** The local loop; `production-gate.test.mjs` all pass with existing cases unchanged; the "Must not change" commands.
+  - Tests first: none (the green check of 2a).
 
 ### Step 3 · G3 tools and local e2e (FR-2, FR-7, FR-8; AC-6, AC-4 tool part) · build days 3–4 · no Sankar action (except the staging host; see 3c)
 - [ ] **3a · verifier · record the auth total header (gap 4).** On the local stack (04 scratch-worktree method), record the response headers of `GET /auth/v1/admin/users?page=1&per_page=1` with the local service key. Write the header names and the total value, with no key, in the session log. If `x-total-count` is absent: `Blocked - needs architect`, and FR-7's auth count waits; the rest of G3 goes on.
+  - Tests first: none. This is the input for 3b's auth fixture: header names and the total value only, never a key.
 - [ ] **3b · tester · `test:`.**
   - `find-preview.test.mjs` (fake fetch and fake clock; every case in "FR-2");
   - `row-counts.test.mjs` (every case in "FR-7"; the auth fixture uses 3a's recorded header);
   - `local-e2e.test.mjs` (static and hermetic stubbed runs; every case in "FR-8").
 
   Commit red.
-  - Tests first: these are the tests.
+  - Tests first: these are the tests. Red reasons:
+    - `find-preview.test.mjs` and `row-counts.test.mjs`: every case fails with `ERR_MODULE_NOT_FOUND` for the script. It is dynamically imported inside each case, through the test-only `{ fetch, sleep, now }` export.
+    - `local-e2e.test.mjs`: every static and stubbed case fails with ENOENT on `scripts/local-e2e.sh`, and "the npm script exists" fails because `web/package.json` has no `test:e2e:local`.
+    - Fixtures, all made up:
+      - GitHub deployment and status bodies;
+      - the ref `abcdefghijklmnopqrst`;
+      - the canary token `ghs_canary0000000000`;
+      - the auth response headers exactly as 3a recorded them.
+    - If 3a is blocked, the auth cases aren't written yet (not skipped). They are added red when the architect decides.
+    - The staging-host case uses the real ref if owner step A has arrived; otherwise it moves to 5a (P3).
+    - **Separate red check, recommended** for the prod-safety and secret cases only:
+      - `row-counts`: the dev host, `cc.pulsebay.in` and another ref refused with 0 calls; the service key in no output; status checked before `Content-Range`;
+      - `find-preview`: the canary token never printed; requests only to `https://api.github.com`.
+
+      The reason: these are the host refusal and token handling the reviewer checks in 9c. `local-e2e` and the rest go by the tester's red messages.
 - [ ] **3c · builder · `build:`.**
   - `scripts/find-preview.mjs` (FR-2, with an injected `{ fetch, sleep, now }` through a test-only export);
   - `scripts/row-counts.mjs` (FR-7). Its staging host constant is the real `https://<staging-ref>.supabase.co` from owner step A. **If A hasn't arrived,** build it with only `127.0.0.1` and `localhost` allowed, and leave the staging host for step 5c (the tester's staging-host case moves to 5a). Log which way it went;
@@ -161,14 +193,18 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The row-counts positive control on the same local stack: snapshot, create one lead through the fixtures, snapshot, compare → exit 1 with "leads: n → n+1".
   - Summary saved as `evidence/local-e2e-L1-<date>.md` (counts, durations, checksums; no keys).
   - From here on, local e2e in every later step uses `npm run test:e2e:local`.
+  - Tests first: none. This is the green check of 3b. L1 and the row-counts positive control are the local proof of FR-8 and FR-7 that tests can't give (Docker, a real stack).
 
 ### Step 4 · CP1 and the dev proofs (AC-5 N1, N8) · build day 4
 - [ ] **4a · orchestrator · CP1.** Push the branch and `gh run watch` the PR run to the end. Every job green, `all-green` green, PR CI time recorded.
+  - Tests first: none.
 - [ ] **4b · tester · proof branches** (never merged; each forked from the CP1 head):
   - `proof/00c-n1-rename`: the hosted title rename (Test strategy "Hosted proofs" N1a);
   - `proof/00c-n1-skip`: `test.skip()` on "Hosted: email code on" (N1b);
   - `proof/00c-n8-port`: the planted listener step on 54324 plus the `ss -ltn` print, before the reference start (P1). This is a workflow edit, allowed on a proof branch only.
+  - Tests first: none new. These are hosted plants of 1a's tests. N1a and N1b edit only `web/e2e/hosted/hosted.spec.ts` (tester, `test:`). **P1's planted step edits `.github/workflows/regression.yml`, which the tester may not edit** (tester role: no config outside the test paths, not even on a proof branch). The builder (`build:` on the proof branch) or the orchestrator commits it. Planner to reassign.
 - [ ] **4c · orchestrator · dispatch** `regression.yml -f target=dev` on each proof branch, one at a time (one lane). This uses the standing dev pre-approval. Tell Sankar to expect a failure email from N1a and N1b.
+  - Tests first: none.
 - [ ] **4d · verifier · proof check.**
   - N1a: Playwright green, the row shows "missing — counted as failed", and the run is red at "Hosted-row gate".
   - N1b: 1 skipped, and the gate is red naming that row.
@@ -185,11 +221,33 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The staging-host case for `row-counts.test.mjs`, if 3c left it out.
 
   Commit red with the reasons.
-  - Tests first: these are the tests.
+  - Tests first: these are the tests. Also in 5a (missing from the list above; in the Test strategy, FR-3):
+    - smoke child runs in `guard.spec.ts`: under `E2E_TARGET=prod`, an `http:` base, a host that is neither `cc.pulsebay.in` nor `*.vercel.app`, or a missing `E2E_EXPECT_APP_ENV` → refused at load, 0 tests passed (gap 7). `E2E_EXPECT_APP_ENV=production` against a local `/build-target.json` saying `staging` → refused. The write listener's origin comes from that file;
+    - `playwright-projects`: `local` or `dev` with `E2E_BASE_URL=https://pulsebay-cc-abc-team.vercel.app` → the config throws. `local` with `http://127.0.0.1:4173` → allowed (characterization);
+    - pure cases on the exported SMTP guard (`hosted.spec.ts`) and the speed-data guard (FR-3.7, FR-3.8): dev and staging allowed; local and prod throw;
+    - the static case that `fixtures.setup.ts` calls `guardDeployed` when `E2E_BASE_URL` is set and `guardBuild` otherwise.
+
+    Red reasons:
+    - `e2eTarget()` with `staging` throws today's "…run only with E2E_TARGET=local or dev…";
+    - "guardDeployed is not a function" and "isHostedTarget is not a function". New interfaces are reached through the `as unknown as` pattern `guard.spec.ts` already uses, so `npm run typecheck` (which includes `web/e2e`) stays green and each case fails alone;
+    - `--list` under `prod` shows every project;
+    - "E2E_TARGET=prod needs E2E_BASE_URL" is not thrown;
+    - `globalTimeout` is 12 for staging;
+    - the smoke prod child runs pass tests instead of refusing;
+    - parity reads `dev.txt` and says "dev" under staging;
+    - repo-config finds no `staging`, `prod`, `smoke_only`, `prod-smoke` or Find the Preview;
+    - every negative control flags its mutation (the control itself is green).
+
+    Split so that no later step rewrites a 5a assertion:
+    - `playwright-projects`' staging case asserts the exact list **without** `E2E_EXPECT_VERCEL_HEADERS` (guards, fixtures, auth, e2e, smoke, speed-data, hosted). The `csp` case with the flag is 7a's;
+    - the staging-constant equality covers `guard.ts` ⇔ `row-counts.mjs` here. 6a adds the `vercel.json` leg.
+
+    **FR-10 edits** (after the gate approves them): repo-config items 1–6 and 8, item 7's `smoke_only` half, and items 12, 14 and 16. Separate verifier red check: **kept** (5b).
 - [ ] **5b · verifier · red check.**
   - Each case fails for its stated reason: `staging` refused by `e2eTarget()`; `guardDeployed` missing; every project listed under prod; no `staging`, `prod`, `smoke_only` or `prod-smoke` in the workflow.
   - The negative controls flag their mutation.
   - Existing `guards/parity.spec.ts` cases still pass unchanged.
+  - Tests first: none (the red check of 5a). `npm run typecheck` is green on the red commit.
 - [ ] **5c · tester · `test:` (harness, a separate commit).** FR-3.1–3.8:
   - `helpers/env.ts` (`staging`, `isHostedTarget`);
   - `fixtures/guard.ts` (the pairing, `guardDeployed`);
@@ -200,7 +258,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `helpers/parity.ts` (target file names and wording; dev byte-identical);
   - `hosted/hosted.spec.ts` (SMTP guard for dev or staging);
   - `speed/speed-data.setup.ts` (FR-10 item 16).
-  - Tests first: 5a.
+  - Tests first: 5a. This harness commit is tester code. It may change only the harness files listed here, not a 5a assertion (the verifier diffs it in 5e).
 - [ ] **5d · builder · `build:`.**
   - `regression.yml` per FR-1.1–1.6: the triggers and the staging cron `30 21 * * 2,6`; the target expression everywhere; `permissions` for the job; the secret selection rule; "Check `<target>` is up"; the parity outputs `<target>.txt` and `<target>.error.txt`; Find the Preview; Build (dev only); the row-count steps; the E2E env per target; Smoke under prod rules; the summary flags; the upload name; and the gate's `!smoke_only`.
   - The new `prod-smoke` job, with **no `secrets.` anywhere in it**.
@@ -212,6 +270,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `git diff <5a>..<5c> -- <5a's files>` shows no change to any 5a assertion.
   - Secret placement read by eye as well as by repo-config: `grep -n 'secrets\.' .github/workflows/regression.yml`, with every hit in an allowed step and none in `prod-smoke`. `grep -rn 'PROD_' .github/workflows/` prints nothing.
   - The "Must not change" commands.
+  - Tests first: none (the green check of 5a).
 
 ### Step 6 · G5 headers and CSP, report-only (FR-5, FR-6.1–6.6; AC-3 PR part) · build day 8 · **needs owner step A**
 - [ ] **6a · tester · `test:` (red).**
@@ -220,14 +279,24 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The `repo-config.test.mjs` `vercel.json` block: the rewrite and five headers byte-equal to today's (copied as literals **now**, before the builder edits the file), the CSP exactly FR-6.1 with the staging ref, and exactly one CSP key, `Content-Security-Policy-Report-Only` for now.
 
   Commit red.
-  - Tests first: these are the tests.
+  - Tests first: these are the tests. Red reasons:
+    - `guards/headers.spec.ts`: each case fails with "Cannot find module" for `smoke/headers`. It uses a computed-path dynamic import, so typecheck stays green and each planted set is red on its own. The passing set also fails because `vercel.json` has no CSP to copy.
+    - Smoke self-test: `window.__cspViolations` is undefined, so it expected 1 event per disposition and recorded none (no listener).
+    - Smoke test 5 (only with `E2E_EXPECT_VERCEL_HEADERS=1`, as the spec names it): "checkSecurityHeaders is not a function".
+    - repo-config `vercel.json` block: the rewrite and five-header byte literals pass today. They are characterization, captured before 6d. "Exactly one CSP key, value exactly FR-6.1 with the staging ref" is red: there is no CSP key.
+    - The staging-constant equality gains the `vercel.json` `connect-src` leg. Red: no `connect-src`.
+    - **Phase pairing, not a fixed key:** the key is `Content-Security-Policy-Report-Only` if and only if a workflow sets `E2E_CSP_REPORT_ONLY: "1"`. So 8b adds cases and never rewrites this one.
+    - The listener goes in one module, `web/e2e/smoke/csp-listener.ts` (smoke still imports nothing from `helpers/` or `fixtures/`). 7a reuses it, so this self-test proves the code `csp` and `auth.setup.ts` use.
+
+    Separate verifier red check: **kept** (6b).
 - [ ] **6b · verifier · red check.** `smoke/headers.ts` is missing; `vercel.json` has no CSP; smoke has no listener. Every planted set is red for that reason only.
+  - Tests first: none (the red check of 6a).
 - [ ] **6c · tester · `test:` (harness, a separate commit).**
   - `web/e2e/smoke/headers.ts` (`checkSecurityHeaders`; imports nothing from `helpers/` or `fixtures/`);
   - the violation listener as an init script on every smoke test;
   - smoke test 5 (only with `E2E_EXPECT_VERCEL_HEADERS=1`);
   - the self-test.
-  - Tests first: 6a.
+  - Tests first: 6a. A harness commit: no 6a assertion changes.
 - [ ] **6d · builder · `build:`.**
   - `web/vercel.json`: add `Content-Security-Policy-Report-Only` with exactly FR-6.1's text. The rewrite and the five headers stay byte-identical.
   - `regression.yml`'s staging E2E env gains `E2E_CSP_REPORT_ONLY: "1"`.
@@ -237,6 +306,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `npm run test:e2e:local`.
   - The 6a assertions are unchanged by 6c.
   - The "Must not change" commands.
+  - Tests first: none (the green check of 6a). One negative control, run once: `cd web && E2E_EXPECT_VERCEL_HEADERS=1 npm run test:smoke` against `vite preview`. It must fail test 5 with the five missing-header lines and the CSP line (preview sends none), which proves test 5 isn't vacuous. The normal loop runs without the flag.
 
 ### Step 7 · G6 staging runs (AC-1, AC-3 staging part, AC-4 rehearsal) · build days 9–10 · **needs owner steps B, D, C, E**
 - [ ] **7a · tester · `test:`.**
@@ -244,8 +314,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The `playwright-projects` case for `csp`.
   - **AC check gap 2:** when `E2E_EXPECT_VERCEL_HEADERS=1`, the `auth` setup also records `securitypolicyviolation` events during the authenticator enrol screen and fails on any. That screen is where the QR `data:` image appears, so `img-src data:` is proven by CI, not only by C1. The assertion is new; existing `auth.setup.ts` assertions stay unchanged.
   - Red proof: the `--list` case is red before the project exists. The csp self-check's red proof is its own planted inline script (spec Risks).
-  - Tests first: these are the tests.
+  - Tests first: these are the tests. Red reasons:
+    - `playwright-projects`: "`staging` with `E2E_EXPECT_VERCEL_HEADERS=1` lists `csp` (once)" is red because no `csp` project exists. "`dev` with the flag, `local` and `prod` never list `csp`" passes today and guards the harness change. 5a's staging case without the flag is not touched.
+    - `csp.spec.ts` runs only on staging, so it has no PR red. Its first test, the self-check, plants an inline script and fails if no event is recorded, so a silent listener can't pass. Seen live in S1 (`report`) and S2 (`enforce`).
+    - P2, the `auth.setup.ts` enrol-screen case:
+      - the listener comes from 6a's `smoke/csp-listener.ts`, installed with `page.addInitScript` before the enrol page opens (the architect's first condition). That module is proven red-and-green on every PR by smoke's self-test;
+      - `img[alt="QR code for your authenticator app"]` must have `naturalWidth > 0` on every target (the second condition). It passes locally today, so it's a guard, not red proof; a CSP-blocked QR fails it on S2;
+      - every existing `auth.setup.ts` assertion stays byte-identical (the verifier diffs it).
+    - No separate verifier red check: the CSP checker's red check was 6b. 7b plus S1 confirm.
 - [ ] **7b · verifier · local green.** The local loop and `npm run test:e2e:local`. Locally `csp` isn't defined, so the only proof of the self-check is S1.
+  - Tests first: none (the green check of 7a; the `--list` case red in 7a's body is now green).
 - [ ] **7c · orchestrator · CP2 and S1.**
   - Push. The push also triggers Vercel's Preview of the branch head.
   - Full green PR run (CP2).
@@ -253,6 +331,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - **Pre-merge S1 runs on the branch head, not `main`** (AC check gap 1). The Preview of that commit is built by Vercel with the Preview env vars (staging), so it is the same deployment shape as `main`'s.
   - **Precondition (architect, Stage 3a):** staging's migrations must equal the tested commit's `supabase/migrations/`. 00c adds none. But if `main` has gained migrations since owner step B (05 holds the schema lock), and this branch has been rebased onto them, Sankar first runs the spec's "Later releases update staging" sequence. Otherwise parity row 1 fails for a reason that isn't 00c's. The orchestrator compares `ls supabase/migrations` at the branch head with what step B pushed before dispatching.
   - **D1 (architect, Stage 3a): a dev dispatch on the branch head, after CP2 and before S1:** `gh workflow run regression.yml --ref feat/00c-staging-and-release-path -f target=dev`. Step 5d rewrites the dev job (target expression, secret selection, `<target>.txt` names, the gate), and repo-config checks only its text. D1 proves the dev nightly still runs green with its fixed interface before the merge makes it the 02:00 job.
+  - Tests first: none new. D1 runs 1a's and 5a's assertions live on dev. S1 is the first live run of 5a, 6a and 7a on staging.
 - [ ] **7d · verifier · D1 and S1 checks.** **D1:**
   - green;
   - the 11 dev row names unchanged;
@@ -278,14 +357,17 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - a staging set-up gap → Sankar (an owner step re-done; Claude never touches staging);
     - a CSP finding → architect (never `'unsafe-inline'` without Sankar's OK);
     - speed ≥ 3 s → architect, then Sankar decides (00b rule).
+  - Tests first: none (hosted proof). A harness defect found here goes back to the tester as a failing case first, which stays in the suite.
 - [ ] **7e · orchestrator, then verifier · R1 rehearsal.**
   - Tell Sankar the time first: he must not use staging for about 6 minutes (spec Risks).
   - Dispatch `-f target=staging -f smoke_only=true` on the branch.
   - The verifier checks: green; the log line exactly "Row counts: 0 rows created or removed (10 tables)"; the smoke step's env names hold no secret.
   - Summary committed.
+  - Tests first: none (hosted proof of 3b's `row-counts` tests and 5a's `smoke_only` and `prod-smoke` blocks).
 
 ### Step 8 · G7 phase 2 (enforced CSP) and docs (AC-3 enforced, AC-7) · build days 10–11 · **needs Sankar's C1 click-through**
 - [ ] **8a · Sankar · C1 click-through.** On the staging alias, with the browser console open, follow FR-6.3's route list (sign in; set up an authenticator on a fresh invite; Home; Leads; one lead; Enquiries; Approvals; Team; each Settings tab). He reports "no CSP message", or pastes the console lines (they hold no secrets). The orchestrator writes `evidence/csp-click-through-<date>.md`. Any CSP line goes to the architect before 8b.
+  - Tests first: none (an owner step).
 - [ ] **8b · tester · `test:` (red).** In `repo-config.test.mjs`:
   - no workflow sets `E2E_CSP_REPORT_ONLY`;
   - the CSP key is `Content-Security-Policy`;
@@ -293,6 +375,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - item 9 if it isn't already covered by step 1's N7 block.
 
   Commit red.
+  - Tests first: these are the tests. Red reasons:
+    - "no workflow sets `E2E_CSP_REPORT_ONLY`": `regression.yml` still sets `"1"`;
+    - "the CSP key is `Content-Security-Policy`": the key is still `-Report-Only`. Once 8c drops the flag, 6a's pairing case also forces the rename, so 6a is not rewritten;
+    - FR-10 item 10, three cases replacing the old one: the sentence "No release is possible until staging exists (00b)." is still present; step 2 lacks `../pulsebay-cc-staging`, `target=staging` and the Preview URL; step 7 lacks `gh workflow run regression.yml --ref main -f target=prod`;
+    - FR-10 item 11: the README "### 4. Vercel, DNS and SES" section lacks `vercel-production`, "never be created" and the Production env vars waiting for R1a;
+    - item 9 is already replaced by 1a's N7 block, so there is nothing here.
+
+    Separate red check: **recommended** for the two CSP cases only (enforcing the CSP is security work; same rule as 6b, one `node --test` command). The AC-7 docs cases go by the tester's red messages.
 - [ ] **8c · builder · `build:`.**
   - `web/vercel.json`: the header key renamed to `Content-Security-Policy`, with the value unchanged.
   - `regression.yml`: `E2E_CSP_REPORT_ONLY` removed.
@@ -300,17 +390,22 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `sdlc/releases/README.md` per AC-7, including "set the Production env vars and add the prod host to the CSP before the first promote" (spec, proposed architecture change 3).
   - Tests first: 8b.
 - [ ] **8d · verifier · local green.** The local loop, `npm run test:e2e:local` and the "Must not change" commands.
+  - Tests first: none (the green check of 8b).
 - [ ] **8e · orchestrator, then verifier · S2.**
   - Push, then dispatch `target=staging` on the branch head.
   - The verifier checks S1's conditions again, with the `csp` self-check reporting `enforce`, `window.__cspProbe` undefined and 0 violation events.
+  - The P2 enrol-screen case passes with the QR image loaded under the enforced header.
   - Summary committed.
+  - Tests first: none (hosted proof).
 - [ ] **8f · orchestrator, then architect · architecture.md.**
   - After Sankar merges `docs/04-closeout`, the orchestrator rebases this branch on `origin/main` and the verifier re-runs the local loop.
   - Then the architect applies spec "Proposed architecture changes" 1–6 to `sdlc/product/architecture.md`, with the Q-A outcome filled into the decision row and decision-log rows dated "at merge". Commit `arch:`.
   - Item 7 (CLAUDE.md) is **not** applied here (step 10d).
+  - Tests first: none (docs; no test reads architecture.md).
 
 ### Step 9 · Evidence, review and merge · build days 11–12
 - [ ] **9a · orchestrator · CP3.** Push and wait for a full green PR run on the last code commit.
+  - Tests first: none.
 - [ ] **9b · verifier · evidence.**
   - The AC → test → result table (Proof of done below), with run URLs.
   - AC-8: the median of the last 3 `code=true` PR runs is 10:00 or less.
@@ -318,6 +413,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `git diff origin/main...HEAD` shows no removed `expect`, `assert`, `ok` or `test(` in any existing test file, except the FR-10 items.
   - The "Must not change" commands.
   - The table goes into the PR body.
+  - Tests first: none (evidence). The removed-assertion grep is the check that no existing test was weakened.
 - [ ] **9c · reviewer · Stage 5.** A security pass over:
   - secret placement in `regression.yml` (FR-1.4) and the `prod-smoke` job;
   - hook R12 and the `vercel-production` mirror, looking for bypasses (a new one gets a hook test and a fix, or a known-debt line);
@@ -327,7 +423,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - the proof branches being gone.
 
   Then: the builder fixes Important code findings, the tester fixes test gaps, and the verifier re-runs the local loop.
+  - Tests first: per finding. A code finding gets a failing case first, which stays in the suite:
+    - a hook bypass → a red block case in `production-gate.test.mjs`, verifier red check;
+    - a secret or host-rule gap → a repo-config, `row-counts` or `find-preview` case, verifier red check;
+    - a CSP gap → a planted set in `headers.spec.ts`.
+
+    Then the builder fixes it. A docs-only finding needs none.
 - [ ] **9d · orchestrator · CP4 and the merge request.** A final full green PR run on the last commit. If a code file changed after S2, the verifier decides whether S2 is still valid: only workflow or `vercel.json` changes force a new staging dispatch. **Sankar merges.**
+  - Tests first: none.
 
 ### Step 10 · After merge, on `main` (not builder work)
 - [ ] **10a · orchestrator · V1 (AC-2).** The merge itself moves `main`, so wait about 5 minutes for Vercel's build of the merge commit, then:
@@ -335,14 +438,18 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   gh api repos/pulsebayai/pulsebay-command-centre/deployments --paginate --jq '[.[].environment] | group_by(.) | map({env: .[0], n: length})'
   ```
   The output must contain no `^Production` entry. Sankar describes Vercel's Deployments list ("every entry says Preview"). Both are written to `evidence/no-production-<date>.md` (counts and environment names only) by the orchestrator, in the docs PR (10d).
+  - Tests first: none (hosted evidence for AC-2; 2a's hook cases are the PR-level test).
 - [ ] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Same migration precondition as 7c: if `main` holds migrations that staging doesn't (for example 05 merged first), Sankar runs the staging update sequence first. Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
+  - Tests first: none (hosted proof; same precondition as 7c).
 - [ ] **10c · verifier · the first dev nightly after merge and the email recipient.**
   - The dev nightly is green with the 11 rows unchanged, "Hosted-row gate: 11 of 11 rows passed", and the artifact named `regression-evidence-dev`.
   - `git log -L '/cron:/,+1:.github/workflows/regression.yml' -1 origin/main` shows Sankar's identity, so he stays the email recipient (spec, Backward compatibility).
+  - Tests first: none.
 - [ ] **10d · orchestrator · docs PR on `main` (Sankar OKs the merge).**
   - roadmap.md: 00c shipped; architecture lock released; 00c's row notes that Sentry moved out (Q6 a) and that N8 and the Node-24 bumps were added; a "Later" line "error monitoring (prod included), decided before R1b".
   - The CLAUDE.md e2e verification line (spec, proposed change 7) is proposed to Sankar in the PR body. It is applied only with his explicit OK, because CLAUDE.md is an oversight file.
   - The 10a, 10b and 10c evidence, and the final session log.
+  - Tests first: none. Docs and evidence on `main`, with no change to a test path; no test reads roadmap.md or CLAUDE.md.
 
 **Step count:** 10 steps and 44 sub-steps:
 - 7 owner actions on Sankar's critical path: A, B, D, C, E, C1 and the merge, plus the `docs/04-closeout` merge;
@@ -531,3 +638,45 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - **No step needs a migration** and none adds one. Schema lock not needed. architecture.md is edited only at 8f on the lock-holding branch after the rebase (T9). CLAUDE.md is untouched (10d proposal only). `allowed-supabase-refs` is untouched. Secrets appear only where FR-1.4 allows, and the `prod-smoke` job has none.
 - Assumptions / open issues: [Likely] 05 merges migrations during 00c's build, making the 7c precondition real. Q-A, Q-B and Q-C remain Sankar's.
 - Next: tester — the "Tests first" lines per step (incl. D1: none new); orchestrator — the Stage 2/3a gate with Sankar.
+
+#### tester · Stage 3a tests-first lines · 2026-12-21
+- Read:
+  - CLAUDE.md, product.md, architecture.md;
+  - SKILL.md, Stage 3a and the resilience rules;
+  - 00c `intent.md`, `spec.md` (6f8120b: AC-1–AC-8, FR-1–FR-10, Test strategy and the gap decisions) and this plan (f94dd2d plus the architect's review 3e59acd: the 7c migration precondition, D1, P2's conditions);
+  - `web/package.json` (scripts; `typecheck` includes `web/e2e`; `test:hooks` floor 300);
+  - `web/e2e/{playwright.config.ts, helpers/env.ts, fixtures/guard.spec.ts, smoke/smoke.spec.ts, auth.setup.ts}`;
+  - `tests/hooks/production-gate.test.mjs` (table structure);
+  - `tests/tools/{playwright-projects,regression-summary}.test.mjs`;
+  - `scripts/regression-summary.mjs` (unknown-flag handling; a skipped hosted row is `fail`);
+  - the background-start blocks and `uses:` lines in `ci.yml` and `regression.yml`;
+  - the `Authenticator.tsx` QR `<img>` alt text.
+- Produced: a "Tests first:" line on every sub-step 1a–10d, with exact red reasons, where each test lives, the characterization cases that pass today (labelled, not red proof), and whether the red check is separate. Commit: the `test:` commit that adds this entry. No test file written yet (Stage 3b).
+- State: done
+- Assumptions / open issues:
+  - [Certain] Steps that need no new test: 1c, 2b, 2d, 3a, 3d, 4a, 4b (plants of 1a's tests), 4c, 4d, 5b, 5e, 6b, 6e, 7b, 7c (D1 none new, S1), 7d, 7e, 8a, 8d, 8e, 8f, 9a, 9b, 9d and 10a–10d. 9c is per finding.
+  - [Certain] **P1's plant is a workflow edit**, and the tester may not edit `.github/workflows/**`, even on a proof branch. Planner: give 4b's P1 step to the builder or the orchestrator.
+  - [Certain] `npm run typecheck` covers `web/e2e`. So red commits 5a and 6a reach new interfaces through the existing `as unknown as` pattern or a computed-path dynamic import. Typecheck stays green, and each case is red on its own.
+  - [Certain] **No test written in one step is rewritten in a later step:**
+    - the gate's `if` (1a → 5a) and the CSP key (6a → 8b) are phase-aware pairings;
+    - `playwright-projects`' staging case is split: without the flag in 5a, `csp` with the flag in 7a;
+    - the staging-constant equality gains its `vercel.json` leg in 6a.
+  - [Certain] **Gaps in the plan's step lists, now in the Tests-first lines:**
+    - 5a had no smoke prod host rule, `E2E_EXPECT_APP_ENV` or `/build-target.json` child runs, no remote-base-URL config throws, no SMTP or speed-data guard pure cases, and no `fixtures.setup.ts` static case (all in the Test strategy's FR-3);
+    - the `mask-error` gap-8 case "a time stays unchanged" (the Test strategy said "not pinned"; superseded by FR-4 N3);
+    - FR-10 item 9 belongs in 1a (the N7 block), not 8b.
+  - [Certain] N7: the existing comments `# v3` (paths-filter) and `# v1 (v1.7.3)` (setup-cli) fail the `  # vX.Y.Z` shape. The builder must rewrite them even without a bump.
+  - [Likely] **Separate red checks beyond the plan's G2, G4 and G5** (technical, pre-approved; reasons logged here):
+    - recommended for 1a's `mask-error` (privacy of hosted error text);
+    - for 3b's `row-counts` host-refusal and key cases and `find-preview`'s token cases (prod safety and secrets);
+    - for 8b's two CSP-enforcement cases.
+
+    Each is one command. G1 and G3 otherwise stay on the tester's red messages.
+  - [Likely] P2's QR `naturalWidth > 0` check passes locally (no CSP), so it is a guard, not red proof. Its listener is the shared `smoke/csp-listener.ts`, which smoke's permanent self-test proves on every PR. Its CSP leg is proven only by S1 and S2.
+  - [Uncertain] 3a's `x-total-count`. If it is absent, the auth cases in 3b aren't written until the architect decides.
+  - **For the spec's Test strategy** (tester-owned; to update in the first Stage 3b pass, since this task edits only plan.md):
+    - the "Hosted proofs" table still says S1 and R1 run on `main`. P1 moves them to the branch head;
+    - D1 and S3 have no rows;
+    - P2's enrol-screen case and the 6e negative control (`E2E_EXPECT_VERCEL_HEADERS=1` against preview fails test 5) aren't listed.
+  - FR-10 edits to existing tests are made only after the Stage 2/3a gate approves the 16-item list. Each hunk is named in its commit body.
+- Next: orchestrator — the Stage 2/3a gate with Sankar (Q-A, Q-B, Q-C, the FR-10 list); planner — reassign P1's workflow plant in 4b and confirm the three extra red checks; then tester — 1a.
