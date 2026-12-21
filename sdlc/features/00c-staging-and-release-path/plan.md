@@ -1013,3 +1013,11 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · Vercel toolbar · 2026-12-21
 - Sankar turned the Vercel Toolbar off for Preview and Production (Production too: the CSP would block its scripts, and it isn't needed).
+
+#### verifier · step 2 green re-check (B1–B9, attempt 1) · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only). production-gate 376/376; test:hooks 724/724; lint 0; typecheck 0; `npm test` 290/290; build 0. d42381d hook only. ~75 probes: all 18 exact B1–B9 commands blocked; everyday forms (dev/staging dispatch, `gh run list`, `gh pr create`, feature push, `gh api …/pulls/6`, literal JSON, G5 `inputs.target` staging) allowed; no R1–R11 regression vs 2a83f9a.
+- State: PASS. New few-line bypasses: F1 `--json`/`--input -` with no visible source (`cat in.json | (gh … --json)`, `while … done < in.json`, a function with `< in.json`, `| bash -c '…'`, bare `--json`); F2 `gh alias set w workflow`, `gh alias set a api` (the api form also hides R4; pre-existing); F3 GraphQL `createRef(input:$i)` with no literal `name:`. Known debt (pre-existing, "interpreters and script files"): a heredoc fed to `sh`/`bash`.
+
+#### orchestrator · hook F1–F3, final round · 2026-12-21
+- Decisions (technical): F1–F3 fixed in builder attempt 2 of 3 (F1: `--json`/`--input -` with no pipe, here-string or heredoc source is blocked; F2: block `gh alias set` whose expansion starts with `workflow` or `api` or contains `actions/workflows`; F3: block `createRef` with no literal `name:`). The heredoc-to-shell form goes on the known-debt row (architect at 8f).
+- **This is the last hook round for 00c.** The verifier's next check confirms F1–F3 and no regression only; anything newly found is listed for the known-debt row, per the stopping rule.
