@@ -1168,3 +1168,36 @@ describe('00c FR-9 hook bypasses B1–B9 (exit 2)', () => {
 describe('00c FR-9 hook bypasses: literal forms that keep working (exit 0)', () => {
   for (const c of BYPASS_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
 });
+
+// ---------------------------------------------------------------------------
+// 00c G2 B1–B9 follow-up (verifier, after 0a93043): two gaps, plus the orchestrator's decision
+// that JSON with no target is allowed (the workflow's default target is dev). Additive.
+// ---------------------------------------------------------------------------
+const BYPASS_FOLLOWUP_BLOCK_CASES = {
+  'B1 stdin from cat in a subshell or process substitution (follow-up)': [
+    { ...GH, command: `(cat in.json) | ${WR}` },
+    { ...GH, command: `${WR} < <(cat in.json)` },
+  ],
+  'B3 JSON escapes and ambiguous keys (follow-up)': [
+    { ...GH, command: `echo '{"target":"\\u0070rod"}' | ${WR}`, label: `echo '{"target":"\\u0070rod"}' | ${WR} (JSON \\u escape for p)` },
+    { ...GH, command: `echo '{"target":"staging","target":"prod"}' | ${WR}`, label: `echo '{"target":"staging","target":"prod"}' | ${WR} (duplicate key)` },
+    { ...GH, command: `echo '{"target":"staging","TARGET":"prod"}' | ${WR}`, label: `echo '{"target":"staging","TARGET":"prod"}' | ${WR} (case-variant key)` },
+  ],
+};
+
+const BYPASS_FOLLOWUP_ALLOW_CASES = [
+  { ...GH, command: `echo '{}' | ${WR}`, label: `echo '{}' | ${WR} (no target: the workflow default is dev)` },
+  { ...GH, command: `echo '{"ref":"main"}' | ${WR}`, label: `echo '{"ref":"main"}' | ${WR} (no target: the workflow default is dev)` },
+];
+
+describe('00c FR-9 hook bypasses follow-up (exit 2)', () => {
+  for (const [rule, cases] of Object.entries(BYPASS_FOLLOWUP_BLOCK_CASES)) {
+    describe(rule, () => {
+      for (const c of cases) test(caseName(c), () => expectBlock(c));
+    });
+  }
+});
+
+describe('00c FR-9 hook bypasses follow-up: JSON with no target (exit 0)', () => {
+  for (const c of BYPASS_FOLLOWUP_ALLOW_CASES) test(caseName(c), () => expectAllow(c));
+});
