@@ -32,7 +32,8 @@ export function commercialEffect(terms: ApprovalTerms): { rows: { line1: string;
   if (lines.length >= 2) {
     const diff = lines.reduce((s, l) => s + (l.tariff_paise - l.requested_paise) * (l.quantity ?? 1), 0);
     const total = lines.reduce((s, l) => s + l.tariff_paise * (l.quantity ?? 1), 0);
-    overall = `Overall: ${rupees(Math.abs(diff))} ${diff >= 0 ? "less" : "more"} a ${lines[0].period} than tariff (${pct(total, total - diff)}%)`;
+    overall = diff === 0 ? "Overall: same as tariff"
+      : `Overall: ${rupees(Math.abs(diff))} ${diff >= 0 ? "less" : "more"} a ${lines[0].period} than tariff (${pct(total, total - diff)}%)`;
   }
   if (terms.deposit) {
     const d = terms.deposit;

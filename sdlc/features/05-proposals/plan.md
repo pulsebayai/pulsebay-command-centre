@@ -134,7 +134,7 @@ Migration, RLS, grants, definer functions and money: the separate red check stay
     - Pinned to the gate: `text.test.ts`'s {SPACE LINE} has all three sentences (D-3); `status.test.tsx` has 13 statuses incl. "Request closed" and "Approval cancelled"; `data.test.ts` covers `useProposalTariffs` (`tariffs?id=in.(…)&select=id,effective_from,capacity_note`, none for an empty list; A-R1) and `useProposalLocations` (never `manager_name` or `manager_phone`). — seen by `npm test`.
 - [ ] **2b · verifier · light red check.** `cd web && npx vitest run src/staff/approvals/effect.test.ts src/staff/proposals/text.test.ts`: the reasons match 2a's; the ₹1 case is green (non-vacuity: change the Overall wording in a scratch worktree and see it fail). Read CP0's PR `db` job: its passed count equals `MIN_CHECKS`; if not, the tester re-captures from the CI log (equally strict) before 2c.
   - Tests first: as 2a.
-- [ ] **2c · builder · `build:`.** Exactly these interfaces (names fixed here so the red tests can import them):
+- [x] **2c · builder · `build:`.** Exactly these interfaces (names fixed here so the red tests can import them):
   - **`effect.ts` (FR-3):** one change: two or more lines with `Σ (tariff_paise − requested_paise) × quantity = 0` give `overall: "Overall: same as tariff"`. Nothing else changes.
   - **`proposals/data.ts` (FR-2):**
     ```ts
@@ -585,3 +585,16 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: PASS
 - Open: CP0's CI `db` count. **CP0 push held (orchestrator):** the Vercel project's first deployment is always Production (00c T10); the next branch push would become it. Pushing waits until Sankar answers 00c Q-D and does D4, so AC-2's single cancelled Production entry stays clean.
 - Next: builder — 2c.
+
+#### builder · step 2c · 2026-12-21
+- Read: this plan's step 2 (2c interfaces, A-R1), tester 2a and verifier 2b entries; spec FR-2, FR-3, FR-4; ux §0, §0.1, §4.2, §9.2, §10.1; FR-1's view and table columns; `approvals/effect.ts`, `approvals/data.ts`, `approvals/status.tsx`, `settings/data.ts` `useAction`, `shared/format.ts`; the 2a tests and `fixtures/proposals.ts` (read-only).
+- Produced: `web/src/staff/approvals/effect.ts` (one change: a net of exactly 0 across 2+ lines gives "Overall: same as tariff"); new `web/src/staff/proposals/data.ts` (the P-D1 types, `PROPOSAL_REFRESH`, the seven reads, the five mutations through `useAction`), `text.ts` (`spaceLine`, `proposalText`), `status.tsx` (`VersionBadge`, `LineResult`). Commit "build: 05a step 2c effect zero-net, proposals data, text and status".
+- Proof: `npm test` 352/352 (16 files; effect 12 incl. the ₹1 characterization, text 21, data 21, status 17); lint 0, typecheck 0, `test:hooks` 424/424, build exit 0. No test path touched.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] `useLeadProposals` sorts on the client: proposals by their earliest version's `created_at` (the view has no proposal `created_at`), then ref, then `version_no`; the request orders by `version_no`. Totals go through `Number()` in both overview hooks.
+  - [Certain] `proposalText` uses the passed `datePrepared` and `validUntil` for an unsent version, and the version's `sent_on` and `valid_until` once sent. The caller passes the India date of `created_at` as `datePrepared` (ux §10.1).
+  - [Likely] Leaves out "Minimum term:" when `term_months` is null (nullable column; ux §10.1 has no rule for it), and leaves out "Terms:" when `terms_text` is blank (no empty labels). The GST rate prints only when every line shares one rate.
+  - [Likely] `LineResult` doesn't add "Needs approval." (S-LN-BELOW) because the same component is used on read-only sent versions; the editor (step 4) appends it.
+  - [Certain] `ProposalDraft` is exported as an extra type for the mutations' `p`. The locations read has no `order`; the text orders locations by their first line.
+- Next: verifier — 2d green check.
