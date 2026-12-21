@@ -11,6 +11,7 @@ Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amen
 > - **Carry-over (D-2 as built, T2):** §7.5's "Make changes" texts, S-P-REPLACED's optional sentences and the Discard sheet's "Its approval is cancelled." line now follow the carry and void rules.
 > - **A-2:** §12 marks the three 04 notes (approved, rejected, withdrawn, closed) as 04's own wording unless Sankar picks A-2's alternative.
 > - **D-D:** §9.6 and §9.7 recommend moving D-6 (a) and (b) into 05a. D-6 in §14 is updated.
+> - **05a/05b split (Stage 3a, plan questions Q-D1 and Q-S1):** new §15 "05a interim". §15.1 confirms the plan's P-D4 with one change: accepted, declined and discarded versions show their status panel's heading and body (no actions), not a bare badge, so the page never looks blank. It names the interim states and lists the 05b controls 05a leaves out. §15.2 gives the copy-only wording for Q-S1 option (b), the strings that differ, the two database refusal texts (b) can't change, and confirms option (c) needs no copy change. The rest of this document stays the final (05b) design.
 
 > **Ownership.** The designer owns every flow, state and piece of copy here, including the lead-history notes and database refusal texts in §12. Where text is built is the architect's call. The architect owns the data model, functions, refusal codes and RLS. §13 lists what the screens need from them. The tester turns each `S-…` state into a unit or e2e check.
 > **Patterns reused from 04** (04 spec, "UX flows & screens"): the §0 conventions, the status-badge table, the A3 ask sheet, the A4 withdraw sheet, the C1–C4 queue, decision sheet and commercial-effect block, and H2 "My requests". Nothing here restyles a screen outside 05's scope.
@@ -289,6 +290,8 @@ Opened by "Save and ask for approval" (after a successful save), or by "Ask for 
 ---
 
 ## 6. The proposal page (any version)
+> **05a:** what the first part shows for accepted, declined and discarded versions, and which controls wait for 05b, is in §15.
+
 `/proposals/{id}` and `/proposals/{id}/versions/{n}`. A draft shows the builder (§4). Every other version shows a read-only view with the same sections and headings, plus a **status panel** at the top and, where it applies, the **"Send this version" panel**.
 
 ### 6.1 Read-only view
@@ -737,3 +740,59 @@ Every text above except the void reasons and the cancelled note already matches 
   - Alternative: allow "Declined" after expiry for the record (one refusal removed from FR-1, and the Declined button shows on expired versions).
 
 D-4 and D-5 are also built as recommended (spec T1 and `proposal_accepted`). Each alternative is a small change to FR-1 before the build.
+
+---
+
+## 15. 05a interim (the part split, Stage 3a)
+Sankar split 05 into **05a** (builder, ask for approval, mark sent, copy text, make changes, lead card, approvals line, D-6) and **05b** (Accepted, Declined and Discard sheets and panels' actions, the printable page, Home "My requests" proposal rows, the accepted strip S-L-ACCEPTED). This section says what 05a shows where a final (05b) screen isn't there yet. Everything outside this section is the final design and applies to 05a unless listed here.
+
+### 15.1 Accepted, declined and discarded versions in 05a (Q-D1: P-D4 confirmed, one change)
+In 05a these statuses can only come from a direct database call or a fixture, but the screens must still render them sensibly.
+
+**Confirmed from P-D4:** the status badge (§0.1) and the read-only view (§6.1); **no actions** in the status panel; no "Copy or print again" panel for these three (05a shows it for sent and expired only). The lead card's line 3 (§3) covers all 13 statuses from 05a, including the accepted reminder.
+
+**Changed:** each of the three versions also shows its **status panel heading and body**, with the actions row left out. A badge on its own above a read-only view reads as a page that failed to load, and the accepted body carries the "space isn't reserved" reminder that §8.3 and AC-U12 require wherever "Accepted" shows with a sentence. The bodies use fields 05a's read model already has (outcome, note, lost reason and detail, discarded by, when and why), so nothing new is read.
+
+| State (05a) | Heading | Body | Actions |
+|---|---|---|---|
+| **S-P-ACCEPTED-INTERIM** | "Accepted" | Same as S-P-ACCEPTED: "{name} recorded on {date}: "{note}". {contact} agreed to the prices and terms in this version. Space isn't reserved until the security deposit is received." When the lead is open: "Mark the lead won when they sign up." (True in 05a: Won is on the lead page.) | none (05b adds "Mark won") |
+| **S-P-DECLINED-INTERIM** | "Declined" | Same as S-P-DECLINED: "{name} recorded on {date}: {lost reason label}[ ({detail})]. "{note}"" | none (05b adds "Make changes") |
+| **S-P-DISCARDED** | "Discarded" | Same as §6.2: "{name} discarded it on {date}[: "{reason}"]. It was never sent." | none (as final) |
+
+- The closed-lead line ("This lead is closed. Reopen it to work on this proposal.") shows on these panels as on every other.
+- The version picker names them as usual ("Version 2 · Accepted").
+- 05b only **adds** the "Mark won" and "Make changes" buttons and the reduced copy panel for accepted and declined; no 05a text changes. So a 05a test of these three panels checks heading and body, which stay true in 05b.
+
+**05b controls 05a leaves out** (not rendered, not disabled, so nothing explains a missing feature):
+- S-P-SENT: "Accepted" and "Declined" buttons (05a keeps "Make changes"). Call it **S-P-SENT-INTERIM** in tests. The body is unchanged.
+- The builder's "Discard" (§4.6) and the Discard sheet (§7.4).
+- "Mark won" on S-P-ACCEPTED; S-L-ACCEPTED on the lead page.
+- Under Q-S1 (a) or (b): "Print or save as PDF" and the printable page (§10.2). Under (c) the print button and page are in 05a.
+- **For the tester:** checks that one of these is absent belong in one clearly named `describe` ("05a interim: 05b controls absent"), because 05b replaces exactly those checks, with Sankar's OK as for P7–P9.
+
+### 15.2 Q-S1: wording if print stays in 05b (option (b)), for Sankar to compare
+Sankar decides Q-S1. The planner recommends (c), moving the printable page into 05a; I agree, because (c) needs no interim words and no test edits later. Option (b) keeps print in 05b and replaces every "print" promise on 05a's screens with copy-only words. 05b then puts back the final words below, changing those test assertions with Sankar's OK.
+
+**Option (b): the 05a interim strings** (state, final text, then 05a text):
+
+| # | Where | Final (as §6, §7) | 05a interim, option (b) |
+|---|---|---|---|
+| 1 | S-P-DRAFT-AT-TARIFF body | "No approval needed. Save any changes, then copy or print it below and mark it sent." | "No approval needed. Save any changes, then copy the text below, send it yourself and mark it sent." |
+| 2 | S-P-DRAFT-CARRIED body, last sentence | "Save any changes, then copy or print it below and mark it sent." | "Save any changes, then copy the text below, send it yourself and mark it sent." |
+| 3 | S-P-APPROVED body, last sentence | "Copy or print it below, send it yourself, then mark it sent." | "Copy the text below, send it yourself, then mark it sent." |
+| 4 | "Send this version" step 2 (§6.3) | "Copy text" and "Print or save as PDF" | "Copy text" only; no print button |
+| 5 | Reduced panel heading, sent and expired (§6.3) | "Copy or print again", with "Copy text" and "Print" | "Copy the text again", with "Copy text" only |
+| 6 | Mark as sent sheet text (§7.1) | "Do this once you've sent version {n} to {contact name} yourself, by email, WhatsApp or on paper." | "Do this once you've sent version {n} to {contact name} yourself, by email or WhatsApp." |
+
+- #6 is optional but recommended: without the printable page, "on paper" points to something 05a can't make.
+- Unchanged in (b): the S-CT-COPIED toast, S-CT-FALLBACK, the valid-until hint ("The client text uses this date."), S-SEND-BLOCKED, and every other panel.
+- **What (b) can't change:** two database refusal texts in §12, shown word for word by S-ASKP-ERROR, still mention print, because they are built in FR-1 (hashed, approved at the Stage 2 gate, and never editable after the dev push):
+  - `approval_not_needed`: "This version is at tariff now, so it doesn't need approval. Close this, then copy or print it and mark it sent."
+  - `already_approved`: "This version is already approved. Copy or print it and mark it sent."
+  
+  Both show only after a race (someone else changed the version while the ask sheet was open), and they become right again when 05b ships print. I recommend leaving FR-1 as it is under (b) rather than reopening the proven migration for two rare messages. If Sankar wants them copy-only too, the architect changes the two FR-1 strings before the build ("…Close this, then copy the text and mark it sent." and "…Copy the text and mark it sent."). Then they stay that way after 05b, because a hosted migration can't change.
+- Accessibility under (b): AC-U6's "print toolbar" and AC-U7's printable-page clauses move to 05b with the page.
+
+**Option (c): printable page moved into 05a.** No copy changes: 05a ships §6.2, §6.3, §7.1 and §10.2 exactly as written, including "Print or save as PDF", "Copy or print again" (sent and expired in 05a; accepted and declined join in 05b with their panels) and the S-PR-* states. 05b changes no 05a text. Only the 05b-only controls in §15.1 stay out of 05a.
+
+**Option (a)** (ship the final words with print in 05b) isn't designed here: panels would point to a print button that isn't there.
