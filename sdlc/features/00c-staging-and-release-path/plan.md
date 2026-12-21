@@ -688,3 +688,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The three extra separate red checks are **confirmed**: 1a `mask-error` (privacy of hosted error text), 3b `row-counts` host-refusal and service-key plus `find-preview` token cases (prod safety, secrets), 8b's CSP-enforcing cases (security). They match CLAUDE.md's rule that security work keeps a separate red check.
 - Merged `origin/main` (6e961f6, PR #17: locks recorded, 04 closeout) into this branch, so 8f's architecture.md edit applies to the current text.
 - Next: Sankar — Stage 2/3a gate (Q-A, Q-B, Q-C, the FR-10 list, owner step A); then tester — 1a.
+
+#### orchestrator · Stage 2/3a gate · 2026-12-21
+- Sankar approved ("approve", 2026-12-21): Q-A (b) Preview protection off; Q-B prod project `pulsebay-cc`; the FR-10 list of 16 existing-test changes; the plan as reviewed (incl. today's tester-item decisions). Q-C (dev's region) still to be read from the dashboard by Sankar; owner step A follows it.
+- Next: tester — Step 1a (G1 tests, red first); then builder 1b; groups G1–G3 need no Sankar action.
