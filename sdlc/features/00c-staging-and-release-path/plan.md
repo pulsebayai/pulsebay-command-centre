@@ -158,7 +158,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (the green check of 2a).
 
 ### Step 3 · G3 tools and local e2e (FR-2, FR-7, FR-8; AC-6, AC-4 tool part) · build days 3–4 · no Sankar action (except the staging host; see 3c)
-- [ ] **3a · verifier · record the auth total header (gap 4).** On the local stack (04 scratch-worktree method), record the response headers of `GET /auth/v1/admin/users?page=1&per_page=1` with the local service key. Write the header names and the total value, with no key, in the session log. If `x-total-count` is absent: `Blocked - needs architect`, and FR-7's auth count waits; the rest of G3 goes on.
+- [x] **3a · verifier · record the auth total header (gap 4).** On the local stack (04 scratch-worktree method), record the response headers of `GET /auth/v1/admin/users?page=1&per_page=1` with the local service key. Write the header names and the total value, with no key, in the session log. If `x-total-count` is absent: `Blocked - needs architect`, and FR-7's auth count waits; the rest of G3 goes on.
   - Tests first: none. This is the input for 3b's auth fixture: header names and the total value only, never a key.
 - [ ] **3b · tester · `test:`.**
   - `find-preview.test.mjs` (fake fetch and fake clock; every case in "FR-2");
@@ -1068,3 +1068,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · Step 2 closed · 2026-12-21
 - Step 2 (G2 hook) done: 2a–2d ticked. Fix attempts used: 2 of 3. Per the stopping rule, items (3) and (4) above go to known debt, not another round. The architect folds G1–G10, B1–B9, F1–F3 and this list into FR-9 and the architecture.md row at 8f.
 - Next: Step 3 (3a verifier records the auth total header on a local stack).
+
+#### verifier · step 3a auth total header (gap 4) · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing in the repo. Local stack from a `git archive` scratch copy of `supabase/` (no `.temp`; CLI 3.5.0, GoTrue v2.199.0, Kong 2.8.1). `GET /auth/v1/admin/users?page=1&per_page=1` with the local default service key: 200; headers Content-Type, Content-Length, Connection, Link, Vary, **X-Total-Count: 5**, Date, Access-Control-Allow-Origin, X-Kong-Upstream-Latency, X-Kong-Proxy-Latency, Via; body keys `users` (1) and `aud`. Page 2 also `X-Total-Count: 5`; `auth.users` count 5. No key printed or written; stack stopped (`--no-backup`), scratch removed, other containers untouched.
+- State: PASS (no architect block). FR-7 reads only `X-Total-Count` (case-insensitive); hosted proof in CI.
+- Next: tester — 3b.
