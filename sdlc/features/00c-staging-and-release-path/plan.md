@@ -202,7 +202,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `proof/00c-n1-rename`: the hosted title rename (Test strategy "Hosted proofs" N1a);
   - `proof/00c-n1-skip`: `test.skip()` on "Hosted: email code on" (N1b);
   - `proof/00c-n8-port`: the planted listener step on 54324 plus the `ss -ltn` print, before the reference start (P1). This is a workflow edit, allowed on a proof branch only.
-  - Tests first: none new. These are hosted plants of 1a's tests. N1a and N1b edit only `web/e2e/hosted/hosted.spec.ts` (tester, `test:`). **P1's planted step edits `.github/workflows/regression.yml`, which the tester may not edit** (tester role: no config outside the test paths, not even on a proof branch). The builder (`build:` on the proof branch) or the orchestrator commits it. Planner to reassign.
+  - Tests first: none new. These are hosted plants of 1a's tests. N1a and N1b edit only `web/e2e/hosted/hosted.spec.ts` (tester, `test:`). **P1's planted step edits `.github/workflows/regression.yml`, which the tester may not edit** (tester role: no config outside the test paths, not even on a proof branch). **Decided (orchestrator, 2026-12-21): the builder commits the P1 plant (`build:` on `proof/00c-n8-port`).**
 - [ ] **4c · orchestrator · dispatch** `regression.yml -f target=dev` on each proof branch, one at a time (one lane). This uses the standing dev pre-approval. Tell Sankar to expect a failure email from N1a and N1b.
   - Tests first: none.
 - [ ] **4d · verifier · proof check.**
@@ -680,3 +680,11 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - P2's enrol-screen case and the 6e negative control (`E2E_EXPECT_VERCEL_HEADERS=1` against preview fails test 5) aren't listed.
   - FR-10 edits to existing tests are made only after the Stage 2/3a gate approves the 16-item list. Each hunk is named in its commit body.
 - Next: orchestrator — the Stage 2/3a gate with Sankar (Q-A, Q-B, Q-C, the FR-10 list); planner — reassign P1's workflow plant in 4b and confirm the three extra red checks; then tester — 1a.
+
+#### orchestrator · Stage 3a tester items · 2026-12-21
+- Decisions (technical, pre-approved):
+  - 4b's P1 workflow plant goes to the **builder** (`build:` on the proof branch); workflows are builder scope.
+  - FR-10 item 9 moves to **1a**, with the N7 pin check that replaces it (tester's item 3).
+  - The three extra separate red checks are **confirmed**: 1a `mask-error` (privacy of hosted error text), 3b `row-counts` host-refusal and service-key plus `find-preview` token cases (prod safety, secrets), 8b's CSP-enforcing cases (security). They match CLAUDE.md's rule that security work keeps a separate red check.
+- Merged `origin/main` (6e961f6, PR #17: locks recorded, 04 closeout) into this branch, so 8f's architecture.md edit applies to the current text.
+- Next: Sankar — Stage 2/3a gate (Q-A, Q-B, Q-C, the FR-10 list, owner step A); then tester — 1a.
