@@ -958,3 +958,6 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · owner step A done · 2026-12-21
 - Sankar created `pulsebay-cc-staging` in ap-south-1. Staging ref: `texcenwknwziuqgunmzr` (not secret; the builder adds it as the staging host constant in G4 and to the CSP text in G5). Owner step B (build staging from the migrations) sent to Sankar.
 - Agents paused by the usage limit (resets 18:20 IST): verifier mid red re-check of B1–B9 (0a93043); 05a tester mid step 1e/2a.
+
+#### orchestrator · owner step B done · 2026-12-21
+- Sankar built staging from the migrations (`supabase db push --remote` in `../pulsebay-cc-staging`, `admin` deployed). The seed ran through `supabase db push --remote --include-seed` (his browser clipboard wasn't working). `rls_auto_enable` absent (Database → Functions). Next: owner step D (Vercel).
