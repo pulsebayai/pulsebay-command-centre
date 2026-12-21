@@ -1055,3 +1055,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: done · fix attempts used: 2 of 3
 - Assumptions / open issues: [Certain] Over-blocking by design: any alias for `api` (including harmless `gh api` reads), and a bare interactive `--json`. [Certain] Heredoc-to-shell stays known debt (architect at 8f).
 - Next: verifier — final hook check (F1–F3 and no regression only).
+
+#### verifier · step 2 red check (final round F1–F3, T10) · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only; on a `git archive` snapshot of f19e8ad, removed after). production-gate 388/379/9, all "expected exit 2 (blocked), got 0" under "00c FR-9 hook final round F1–F3 and T10"; the 3 T10 delete cases pass; f19e8ad additions only. Every exact F1 (5), F2 (3), F3 (1) command is a case.
+- State: PASS
