@@ -571,3 +571,11 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] `LineResult` takes paise (`tariff`, `price`) and is checked with `toContain` for "₹500 below tariff per seat (12.5%)" and "₹500 above tariff per cabin", so the editor may add "Needs approval." (S-LN-BELOW).
   - [Uncertain] The `approved` badge's "Ready to send" sub-text can be nested or follow as a sibling. Only the word order is pinned. The A-R2 assertion (`APPROVAL_REFRESH` gains "proposals") belongs to step 3's `sheets.test.tsx`, not 2a.
 - Next: verifier — 2b light red check: `cd web && npx vitest run src/staff/approvals/effect.test.ts src/staff/proposals/text.test.ts`
+
+#### orchestrator · Stage 3a plan gate · 2026-12-21
+- Sankar ("yes to all four", 2026-12-21):
+  1. **Q-S1 = (c):** the printable page moves into 05a. Step 5's "if Q-S1 = (c)" block is active; the option (b) wording in ux §15.2 is not used. 05b loses the printable page.
+  2. **P-D8:** the floor text changes on this branch: CLAUDE.md and `.claude/agents/sdlc-verifier.md` "≥ 569" → "≥ 885" (this commit, step 1e's orchestrator part).
+  3. **P-D7:** Sankar merges 05a the same day its migration goes to dev.
+  4. **P7** strengthened (case renamed "five" → "four", plus `expect(ps("Proposals")).toHaveLength(0)`) approved.
+- Plan gate passed; the build continues at step 2. Roadmap split goes to `main` by a docs PR.
