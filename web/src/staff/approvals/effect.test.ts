@@ -127,3 +127,28 @@ describe("commercialEffect() (AC-15)", () => {
     });
   });
 });
+
+// 05 FR-3 (spec 05 AC-15, ux §9.2; plan 05 step 2a). Tester-owned; the cases above are unchanged.
+// Characterization first: a net of ₹1 keeps 04's wording (green before and after 05's change).
+const desk = (over: Partial<PriceLine> = {}): PriceLine => ({
+  service: "E2E Dedicated Desk", location: "E2E Centre", per: "desk", period: "month",
+  tariff_paise: 300000, requested_paise: 349900, ...over,
+});
+
+describe("commercialEffect(): the Overall line near zero (05 FR-3)", () => {
+  it("a net of ₹1 keeps 04's wording", () => {
+    expect(commercialEffect({ lines: [hotDesk({ quantity: 1 }), desk({ quantity: 1 })] })).toEqual({
+      rows: [
+        {
+          line1: "E2E Hot Desk at E2E Centre: Tariff ₹4,000 per seat a month → Requested ₹3,500 per seat a month",
+          line2: "₹500 less per seat a month · 12.5% below tariff",
+        },
+        {
+          line1: "E2E Dedicated Desk at E2E Centre: Tariff ₹3,000 per desk a month → Requested ₹3,499 per desk a month",
+          line2: "₹499 more per desk a month · 16.6% above tariff",
+        },
+      ],
+      overall: "Overall: ₹1 less a month than tariff (0%)",
+    });
+  });
+});
