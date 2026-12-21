@@ -534,3 +534,16 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: PASS · N = 885
 - Open: [Likely] `proposal_version_overview` totals are `numeric` (sum of bigint); step 2's data layer reads them as paise numbers safely.
 - Next: tester — 1e (MIN_CHECKS 885, "568" → 884, re-capture pass/short fixtures); orchestrator — CLAUDE.md and verifier-agent floor text once Sankar OKs; push CP0.
+
+#### tester · step 1e (P2–P4) · 2026-12-21
+- Read: this plan's step 1e line, the verifier's 1d entry (N = 885), `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/`.
+- Produced:
+  - P2: `MIN_CHECKS` 569 → 885 in `tests/db-junit.mjs`.
+  - P3: in `tests/tools/db-junit.test.mjs`, the constant goes to 885 and every "568" to 884. The pass.txt classname list now includes `tests/proposals.sql` and `tests/proposals-race.sh`, in run order. That follows the real capture and is equally strict.
+  - P4: `pass.txt` is re-captured from a real green `TESTS_FILE_MARKERS=1 ./tests/run.sh` (885 `ok`, exit 0). `short.txt` is that capture without the same `ok` line as before ("the 15 prices from the tariff sheet …"), so it holds 884.
+  - Also in `tests/proposals.sql`: the three `truncate … cascade` checks now run inside a `do` block with `set local client_min_messages = warning`. Before, Postgres' "truncate cascades to table …" notices leaked into run.sh's output as bare lines, and so into the capture. The check is unchanged: the exception rolls the setting back, and the message and hint are still exact.
+  - Commit "test: 05a step 1e floor 885 and run-sh captures".
+- Green on my own Postgres 16 container (port 5435): `npm run test:db` 885 passed, 0 failed, 0 errors, 0 skipped. `npm run test:hooks` 424/424. The capture has no `@pulsebay.in` address and nothing but `##` and `ok` lines.
+- State: done
+- Assumptions / open issues: [Certain] CLAUDE.md's "≥ 569" floor text and `.claude/agents` are not mine to edit; I left them for the orchestrator.
+- Next: tester — step 2a.

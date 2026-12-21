@@ -1390,10 +1390,10 @@ select _pp_refused(format('delete from public.proposals where id = %L', _pp_k('a
 select _pp_refused(format('delete from public.proposal_versions where id = %L', _pp_v('at', 1)),
                    'Proposal versions are kept. Discard a draft instead.', null, 'AC-11: a version can''t be deleted');
 select _pp_refused('truncate public.proposal_lines', 'Proposal lines are kept.', null, 'AC-11: proposal lines can''t be truncated');
-select _pp_refused('truncate public.proposal_lines cascade', 'Proposal lines are kept.', null, 'AC-11: proposal lines can''t be truncated with cascade');
-select _pp_refused('truncate public.proposal_versions cascade', 'Proposal versions are kept. Discard a draft instead.', null,
+select _pp_refused('do $x$ begin set local client_min_messages = warning; truncate public.proposal_lines cascade; end $x$', 'Proposal lines are kept.', null, 'AC-11: proposal lines can''t be truncated with cascade');
+select _pp_refused('do $x$ begin set local client_min_messages = warning; truncate public.proposal_versions cascade; end $x$', 'Proposal versions are kept. Discard a draft instead.', null,
                    'AC-11: proposal versions can''t be truncated with cascade');
-select _pp_refused('truncate public.proposals cascade', 'Proposals are kept. Discard a draft version instead.', null,
+select _pp_refused('do $x$ begin set local client_min_messages = warning; truncate public.proposals cascade; end $x$', 'Proposals are kept. Discard a draft version instead.', null,
                    'AC-11: proposals can''t be truncated with cascade');
 select _pp_refused('truncate public.proposal_versions', 'cannot truncate a table referenced in a foreign key constraint',
                    'Truncate table "proposal_lines" at the same time, or use TRUNCATE ... CASCADE.',
