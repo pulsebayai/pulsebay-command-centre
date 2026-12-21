@@ -809,3 +809,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] Allowing `echo '{"target":"staging"}' | … --json` (the spec says so) means the hook must read the visible `echo`, `printf` or heredoc text. Stdin from any other command (`cat file |`) or a redirect is blocked. The tests pin exactly that.
   - [Certain] R12's message is asserted as the standard prefix and suffix only. FR-9 gives no extra wording to pin.
 - Next: verifier — 2b red check; then builder 2c.
+
+#### verifier · step 2b red check · 2026-12-21 (logged by the orchestrator; the verifier is read-only)
+- Read: CLAUDE.md, architecture.md, plan.md Step 2 and tester 2a, spec FR-9; commit 18e4e96; `.claude/hooks/production-gate.mjs` (`checkGh`, `GRAPHQL_WRITES`).
+- Produced: nothing (read-only). production-gate.test.mjs 274 tests, 212 pass, 62 fail, all "expected exit 2 (blocked), got 0" under the two 00c FR-9 suites; allow 16/16; self-check 2/2; test:hooks 622/560/62; lint 0; typecheck 0; 18e4e96 additions only.
+- State: PASS
+- Gaps found: G1 GraphQL `createRef` of `refs/heads/vercel-production` (not in `GRAPHQL_WRITES`); G2 `branches/<b>/rename` with `new_name=vercel-production`; G3 `-F target=@file`; G4 `-ftarget=prod`/`-Ftarget=prod`; G5 dispatches API with `--raw-field`/`--field`/`--field=`/`--input -`; G6 `--json` with here-string, escaped JSON, `<in.json`, `0<`; G7 dispatch by workflow id and by workflow path; G8 `gh run rerun` (and the rerun API) of a prod run; G9 `gh alias set … target=prod` in the same command; G10 runtime-built `target` values.
+
+#### orchestrator · hook gaps G1–G10 · 2026-12-21
+- Decisions (technical, pre-approved; the hook is a guard against mistakes, not a boundary):
+  - G1–G7, G9, G10: **test and fix in 2c.** The tester adds block cases first (additive `test:` commit); the verifier re-checks only the new reds; then 2c. G10: block any `target=` value containing `$`, a backtick, or a quote inside the word.
+  - G8: **known-debt line, no block.** The hook can't see a run's inputs, and blocking all reruns would stop the evidence policy's "Re-run failed jobs" on dev. Prod smoke has no secrets and only reads. The architect adds the line to architecture.md's production-gate row at 8f and to FR-9.
+  - The architect folds G1–G10 into FR-9's wording at the next spec pass.
