@@ -435,3 +435,10 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] The dev apply needs Sankar's Terminal, as in 04 (auto-mode check).
   - [Uncertain] Q-S1 is still Sankar's (designer and planner both recommend (c)); if (c), `PrintPage.tsx` is the one place that also needs `useProposalTariffs`/`useProposalLocations`, no new interface.
 - Next: tester — fill the "Tests first:" red lines for steps 1–7 (incl. A-R1 in 2a/5a and A-R2 in 6a) and the Test strategy's gate wording; orchestrator — Sankar's plan gate (Q-S1, P-D8's `CLAUDE.md` edit, P-D7's same-day merge condition), then step 1.
+
+#### designer · 05a Stage 3a (Q-D1, Q-S1) · 2026-12-21 (logged by the orchestrator; the designer has no shell)
+- Read: plan.md (P-D4, Q-D1, Q-S1), spec.md, ux.md.
+- Produced: ux.md §15 "05a interim" and a Changes line (commit f1a748b): P-D4 confirmed with status panel heading and body (no actions) for accepted, declined, discarded (S-P-ACCEPTED-INTERIM, S-P-DECLINED-INTERIM, S-P-SENT-INTERIM); 05b controls not rendered; option (b) copy-only wording in §15.2.
+- State: done
+- Assumptions / open issues: [Certain] 05b only adds controls; no 05a interim text changes. [Likely] Sankar picks (c). [Uncertain] Under (b), FR-1's `approval_not_needed` and `already_approved` texts still mention print; recommend leaving them.
+- Next: Sankar — Q-S1 at the plan gate; tester — use §15 state names, absent-control checks in one `describe` block "05a interim: 05b controls absent".
