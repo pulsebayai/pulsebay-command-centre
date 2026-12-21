@@ -893,3 +893,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: done
 - Assumptions / open issues: [Certain] The session's primary directory moved to a `feat/05-proposals` worktree. This work stayed in the 00c worktree (`agent-a07d0b38d5d9c8fac`) on `feat/00c-staging-and-release-path`, and nothing was written on the 05 branch.
 - Next: verifier — 2d green check.
+
+#### verifier · step 2d green check · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only). production-gate 327/327; test:hooks 675/675; lint 0; typecheck 0; `npm test` 290/290; build 0. f105861 hook and plan only; no test line deleted since 418a826. ~60 direct probes: no regression in R1–R11 (old hook at 2a83f9a blocks nothing the new one allows).
+- State: PASS (green). Step 2 stays open for B1–B9: B1 subshell feeding stdin; B2 `$`/backtick inside the piped echo/printf; B3 JSON built by printf `%s`, quote splitting or `echo -e`; B4 expanding heredoc or here-string; B5 `exec 0<file`; B6 alias hiding part of a dispatch, `gh alias import`; B7 GraphQL `createRef` with the name in a variable; B8 `git/refs` with `ref=@file`; B9 full-URL `gh api` endpoint (pre-existing, also R4).
+
+#### orchestrator · hook bypasses B1–B9 · 2026-12-21
+- Decisions (technical, pre-approved):
+  - B1–B5: **flip to an allow-list.** Stdin JSON for `--json` or `--input -` is allowed only when visibly literal: a single literal word via `echo` (no `-e`) or `printf` with one argument and no `%` or `\`, or a quoted-delimiter heredoc / here-string with no `$` or backtick, and the unquoted text parses as JSON with `target` `dev` or `staging`. Everything else, including any earlier `exec` with `<`, is blocked.
+  - B6: block any `gh alias set` whose expansion contains `workflow run` or `/dispatches`, whatever the target; block `gh alias import`.
+  - B7: a GraphQL `createRef` whose `name` isn't a literal is blocked; B8: a `ref` value starting with `@` is blocked.
+  - B9: strip `https?://<host>/` (and `api/v3/`) from `gh api` endpoints before every R4 and R12 match.
+  - Flow: tester cases (block + allow for literal dev/staging) → verifier red re-check → builder fix attempt 1 of 3 → verifier green re-check.
+  - **Stopping rule:** the hook is a guard against mistakes, not a security boundary (architecture.md). After this round, a further bypass that needs deliberate shell construction goes to the known-debt row unless the fix is a few lines; Claude's real controls remain no prod secrets and Sankar's OK for merges and deploys.
