@@ -3,7 +3,7 @@ Intent: ./intent.md (approved 2026-12-11) · Status: draft (Stage 2) · Authors:
 
 > **Who owns what.** The architect owns the design decisions, the functional ACs, FR-1 to FR-5 and the technical sections. The designer owns "UX flows & screens" (./ux.md), every piece of copy (including the database messages and lead-history notes in FR-1, which use the designer's ux.md §12 wording except where "Reconciliation with ux.md" says otherwise) and the UX ACs. "Test strategy" is the tester's.
 > **Locks.** 05 holds the schema lock ("proposal tables and approval link", claimed 2026-12-11; recorded on `docs/04-closeout`, not yet on `main`) for **exactly one migration**, FR-1. There is no architecture lock (00c holds it), so `architecture.md` changes are listed under "Proposed architecture changes".
-> **FR-1 is proven.** It was run on Postgres 16.16 (container `postgres:16`), 2026-12-11, from `tests/shim.sql` plus every migration, with FR-1 last. Every migration was then run twice more with no error (also with proposal data present), and the full existing DB suite passed with one equally strict test change (the policy set, 40 → 46): **569 ok**, race script included, ending "every migration ran a second time without error". A behavioural smoke run (58 checks, made-up data, two-session lock check included) passed. Details under FR-1 "Proof".
+> **FR-1 is proven** (re-proved 2026-12-21 after the tester's gaps A1 and A2 changed four places; see FR-1 "Proof"). It was first run on Postgres 16.16 (container `postgres:16`), 2026-12-11, from `tests/shim.sql` plus every migration, with FR-1 last. Every migration was then run twice more with no error (also with proposal data present), and the full existing DB suite passed with one equally strict test change (the policy set, 40 → 46): **569 ok**, race script included, ending "every migration ran a second time without error". A behavioural smoke run (58 checks, made-up data, two-session lock check included) passed. Details under FR-1 "Proof".
 > **Source note.** The PRD v1.2 (Claude Docs) wasn't reachable from this session; §4.3, §6.3 and the ProposalVersion row were taken from the intent's quotes. The orchestrator should check them before the gate, as for 04.
 
 ## Design decisions (architect; technical, under Sankar's standing pre-approval)
@@ -58,7 +58,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - `seen_at` isn't the version's `updated_at`: `draft_changed` ("{name} saved changes to this draft at {time}. …");
 - a line's `tariff_id` isn't today's tariff version: `tariff_changed`; a line not offered: `line_not_offered`;
 - a quantity below the tariff minimum: `below_min_quantity` ("The minimum for {service} is {n} {units}."); a term below the longest minimum commitment, or no term when one is needed: `below_min_term`;
-- a service and location twice; a short-term or unknown service; a quantity outside 1–2,000 or not whole; a price below 1 paisa or not whole; a deposit below 0; a notice outside 0–24 or not in halves; a term outside 1–120; a note over 1,000 characters;
+- a service and location twice; a short-term or unknown service; a quantity outside 1–2,000 or not whole; a price below 1 paisa or not whole; a deposit below 0; a notice outside 0–24 or not in halves; a term outside 1–120; an availability note over 500 characters after trimming (ux §4.4; "Keep the availability note under 500 characters.");
 - the version is not current (`version_not_current`) or was discarded (`proposal_discarded`); the lead is won or lost (`lead_closed`); the caller is a landlord, disabled, `aal1` or has no account (no hint).
 
 **AC-3 What needs approval.** After each save, `approval_type` and `approval_terms` are:
@@ -83,7 +83,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - stores `sent_at`, `sent_by`, `sent_on`, `valid_until`, `followup_days` (the setting at that moment, e.g. `{2,5,10,20}`) and `approval_id` (the approval used, else null), and freezes the version;
 - moves the lead to `proposal_sent` from any open stage (`stage_changed_at` changes only if the stage changes) and sets `next_followup = sent_on + followup_days[1]`;
 - writes "Proposal {ref}, version {n} marked sent. Valid until {date}. Next follow-up {date}.[ {note}]", and logs `PROPOSAL_SENT` with `{lead_id, proposal_id, version_no, sent_on, valid_until, followup_days, approval_id}`;
-- is refused with `already_sent`, `approval_waiting_exists`, `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`, `version_not_current` ("Version {m} is newer, so this version can't be sent."), `proposal_discarded` or `lead_closed`.
+- is refused with `already_sent` (any sent version, current or not: checked before currency, as in the view), `approval_waiting_exists`, `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`, `version_not_current` ("Version {m} is newer, so this version can't be sent."), `proposal_discarded` or `lead_closed`.
 - A later setting change doesn't change a stored plan.
 
 **AC-7 Start a new version.** `start_proposal_version(proposal)` on a proposal whose current version is frozen:
@@ -96,7 +96,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 **AC-8 Carry and void (T2).**
 - A version copied with only the availability note changed (or sent with a different valid-until date) is sent under the same approval: both versions' `approval_id` is the same request.
 - Changing any line's service, location, quantity, price or tariff version, the deposit, the notice or the term clears the carry.
-- A live approval that was never used to send and no longer applies to the current version is voided at once, with the reason "{ref} changed after approval (version {n})", "{ref} version {n} was discarded" or "Proposal {ref} was discarded". `approval_overview` shows `voided`, 04 logs `APPROVAL_VOIDED`, and the lead gets "Approval for proposal {ref}, version {n} voided: {reason}".
+- A live approval that was never used to send and no longer applies to the current version is voided at once, with the reason "{ref} changed after approval (version {n})", "{ref} version {n} was discarded" or "Proposal {ref} was discarded" (to be replaced by the designer's final ux.md §9.4 wording before the build; "Reconciliation with ux.md", item 7). `approval_overview` shows `voided`, 04 logs `APPROVAL_VOIDED`, and the lead gets "Approval for proposal {ref}, version {n} voided: {reason}".
 - An approval used to send a version is never voided.
 
 **AC-9 Outcomes.** `record_proposal_outcome(version, outcome, reason, detail, note)` on the latest sent version, with a note of 3–1,000 characters:
@@ -124,7 +124,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - `authenticated` can execute exactly the seven actions in "API / interfaces" plus `price_basis_word(text)`; no API role can execute the 14 internal functions, `void_approval`, `insert_approval_request` or `approved_request_for`.
 - All six new policies call their helpers only as `(select public.fn())`.
 
-**AC-13 Status is worked out, never typed.** `proposal_version_overview.status` is exactly one of `draft`, `waiting`, `approved`, `rejected`, `withdrawn`, `closed`, `voided`, `sent`, `expired`, `accepted`, `declined`, `replaced`, `discarded`, by the precedence in FR-1. `expired` is a sent version without an outcome whose `valid_until` is before `today_ist()`. `send_blocker` is null exactly when `mark_proposal_sent` would succeed (for the caller's lead state), else the first of `lead_closed`, `discarded`, `sent`, `not_current`, `waiting`, `line_not_offered`, `tariff_changed`, `below_min_quantity`, `below_min_term`, `approval_needed`.
+**AC-13 Status is worked out, never typed.** `proposal_version_overview.status` is exactly one of `draft`, `waiting`, `approved`, `rejected`, `withdrawn`, `closed`, `voided`, `sent`, `expired`, `accepted`, `declined`, `replaced`, `discarded`, by the precedence in FR-1. `expired` is a sent version without an outcome whose `valid_until` is before `today_ist()`. `send_blocker` is null exactly when `mark_proposal_sent` would succeed (for the caller's lead state), else the first of `lead_closed`, `discarded`, `sent`, `not_current`, `waiting`, `line_not_offered`, `tariff_changed`, `below_min_quantity`, `below_min_term`, `approval_needed`. The function's refusal for each blocker is: `lead_closed` → `lead_closed`, `discarded` → `proposal_discarded`, `sent` → `already_sent`, `not_current` → `version_not_current`, `waiting` → `approval_waiting_exists`, and the same name for the other five. For a version with one cause, the view's blocker and the function's code always match; with several causes in the line checks (`line_not_offered`, `tariff_changed`, `below_min_quantity` on different lines) the function stops at the first failing line in line order, so only single-cause fixtures pin that mapping.
 
 **AC-14 Lead rules are unchanged.**
 - `set_lead_stage` still refuses `proposal_sent` ("That stage is set by other actions."); Won, Lost and Reopen behave as today.
@@ -152,7 +152,7 @@ See ux.md §11 (AC-U1 to AC-U13), merged here by the orchestrator.
 ## Functional requirements
 
 ### FR-1 Migration (builder; needs the schema lock; the only migration in 05)
-**File:** `supabase/migrations/20261211000010_proposals.sql`. Use exactly this name, whatever the build date. Copy this block **byte for byte**. It is the text proven below (sha256 of the file: `8146290388807540a255a6df3216e5bd2e128512a765e82dba71e048f66c8d1f`).
+**File:** `supabase/migrations/20261211000010_proposals.sql`. Use exactly this name, whatever the build date. Copy this block **byte for byte**. It is the text proven below (sha256 of the file: `40e77a1c957970f7367d2e4a792196cd0f60cdbfd87e5342b76e860157f59670`; re-proved 2026-12-21 after the A1 and A2 decisions).
 
 ```sql
 -- Pulsebay Command Centre — 05: proposals
@@ -229,7 +229,7 @@ create table if not exists public.proposal_versions (
     deposit_paise between 0 and 1000000000000 and tariff_deposit_paise between 0 and 1000000000000
     and notice_months between 0 and 24 and tariff_notice_months between 0 and 24
     and min_term_months between 0 and 120 and (term_months is null or term_months between 1 and 120)
-    and length(availability_note) <= 1000 and length(terms_text) <= 4000),
+    and length(availability_note) <= 500 and length(terms_text) <= 4000),
   constraint proposal_version_approval_shape check (
     (approval_type is null and approval_terms = '{}'::jsonb) or
     (approval_type in ('price_exception', 'deposit_change', 'notice_change') and jsonb_typeof(approval_terms) = 'object'
@@ -581,7 +581,7 @@ begin
       (select service_name from proposal_lines where version_id = p_version order by min_commitment_months desc, position limit 1),
       v_minterm, null, true));
   end if;
-  perform require(length(coalesce(p ->> 'availability_note', '')) <= 1000, 'Keep the availability note under 1,000 characters.');
+  perform require(length(trim(coalesce(p ->> 'availability_note', ''))) <= 500, 'Keep the availability note under 500 characters.');
 
   -- What would need approval (04's terms): every line if any is below tariff; the deposit if it differs; a shorter notice
   if exists (select 1 from proposal_lines where version_id = p_version and price_paise < tariff_paise) then
@@ -861,11 +861,12 @@ begin
   perform require(public.is_staff(), 'Only the Pulsebay team can ask for approval.');
   v := proposal_lock(p_version);
   select * into pr from proposals where id = v.proposal_id;
-  perform proposal_check_current(v, 'changed');
+  -- a sent version answers already_sent whether or not it is current (the view's send_blocker order)
   if v.sent_at is not null then
     perform refuse('already_sent', format('%s already marked this version sent at %s. Nothing was changed.',
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
+  perform proposal_check_current(v, 'changed');
   if v.approval_type is null then
     perform refuse('approval_not_needed', 'This version is at tariff now, so it doesn''t need approval. Close this, then copy or print it and mark it sent.');
   end if;
@@ -897,11 +898,12 @@ begin
   perform require(public.is_staff(), 'Only the Pulsebay team can send proposals.');
   v := proposal_lock(p_version);
   select * into pr from proposals where id = v.proposal_id;
-  perform proposal_check_current(v, 'sent');
+  -- a sent version answers already_sent whether or not it is current (the view's send_blocker order)
   if v.sent_at is not null then
     perform refuse('already_sent', format('%s already marked this version sent at %s. Nothing was changed.',
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
+  perform proposal_check_current(v, 'sent');
   if proposal_waiting_requester(v) is not null then
     perform refuse('approval_waiting_exists', staff_name(proposal_waiting_requester(v)) || ' already asked for approval of this version.');
   end if;
@@ -999,11 +1001,12 @@ begin
   perform require(public.is_staff(), 'Only the Pulsebay team can discard proposals.');
   v := proposal_lock(p_version);
   select * into pr from proposals where id = v.proposal_id;
-  perform proposal_check_current(v, 'changed');
+  -- a sent version answers already_sent whether or not it is current (the view's send_blocker order)
   if v.sent_at is not null then
     perform refuse('already_sent', format('%s already marked this version sent at %s. Nothing was changed.',
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
+  perform proposal_check_current(v, 'changed');
   if proposal_waiting_requester(v) is not null then
     perform refuse('approval_waiting_exists', staff_name(proposal_waiting_requester(v)) || ' already asked for approval of this version.');
   end if;
@@ -1087,7 +1090,8 @@ docker stop pb-05arch
 - **What the first draft got wrong:**
   - foreign keys from `proposal_versions` to `approval_requests` made 04's AC-11 truncate check fail (T6);
   - `requested_months` came out as `0.50000000000000000000` (now rounded to one decimal place).
-- **Behavioural smoke run** (scratch SQL, made-up data, run as `authenticated` with real claims; not a deliverable). All 58 checks passed:
+- **Re-proof, 2026-12-21 (A1 and A2).** Changes from the 2026-12-11 text (sha256 `8146290…c8d1f`): the availability-note limit 1,000 → 500 in the `proposal_version_amounts` check and in `proposal_write_draft` (counted after trimming, as stored), and the `already_sent` refusal moved before `proposal_check_current` in `request_proposal_approval`, `mark_proposal_sent` and `discard_proposal_version` (a sent version can't be discarded, so only its order against `version_not_current` changes). The SQL block was extracted from this spec into a scratch copy (the old block's extract matched the old sha256, so the method is faithful). Container `pb-cctest05`, `postgres:16` (16.16), port 5434: `tests/reset.sh` "db ready"; every migration run twice more with no error; `tests/run.sh` exit 3 with only rls.sql's "exactly the 40 policies" failing (extra: the 6 proposal policies); with that check updated 40 → 46 on the scratch copy only, exit 0, **569 ok**, race script green, "parity manifest ran: 1069 lines, identical twice, every section present", "every migration ran a second time without error". A scratch behavioural check (as `ap-staff` at `aal2`, inside a rollback) passed: a 501-character note refused with "Keep the availability note under 500 characters.", 500 accepted; with version 1 sent and version 2 a draft, version 1's `send_blocker` is `sent` and `mark_proposal_sent`, `request_proposal_approval` and `discard_proposal_version` on version 1 each refuse with hint `already_sent`; version 2's blocker is null; after discarding version 2, sending it gives `proposal_discarded` and the view `discarded`.
+- **Behavioural smoke run, 2026-12-11** (scratch SQL, made-up data, run as `authenticated` with real claims; not a deliverable). All 58 checks passed:
   - create: two HQ lines (6 seats at ₹3,500 against ₹4,000, one cabin at tariff), so a price exception with both lines; a tariff deposit of ₹47,000 (1 month × ₹3,500 × 6 + 2 months × ₹13,000) and a notice of 2 months; ₹34,000 a month + ₹6,120 GST;
   - sending is refused before approval (`approval_needed`); a short reason is refused; asking freezes it (`version_not_draft` on save); the version is `waiting`;
   - Super B approves: `PROPOSAL_APPROVED` once; `approved` and sendable;
@@ -1252,12 +1256,18 @@ Needs the schema lock (held by 05). One migration, FR-1:
 See ux.md (designer). The orchestrator merges it here.
 
 ### Reconciliation with ux.md (architect, for the orchestrator)
-1. **Status values (§0.1).** The server's values are the designer's eleven, with `replaced` as named there, plus two the table lacks: `closed` (the request closed without a decision because the lead was won or lost) and `voided` (the version's own approval was cancelled, which can happen only after a later version was discarded or changed). **The designer should add words for both**, e.g. "Request closed" and "Approval cancelled".
+1. **Status values (§0.1).** The server's values are the designer's eleven, with `replaced` as named there, plus two the table lacks: `closed` (the request closed without a decision because the lead was won or lost) and `voided` (the version's own approval was cancelled). `voided` can't be reached through the seven 05 actions or 04's actions (gap A3): it is kept so the view never mislabels such a row. **The designer should add words for both**, e.g. "Request closed" and "Approval cancelled"; for `voided` a plain panel is enough.
 2. **04's notes for decide, withdraw and won/lost close are kept** (T8). The designer's §12 wording for these three ("Proposal {ref}, version {n} approved by …" etc.) would mean re-creating three 04 functions in 05's migration, including `decide_approval`'s Stage 5 lock code. 04's notes already name the type ("Price exception approved by Sankar: …"). **Conflict for Sankar only if he wants the proposal ref in those three notes** (then about half a day more, plus re-proving 04's race checks).
 3. **Refusal codes:** the designer's suggested names are used, except `not_latest_version` → `version_not_current` and `valid_until_out_of_range` → 04's `date_out_of_range`. Added: `proposal_discarded`, `already_approved`, `not_sent`, `proposal_accepted`. The designer's `lead_closed` text ("…so the proposal can't be sent. Reopen the lead first.") is used for every action.
 4. **§13 needs, all met:** item 1 (`proposal_version_overview`; request details from `approval_overview` by `request_id`; the per-lead waiting flag from `approval_overview`); item 2 (lines, plus `locations` and `tariffs` reads); item 3 (`proposal_price_list`); item 4 (`draft_exists`, and copying re-prices as §7.5 says); item 5 (`p_seen_at` → `draft_changed`); item 6 (server re-prices on save; `tariff_changed` when the editor's `tariff_id` is stale); item 7 (T10); item 9 (`useProposalRefs`); item 11 (T12); items 12 and 13 (T2); items 14 and 15 (existing reads).
 5. **Discard (§7.4)** discards every unsent version after the latest sent one, so "Version {m} stays as the one the client has" is always true (AC-10).
 6. **D-5 and D-7 are built as the designer recommends** (`proposal_accepted`; no outcome after expiry). If Sankar picks either alternative, it is one refusal removed from FR-1 before the build.
+7. **Void reasons (tester gap D-E, 2026-12-21): the designer's final ux.md §9.4 wording will be applied to FR-1 before the build.** FR-1 and AC-8 currently say "{ref} changed after approval (version {n})", "{ref} version {n} was discarded" and "Proposal {ref} was discarded"; ux §9.4 says "Replaced by version {m} before it was sent" and "Version {n} was discarded". The designer settles the wording in the parallel ux.md pass; the architect (or the orchestrator, by routing back here) then edits the three `proposal_settle_approvals` call sites in FR-1 (`save_proposal_draft`, `start_proposal_version`, `mark_proposal_sent` for the change reason; `discard_proposal_version` for the two discard reasons) and AC-8, re-runs the proof and updates the sha256. Constraints the wording must meet:
+   - 3 to 1,000 characters (04's `void_approval`), and no contact, KYC or ID detail (architecture.md, refusal-text rule);
+   - placeholders only from what the call site has: the proposal ref, the voided request's version, and the version now current (for save and send it is the version being saved or sent; for start it is the new version). Discard needs a form for a whole never-sent proposal as well as for one version, because both happen;
+   - the same text is stored in `approval_requests.void_reason`, shown alone on the 04 queue's "Voided" card (which reads the proposal ref with its second read, FR-2), and appended to the lead note "Approval for proposal {ref}, version {n} voided: {reason}", so it must read well in both places (the designer's shorter forms do, since the note already names the ref and version);
+   - every void from save, start or send is of an earlier version's approval (a current version's own approval is never voided, gap A3), so "Replaced by version {m} before it was sent" is always true there.
+8. **Availability note (tester gap A2, 2026-12-21):** the database limit is now the designer's 500 (ux §4.4), with the message "Keep the availability note under 500 characters." The designer may reword that message in the same pass (it reaches the screen only if the editor's own counter is bypassed).
 
 ## Test strategy
 Author: sdlc-tester · 2026-12-21 · Stage 2 draft, written against AC-1 to AC-20 (architect), AC-U1 to AC-U13 and every `S-…` state in ux.md (designer), FR-1 as committed in 42843b4, and D-1 to D-7, A-1 and A-2 **as recommended** (not yet answered). No test is written yet. They come at Stage 3b, red first, with one `test:` commit per plan group. Where a check depends on a gate answer it says so; a different answer changes that check before it is written, never after.
@@ -1440,14 +1450,19 @@ P7–P9 change functional copy, so they need Sankar's OK at this gate (D-6). P1�
 
 ### Gaps and questions (for the architect, the designer and the planner)
 - **A1 (architect).** `send_blocker`'s order differs from `mark_proposal_sent`'s refusal order for a sent version that is no longer current: the view gives `sent` (AC-13 order), the function `version_not_current` (it checks currency first). Both block, so "null exactly when" holds. The test asserts AC-13's order for the view, AC-6's code for the function, and the code mapping only for single-cause fixtures. Confirm this is intended, or align one of them in FR-1 before the build.
+  - **Decided (architect, 2026-12-21): aligned in FR-1, the function now follows the view.** A sent version answers `already_sent` whether or not it is current: `request_proposal_approval`, `mark_proposal_sent` and `discard_proposal_version` check `sent_at` before `proposal_check_current`. Reason: `already_sent` names who sent it and when, which is the better answer on a stale screen, and the three actions now agree. The view is unchanged. Tests pin: the view's `send_blocker` by AC-13's order on every fixture; each action's code by AC-13's mapping (`sent` → `already_sent`, `not_current` → `version_not_current`, `discarded` → `proposal_discarded`, `waiting` → `approval_waiting_exists`, `lead_closed` and the five readiness causes by the same name) on every fixture, including a sent version that is no longer current (version 1 sent, version 2 a draft: blocker `sent`, all three actions `already_sent`); multi-cause fixtures only for the view, because the function's line checks stop at the first failing line (AC-13). Re-proved (FR-1 "Proof", 2026-12-21).
 - **A2 (architect).** The draft JSON allows a note up to 1,000 characters; ux §4.4 caps the field at 500. The DB test uses 1,000/1,001 and the editor test 500. Confirm both limits are intended.
+  - **Decided (architect, 2026-12-21): 500, the designer's limit, in both places.** No reason found for the database to allow more than the screen: the note goes into the copy text and the printable page, and one limit means one message. FR-1 now checks `length(trim(note)) <= 500` in `proposal_write_draft` ("Keep the availability note under 500 characters.", no hint) and `length(availability_note) <= 500` in the `proposal_version_amounts` check. The DB test uses 500 (accepted) and 501 (refused, non-whitespace characters; the database counts after trimming, the editor counts what's typed). Other 1,000 limits (send note, outcome note, discard reason, ask reason) are unchanged. Re-proved.
 - **A3 (architect + designer).** Is status `voided` reachable through the seven actions? With AC-10's discard rule (every unsent version after the latest sent one), the frozen current version whose own approval is voided seems unreachable. The DB check produces it by calling 04's `void_approval` as `postgres` on the current version's approved request (status `voided`, blocker `approval_needed`). If it can't happen in use, say so in the spec; the screens still need a word for it (D-A).
+  - **Decided (architect, 2026-12-21): confirmed unreachable through the seven 05 actions and 04's actions; the status stays, defensively.** Why unreachable: `voided` needs the version to be current and its *own* approval voided. `proposal_settle_approvals` always keeps the current version's applicable approval, so a version's own approval is voided only once a later version is current; discard then removes every unsent version after the latest sent one, so that version is discarded too and never becomes current again; 04's lead-close trigger closes only waiting requests, and `decide_approval` and `withdraw_approval` never void. Why keep it: the view must classify every row it can be given; without the line, a current version with a voided own approval would fall through to `draft` and mislead, while its `send_blocker` correctly says `approval_needed`. A later path (a later migration, or an owner's repair) could produce it, and removing the line would change a proven view for no gain. The tester's fixture (04's `void_approval` called as `postgres` on the current version's approved request; status `voided`, blocker `approval_needed`) is the right check. Reconciliation item 1 is corrected to match. The designer still gives it a word and a panel (D-A); a plain panel is enough, as users should never see it.
 - **A4 (architect, minor).** `{deciders}` order: the tests assume the screens sort super admins by name as `other_super_admins` does (as 04).
+  - **Decided (architect, 2026-12-21): confirmed, as in 04.** `other_super_admins(caller)` (migration 9, unchanged) joins the active super admins other than the caller with " or ", each as the full name, else the email, sorted by that same display text; with none it gives "the other super admin". The database texts in FR-1 call it directly, and the screens must build `{deciders}` the same way (the same sort key, the same " or " join and fallback) so a screen's text and a database text never disagree.
 - **D-A (designer).** Words, icons and panels for statuses `closed` and `voided` (reconciliation item 1). S-P-NO-LONGER-NEEDED covers `closed`'s panel; `voided` has neither a word nor a panel. AC-U2 and the panel tests are blocked on this.
 - **D-B (designer).** A **draft that carries an approval** (T2: an unfrozen draft with a usable carried approval) has status `approved`. Which panel shows (S-P-APPROVED, which says "Copy or print it below…", or S-P-DRAFT-AT-TARIFF), and does the send panel show while it is still an editable draft? The send-panel tests need the answer.
 - **D-C (designer, planner).** AC-U10 and AC-U12 forbid words in the client text, but the availability note, the standard terms (Settings) and location amenities are staff free text printed as written. The unit test proves the function adds none of the forbidden words; it can't police free text. Confirm that scope, or ask for a check on save.
 - **D-D (planner).** D-6(a) sits in 05b, so between the 05a and 05b merges Home would still list "Proposals" under "Coming in the next releases" while proposals are live. Recommend moving D-6(a) (P7, P8) into 05a; it is a one-line source change.
 - **D-E (designer vs architect, copy).** Void reasons differ: ux §9.4 has "Replaced by version {m} before it was sent" and "Version {n} was discarded"; FR-1 and AC-8 have "{ref} changed after approval (version {n})", "{ref} version {n} was discarded" and "Proposal {ref} was discarded". The tests follow FR-1 (the text is built in the migration and can't change after a hosted push). Settle at this gate.
+  - **Decided (architect, 2026-12-21): the designer's wording wins.** Copy is the designer's, and the void reason is shown text (the 04 queue's "Voided" card and the lead note). The designer's final wording from the parallel ux.md pass is applied to FR-1 (and AC-8) before the build, with a re-proof and a new sha256; the DB checks are written to that wording. Constraints are in "Reconciliation with ux.md", item 7.
 - **Gate-dependent checks** (each written to the answer given, before the build): D-1 (AC-3's ₹47,000), D-2 (AC-8 carry, the Make-changes text), D-3 ({SPACE LINE}), D-5 (`proposal_accepted`), D-7 (`proposal_expired` for declined), A-1 (one notice per proposal), A-2 (04's notes unchanged in AC-5).
 - **Step order for the planner:** (1) characterization (green): AC-14 columns, effect ₹1, WithdrawSheet, StageSheet; (2) DB red: `proposals.sql`, `proposals-race.sh`, P1, P5, before FR-1; (3) P2–P4 after FR-1 is green; (4) unit red before each screen group (zero-net and `text.ts` first: pure, cheapest); (5) e2e red before the last 05a UI step, with P6; (6) 05b: P7–P9 and the 05b unit and e2e files, red before its build.
 
@@ -1463,7 +1478,7 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
 ## Risks & areas of concern
 - **[Likely] Size.** About 3 weeks as one feature (see the size check). Recommended split below.
 - **[Certain] Copy lives in the migration.** The designer's notes and refusal texts are built in FR-1. A wording change after a hosted push needs a new migration that re-creates the function. Settle the wording at this gate. The hint codes keep the screens independent of wording.
-- **[Likely] The carry-and-void rules are the subtlest part.** They are covered by the smoke run and need full DB checks: note-only carry, any commercial change voiding an unused approval, a used approval never voided, a discard returning to a voided version.
+- **[Likely] The carry-and-void rules are the subtlest part.** They are covered by the smoke run and need full DB checks: note-only carry, any commercial change voiding an unused approval, a used approval never voided, and a discard returning to the latest sent version (whose approval, used to send it, is never voided; a current version with a voided own approval can't be reached, gap A3).
 - **[Certain] Location details aren't snapshotted.** Prices, tariff versions, terms text, availability note, deposit, notice and term are frozen with the version. The location's address, amenities and links are read live, so an old version's printable page shows today's address. Acceptable for R1a (addresses rarely change); snapshot them in 1c with agreements if needed.
 - **[Likely] A copied version needs every line to be priced today.** If a service stops being offered at a location, "Make changes" is refused with `line_not_offered`, and staff start a new proposal. This is rare.
 - **[Certain] Outcomes can't be undone.** A wrong "accepted" stays; D-5 then blocks new versions of that proposal, so staff start a new proposal. This is consistent with append-only history.
