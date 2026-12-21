@@ -492,3 +492,10 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - (`proposal_version_outcome_shape`) `outcome_at`, `outcome_by` and `outcome_note` set with `outcome` null, in the same update that writes a valid sent group (on an unsent version alone the old check already refuses it through `sent_at is not null`, so it wouldn't be red);
   - (`proposal_version_approval_shape`) non-empty `approval_terms` with `approval_type` null on a draft.
   Builder — copy FR-1 at sha256 `7876bd93…` in step 1b. Verifier — the 1b red check should expect these new cases red as well.
+
+#### verifier · step 1b red check · 2026-12-21 (logged by the orchestrator; the verifier is read-only)
+- Read: CLAUDE.md, architecture.md, this plan (step 1 Tests-first, tester 1a), commit 5e48206, spec refusal list.
+- Produced: nothing (read-only; own container on 5437, stopped). `test:db` exit 3 at rls.sql:186, missing exactly the six proposal policies, extra none; db-junit 356/1/0/1 skipped (stop marker). `proposals.sql` alone after the 04 files: 8 ok (six setup, two AC-14), 417 ERROR, every one a missing 05 relation or function or §12's AC-12 FAIL lines. AC-14 non-vacuous (column added / renamed → FAIL, rolled back). `proposals-race.sh`: setup FAIL, exit 1, no psql left. 5e48206: 5 files, test paths and this plan only.
+- State: PASS
+- Assumptions / open issues: [Certain] rls.sql 40 → 46 exact both ways; run.sh only adds the two files. [Certain] refusals pin message and hint and unchanged counts; money exact paise; zero-row guards on every count check; landlord, disabled, aal1, no-account, anon reads covered on all tables and views; grants and EXECUTE exact. [Likely] optional for 1e: disabled/aal1/no-account refusals on all seven actions (now `save_proposal_draft` only); no column-level grant checks (matches `grants.sql`).
+- Next: tester — the architect's extra shape cases (58d5118); builder — 1c at FR-1 sha `7876bd93…`.
