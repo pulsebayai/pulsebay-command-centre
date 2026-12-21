@@ -110,7 +110,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - **Phase-aware assertions** (so no later step rewrites a 1a assertion): the gate's `if` must be exactly `always()` while the workflow has no `smoke_only` input, and exactly FR-1.3.16's form once it has one.
     - **FR-10 edits** (only after the gate approves the list; each hunk named in the commit body): item 7 (the `--hosted-json` half; the `smoke_only` half is 5a's), item 9 (replaced by the N7 shape block, so 8b has no item 9), item 15.
     - **Separate red check, recommended:** the verifier also sees `mask-error.test.mjs` red before 1b. N3 is the privacy control on hosted error text, so it follows the security rule. One command: `node --test tests/tools/mask-error.test.mjs`.
-- [ ] **1b · builder · `build:`.**
+- [x] **1b · builder · `build:`.**
   - `scripts/hosted-gate.mjs`, `scripts/mask-error.mjs` and the `regression-summary.mjs` changes, exactly per FR-4.
   - `regression.yml`:
     - the parity step pipes stderr through `node scripts/mask-error.mjs`, and the inline `sed` goes;
@@ -742,3 +742,33 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] Rules the tests now pin, which the architect folds into FR-4 N3: `password=` value → `<removed>`; `host=` value → `<host>`; `http(s)://` URLs → `<url removed>`; IPv6 forms `::1`, `::ffff:a.b.c.d`, upper-case, `[addr]:port` → `<ip>` (brackets and port kept); a bare 20-lowercase-letter token at line start or after a space or quote → `<ref>`. Clock times stay unchanged.
   - [Likely] The IPv4-mapped form must be matched before the IPv4 rule runs, or `::ffff:<ip>` is left. This is the builder's ordering detail within FR-4 N3's rule 4.
 - Next: builder — 1b; verifier 1c confirms each G1–G6 case green.
+
+#### builder · Step 1b G1 · 2026-12-21
+- Read: CLAUDE.md, product.md, architecture.md; spec.md (FR-1.3, FR-4 N1–N4, N7, N8, Risks "Port 54324", Test strategy G1 and N3 with the G1–G6 gap rules); this plan (Step 1, the tester's 1a entries and builder contracts, the mask-error gap entries, the verifier and orchestrator entries); `tests/tools/{hosted-gate,mask-error,start-retry,regression-summary}.test.mjs`, `tests/hooks/repo-config.test.mjs` (N1, N3, N4, N7, N8 blocks and the parity-step harness); `scripts/regression-summary.mjs`; `.github/workflows/{ci,regression}.yml`; release notes of every bumped action major.
+- Produced: the `build:` commit that adds this entry (tests untouched: `git diff 2ab62b3 -- tests/` is empty):
+  - new `scripts/mask-error.mjs`: FR-4 N3 rules plus the tester's G1–G6 (URLs incl. http(s) → `<url removed>`; `password=`/`host=`/`hostaddr=`; `parity_reader.<ref>`; Supabase/AWS hosts and `server at "…"`; IPv6 incl. `::1`, `::ffff:a.b.c.d`, upper case and `[addr]:port`, then IPv4; a 20-character token after a line start, space, quote, `.`, `@` and similar → `<ref>`). Exports `maskError`; the CLI runs only as the entry script; a failed stdin read prints `<error text withheld>` and exits 0.
+  - new `scripts/hosted-gate.mjs` (FR-4 N1; fail closed; each offending row named once; never a stack trace).
+  - `scripts/regression-summary.mjs`: `--hosted-json <path>` (written only with `--hosted-row`; a failed write goes to stderr, exit stays 0); N2: a hosted row adds `- hosted: <name>` only when missing or skipped, identical lines collapse, the heading counts unique lines. Markdown otherwise unchanged.
+  - `regression.yml`: N4 comment; "Reserve the Supabase CLI ports" as step 2; `mailpit` added to both `-x` lists; one retry (`supabase stop --no-backup`, then a second start) when the log says `address already in use`; parity stderr piped through `node scripts/mask-error.mjs` (inline `sed` gone); summary `--hosted-json web/test-results/hosted-rows.json`; last step "Hosted-row gate" (`if: always()`).
+  - `ci.yml`: the reserve step as the `e2e` job's first step; the same retry (Mailpit kept).
+  - Both workflows, every `uses:` as `owner/repo@<sha>  # vX.Y.Z`, one pin per action. Resolved with `gh api repos/<o>/<r>/git/ref/tags/<tag>` (all lightweight tags, so no dereference was needed) and `contents/action.yml?ref=<sha>`:
+
+    | action | tag | sha | runs.using |
+    |---|---|---|---|
+    | actions/checkout | v7.0.1 | 3d3c42e5aac5ba805825da76410c181273ba90b1 | node24 |
+    | actions/setup-node | v7.2.0 | 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce | node24 |
+    | actions/cache | v6.1.0 | 55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | node24 |
+    | actions/upload-artifact | v7.0.2 | cf430e030ddbb5b0abf93d22962f4752f3646cd9 | node24 |
+    | actions/download-artifact | v8.0.2 | 9000827ccba6bdab643e8b6fd33ac0654aef8333 | node24 |
+    | dorny/paths-filter | v4.0.3 | ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d | node24 (was v3.0.4 0e4a8c6…, node20, so bumped) |
+    | supabase/setup-cli | v3.2.0 | 689adcfb80d947100a1eab127289b97d1fb07b13 | composite (was v1.7.3 1dedf2c…, node20, so bumped; inner actions: setup-node v7.1.0 node24, only when the runner has no Node; oven-sh/setup-bun v2.2.0 node24) |
+- Checks (local): `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` 290 passed; `npm run test:hooks` 532 tests, 532 pass, 0 fail (was 442/90); `npm run build` exit 0; `npm run test:smoke` 7 passed (after a build with `VITE_SUPABASE_URL=http://127.0.0.1:54321`; this worktree has no `.env`, so a bare build refuses smoke). `test:db` and e2e not run: no SQL, migration, app or harness change. "Must not change": the path diff prints nothing.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] No test path touched. The background-start block runs on its own under `bash -eo pipefail` (start-retry 11/11).
+  - [Likely] **supabase/setup-cli v1 → v3 is the biggest bump.** v3 installs the CLI from npm (`supabase@3.5.0` exists on npm) with Bun, not from GitHub releases. v1/v2 set the CLI's image registry default to GHCR for older CLIs; v3 leaves CLI 3.5.0 on its built-in default. CP1's `e2e` job and the P1 proof show whether the stack still starts; if it doesn't, the fallback is v2.1.2 (`afb1b15…`, composite), not the test.
+  - [Likely] `download-artifact` v4 → v8: zipped artifacts still extract to `artifacts/<name>/` with no `name:`; v8 now errors on a digest mismatch. CP1's `summary` job proves the paths (spec N7 "Watch download-artifact").
+  - [Likely] setup-node v5+ auto-caching needs a root `package.json` `packageManager` field; the repo has no root `package.json`, so behaviour is unchanged.
+  - [Uncertain] On `prove_failure_email`, the gate also runs (`if: always()`, as FR-1.3.16 requires) and fails without a checkout. The run is red either way; only the log gains one more failed step.
+  - For the verifier (1c): the N7 Node-24 read per pinned SHA (table above); `node --test tests/tools/mask-error.test.mjs` 40/40.
+- Next: verifier — 1c green check (local loop, `test:hooks` count, the N7 `gh api` reads, `git diff 2ab62b3..HEAD -- tests/` empty, "Must not change").

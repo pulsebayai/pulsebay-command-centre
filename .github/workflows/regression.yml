@@ -24,8 +24,8 @@ on:
         type: boolean
         default: false
 
-# One lane per target (N=1): runs queue rather than cancel each other. The fallback puts a
-# scheduled run (no inputs) in the same group as a dispatch.
+# One run per target at a time. A run started while another is running waits. Only one run
+# can wait per target: a newer waiting run replaces (cancels) an older waiting one.
 concurrency:
   group: regression-${{ inputs.target || 'dev' }}
   cancel-in-progress: false
@@ -50,29 +50,46 @@ jobs:
           echo "::error::Deliberate failure to prove the failure email"
           exit 1
 
-      - uses: actions/checkout@v4
+      # 00c FR-4 N8 (a): keep the Supabase CLI's host ports (54321-54329) out of the kernel's
+      # ephemeral range before anything opens connections, so npm ci, the Playwright download
+      # and the image pulls can't hold one when Docker publishes it. Prints the value back.
+      - name: Reserve the Supabase CLI ports
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          sysctl net.ipv4.ip_local_reserved_ports
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       # FR-7 step 2 / FR-4 "Reference": a throwaway local Supabase built only from
       # supabase/migrations and seed.sql ([db] major_version = 17 in config.toml, like dev),
       # pinned and started as in ci.yml. It starts in the background so its image pulls
-      # overlap npm ci and the Playwright install. It is only read by the parity step.
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1 (v1.7.3)
+      # overlap npm ci and the Playwright install. It is only read by the parity step, so
+      # Mailpit is left out as well (00c FR-4 N8 b).
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
         with:
           version: 3.5.0
 
       - name: Start reference Supabase (background)
         run: |
           # The step shell runs with -e, so the exit code is captured with || rather than $?.
+          # 00c FR-4 N8 (c): if a host port was taken, stop cleanly and start once more. Both
+          # attempts go to the log; the exit file holds the last attempt's code.
           (
             rc=0
-            supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta || rc=$?
+            supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta,mailpit || rc=$?
+            if [ "$rc" -ne 0 ] && grep -q "address already in use" "$RUNNER_TEMP/supabase-start.log"; then
+              echo "supabase start: a port was taken; stopping and starting once more."
+              supabase stop --no-backup || true
+              rc=0
+              supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta,mailpit || rc=$?
+            fi
             echo "$rc" > "$RUNNER_TEMP/supabase-start.exit"
           ) > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
           echo "supabase start running in the background"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22.x
           check-latest: true
@@ -84,7 +101,7 @@ jobs:
         run: npm ci
 
       - name: Playwright browser cache
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
@@ -134,7 +151,8 @@ jobs:
       # explicit URL; no PG* or DATABASE_URL is set anywhere, and psql never runs with an
       # empty URL (it would fall back to PG* variables or local defaults). Each manifest goes
       # through a temp file and is moved into place only on exit 0. A dev failure is written
-      # to dev.error.txt with every URL removed. The step always exits 0.
+      # to dev.error.txt through scripts/mask-error.mjs (00c FR-4 N3: no URL, host name, IP
+      # address or ref). The step always exits 0.
       - name: Parity manifests
         env:
           DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}
@@ -160,7 +178,7 @@ jobs:
           if psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then
             mv "$tmp" "$out/dev.txt"
           else
-            sed -E 's#postgres(ql)?://[^[:space:]]*#<url removed>#g' "$tmp.err" > "$out/dev.error.txt"
+            node scripts/mask-error.mjs < "$tmp.err" > "$out/dev.error.txt"
             echo "::warning::The dev manifest failed; dev.error.txt written."
             rm -f "$tmp"
           fi
@@ -196,6 +214,7 @@ jobs:
           --out web/test-results/summary.md
           --playwright-json web/test-results/e2e/results.json
           --job "db=not run (SQL checks never run against dev)"
+          --hosted-json web/test-results/hosted-rows.json
           --hosted-row "Parity: every migration applied"
           --hosted-row "Parity: no unrecorded objects"
           --hosted-row "Parity: grants match the migrations"
@@ -213,7 +232,7 @@ jobs:
       # attempts' artifacts; each attempt's job log (with the summary) is kept 90 days.
       - name: Upload regression evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: regression-evidence-${{ env.TARGET }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
@@ -223,3 +242,10 @@ jobs:
             web/test-results/summary.md
             web/test-results/parity/*.txt
           retention-days: 30
+
+      # 00c FR-4 N1: the run fails when a hosted row is missing, skipped or failed, even if
+      # Playwright itself passed, so the failure email goes out. It reads the rows the summary
+      # wrote with --hosted-json; a missing file fails it too.
+      - name: Hosted-row gate
+        if: always()
+        run: node scripts/hosted-gate.mjs --file web/test-results/hosted-rows.json --expect 11
