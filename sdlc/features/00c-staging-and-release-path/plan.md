@@ -719,3 +719,6 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `hosted-gate` failure text is free-form; the tests ask only that it names each offending row once (and the file, when missing or unreadable) and is not a crash.
   - Nothing blocks the builder.
 - Next: builder — 1b (no separate verifier red check for G1 except `mask-error.test.mjs`, one command); then verifier 1c.
+
+#### orchestrator · Q-C answered · 2026-12-21
+- Sankar: dev's region is **ap-south-1** (Mumbai). Staging is created there (owner step A sent to Sankar; waiting for the 20-character ref).
