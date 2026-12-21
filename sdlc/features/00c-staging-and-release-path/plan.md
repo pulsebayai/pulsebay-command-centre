@@ -731,3 +731,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · mask-error gaps · 2026-12-21
 - Decision (technical, pre-approved): the tester adds all six gap cases **before** 1b. A bare 20-lowercase-letter token is masked as a ref (over-masking is privacy-safe, as gap 8 already accepted). Their red reason is the same missing module, so no extra verifier red run; the 1b green check confirms each. The architect folds the extra rules into FR-4 N3's wording at the next spec pass.
+
+#### tester · step 1a mask-error gap cases · 2026-12-21
+- Read: the entries "verifier · step 1a red check" and "orchestrator · mask-error gaps" (20d2132); `tests/tools/mask-error.test.mjs`.
+- Produced: the `test:` commit that adds this entry. `tests/tools/mask-error.test.mjs` gains G1–G6. The "more shapes" cases become data tables (`SHAPES`, `UNCHANGED`, `GAPS`) so the sweep can see every input. The old CASES-only sweep and the 4-time gap-8 case are replaced by wider versions (the sweep covers every input in both forms; 6 unchanged strings). spec.md Test strategy N3 records the new rules for the architect.
+- Counts: `node --test tests/tools/mask-error.test.mjs` gives 40 tests: 38 red, all `Cannot find module '…/scripts/mask-error.mjs' (scripts/mask-error.mjs does not exist)`. 2 pass, both self-checks: "the sweep is not vacuous" and "G5 self-check: a write-only stdin does make a plain stdin reader fail". `cd web && npm run test:hooks` gives 532 tests: 442 pass, 90 fail (the 73 from 2e007d8 plus 17 new mask-error reds). lint and typecheck green. All 40 pass against a scratch prototype of `mask-error.mjs` (not committed), and the repo-config parity cases still pass with it.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **G5 contract for the builder:** if reading stdin fails (the test opens stdin write-only, so reads fail with `EBADF`), the CLI writes exactly `<error text withheld>` (optionally followed by one `\n`) to stdout and nothing else, writes no stack trace or "Unhandled 'error' event" to stderr, and exits 0. In practice: a `process.stdin.on("error", …)` handler that writes the fallback once. No environment hook, because the spec allows none and none is needed.
+  - [Certain] Rules the tests now pin, which the architect folds into FR-4 N3: `password=` value → `<removed>`; `host=` value → `<host>`; `http(s)://` URLs → `<url removed>`; IPv6 forms `::1`, `::ffff:a.b.c.d`, upper-case, `[addr]:port` → `<ip>` (brackets and port kept); a bare 20-lowercase-letter token at line start or after a space or quote → `<ref>`. Clock times stay unchanged.
+  - [Likely] The IPv4-mapped form must be matched before the IPv4 rule runs, or `::ffff:<ip>` is left. This is the builder's ordering detail within FR-4 N3's rule 4.
+- Next: builder — 1b; verifier 1c confirms each G1–G6 case green.

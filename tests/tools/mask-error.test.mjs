@@ -22,7 +22,7 @@
 import { describe, test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -109,67 +109,125 @@ describe("mask-error: the spec's cases (CLI and maskError)", () => {
   }
 });
 
-describe("mask-error: the rules in more shapes", () => {
-  test("postgres:// as well as postgresql://, inside a sentence, query string and all", T, () => {
-    assertMasks(
-      `while connecting with postgres://parity_reader.${REF}:not-a-real-password@pooler.example.test:6543/postgres?sslmode=require now`,
-      "while connecting with <url removed> now",
-    );
-  });
-
-  test("a supabase.com host on its own → <host>", T, () => {
-    assertMasks("could not translate host name aws-0-ap-south-1.pooler.supabase.com to address", "could not translate host name <host> to address");
-  });
-
-  test('server at "<any host>" is masked even when the host is not a Supabase or AWS name', T, () => {
-    assertMasks('connection to server at "pooler.example.test" (192.0.2.1), port 5432 failed', 'connection to server at "<host>" (<ip>), port 5432 failed');
-  });
-
-  test("IPv4 on its own and inside parentheses → <ip>", T, () => {
-    assertMasks("192.0.2.10", "<ip>");
-    assertMasks("connect to (198.51.100.7) refused", "connect to (<ip>) refused");
-  });
-
-  test('IPv6 inside a server at message: server at "<host>" with (<ip>)', T, () => {
-    assertMasks(
-      `connection to server at "db.${REF}.supabase.co" (2001:db8::5), port 5432 failed: Network is unreachable`,
-      'connection to server at "<host>" (<ip>), port 5432 failed: Network is unreachable',
-    );
-  });
-
-  test("gap 8: clock times stay unchanged (20:30:00, 02:00, 20:30:00.123)", T, () => {
-    for (const s of ["20:30:00", "the run started at 20:30:00 UTC", "02:00 IST", "at 20:30:00.123 the server closed the connection"]) {
-      assertMasks(s, s);
-    }
-  });
-
-  test("a remaining .ref after another word → .<ref>", T, () => {
-    assertMasks(`FATAL:  Tenant or user not found: tenant.${REF}`, "FATAL:  Tenant or user not found: tenant.<ref>");
-  });
-
-  test("several lines: each is masked and the line breaks (and a final newline) are kept", T, () => {
-    const input = [
+// More shapes of the five rules (step 1a).
+const SHAPES = [
+  [
+    "postgres:// as well as postgresql://, inside a sentence, query string and all",
+    `while connecting with postgres://parity_reader.${REF}:not-a-real-password@pooler.example.test:6543/postgres?sslmode=require now`,
+    "while connecting with <url removed> now",
+  ],
+  ["a supabase.com host on its own → <host>", "could not translate host name aws-0-ap-south-1.pooler.supabase.com to address", "could not translate host name <host> to address"],
+  ['server at "<any host>" is masked even when the host is not a Supabase or AWS name', 'connection to server at "pooler.example.test" (192.0.2.1), port 5432 failed', 'connection to server at "<host>" (<ip>), port 5432 failed'],
+  ["IPv4 on its own", "192.0.2.10", "<ip>"],
+  ["IPv4 inside parentheses", "connect to (198.51.100.7) refused", "connect to (<ip>) refused"],
+  [
+    'IPv6 inside a server at message: server at "<host>" with (<ip>)',
+    `connection to server at "db.${REF}.supabase.co" (2001:db8::5), port 5432 failed: Network is unreachable`,
+    'connection to server at "<host>" (<ip>), port 5432 failed: Network is unreachable',
+  ],
+  ["a remaining .ref after another word → .<ref>", `FATAL:  Tenant or user not found: tenant.${REF}`, "FATAL:  Tenant or user not found: tenant.<ref>"],
+  [
+    "several lines: each is masked and the line breaks (and a final newline) are kept",
+    [
       `psql: error: connection to server at "aws-0-ap-south-1.pooler.supabase.com" (192.0.2.10), port 5432 failed: FATAL:  password authentication failed for user "parity_reader.${REF}"`,
       `while connecting with postgresql://parity_reader.${REF}:pw@aws-0-ap-south-1.pooler.supabase.com:5432/postgres`,
       'role "x" does not exist',
       "",
-    ].join("\n");
-    const expected = [
+    ].join("\n"),
+    [
       'psql: error: connection to server at "<host>" (<ip>), port 5432 failed: FATAL:  password authentication failed for user "parity_reader.<ref>"',
       "while connecting with <url removed>",
       'role "x" does not exist',
       "",
-    ].join("\n");
-    assertMasks(input, expected);
+    ].join("\n"),
+  ],
+];
+
+// Gap 8 (FR-4 N3): clock times and other short colon runs stay unchanged.
+const UNCHANGED = ["20:30:00", "the run started at 20:30:00 UTC", "02:00 IST", "at 20:30:00.123 the server closed the connection", "12:34", "step 1:2:3 of the plan"];
+
+// Privacy gaps found by the verifier at the 1a red check; added before 1b (orchestrator,
+// "mask-error gaps", 2026-12-21). Rules the architect folds into FR-4 N3:
+//   G1 libpq key=value strings: the value of password= (bare or single-quoted) → <removed>;
+//      the value of host= (any host) → <host>; hostaddr= is an IP → <ip>.
+//   G2 IPv6 edge forms are one <ip> each: ::1, IPv4-mapped ::ffff:a.b.c.d (no half address
+//      left), upper-case hex, and the bracketed [addr]:port form keeps its brackets and port.
+//   G3 http:// and https:// URLs → <url removed>, like postgres URLs.
+//   G4 a 20-lowercase-letter token after the start of a line, a space or a quote → <ref>
+//      (over-masking accepted).
+// Each case's input also goes through the forbidden-substring sweep below.
+const GAPS = [
+  [
+    "G1 key=value: password and host masked, the parity_reader suffix masked",
+    `host=aws-0-ap-south-1.pooler.supabase.com port=5432 user=parity_reader.${REF} password=not-a-real-password dbname=postgres sslmode=require`,
+    "host=<host> port=5432 user=parity_reader.<ref> password=<removed> dbname=postgres sslmode=require",
+  ],
+  [
+    "G1 key=value: a quoted password and a host that is not a Supabase or AWS name",
+    "psql: error: invalid connection option in host=pooler.example.test password='not a real password' user=postgres",
+    "psql: error: invalid connection option in host=<host> password=<removed> user=postgres",
+  ],
+  ["G1 key=value: hostaddr is an IP", "hostaddr=192.0.2.44 port=5432 password=made-up-secret-0000", "hostaddr=<ip> port=5432 password=<removed>"],
+  ["G2 IPv6 loopback ::1", "could not connect to ::1 port 5432", "could not connect to <ip> port 5432"],
+  ["G2 IPv4-mapped IPv6: no half address left", "connection from ::ffff:192.0.2.1 refused", "connection from <ip> refused"],
+  ["G2 upper-case IPv6 hex", "connect to 2001:DB8::ABCD failed", "connect to <ip> failed"],
+  ["G2 upper-case IPv6 with 8 groups", "2001:DB8:0:0:0:0:0:FF", "<ip>"],
+  ["G2 bracketed IPv6 with a port", "dial tcp [2001:db8::1]:5432: connect: network is unreachable", "dial tcp [<ip>]:5432: connect: network is unreachable"],
+  [
+    "G3 an https URL to a Supabase project, path and query and all",
+    `request to https://${REF}.supabase.co/rest/v1/leads?select=id&apikey=made-up-key failed`,
+    "request to <url removed> failed",
+  ],
+  ["G3 an http URL with an IP", "GET http://192.0.2.5:54321/auth/v1/health returned 503", "GET <url removed> returned 503"],
+  ["G4 a bare ref after a space", `tenant ${REF} not found`, "tenant <ref> not found"],
+  ["G4 a bare ref in double quotes", `project "${REF}" is paused`, 'project "<ref>" is paused'],
+  ["G4 a bare ref in single quotes", `project '${REF}' is paused`, "project '<ref>' is paused"],
+  ["G4 a bare ref at the start of a line", `${REF} is not a known project`, "<ref> is not a known project"],
+];
+
+describe("mask-error: the rules in more shapes", () => {
+  for (const [name, input, expected] of SHAPES) {
+    test(name, T, () => assertMasks(input, expected));
+  }
+
+  test(`gap 8: clock times stay unchanged (${UNCHANGED.slice(0, 3).join(", ")}, …)`, T, () => {
+    for (const s of UNCHANGED) assertMasks(s, s);
+  });
+});
+
+describe("mask-error: privacy gaps from the 1a red check (G1-G4)", () => {
+  for (const [name, input, expected] of GAPS) {
+    test(`${name} → ${JSON.stringify(expected)}`, T, () => assertMasks(input, expected));
+  }
+
+  test("G2: clock times are still untouched next to the IPv6 forms", T, () => {
+    const input = "at 20:30:00 dial ::1 then [2001:db8::1]:5432 at 02:00 IST";
+    assertMasks(input, "at 20:30:00 dial <ip> then [<ip>]:5432 at 02:00 IST");
+  });
+});
+
+// Every input above, through both the function and the CLI, leaves none of these (G6).
+const FORBIDDEN = [REF, "supabase.co", "supabase.com", "amazonaws.com", "pooler.example.test", "192.0.2.", "198.51.100.", "2001:db8", "::ffff", "::1", "postgres://", "postgresql://", "http://", "https://", "not-a-real-password", "not a real password", "made-up-secret", "made-up-key"];
+
+describe("mask-error: the forbidden-substring sweep over every input (G6)", () => {
+  const all = [...CASES, ...SHAPES, ...GAPS].map(([name, input]) => [name, input]);
+
+  test(`${all.length} inputs: no masked output (function or CLI) contains a ref, a host, an IP, a URL scheme or a secret`, T, () => {
+    const outs = fn(all.map(([, input]) => input));
+    const problems = [];
+    all.forEach(([name, input], i) => {
+      const r = cli(input);
+      if (r.status !== 0) problems.push(`${name}: CLI exit ${r.status}`);
+      for (const [form, out] of [["maskError", outs[i]], ["CLI", r.stdout]]) {
+        for (const bad of FORBIDDEN) if (out.toLowerCase().includes(bad.toLowerCase())) problems.push(`${name} (${form}): "${bad}" left in ${JSON.stringify(out)}`);
+      }
+    });
+    assert.deepEqual(problems, []);
   });
 
-  test(`no masked output contains the ref, a host, an IP or a URL scheme`, T, () => {
-    const outs = fn(CASES.map(([, input]) => input));
-    for (const out of outs) {
-      for (const bad of [REF, "supabase.co", "amazonaws.com", "192.0.2.", "2001:db8", "postgres://", "postgresql://"]) {
-        assert.ok(!out.includes(bad), `"${bad}" left in ${JSON.stringify(out)}`);
-      }
-    }
+  test("the sweep is not vacuous: every forbidden substring occurs in at least one input", T, () => {
+    const inputs = [...CASES, ...SHAPES, ...GAPS].map(([, input]) => input.toLowerCase()).join("\n");
+    assert.deepEqual(FORBIDDEN.filter((bad) => !inputs.includes(bad.toLowerCase())), []);
   });
 });
 
@@ -190,6 +248,35 @@ describe("mask-error: never fails", () => {
     const r = cli(buf);
     assert.equal(r.status, 0, `exit ${r.status} (signal ${r.signal}):\n${r.stderr.slice(0, 500)}`);
     assert.ok(!Buffer.from(r.stdout).includes(Buffer.from(`parity_reader.${REF}`)), "the parity_reader suffix is not printed");
+  });
+
+  // G5 (orchestrator, "mask-error gaps"): the CLI's own fallback. No test hook is needed: a stdin
+  // opened write-only makes every read fail with EBADF, deterministically, in a real process.
+  test(`G5: when reading stdin fails (stdin opened write-only: EBADF), the CLI prints exactly "${WITHHELD}" and exits 0`, T, () => {
+    if (!existsSync(SCRIPT)) throw missing();
+    const dir = mkdtempSync(join(tmpdir(), "mask-error-"));
+    temps.push(dir);
+    const fd = openSync(join(dir, "stdin-write-only.txt"), "w");
+    try {
+      const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, stdio: [fd, "pipe", "pipe"], encoding: "utf8", timeout: 10_000 });
+      assert.equal(r.status, 0, `exit ${r.status} (signal ${r.signal}):\n${r.stderr}`);
+      assert.match(r.stdout, /^<error text withheld>\n?$/, `stdout is exactly "${WITHHELD}" (one optional newline): ${JSON.stringify(r.stdout)}`);
+      assert.doesNotMatch(r.stderr, /\n\s+at .+:\d+:\d+|Unhandled 'error' event/, `no stack trace:\n${r.stderr}`);
+    } finally {
+      closeSync(fd);
+    }
+  });
+
+  test("G5 self-check: a write-only stdin does make a plain stdin reader fail (the trigger is real)", T, () => {
+    const dir = mkdtempSync(join(tmpdir(), "mask-error-"));
+    temps.push(dir);
+    const fd = openSync(join(dir, "stdin-write-only.txt"), "w");
+    try {
+      const r = spawnSync(process.execPath, ["-e", 'process.stdin.on("error", (e) => { process.stdout.write(e.code); }); process.stdin.resume();'], { stdio: [fd, "pipe", "pipe"], encoding: "utf8", timeout: 10_000 });
+      assert.equal(r.stdout, "EBADF", `the read error code: ${JSON.stringify(r.stdout)} ${r.stderr}`);
+    } finally {
+      closeSync(fd);
+    }
   });
 
   test("importing the module runs nothing: with stdin left open, the import finishes, prints nothing and the process exits", T, async () => {
