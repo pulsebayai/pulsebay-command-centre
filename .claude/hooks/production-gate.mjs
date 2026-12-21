@@ -44,10 +44,12 @@
 //       here-string or a quoted-delimiter heredoc, with no $ or backtick, that
 //       parses as JSON with at most one target key (decoded, any case) whose
 //       value is dev or staging; an earlier exec with < blocks; an --input
-//       file blocks. Any gh alias set for workflow run or dispatches, and gh
-//       alias import, block (00c FR-9, B1-B6)
+//       file blocks, and so does --json/--input - with no pipe, here-string
+//       or heredoc on the gh command itself (F1). Any gh alias set for
+//       workflow run, dispatches or actions/workflows, or whose first word is
+//       workflow or api (F2), and gh alias import, block (00c FR-9, B1-B6)
 //   R4/R12 match full-URL gh api endpoints (https://host/, api/v3/) like paths
-//       (B9); createRef with a non-literal name and git/refs ref=@file block (B7, B8)
+//       (B9); createRef with no literal name and git/refs ref=@file block (B7, B8, F3)
 //
 // "Allowed refs" are the lines of allowed-supabase-refs next to this file.
 // The linked ref is found by walking up from the tracked cwd to the first
@@ -711,6 +713,11 @@ function stdinJsonProblem(cmd, ctx, what) {
     if (/[$`]/.test(h.body ?? '')) return no('a heredoc holding $ or a backtick');
     texts.push(h.body ?? '');
   }
+  // F1: no source on the gh command itself (a bare --json, or stdin from an enclosing loop,
+  // function, subshell or shell the gate can't follow).
+  if (!cmd.pipeFrom && !(cmd.heres ?? []).length && !(cmd.heredocs ?? []).length) {
+    return no('no stdin source on the command that the gate can read');
+  }
   for (const t of texts) {
     const why = jsonTargetProblem(t);
     if (why) return no(why);
@@ -751,7 +758,10 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
   // blocks whatever its target, since a later call can add the rest.
   if (pos[0] === 'alias' && pos[1] === 'set' && pos[3] !== undefined) {
     const expansion = pos[3];
-    if (/workflow\s+run|dispatches/.test(expansion)) return R12('a gh alias for workflow run or the dispatches API');
+    // F2: also any alias whose first word is workflow or api (a later call adds the rest).
+    if (/workflow\s+run|dispatches|actions\/workflows/.test(expansion) || /^\s*(workflow|api)(\s|$)/.test(expansion)) {
+      return R12('a gh alias for workflow, api, workflow run or the dispatches API');
+    }
     if (expansion.startsWith('!')) return analyseScript(expansion.slice(1), ctx, 1);
     if (args.includes('--shell') || args.includes('-s')) return analyseScript(expansion, ctx, 1);
     for (const c of parseShell(expansion)) {
@@ -821,7 +831,10 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
         if (new RegExp(`["'](refs/heads/)?(${MAIN_ALT})["'\\\\]`).test(text)) {
           return 'a GitHub GraphQL createRef of a branch that counts as main (rule R4)';
         }
-        for (const m of text.matchAll(/\bname\s*:\s*("((?:[^"\\]|\\.)*)"|[^\s,})]*)/g)) {
+        const names = [...text.matchAll(/\bname\s*:\s*("((?:[^"\\]|\\.)*)"|[^\s,})]*)/g)];
+        // F3: no literal name at all (e.g. createRef(input: $i)) is unreadable too.
+        if (names.length === 0) return "a GitHub GraphQL createRef whose name the gate can't read (rule R4)";
+        for (const m of names) {
           if (m[2] === undefined || /[$`]/.test(m[2])) return "a GitHub GraphQL createRef whose name the gate can't read (rule R4)";
         }
       }

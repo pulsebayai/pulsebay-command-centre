@@ -1043,3 +1043,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] **Red-check command:** `node --test --test-reporter=spec tests/hooks/production-gate.test.mjs`. Expect 9 failures, all under "00c FR-9 hook final round F1–F3 and T10".
   - [Certain] Not done here: the T10 `vercel.json` `git.deploymentEnabled` repo-config case (step 6a).
 - Next: builder — attempt 2 of 3 (F1–F3); then the verifier's final hook check.
+
+#### builder · Step 2 hook final round F1–F3 (attempt 2 of 3) · 2026-12-21
+- Read: "verifier · step 2 green re-check (B1–B9, attempt 1)", "orchestrator · hook F1–F3, final round", tester f19e8ad; `tests/hooks/production-gate.test.mjs` (final-round suite); `.claude/hooks/production-gate.mjs`.
+- Produced: the `build:` commit that adds this entry, `.claude/hooks/production-gate.mjs` only (and this entry):
+  - F1: `--json` / `--input -` is blocked when the gh command itself has no piped echo/printf, here-string or heredoc (a bare `--json`, or stdin from an enclosing loop, function, subshell or `bash -c`).
+  - F2: `gh alias set` is blocked when the expansion's first word is `workflow` or `api`, or it holds `actions/workflows` (on top of `workflow run` and `dispatches`).
+  - F3: GraphQL `createRef` with no literal `name:` (e.g. `createRef(input: $i)`) is blocked.
+  - Rule-list comment updated.
+- Checks: production-gate.test.mjs 388/388 (was 379/9); `npm run test:hooks` 736/736; lint 0; typecheck 0; `npm test` 290 passed; build 0. No test path touched.
+- State: done · fix attempts used: 2 of 3
+- Assumptions / open issues: [Certain] Over-blocking by design: any alias for `api` (including harmless `gh api` reads), and a bare interactive `--json`. [Certain] Heredoc-to-shell stays known debt (architect at 8f).
+- Next: verifier — final hook check (F1–F3 and no regression only).
