@@ -61,3 +61,9 @@ This file holds only the session log until Stage 3a.
 - State: done
 - Assumptions / open issues: [Certain] every tester gap is closed; what remains is Sankar's gate: D-1, D-2, D-3, D-5, D-7, A-1, A-2, D-6 (P7–P9) and its 05a placement (D-D), the 05a/05b split. [Likely] the "sent instead" fixture works with `insert_approval_request` on v1's below-tariff terms; the exact setup is settled at Stage 3b through 04's own functions. [Likely] the `expired` fixture by an owner's first write of the sent group (fallback unchanged). [Uncertain] the NFR-02 no-Seq-Scan plan check (fallback: an Actual Rows bound).
 - Next: orchestrator — merge ux.md into spec "UX flows & screens" and take the Stage 2 gate to Sankar; then planner Stage 3a with the tester's step order.
+
+#### orchestrator · Stage 2 gate · 2026-12-21
+- Sankar approved every recommendation ("approve", 2026-12-21): D-1 offered rent (fixed deposit per unit), D-2 carry-over, D-3 third availability sentence added, D-4 frozen, D-5 no changes after accepted, D-6 (a) and (b) in 05a (tester's P7–P9 approved), D-7 no outcome after expiry, A-1 one notice per proposal (longest), A-2 04's notes kept; split into 05a (whole migration, ~2 weeks) and 05b (~4–5 days, no migration).
+- FR-1 already follows every recommendation except D-3's added sentence, which is client text (FR-4 template), not migration SQL — the planner/architect confirm at Stage 3a.
+- Roadmap split (05 → 05a, 05b) goes to `main` through a docs PR for Sankar to merge.
+- Next: planner — Stage 3a plan for 05a; architect — plan review; tester — tests-first lines.
