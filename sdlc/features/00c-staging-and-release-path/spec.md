@@ -12,6 +12,7 @@ Each one settles a "technical point for the architect" from the intent.
   - Rejected: `git.deploymentEnabled: { "main": false }` in `vercel.json`. It turns off Previews of `main` too, and the staging run needs those.
   - Rejected: an "ignored build step" that skips Production builds. It still records a cancelled Production deployment for every push, so the "0 Production deployments" proof would not hold. It might also skip the rebuild that `vercel promote` starts.
   - Rejected: only turning off "Auto-assign Custom Production Domains". That still creates a staged Production deployment on every push.
+  - **Amended by T10 (2026-12-21):** Vercel accepts only a production branch that exists, so `vercel-production` now exists at a fixed commit and is never pushed. The rest of T1 stands: `main` builds Previews only, and production is reached only by promoting a Preview.
 - **T2 Finding the Preview URL: GitHub's deployment statuses, which Vercel posts.** For the commit under test, `scripts/find-preview.mjs` lists `GET /repos/{repo}/deployments?sha=<sha>`. It keeps only deployments whose `environment` matches `^Preview\b`, which covers both "Preview" and "Preview – pulsebay-cc", and never matches `Production`. It reads the latest status of each and returns the `environment_url` of a `success`. The URL is the **per-commit** deployment URL (`https://pulsebay-cc-<hash>-<team>.vercel.app`), so the run tests exactly the commit it checked out, never the moving branch alias. It needs only `GITHUB_TOKEN` with `deployments: read`, and no Vercel token. It polls every 15 s for up to 15 minutes.
 - **T3 Secrets: repository secrets with a target prefix.** GitHub environments (and their secrets) are not available for private repositories on the Free plan, so the names are:
   - `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_ANON_KEY`, `STAGING_SUPABASE_SERVICE_ROLE_KEY` and `STAGING_PARITY_DB_URL`, next to today's `DEV_*` four;
@@ -23,6 +24,26 @@ Each one settles a "technical point for the architect" from the intent.
 - **T7 Local e2e uses `supabase --workdir` on a temporary copy of `supabase/` without `.temp`**, so it runs from the current checkout (uncommitted work included) rather than a worktree of `HEAD`.
 - **T8 The port 54324 failure (run 48763545314 attempt 1) is fixed in the nightly-hardening family (FR-4 N8)**: reserve the CLI's ports, leave Mailpit out of the reference stack, and retry once on "address already in use".
 - **T9 architecture.md is not edited at Stage 2.** The text is in "Proposed architecture changes". It is applied on this branch, which holds the lock, in the plan's closing docs step, after the spec gate and after this branch has been rebased on `main` (once `docs/04-closeout` is merged). Editing it now would conflict with `docs/04-closeout`'s unmerged changes to the same file, and would write unapproved text into the shared rules.
+- **T10 The production branch `vercel-production` exists at a fixed commit and is never pushed; three guards keep Production empty until the R1a promote** (2026-12-21, after owner step D; replaces T1's "a branch that never exists"; Sankar's part is Q-D).
+  - **Facts found in step D:**
+    - Vercel refuses a production branch that isn't on GitHub. `PATCH /v9/projects/pulsebay-cc/branch` answered 400 "Branch "vercel-production" not found in the connected Git repository", and the dashboard lists only existing branches. So today the production branch is `main`: `main` gets no Preview and no `…-git-main-…` alias, and a merge would build Production.
+    - A new project's **first deployment is always Production**, whatever branch it comes from, and a cancelled or failed first deployment still counts as the first (Vercel docs, "Environments" › "First deployment"). Every design therefore has one Production record. The aim is that it is cancelled and never served.
+    - "Promote to Production" of a Preview **rebuilds** it with the Production environment variables: "Vercel rebuilds the deployment with your Production environment variables, then assigns your production domains to it. Your Preview variables aren't used in the production build" (Vercel docs, "Environments" FAQ; "Promoting Deployments": "promote a preview deployment to production through a complete rebuild").
+    - The Ignored Build Step decides "whether a Git deployment should build". Exit 0 cancels the deployment (state `CANCELED`), and "canceled builds are counted as full deployments". A dashboard **Redeploy** applies it unless "Use project's Ignore Build Step" is unticked (Vercel docs, "Project settings" › "Ignored Build Step"). The docs don't say whether a promote rebuild runs it [Uncertain].
+    - `git.deploymentEnabled` in `vercel.json` names "branches that should not trigger a deployment upon commits"; a disabled branch creates no deployment at all (Vercel docs, "Git configuration"; the "Commits not triggering deployments" troubleshooting list).
+  - **Design:**
+    1. **The branch.** Sankar creates `vercel-production` once, from his own Terminal, at the commit `main` points to that day (owner step D4). It is Vercel's production branch from then on. Nobody pushes, moves, renames or deletes it. Every other branch, `main` included, builds Previews, so `main` has its `pulsebay-cc-git-main-<team>.vercel.app` alias again (Q-B, D6) and every `main` SHA has a per-commit Preview for FR-2.
+    2. **Guard 1, the hook (FR-9, unchanged).** Claude can't push to, create, move, rename or delete `vercel-production`, and can't run `vercel --prod`, promote, rollback or alias (R5). GitHub's free plan has no branch protection for this private repo, so the hook is the GitHub-side control for Claude, and Sankar's habit is the control for him.
+    3. **Guard 2, in the repo.** `web/vercel.json` gains `"git": { "deploymentEnabled": { "vercel-production": false } }`. A push of any commit carrying it to `vercel-production` creates no deployment. `main` and every other branch stay enabled. It is checked by repo-config, so unlike a dashboard setting it can't drift unseen. It doesn't cover the branch's own fixed commit, which predates it, but that commit is never re-pushed. `vercel.json` must not carry `ignoreCommand`: it would override guard 3.
+    4. **Guard 3, the dashboard Ignored Build Step** (set by the orchestrator on 2026-12-21: cancel whenever `VERCEL_ENV` is `production`). It **stays until R1a release step 6**. It cancels the project's first deployment, which Vercel always makes Production (D4 expects it), and any other Production build before R1a, from any source. At R1a step 6, **before** the promote, Sankar sets it back to **Automatic**. The promote rebuild runs with `VERCEL_ENV=production`, and the docs don't say whether the step applies to it. If he forgets, the promote shows "Canceled" and production keeps serving what it served before: it fails safe. After R1a, guards 1 and 2 remain.
+    5. **Releases** are unchanged from T1: Sankar promotes the `main` Preview that the staging run tested. That is a rebuild with Production env vars, so prod smoke (release step 7) checks the served build.
+    6. **The one Production record** is the project's first deployment, cancelled. AC-2 counts it explicitly and allows no other.
+    7. **Claude's Vercel access.** Step D1's `vercel login` ran on the workstation Claude uses, so Claude's shell holds Sankar's Vercel team login. The hook blocks R5's production commands, but not settings writes (`vercel env add … production`, `vercel git`, `vercel api` or `curl` to `api.vercel.com`), and those could move the production branch, clear guard 3 or add Production env vars. Claude needs no Vercel access after step D: Preview discovery reads GitHub (T2). So step D ends with `vercel logout` (Q-D). If Sankar prefers to keep the login, a known-debt row records it and review 9c checks it.
+  - **Rejected:**
+    - **Keep `main` as the production branch, with the ignore step for good.** Every merge would record a cancelled Production deployment, so AC-2 could never hold. `main` would get no Preview, so the Wednesday and Sunday staging runs and S3 would have nothing to test (FR-2 would time out), and the staging alias would have to come from a `staging` branch that someone pushes after every merge. The release would then be a Redeploy of `main` with the ignore step unticked, which is a Production build of a commit that staging never ran, not a promote of the tested Preview.
+    - **Create the branch, select it, then delete it.** This is undocumented. If Vercel quietly fell back to its default (`main`), merges would build Production with no sign until the next deployment.
+    - **A custom environment tracking `main`** (Pro includes one). GitHub's environment name would change, so FR-2's `^Preview` filter would need rework. Promoting from a custom environment isn't documented. It still needs an existing production branch.
+    - **Git disconnected, with CLI deploys from CI.** It needs a Vercel token in CI (out of scope).
 
 ## Questions for Sankar (functional or owner; each with a recommendation)
 - **Q-A (re-opens intent Q3 with a new fact): Preview protection on staging.**
@@ -34,6 +55,17 @@ Each one settles a "technical point for the architect" from the intent.
   - (a) Keep protection on (as answered in the intent). This adds about 1 build day: a `vercel-bypass` setup project, the cookie in every saved sign-in, and one edit to `team.spec.ts` (an existing test, so it needs your approval). It also adds the `VERCEL_AUTOMATION_BYPASS_SECRET` secret.
 - **Q-B: the staging web address for people.** Under intent Q2 (a), it is Vercel's branch alias for `main`. **Recommend naming the Vercel project `pulsebay-cc`**, so the alias stays short (`pulsebay-cc-git-main-<team>.vercel.app`). Vercel shortens aliases longer than 63 characters into an unreadable hash. Please confirm the name, or give the one you prefer.
 - **Q-C: staging region.** Staging should match dev's region (intent Q1). README says Mumbai for every project, but dev's region is not recorded anywhere. Please check dev → **Settings → General → Region** during step A, and use the same region.
+- **Q-D (new, 2026-12-21; T10): the Vercel production branch.** Vercel only lets the production branch be a branch that exists on GitHub. Until this is settled, a temporary setting cancels every Production build, and `main` gets no staging copy.
+  - **(a) Recommend:**
+    - You create the branch `vercel-production` once, from your Terminal, at `main`'s latest commit, and choose it as Vercel's production branch (owner step D4, about 5 minutes). Never push to it.
+    - What you'll see: a branch called `vercel-production` in GitHub's branch list, which stays untouched, and one entry in Vercel's Deployments marked **Production · Canceled**. That entry is the project's first deployment: Vercel always makes a project's first deployment Production, and the temporary setting cancels it.
+    - At the R1a release you have one extra click before promoting: Ignored Build Step → Automatic.
+    - You also run `npx vercel@latest logout` at the end of step D, so Claude holds no Vercel login. You log in again at R1a to promote.
+  - (b) Keep `main` as the production branch, with the temporary setting for good. Not recommended:
+    - every merge leaves a cancelled Production entry;
+    - `main` has no staging copy, so the twice-weekly staging runs can't test `main`;
+    - the release would build `main` straight to production rather than promote the copy that staging tested.
+  - If you want to keep the Vercel login on the workstation, say so. It is then recorded as a known risk, and the reviewer checks it.
 - No other functional question. Every other item below is technical and pre-approved.
 
 ## User stories & acceptance criteria
@@ -52,10 +84,12 @@ Stories:
 - The run's `summary.md` is committed byte for byte as `sdlc/features/00c-staging-and-release-path/evidence/staging-<run id>-attempt-<n>-summary.md` before any re-run.
 
 **AC-2 No accidental production (intent metric 2).**
-- Given Vercel is connected (step D) and `main` has moved at least once after that, then:
-  - GitHub's deployments for this repo include no deployment whose `environment` matches `^Production`;
-  - Vercel's deployment list for the project shows 0 Production deployments.
-  - Evidence: `gh api` output (count and environment names only) plus a screenshot description, in `evidence/no-production-<date>.md`.
+- Given step D is done as T10 describes (the first-deployment id and commit and the `vercel-production` commit recorded at D4), and `main` has moved at least once after that, then:
+  - Vercel's deployment list has **exactly one** Production entry: the project's first deployment, state **Canceled**, with the id recorded at D4. Every other entry is Preview. (Vercel always makes a new project's first deployment Production, so "0" is impossible under any design; T10.)
+  - In GitHub's deployments for this repo, every deployment whose `environment` matches `^Production` is for the D4 first-deployment commit, and none has a `success` status. [Likely] Vercel records the cancelled one there too; zero is also a pass.
+  - `git ls-remote origin vercel-production` prints the commit recorded at D4. The branch has not moved.
+  - Sankar's description of the dashboard: the production branch is `vercel-production`; the Ignored Build Step is still the 2026-12-21 guard (until R1a step 6); `vercel.json`'s `git.deploymentEnabled` is in the deployed commit (it is in the repo).
+  - Evidence: the `gh api` output (environment, SHA, newest state; no URLs), the `ls-remote` line and the dashboard description, in `evidence/no-production-<date>.md`.
 - Given Claude runs `git push origin HEAD:vercel-production` (or any FR-9 variant), then the production-gate hook blocks it (hook tests).
 
 **AC-3 Headers and CSP (intent metric 3).**
@@ -99,7 +133,8 @@ Stories:
   - "No release is possible until staging exists" is gone;
   - step 2 names the staging folder `../pulsebay-cc-staging`, the `target=staging` dispatch and the Preview URL;
   - step 7 gives Sankar's `target=prod` command.
-- README's Vercel section matches T1 and step D.
+- README's Vercel section matches T1 as amended by T10, and step D: `vercel-production` exists at a fixed commit and is never pushed; Production env vars and the Ignored Build Step change wait for R1a.
+- `sdlc/releases/README.md` step 6 lists, before the promote: the Production env vars, the prod Supabase host in the CSP, and Ignored Build Step → Automatic (T10 guard 3).
 - The CLAUDE.md e2e verification line change is proposed to Sankar in the docs PR on `main` (CLAUDE.md is an oversight file).
 
 **AC-8 No regressions (intent metric 7).**
@@ -264,13 +299,16 @@ Stories:
 
 ### FR-5 Vercel (owner step D; `web/vercel.json` is the builder's)
 - The project is named `pulsebay-cc` (Q-B), with root directory `web`, framework Vite, install command `npm ci`, build `npm run build`, output `dist`, and Node 22.x.
-- The production branch is `vercel-production` (T1). It must never exist in the repo.
+- The production branch is `vercel-production` (T1, T10). It exists on GitHub at the commit recorded at D4 and is never pushed, moved, renamed or deleted.
+- **Ignored Build Step** (dashboard, T10 guard 3): cancel when `VERCEL_ENV` is `production`, from 2026-12-21 until R1a release step 6, then **Automatic**.
+- `web/vercel.json` gains a top-level `"git": { "deploymentEnabled": { "vercel-production": false } }` (T10 guard 2; builder, step 6d). It has exactly that one key, and no `ignoreCommand` key.
 - **Environment variables:**
   - Preview: `VITE_SUPABASE_URL` (staging URL), `VITE_SUPABASE_ANON_KEY` (staging anon key) and `VITE_APP_ENV=staging`;
   - Production: **none** until the R1a release.
 - Vercel Toolbar off for Preview. It injects a `vercel.live` script, which the CSP would refuse.
 - Deployment Protection as Q-A decides.
-- `vercel.json` keeps the rewrite and the five headers byte for byte and adds the CSP (FR-6).
+- `vercel.json` keeps the rewrite and the five headers byte for byte, and adds the CSP (FR-6) and the `git` key above.
+- **Test hooks (tester, step 6a; T10):** a repo-config case that `vercel.json`'s `git` is exactly `{ "deploymentEnabled": { "vercel-production": false } }`, with no other branch or pattern and no `ignoreCommand` key. It has two negative controls, each planted in a copy: `"main": false` added, and an `ignoreCommand` added.
 - Vercel serves a real file before applying rewrites, so `/build-target.json` is served as JSON. Smoke asserts its `content-type` contains `application/json`, which proves it.
 
 ### FR-6 Headers and CSP (builder for `vercel.json`; tester for the checks)
@@ -352,6 +390,7 @@ Stories:
   - `git push origin HEAD:vercel-production`, `git push -u origin vercel-production` (on a branch of that name), `gh api -X POST repos/o/r/git/refs -f ref=refs/heads/vercel-production`, each `target=prod` dispatch form, `echo '{"target": "prod"}' | gh workflow run regression.yml --json` and `gh workflow run regression.yml --json < in.json` are **blocked**;
   - `echo '{"target":"staging"}' | gh workflow run regression.yml --json` is **allowed**;
   - `gh workflow run regression.yml -f target=staging` and `-f target=dev` are **allowed**.
+- **T10 note:** now that `vercel-production` exists on GitHub, deleting it matters too: Vercel's behaviour with a deleted production branch is undocumented. The hook already blocks `git push origin --delete vercel-production`, `-d` and `git push --delete origin vercel-production` (checked on 2026-12-21, exit 2). The tester pins those three as named block cases if the generated mirror doesn't already hold a `--delete` form. This is a characterization of current behaviour, not a red case.
 - Add the new rules to architecture.md's known-debt "production-gate" line only if review finds a bypass.
 
 ### FR-10 Existing tests whose expectations change (tester; listed for approval at this gate)
@@ -365,7 +404,7 @@ None of these is weakened. Each moves to the new design and stays at least as st
   - the parity-step self-checks move to `<target>.txt` and `mask-error.mjs`;
   - "every third-party action pinned" widens to every action;
   - "sdlc/releases/README.md says No release is possible until staging exists" is replaced by AC-7's checks;
-  - "README Vercel setup waits for 00b" becomes "Vercel's production branch is `vercel-production`".
+  - "README Vercel setup waits for 00b" becomes "Vercel's production branch is `vercel-production`, which exists at a fixed commit and is never pushed (T10)". The Test strategy's item 11 wording "must never be created" is superseded. The tester rewrites that line at 8b (flagged 2026-12-21).
 - `fixtures/guard.spec.ts`: the run-scope skip messages name `local, dev or staging`, and `staging` moves from "skip" to "runs like dev". The `guardBuild` case for a set `E2E_BASE_URL` stays as it is (see the last item).
 - `tests/tools/playwright-projects.test.mjs`: the project lists per target (prod: smoke only; staging: plus `csp`).
 - `tests/tools/regression-summary.test.mjs`: the "Failed tests" expectations that today list a failed hosted test twice. Missing **and skipped** hosted rows add `- hosted: <name>`, and the 20-name cap counts unique lines.
@@ -418,7 +457,7 @@ Not touched: migrations, `seed.sql`, `config.toml`, `supabase/functions/**`, `we
 ## Backward compatibility & data migration
 - **Dev:** the nightly's interface is unchanged: cron, 11 row names, artifact names, `dev.txt` and `dev.error.txt`, failure email. New behaviour: it can now fail on a missing hosted row (N1), which is the intent.
 - **Scheduled-run emails** go to whoever last changed a `cron:` line. 00c's commit adds the staging cron. Commits are authored under Sankar's git identity, so the merge keeps him as the recipient. The verifier checks `git log -L` after merge, as README describes.
-- **Vercel:** the first push after connecting creates Previews only. Production stays empty until the R1a `vercel promote`, which needs the Production env vars set first (release step 6 gains that line).
+- **Vercel:** the first deployment, from D4's branch creation or else the next push, is Production and is cancelled by guard 3 (T10). Every deployment after it is a Preview. Nothing is served in production until the R1a `vercel promote`. Before it, release step 6 sets the Production env vars, adds the prod host to the CSP, and sets the Ignored Build Step to Automatic.
 - **Local:** `npm run test:e2e` with no env behaves as today. The new script is opt-in.
 - No data migration.
 
@@ -489,7 +528,7 @@ supabase db push --remote --dry-run                                  # check wha
 supabase db push --remote                                            # run it
 ```
 
-**D. Vercel** (dashboard plus two Terminal lines; about 30 minutes)
+**D. Vercel** (dashboard plus a few Terminal lines; about 30 minutes). **Status 2026-12-21:** D1–D3 are done, except the Toolbar, with these differences. The project is in the existing Pro team `pulsebay-ai`. The settings, protection off and the Preview env vars were set through Vercel's API and CLI. The orchestrator added the temporary Ignored Build Step guard: cancel when `VERCEL_ENV` is `production`. **D4 replaces the old "Branch Tracking" line** (T10).
 1. Create the project without deploying anything. Importing from the dashboard would build `main` as Production at once.
    ```bash
    cd ~/projects/pulsebay-command-centre                             # the project folder
@@ -499,21 +538,37 @@ supabase db push --remote                                            # run it
    The production-gate hook does not apply to your own Terminal, and neither command deploys.
 2. vercel.com → project `pulsebay-cc` → **Settings**:
    - **Build and Deployment:** Framework Preset **Vite**; Root Directory `web`; Install Command `npm ci`; Build Command `npm run build`; Output Directory `dist`; Node.js Version **22.x**. Save.
-   - **Environments → Production → Branch Tracking:** set the branch to `vercel-production`, then Save. Never create a branch with that name.
+   - **Build and Deployment → Ignored Build Step:** keep the guard (cancel when `VERCEL_ENV` is `production`) until R1a release step 6 (T10 guard 3).
+   - (Branch Tracking moved to D4: Vercel needs the branch to exist first.)
    - **Environment Variables:** add three, each ticked for **Preview only**: `VITE_SUPABASE_URL` (staging's Project URL from Supabase → Settings → API), `VITE_SUPABASE_ANON_KEY` (staging's anon public key) and `VITE_APP_ENV` = `staging`. Add nothing for Production.
    - **Deployment Protection:** if Q-A is (b), set **Vercel Authentication** to **Disabled**. If Q-A is (a), keep it on **Standard Protection**, then **Protection Bypass for Automation → Add**, and copy the secret for step E.
    - **General → Vercel Toolbar:** set **Preview** to **Off**.
 3. **Settings → Git → Connect Git Repository:** pick `pulsebayai/pulsebay-command-centre`, and allow Vercel's GitHub app on that repo if asked. Leave the other Git settings at their defaults.
-4. Tell Claude "Vercel connected". Claude pushes nothing to `main`. The first Preview of `main` appears after your next merge, or Claude can show it on a feature branch's push. Then open **Deployments**: every entry must say **Preview**.
-5. Copy the `main` branch's alias from any `main` Preview (Deployments → the deployment → **Domains**, the `…-git-main-….vercel.app` one). That is the staging address. Send it to Claude; it isn't a secret.
+4. **The production branch** (T10, Q-D). In Terminal (the production-gate hook doesn't apply to your own Terminal):
+   ```bash
+   cd ~/projects/pulsebay-command-centre                                  # the project folder
+   git fetch origin                                                       # latest from GitHub
+   git push origin origin/main:refs/heads/vercel-production               # creates vercel-production at main's latest commit; never push to it again
+   git ls-remote origin vercel-production                                 # one line: <commit>  refs/heads/vercel-production
+   ```
+   Then vercel.com → `pulsebay-cc` → **Settings → Environments → Production → Branch Tracking**: pick `vercel-production`, then **Save**.
+   Then open **Deployments**. Expect exactly one entry, **Production · Canceled**. It is the project's first deployment, which Vercel always makes Production, and the guard cancelled it. Send Claude the `ls-remote` commit and that deployment's id (`dpl_…`, under the deployment's details). Neither is secret.
+   If Deployments is empty, the first deployment will be the next push: Claude's next feature-branch push, cancelled the same way, which then gets no Preview until the push after it. Tell Claude, and it records that deployment instead.
+5. Tell Claude "Vercel connected". Claude pushes nothing to `main`. Every later entry in **Deployments** must say **Preview**.
+6. The staging address is `main`'s branch alias, `pulsebay-cc-git-main-pulsebay-ai.vercel.app` [Likely; Vercel builds it from the project and team names]. It appears with the first `main` Preview after your next merge (for example `docs/04-closeout`). Confirm it there (Deployments → the deployment → **Domains**, the `…-git-main-….vercel.app` one). It isn't a secret. C5 can use the expected address before that, and it is checked after the merge.
+7. **Log Claude's shell out of Vercel** (T10 point 7, Q-D):
+   ```bash
+   cd ~/projects/pulsebay-command-centre                                  # the project folder
+   npx vercel@latest logout                                               # removes the workstation's Vercel login; log in again at R1a to promote
+   ```
 
 **C. Staging settings** (dashboard; about 30 minutes). Repeat README "Setup" step 2 on staging, with these values:
 1. **Authentication → Sign In / Providers → Email:** Email on; **Allow new users to sign up: off**; OTP expiry `600`; OTP length `6`.
 2. **Authentication → Multi-Factor:** TOTP enabled.
 3. **Authentication → Emails → Templates → Magic Link:** paste `supabase/auth-email-template.html` and its subject.
 4. **SMTP for staging** (intent Q8: separate credentials). AWS console → **SES** (Mumbai) → **SMTP settings → Create SMTP credentials**, name `pulsebay-cc-staging-smtp`. This creates its own IAM user, so it can be revoked on its own. Then in Supabase → **Authentication → Emails → SMTP settings**: host `email-smtp.ap-south-1.amazonaws.com`, port `587`, the new username and password, sender `hi@mail.pulsebay.in`, name `Pulsebay Command Centre (staging)`.
-5. **Authentication → URL configuration:** Site URL = the staging alias from D5.
-6. **SQL editor:** point the app's links at staging (replace `<alias>` with the address from D5, keeping the quotes):
+5. **Authentication → URL configuration:** Site URL = the staging alias from D6.
+6. **SQL editor:** point the app's links at staging (replace `<alias>` with the address from D6, keeping the quotes):
    ```sql
    update public.settings set value = '"https://<alias>"'        where key = 'app_url';
    update public.settings set value = '"https://<alias>/portal"' where key = 'portal_url';
@@ -539,7 +594,7 @@ Only if Q-A is (a): also `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` (the se
 **F. Later, by Sankar only:**
 - the phase-2 click-through (FR-6.3);
 - the merge OK;
-- at the R1a release: the Production env vars, `vercel promote`, the prod CSP host PR, and
+- at the R1a release, in this order: the prod CSP host PR; the Production env vars; **Settings → Build and Deployment → Ignored Build Step → Automatic** (T10 guard 3; without it, the promote shows "Canceled" and nothing changes); `npx vercel@latest login`; `vercel promote` of the staging-tested `main` Preview; and
   ```bash
   cd ~/projects/pulsebay-command-centre                                    # the project folder
   gh workflow run regression.yml --ref main -f target=prod                 # prod smoke only; the hook stops Claude from running this
@@ -550,7 +605,7 @@ Only if Q-A is (a): also `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` (the se
    - staging row becomes: `pulsebay-cc-staging` (Gmail account, ref `<staging-ref>`, same region as dev) | Vercel Preview of `main`: project `pulsebay-cc`, per-commit Preview URL for regression, branch alias `pulsebay-cc-git-main-<team>.vercel.app` for people | made-up only;
    - prod row's Web cell adds "reached only by `vercel promote` (a rebuild with Production env vars)".
 2. **Deploy steps** gain:
-   - "Vercel builds a Preview for every push. The production branch is `vercel-production`, which never exists and which the production-gate hook blocks, so `main` never deploys to production";
+   - "Vercel builds a Preview for every push. The production branch is `vercel-production`. It exists on GitHub at a fixed commit and is never pushed, and three guards keep it from building: the production-gate hook, `vercel.json`'s `git.deploymentEnabled` for that branch, and, until the R1a promote, an Ignored Build Step that cancels Production builds. So `main` never deploys to production. The project's first deployment, which Vercel always makes Production, is cancelled";
    - "Staging is changed only from Sankar's `../pulsebay-cc-staging` folder; the staging ref is not on Claude's allowed list".
 3. **Release & regression policy:**
    - item 2 becomes "Nightly lanes":
@@ -561,7 +616,7 @@ Only if Q-A is (a): also `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` (the se
      - prod is a separate `prod-smoke` job with no secrets, started only by Sankar;
      - a missing or failed hosted row fails the run;
    - item 3(b) names `target=staging`;
-   - item 3 adds "Production env vars set and the prod Supabase host added to the CSP before the first promote".
+   - item 3 adds "Production env vars set, the prod Supabase host added to the CSP, and the Ignored Build Step set to Automatic before the first promote; `vercel-production` still at its recorded commit and still Vercel's production branch".
 4. **Cross-cutting rules, UI or security:** "`web/vercel.json` carries an enforced CSP (`default-src 'none'`, scripts and styles `'self'` only, `connect-src` naming each Supabase host). A new external origin is added to the CSP in the same PR, test first. `/build-target.json` is public on every deployment (Supabase origin and app env only)."
 5. **Known debt:**
    - strike "No CSP header in `vercel.json`" (fixed in 00c);
@@ -569,9 +624,10 @@ Only if Q-A is (a): also `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` (the se
    - add "`connect-src` lists Supabase hosts by name | medium | smoke header check | the prod host is added in the R1a release PR; S3 uploads (1b) and any monitoring add theirs, test first";
    - add "Supabase CLI ports 54321–54329 lie inside Linux's ephemeral port range on GitHub runners | low | repo-config | both workflows reserve 54320–54329 before any network step; the reference stack leaves Mailpit out; a start retries once on 'address already in use'";
    - add "Prod smoke can't run until R1a (no `cc.pulsebay.in` app) | low | guard tests and the staging rehearsal | first real run at R1a release step 7";
-   - add "Local e2e (`npm run test:e2e:local`) overwrites `web/dist` with a local-stack build | low | — | run `npm run build` before `test:smoke` against dev".
+   - add "Local e2e (`npm run test:e2e:local`) overwrites `web/dist` with a local-stack build | low | — | run `npm run build` before `test:smoke` against dev";
+   - add "`vercel-production` is an unprotected branch (GitHub free plan, private repo) | medium | hook tests (push, create, move, rename, delete); repo-config (`git.deploymentEnabled`); AC-2 evidence | nobody pushes, moves or deletes it; the release checklist checks its commit; Vercel settings (production branch, Ignored Build Step) are changed only by Sankar, and Claude's shell holds no Vercel login after 00c step D" (if Sankar keeps the login under Q-D, the last clause instead reads "Claude's shell holds Sankar's Vercel login; settings writes are not covered by the hook").
 6. **Decision log rows** (dated at merge):
-   - "Vercel production branch is `vercel-production`, never pushed; production only by `vercel promote` | Vercel needs a production branch; `git.deploymentEnabled` would stop `main`'s Previews; an ignored build step leaves cancelled Production deployments | 00c";
+   - "Vercel production branch is `vercel-production`, created once at a fixed commit and never pushed; guarded by the hook, `git.deploymentEnabled` and (until the R1a promote) an Ignored Build Step; production only by promoting the staging-tested Preview, a rebuild with Production env vars | Vercel accepts only an existing branch; `main` as production branch would lose `main`'s Previews and leave a cancelled Production deployment per merge; a new project's first deployment is always Production, so it is cancelled | 00c (T1, T10)";
    - "CI finds the Preview through GitHub deployment statuses with `GITHUB_TOKEN` | no Vercel token in CI; per-commit URL | 00c";
    - "Repository secrets with target prefixes; no `PROD_*` secret; prod smoke reads the Supabase origin from `/build-target.json` | GitHub environments need a paid plan for private repos; the prod job holds nothing | 00c";
    - "CSP report-only on staging, then enforced in 00c after one clean run and a click-through; violations detected by the `securitypolicyviolation` event | 00b decision 6; no reporting endpoint without Sentry | 00c";
@@ -590,8 +646,10 @@ Only if Q-A is (a): also `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` (the se
   FR-4 N8 removes the cause (reservation), removes the exposure for the reference (no Mailpit), and absorbs any other transient (one retry). AC-5's planted-listener proof shows the reference no longer needs that port. `ci.yml`'s e2e job has the same exposure and gets the reservation and the retry.
 - **Vercel facts not provable from here** [Likely]:
   - the exact `environment` naming on GitHub deployments (FR-2 accepts both forms);
-  - that a dashboard "Connect Git Repository" doesn't itself start a Production build (step D4 checks the Deployments list; if one appears, delete it and note it in the evidence);
-  - that `vercel promote` of a Preview rebuilds with Production env vars (Vercel docs say so; confirmed at R1a).
+  - that D4's branch creation is the push that makes the first deployment, which is Production and cancelled (if not, the next push does; D4 says what to do). Don't delete the cancelled first deployment: if every deployment is deleted, Vercel treats the next one as the first again;
+  - that a promote rebuild skips or runs the Ignored Build Step [Uncertain]. T10 removes the question by setting it to Automatic at R1a step 6, before the promote;
+  - that `git.deploymentEnabled` is read from the pushed commit's `vercel.json` [Likely]. Guard 3 covers the time before any such commit exists, and the hook covers Claude throughout;
+  - that `vercel promote` of a Preview rebuilds with Production env vars (Vercel docs say so, quoted in T10; confirmed at R1a).
 - **Speed on staging** goes through Vercel's CDN plus a US runner to a Mumbai database. [Likely] it is similar to dev's 1.6–1.9 s medians. A fail is handled by 00b's rule: never loosen silently; Sankar decides.
 - **CSP surprises:** Vite or React output that injects an inline style or script, or a future dependency that does. Phase 1 (report-only) exists to find these without breaking staging. A finding goes to the architect, and `'unsafe-inline'` is never added without Sankar's OK.
 - **Report-only header and the browser:** if Chromium didn't fire `securitypolicyviolation` for report-only, phase 1 would see nothing. The `guards` project can't prove that. The first staging run includes a deliberate check: `csp.spec.ts` appends one inline `<script>` element in a page under the real header and asserts that exactly one `script-src` event is recorded, then clears it. That proves the listener works on the real header, in either phase.
@@ -599,7 +657,7 @@ Only if Q-A is (a): also `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` (the se
 - **Free Supabase limits:** two active projects per organisation, and pausing after about a week. The twice-weekly runs prevent pausing. The "Check staging is up" step fails clearly if it has paused.
 - **Parallel work with 05–07:** the shared files are `smoke.spec.ts`, `playwright.config.ts`, `guard.ts`, `guard.spec.ts`, `repo-config.test.mjs` and `regression.yml`. Whichever merges second rebases and re-runs the full suite. 05 is likely to add a smoke route, so the tester keeps smoke changes additive.
 - **Scheduled-run email recipient** changes if someone else's commit last touched a `cron:` line (see Backward compatibility).
-- **Out-of-repo drift:** Vercel settings (production branch, protection, toolbar) aren't in code. AC-2's evidence and the release checklist ("Vercel production branch is still `vercel-production`") are the controls.
+- **Out-of-repo drift:** Vercel settings (production branch, Ignored Build Step, protection, Toolbar) aren't in code. The controls are AC-2's evidence, the release checklist ("`vercel-production` is still at its recorded commit and is Vercel's production branch; Ignored Build Step as expected"), guard 2 being in the repo (T10), and no Vercel login in Claude's shell after step D (Q-D).
 
 ## Out of scope
 As in the intent, plus:

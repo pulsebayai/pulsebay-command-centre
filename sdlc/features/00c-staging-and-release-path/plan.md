@@ -32,14 +32,14 @@ cd web && npm run lint && npm run typecheck && npm test && npm run test:hooks &&
 - Commands in this plan are run from the repo root unless a `cd` is shown.
 
 ## Owner steps and what they gate (Sankar)
-Exact click and Terminal sequences: spec.md "Owner steps (Sankar)", A–F. Order **A → B → D → C → E** (D before C, because C needs the staging address from D5). Never paste a password, key or connection address into a chat with Claude.
+Exact click and Terminal sequences: spec.md "Owner steps (Sankar)", A–F. Order **A → B → D → C → E** (D before C, because C needs the staging address from D6). Never paste a password, key or connection address into a chat with Claude.
 
 | Owner step | When | Gates | Takes |
 |---|---|---|---|
 | Answer **Q-A** (protection; this plan assumes b), **Q-B** (project name `pulsebay-cc`), **Q-C** (dev's region) | at the Stage 2/3a gate | Q-A: the G4 and G6 shape; Q-B: step D; Q-C: step A | 2 minutes |
 | **A.** Create `pulsebay-cc-staging`; send the 20-character ref | as early as possible (day 1) | G4 (staging host constant) and G5 (CSP text); the `row-counts.mjs` host in G3 (see 3c) | 15 minutes |
 | **B.** Build staging from the migrations in `../pulsebay-cc-staging`; deploy `admin`; seed | after A | G6 | 20 minutes |
-| **D.** Vercel project `pulsebay-cc`: production branch `vercel-production`, Preview env vars, protection off (Q-A b), Toolbar off, Git connect; send the `main` alias | after B | G6 (CI needs a Preview of the branch head) | 30 minutes |
+| **D.** Vercel project `pulsebay-cc`: Preview env vars, protection off (Q-A b), Toolbar off, Git connect (D1–D3 done 2026-12-21 except the Toolbar); **D4 (spec T10, Q-D): create `vercel-production` at `main`'s commit, select it as the production branch, send the commit and the cancelled first deployment's id**; D6 the `main` alias; D7 `vercel logout` | after B; D4 after Q-D is answered | G6 (CI needs a Preview of the branch head; until D4, `main` and every first push build Production, which the temporary guard cancels) | 30 minutes, plus 5 for D4 |
 | **C.** Staging Auth, SMTP (own SES credentials), Site URL, `app_url` and `portal_url`, `parity_reader`, own sign-in, invite `regression@pulsebay.in` | after D | G6 | 30 minutes |
 | **E.** `gh secret set` for the four `STAGING_*` secrets | after C | G6 | 10 minutes |
 | **Merge `docs/04-closeout`** (already-pending docs PR on `main`) | before step 8f | 8f: architecture.md can only be edited after this branch is rebased on it (spec T9) | 2 minutes |
@@ -64,7 +64,7 @@ Nothing in G1–G3 waits for Sankar. If A arrives late, G4 and G5 start as soon 
 | `scripts/row-counts.mjs` | new | FR-7 | builder | 3 |
 | `scripts/local-e2e.sh` | new | FR-8 | builder | 3 |
 | `web/package.json` | mod (one script line) | `test:e2e:local`; the `test:hooks` line stays byte-identical | builder | 3 |
-| `web/vercel.json` | mod | FR-6 CSP: report-only (step 6), then the key renamed (step 8). The rewrite and the five headers stay byte-identical | builder | 6, 8 |
+| `web/vercel.json` | mod | FR-6 CSP: report-only (step 6), then the key renamed (step 8). FR-5 / T10 guard 2: `git.deploymentEnabled` `{ "vercel-production": false }` (step 6). The rewrite and the five headers stay byte-identical | builder | 6, 8 |
 | `README.md` | mod | Vercel section (T1, step D), staging, nightly lanes, local e2e | builder | 8 |
 | `sdlc/releases/README.md` | mod | AC-7 | builder | 8 |
 | `sdlc/product/architecture.md` | mod | spec "Proposed architecture changes" 1–6 (00c holds the lock) | architect | 8 |
@@ -277,6 +277,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `guards/headers.spec.ts`: the passing set and every planted set.
   - The `smoke.spec.ts` cases: test 5 (Node `fetch`, `content-type` check) and the permanent listener self-test (routed page, report-only and enforced).
   - The `repo-config.test.mjs` `vercel.json` block: the rewrite and five headers byte-equal to today's (copied as literals **now**, before the builder edits the file), the CSP exactly FR-6.1 with the staging ref, and exactly one CSP key, `Content-Security-Policy-Report-Only` for now.
+  - **T10 guard 2 (architect, 2026-12-21; spec FR-5 test hooks):** `vercel.json`'s `git` is exactly `{ "deploymentEnabled": { "vercel-production": false } }`, and there is no `ignoreCommand` key. Negative controls, each planted in a copy: `"main": false` added; an `ignoreCommand` added. Red reason: `vercel.json` has no `git` key. (The "no `ignoreCommand`" half passes today, as a guard.)
 
   Commit red.
   - Tests first: these are the tests. Red reasons:
@@ -298,7 +299,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - the self-test.
   - Tests first: 6a. A harness commit: no 6a assertion changes.
 - [ ] **6d · builder · `build:`.**
-  - `web/vercel.json`: add `Content-Security-Policy-Report-Only` with exactly FR-6.1's text. The rewrite and the five headers stay byte-identical.
+  - `web/vercel.json`: add `Content-Security-Policy-Report-Only` with exactly FR-6.1's text, and the top-level `"git": { "deploymentEnabled": { "vercel-production": false } }` (T10 guard 2). The rewrite and the five headers stay byte-identical. No `ignoreCommand`.
   - `regression.yml`'s staging E2E env gains `E2E_CSP_REPORT_ONLY: "1"`.
   - Tests first: 6a.
 - [ ] **6e · verifier · green check.**
@@ -379,7 +380,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - "no workflow sets `E2E_CSP_REPORT_ONLY`": `regression.yml` still sets `"1"`;
     - "the CSP key is `Content-Security-Policy`": the key is still `-Report-Only`. Once 8c drops the flag, 6a's pairing case also forces the rename, so 6a is not rewritten;
     - FR-10 item 10, three cases replacing the old one: the sentence "No release is possible until staging exists (00b)." is still present; step 2 lacks `../pulsebay-cc-staging`, `target=staging` and the Preview URL; step 7 lacks `gh workflow run regression.yml --ref main -f target=prod`;
-    - FR-10 item 11: the README "### 4. Vercel, DNS and SES" section lacks `vercel-production`, "never be created" and the Production env vars waiting for R1a;
+    - FR-10 item 11 (reworded by the architect, 2026-12-21, T10): the README "### 4. Vercel, DNS and SES" section lacks `vercel-production`, "never pushed" (the branch exists at a fixed commit; the old "never be created" is superseded), and the Production env vars and the Ignored Build Step → Automatic change waiting for R1a;
+    - AC-7's new line: `sdlc/releases/README.md` step 6 lists the Production env vars, the prod CSP host and Ignored Build Step → Automatic before the promote;
     - item 9 is already replaced by 1a's N7 block, so there is nothing here.
 
     Separate red check: **recommended** for the two CSP cases only (enforcing the CSP is security work; same rule as 6b, one `node --test` command). The AC-7 docs cases go by the tester's red messages.
@@ -387,7 +389,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `web/vercel.json`: the header key renamed to `Content-Security-Policy`, with the value unchanged.
   - `regression.yml`: `E2E_CSP_REPORT_ONLY` removed.
   - `README.md`: Vercel per T1 and step D, staging, the nightly lanes, `npm run test:e2e:local`.
-  - `sdlc/releases/README.md` per AC-7, including "set the Production env vars and add the prod host to the CSP before the first promote" (spec, proposed architecture change 3).
+  - `sdlc/releases/README.md` per AC-7, including "set the Production env vars, add the prod host to the CSP and set the Ignored Build Step to Automatic before the first promote; check `vercel-production` is still at its recorded commit and still Vercel's production branch" (spec T10, proposed architecture change 3).
   - Tests first: 8b.
 - [ ] **8d · verifier · local green.** The local loop, `npm run test:e2e:local` and the "Must not change" commands.
   - Tests first: none (the green check of 8b).
@@ -437,7 +439,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   ```bash
   gh api repos/pulsebayai/pulsebay-command-centre/deployments --paginate --jq '[.[].environment] | group_by(.) | map({env: .[0], n: length})'
   ```
-  The output must contain no `^Production` entry. Sankar describes Vercel's Deployments list ("every entry says Preview"). Both are written to `evidence/no-production-<date>.md` (counts and environment names only) by the orchestrator, in the docs PR (10d).
+  **Pass (AC-2 as amended by T10):**
+  - every `^Production` entry is for D4's first-deployment commit, and its newest status is not `success`. Read it with `gh api repos/pulsebayai/pulsebay-command-centre/deployments --paginate --jq '.[] | select(.environment|test("^Production")) | {id, sha, environment}'`, then each one's `/statuses?per_page=1`;
+  - `git ls-remote origin vercel-production` equals D4's commit;
+  - Sankar describes Vercel's Deployments list ("one Production · Canceled, the first; every other entry Preview"), the production branch (`vercel-production`) and the Ignored Build Step (still the guard).
+
+  All of it goes into `evidence/no-production-<date>.md` (environments, SHAs and states only; no URLs) from the orchestrator, in the docs PR (10d).
   - Tests first: none (hosted evidence for AC-2; 2a's hook cases are the PR-level test).
 - [ ] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Same migration precondition as 7c: if `main` holds migrations that staging doesn't (for example 05 merged first), Sankar runs the staging update sequence first. Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
   - Tests first: none (hosted proof; same precondition as 7c).
@@ -485,7 +492,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 | A CSP finding in report-only | S1 or C1 shows a violation | to the architect; the policy changes test first; never `'unsafe-inline'` without Sankar | report-only can't break staging; after phase 2, revert the key rename commit (one line) |
 | N1 gate turns the dev nightly red after merge on an existing flaky hosted row | a red nightly and an email | intended behaviour; a real flake goes to the tester as a defect, never retried into green | revert the gate step commit on a branch, with Sankar's merge OK |
 | A Node-24 action major changes the `download-artifact` folder layout | the PR summary job fails at CP1 | CP1 catches it; the paths in `ci.yml` change, the summary test doesn't | revert the bump for that action only |
-| A Vercel setting drifts (production branch, protection, Toolbar) | an accidental Production deployment, or a CSP violation from `vercel.live` | V1 at 10a; the release checklist line (spec Risks); `vercel promote` is blocked for Claude | Sankar deletes the Production deployment and resets the branch setting |
+| A Vercel setting drifts (production branch, Ignored Build Step, protection, Toolbar), or `vercel-production` is pushed or deleted | an accidental Production deployment, or a CSP violation from `vercel.live` | T10's three guards (hook; `git.deploymentEnabled` in the repo; the Ignored Build Step until R1a); V1 at 10a; the release checklist line (spec Risks); `vercel promote` blocked for Claude; no Vercel login in Claude's shell after D7 (Q-D) | Sankar deletes the Production deployment (never the cancelled first one), resets the branch setting, and re-creates `vercel-production` at its recorded commit |
 | A concurrent merge from 05–07 touches `smoke.spec.ts`, `playwright.config.ts`, `guard.ts`, `repo-config.test.mjs` or `regression.yml` | rebase conflicts | the tester keeps smoke changes additive; whichever merges second rebases and re-runs the full suite (CP4) | — |
 | Speed on staging ≥ 3 s | the S1 speed row fails | 00b's rule: architect, then Sankar decides; never loosened | — |
 | `x-total-count` is missing on GoTrue (3a) | FR-7's auth count can't be built | `Blocked - needs architect`; the rest of G3 goes on | — |
@@ -967,3 +974,30 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - **Blocker for the architect (T-decision on the production branch):** Vercel refuses a production branch that doesn't exist on GitHub ("Branch "vercel-production" not found in the connected Git repository" (400) from `PATCH /v9/projects/pulsebay-cc/branch`; the dashboard lists only existing branches; the documented project update has no productionBranch field). Production branch is therefore `main`, so `main` gets no Preview (no `…-git-main-…` staging alias) and a merge would build Production.
 - Temporary guard (orchestrator, technical): `commandForIgnoringBuildStep` skips every build with `VERCEL_ENV=production`. No deployments exist yet. The architect decides the permanent design (options to weigh: an existing never-pushed branch protected on GitHub; the staging alias from a branch other than `main`; whether promote rebuilds are affected by the ignored-build step).
 - Still for Sankar: Vercel Toolbar → Preview Off (dashboard).
+
+#### architect · owner step D production-branch blocker (spec T10) · 2026-12-21
+- Read: spec.md (T1–T9, Q-A–Q-C, AC-2, FR-5, FR-9, FR-10, owner steps D and F, proposed architecture changes, Risks, Test strategy V1 and item 11); plan.md (steps 5–10, owner table, Risks, the entry "owner step D partly done; production branch blocked"); `web/vercel.json`; `.claude/hooks/production-gate.mjs` (R5, the `vercel-production` mirror); `README.md` and `sdlc/releases/README.md` (Vercel lines). Vercel docs, fetched 2026-12-21: "Promoting Deployments", "Environments" (first deployment; custom environments; FAQ on promote), "Project settings" › "Ignored Build Step", "Git" (production branch; commits not triggering deployments), "Git configuration" (`git.deploymentEnabled`).
+- Produced: spec.md T10 (new), T1 amendment, Q-D (new, for Sankar), AC-2 and AC-7 amended, FR-5 (branch, guard 3 lifecycle, `vercel.json` `git` key, test hook), FR-9 T10 note (delete forms), FR-10 README line, Backward compatibility, owner step D (status, D4 branch creation, D6 alias, D7 logout) and F (R1a order), proposed architecture changes 2, 3, 5 and 6, Risks. plan.md: owner table row D, files table `vercel.json`, 6a and 6d (guard 2), 8b item 11 wording and the AC-7 release-README line, 8c, 10a V1 pass condition, the Risks row. Commit `arch: 00c Vercel production branch`.
+- State: done (technical design). Q-D is with Sankar, because it changes what he does (D4, D7) and what he sees (a permanent `vercel-production` branch; one "Production · Canceled" entry; one extra click at R1a).
+- Decision (T10, recommended a): `vercel-production` exists at `main`'s commit of D4 and is never pushed. Three guards:
+  1. the hook (unchanged);
+  2. `vercel.json` `git.deploymentEnabled: { "vercel-production": false }` (in the repo, tested);
+  3. the orchestrator's temporary Ignored Build Step (cancel on `VERCEL_ENV=production`), **kept until R1a release step 6**, then set to Automatic before the promote.
+
+  Releases stay as promote of the staging-tested `main` Preview, a rebuild with Production env vars (docs quoted in T10). Rejected: `main` as the production branch with a permanent ignore step (no `main` Preview, so no scheduled staging or S3; a cancelled Production deployment per merge; the release would not be the tested Preview); create, select, then delete (undocumented fallback); a custom environment; CLI deploys (needs a Vercel token in CI).
+- Assumptions / open issues:
+  - [Certain] A new Vercel project's first deployment is always Production, and a cancelled one still counts. AC-2 now expects exactly one Production entry, the cancelled first one, and no other. Don't delete it: with no deployments left, the next one becomes "first" again.
+  - [Certain] **The temporary guard stays.** It is now guard 3 and keeps its job until R1a. Do not remove it when D4 is applied.
+  - [Uncertain] Whether a promote rebuild runs the Ignored Build Step. It is made moot by switching to Automatic first; if that is forgotten, the promote is cancelled (fails safe).
+  - [Likely] `git.deploymentEnabled` is read from the pushed commit's `vercel.json`, so it guards only commits made after step 6d. Guard 3 and the hook cover the time before that.
+  - [Likely] D4's `git push … :refs/heads/vercel-production` makes the first deployment. If not, the next feature push does, and that push gets no Preview; D4 says so.
+  - [Likely] The `main` alias is `pulsebay-cc-git-main-pulsebay-ai.vercel.app`, confirmed at the first `main` Preview after the next merge (D6). C5 may use it first.
+  - [Certain] The hook already blocks `git push origin --delete vercel-production`, `-d main` and `git push --delete origin vercel-production` (probed, exit 2). No hook change is needed for T10.
+  - **For the tester (flagged; the architect wrote no tests):**
+    1. 6a: the repo-config `vercel.json` `git` case and its two negative controls (spec FR-5 test hooks).
+    2. Test strategy, Proof V1 row: replace "no `^Production` entry" with AC-2's amended conditions (plan 10a).
+    3. Test strategy, item 11: "must never be created" becomes "exists at a fixed commit, never pushed".
+    4. The three `--delete` forms as named block cases, if the generated mirror lacks a `--delete` form (characterization; already blocked).
+    5. Any existing or planned "`vercel.json` has only these top-level keys" check must allow `git`.
+  - [Likely] If Sankar keeps the Vercel login under Q-D, proposed architecture change 5 carries the alternative clause, and reviewer 9c checks that Vercel settings writes are a known residual.
+- Next: orchestrator — put Q-D to Sankar in plain English (spec Q-D; recommend a). On "a", send him D4 then D7 (spec owner step D, exact Terminal lines), set the Toolbar → Preview Off if still pending, and record D4's commit and the first-deployment id in the session log. Keep the Ignored Build Step guard as it is. Tester: items 1–5 above at 6a and 8b.
