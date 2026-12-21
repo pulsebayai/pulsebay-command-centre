@@ -131,7 +131,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (the green check of 1a). Each case red in 1a's commit body is now green, and the characterization cases are still green.
 
 ### Step 2 · G2 production-gate hook (FR-9; AC-2 hook part) · build day 2 · no Sankar action
-- [ ] **2a · tester · `test:`.** In `tests/hooks/production-gate.test.mjs`, add every case in the Test strategy's "FR-9 Hook":
+- [x] **2a · tester · `test:`.** In `tests/hooks/production-gate.test.mjs`, add every case in the Test strategy's "FR-9 Hook":
   - the generated `main` → `vercel-production` mirror of the existing R1, R1b, R3 and R4 block tables, plus the named cases;
   - every R12 block form, including `--json` on stdin and from a redirected file, `gh api …/dispatches`, `--input` and `target=PROD`;
   - every allow case.
@@ -145,7 +145,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - The block message suffix is asserted exactly.
     - The `test:hooks` count rises, and the commit body gives the new total.
     - Separate verifier red check: **kept** (2b; the hook is a security control).
-- [ ] **2b · verifier · red check.** Every new block case fails because the hook exits 0, and every allow case passes. Any other failure reason goes back to the tester.
+- [x] **2b · verifier · red check.** Every new block case fails because the hook exits 0, and every allow case passes. Any other failure reason goes back to the tester.
   - Tests first: none (the red check of 2a).
 - [x] **2c · builder · `build:`.** `.claude/hooks/production-gate.mjs` only:
   - `vercel-production`, `heads/vercel-production` and `refs/heads/vercel-production` count as `main` in R1, R1b, R3 and R4;
@@ -154,7 +154,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
   `allowed-supabase-refs` is not touched (intent Q5).
   - Tests first: 2a.
-- [ ] **2d · verifier · green check.** The local loop; `production-gate.test.mjs` all pass with existing cases unchanged; the "Must not change" commands.
+- [x] **2d · verifier · green check.** The local loop; `production-gate.test.mjs` all pass with existing cases unchanged; the "Must not change" commands.
   - Tests first: none (the green check of 2a).
 
 ### Step 3 · G3 tools and local e2e (FR-2, FR-7, FR-8; AC-6, AC-4 tool part) · build days 3–4 · no Sankar action (except the staging host; see 3c)
@@ -1059,3 +1059,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### verifier · step 2 red check (final round F1–F3, T10) · 2026-12-21 (logged by the orchestrator)
 - Produced: nothing (read-only; on a `git archive` snapshot of f19e8ad, removed after). production-gate 388/379/9, all "expected exit 2 (blocked), got 0" under "00c FR-9 hook final round F1–F3 and T10"; the 3 T10 delete cases pass; f19e8ad additions only. Every exact F1 (5), F2 (3), F3 (1) command is a case.
 - State: PASS
+
+#### verifier · step 2 final green check (attempt 2) · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only). production-gate 388/388; test:hooks 736/736; lint 0; typecheck 0; `npm test` 290/290; build 0. 3ba1c1b hook and plan only. ~60 probes: all 9 F1–F3 commands blocked; 15 everyday forms allowed; vs 2a83f9a only 8 intended new `vercel-production` blocks, nothing newly allowed.
+- State: PASS
+- Known debt for architecture.md's production-gate row (architect, 8f): (1) G8 rerun of a prod run; (2) a heredoc fed to `sh`/`bash` (pre-existing, "interpreters and script files"); (3) `gh alias set m pr && gh m merge 5` (pre-existing; aliases); (4) `createRef(input:$i)` with an unrelated `name:` literal in the query; (5) runtime-built commands (existing line); (6) deliberate over-blocks, so nobody "fixes" them: stdin JSON only when visibly literal with dev/staging on the gh command itself; any `@file`, `$`, backtick or inner quote in a `target` value; any `gh alias set` for workflow/api/dispatches/`actions/workflows` and `gh alias import`; a non-literal `createRef` name; (7) B9 full-URL endpoints, now matched like paths.
+
+#### orchestrator · Step 2 closed · 2026-12-21
+- Step 2 (G2 hook) done: 2a–2d ticked. Fix attempts used: 2 of 3. Per the stopping rule, items (3) and (4) above go to known debt, not another round. The architect folds G1–G10, B1–B9, F1–F3 and this list into FR-9 and the architecture.md row at 8f.
+- Next: Step 3 (3a verifier records the auth total header on a local stack).
