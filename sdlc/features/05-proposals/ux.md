@@ -12,6 +12,7 @@ Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amen
 > - **A-2:** §12 marks the three 04 notes (approved, rejected, withdrawn, closed) as 04's own wording unless Sankar picks A-2's alternative.
 > - **D-D:** §9.6 and §9.7 recommend moving D-6 (a) and (b) into 05a. D-6 in §14 is updated.
 > - **05a/05b split (Stage 3a, plan questions Q-D1 and Q-S1):** new §15 "05a interim". §15.1 confirms the plan's P-D4 with one change: accepted, declined and discarded versions show their status panel's heading and body (no actions), not a bare badge, so the page never looks blank. It names the interim states and lists the 05b controls 05a leaves out. §15.2 gives the copy-only wording for Q-S1 option (b), the strings that differ, the two database refusal texts (b) can't change, and confirms option (c) needs no copy change. The rest of this document stays the final (05b) design.
+> - **Empty client-text fields (builder question, 05a):** §10.1's "no empty labels" rule now covers every labelled line. "Minimum term:" is left out when `term_months` is null, and "Terms:" when `terms_text` is blank, as are "Availability:" and the location lines. "Security deposit" still always prints ("None" at ₹0). §10.2, the printable page (in 05a since Q-S1 = c), follows the same rule.
 
 > **Ownership.** The designer owns every flow, state and piece of copy here, including the lead-history notes and database refusal texts in §12. Where text is built is the architect's call. The architect owns the data model, functions, refusal codes and RLS. §13 lists what the screens need from them. The tester turns each `S-…` state into a unit or e2e check.
 > **Patterns reused from 04** (04 spec, "UX flows & screens"): the §0 conventions, the status-badge table, the A3 ask sheet, the A4 withdraw sheet, the C1–C4 queue, decision sheet and commercial-effect block, and H2 "My requests". Nothing here restyles a screen outside 05's scope.
@@ -566,9 +567,12 @@ Pulsebay
 ```
 Rules:
 - "Hello {contact name}," falls back to "Hello," when there is no contact name.
-- Lines with no address, amenities, map or photos are left out (no empty labels).
-- "Availability:" is left out when the note is empty.
-- "Security deposit: None" when the deposit is ₹0.
+- **No empty labels.** A labelled line whose value is missing is left out, together with its label and the blank line after it:
+  - a location's address, amenities, map or photos when there are none;
+  - "Availability:" when the note is empty or only spaces;
+  - "Minimum term:" when `term_months` is null (none). It doesn't print "Minimum term: None", so the text never reads as a promise of no commitment;
+  - "Terms:" when `terms_text` is empty or only spaces.
+- The deposit is the exception: it always prints, because the client needs to know there is none ("Security deposit: None" when it is ₹0).
 - Months print as "1 month", "2 months" or "1.5 months".
 - "{date prepared}" is the version's created date for drafts and approved versions, and the sent date for sent ones.
 - Line endings are `\n`. There are no emoji and no markdown symbols other than "-" bullets, so WhatsApp and email both show it cleanly.
@@ -584,7 +588,8 @@ Rules:
   - A table per location, with column headers `th scope="col"`: "Service" · "Quantity" · "Price a month (excl. GST)" · "Amount a month". On narrow screens each row stacks as label and value.
   - Summary block: "Monthly total", "GST[ at 18%]", "Total a month incl. GST", "Security deposit", "Notice period", "Minimum term".
   - The {SPACE LINE}, in a bordered box so it can't be missed.
-  - "Availability" (if any), then "Terms".
+  - "Availability" (if any), then "Terms" (if any).
+  - **Same "no empty labels" rule as §10.1:** the address, amenities, map and photo lines, the "Minimum term" row (when `term_months` is null), and the "Availability" and "Terms" headings with their text (when empty or only spaces) are left out, never shown blank or as "None". "Security deposit" always shows ("None" at ₹0).
   - Footer: "Prepared by {preparer name} · Pulsebay".
 - **States:**
   - **S-PR-LOADING:** "Loading proposal…"
