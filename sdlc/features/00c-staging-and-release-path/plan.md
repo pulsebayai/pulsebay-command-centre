@@ -772,3 +772,10 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Uncertain] On `prove_failure_email`, the gate also runs (`if: always()`, as FR-1.3.16 requires) and fails without a checkout. The run is red either way; only the log gains one more failed step.
   - For the verifier (1c): the N7 Node-24 read per pinned SHA (table above); `node --test tests/tools/mask-error.test.mjs` 40/40.
 - Next: verifier — 1c green check (local loop, `test:hooks` count, the N7 `gh api` reads, `git diff 2ab62b3..HEAD -- tests/` empty, "Must not change").
+
+#### verifier · step 1c green check · 2026-12-21 (logged by the orchestrator; the verifier is read-only)
+- Read: CLAUDE.md, architecture.md, plan.md (Step 1 entries); commits e0152c4, 2ab62b3; both workflows, `scripts/{mask-error,hosted-gate}.mjs`; `gh api` tag refs and action.yml for the 7 pins and setup-cli's 2 inner actions.
+- Produced: nothing (read-only). lint 0; typecheck 0; `npm test` 290/0; `test:hooks` 532/532 (was 442/90); mask-error 40/40; test:db 569 passed with the migrations-twice line (own container, stopped); build 0. Test paths untouched; the 4 "Must not change" commands print nothing. N7: all 7 pins match their tags (latest releases), node24 ×6, setup-cli composite with node24 inner actions. Extra mask-error inputs (pooler, key=value, URL, IPv6 incl. zone-id, AWS host, refs) all masked; no stack trace ever; hosted-gate fails closed.
+- State: PASS
+- Assumptions / open issues: [Likely] setup-cli v1→v3 and download-artifact v4→v8 are proven only by CP1's PR run. [Uncertain] the 6-minute wait budget now also covers a retry. An unquoted space inside a password value would leave the remainder (libpq requires quotes there; not a realistic leak).
+- Next: tester — 2a (G2 hook tests).
