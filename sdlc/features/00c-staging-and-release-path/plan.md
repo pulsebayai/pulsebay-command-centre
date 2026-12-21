@@ -722,3 +722,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · Q-C answered · 2026-12-21
 - Sankar: dev's region is **ap-south-1** (Mumbai). Staging is created there (owner step A sent to Sankar; waiting for the 20-character ref).
+
+#### verifier · step 1a red check · 2026-12-21 (logged by the orchestrator; the verifier is read-only)
+- Read: CLAUDE.md, architecture.md, plan.md (tester 1a, Stage 3a entries), `tests/tools/mask-error.test.mjs`; commits 2e007d8, 5ff0caf.
+- Produced: nothing (read-only). `node --test` per file: mask-error 21/21 fail (all `ERR_MODULE_NOT_FOUND` for `scripts/mask-error.mjs`), hosted-gate 24/24 (module missing), start-retry 4/11 ("expected 2 start calls, got 1"), regression-summary 12/61, repo-config 12/86; lint exit 0; typecheck exit 0; `test:hooks` 513 tests, 440 pass, 73 fail, junit failures by file sum to exactly 73.
+- State: PASS
+- Assumptions / open issues: [Certain] scope clean (tests and the 00c docs only). [Likely] privacy gaps: key=value `password=`; IPv6 `::1`, `::ffff:<ipv4>`, upper-case, bracketed; `https://<ref>.supabase.co`; a bare ref after a space or quote; the CLI's withheld fallback; the forbidden-substring sweep over every input.
+
+#### orchestrator · mask-error gaps · 2026-12-21
+- Decision (technical, pre-approved): the tester adds all six gap cases **before** 1b. A bare 20-lowercase-letter token is masked as a ref (over-masking is privacy-safe, as gap 8 already accepted). Their red reason is the same missing module, so no extra verifier red run; the 1b green check confirms each. The architect folds the extra rules into FR-4 N3's wording at the next spec pass.
