@@ -604,3 +604,40 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: PASS
 - Open: designer to confirm "Minimum term:" and "Terms:" are left out when `term_months` is null or `terms_text` is blank; step 4 tester pins "… (12.5%). Needs approval." (editor adds the sentence); step 5 tester pins `datePrepared` = India date of `created_at` for unsent versions. CP0 still held for 00c Q-D.
 - Next: tester — step 3; designer — the two omissions.
+
+#### tester · step 3a · 2026-12-21
+- Read: this plan's step 3 (3a Tests-first, 3b), the Test strategy (AC map rows for the lead page card, Withdraw (§7.6), Approvals queue (§9); P7–P9); ux §3, §7.6, §9.1–§9.4, §9.6, §9.7, §15.1; `LeadDetail.tsx`, `LeadFlag.tsx`, `Extensions.tsx`, `WithdrawSheet.tsx`, `ApprovalsPage.tsx`, `CommercialEffect.tsx`; `LeadFlag.test.tsx`, `ApprovalsPage.test.tsx`, `Home.test.tsx`, `leads-flag.spec.ts`; the fixtures.
+- Produced, commit 1: ec60eda, characterization, green.
+  - New `WithdrawSheet.test.tsx`: the extension copy (title, text, label, placeholder, footer). `LeadFlag.test.tsx` pins only the text and label, so this is needed.
+  - New `LeadDetail.test.tsx`: StageSheet's offered stages from each of four stages, never "Proposal sent".
+- Produced, commit 2: the reds.
+  - New `web/src/staff/proposals/ProposalsCard.test.tsx` (34 cases).
+  - `LeadDetail.test.tsx` gains the helper-sentence case.
+  - `WithdrawSheet.test.tsx` gains N7 for the three commercial types.
+  - `ApprovalsPage.test.tsx` gains `describe("proposal requests (05)")` (8 cases) and P9.
+  - P7 in `Home.test.tsx` and P8 in `leads-flag.spec.ts`, exactly as approved.
+- Red (`npm test`): 48 failed, 355 passed. 5 files fail and the other 14 are green (`LeadFlag.test.tsx` and `Extensions.test.tsx` unedited and green). lint 0, typecheck 0. The reds by file:
+  - `ProposalsCard.test.tsx`, 34 cases:
+    - 27 fail with `Unable to find role="heading" and name "Proposals"`. testing-library's current wording is shorter than the plan's quote ("…an accessible element with the role…"); the reason is the same.
+    - The 4 Won and Lost cases fail with `expected 'Mark as won…' / 'Close as lost…' to contain 'The waiting approval request for prop…'`.
+    - Extensions card: `expected 'ExtensionsNo extensions yetWaitingPri…' not to contain 'Price exception'`. It is red today, not characterization.
+    - Flag banner: `Unable to find role="button" and name "Ask for more time"`. Today the banner reads a waiting proposal request as a waiting extension.
+    - 05a interim: `expected '…' to contain 'Accepted on 12 Dec 2026. Space isn't…'`.
+  - `LeadDetail.test.tsx`: `expected 'Change stageMove toNewRequirement und…' to contain '"Proposal sent" is set when you mark …'`. The 4 characterization cases are green.
+  - `WithdrawSheet.test.tsx`: each N7 case fails with `Unable to find an element with the text: The request to approve proposal PR-00031, version 1 closes without a decision. This version can't be sent unless you ask again or make changes.`. The characterization case is green.
+  - `ApprovalsPage.test.tsx`:
+    - P9: `expected 'ApprovalsOnly super admins decide app…' to contain 'You can ask for more time on a flagge…'`.
+    - The one-read case: `expected +0 to be 1`.
+    - The card, sheet-summary and Decided-row cases: `Unable to find role="link" and name "Proposal PR-00031, version 1"`.
+    - The §9.3 cases: wrong placeholder (`'e.g. Budget sign-off is real; …' to be 'e.g. 12 seats for 11 months is worth …'`, and the Reject equivalent).
+    - §9.4: `expected '…' to contain 'Voided 3 Dec 2026, 4:10 pm: Version 2…'`.
+    - C4 order: `expected [ 65, 253, 548, 375, 464 ] to deeply equal [ 65, 253, 375, 464, 548 ]`. Overall prints after the deposit and notice rows.
+  - `Home.test.tsx` (P7): `expected [ <p class="font-semibold"></p> ] to have a length of +0 but got 1`.
+  - P8 (`leads-flag.spec.ts`): edited as approved and typechecked. Not run here: local e2e still needs 00c's one-command stack. The expected red is `Expected: 4` / `Received: 5`; the verifier confirms it at 3c.
+- State: done (one scope question below)
+- Assumptions / open issues:
+  - [Certain] **Scope conflict for 3b (planner):** the AC map and ux §9.2 put Overall after the price rows and before the deposit and notice rows. Today `CommercialEffect.tsx` renders it last. 3b lists `CommercialEffect.tsx` as out of scope, but the fix is moving one line there (the effect.ts rows are unchanged). Options: (a) allow that one-line move in 3b (my recommendation: it touches no copy, and every existing `CommercialEffect.test.tsx` case keeps its strings); (b) move the case to a later step. I committed it red either way.
+  - [Likely] The card's line 2 reads the location names from the version's `proposal_lines` (the view has none). The fake serves `proposal_lines` for every version; any read shape the fake supports passes. The decider, dates and reasons on line 3 come from the lead's `approval_overview` rows, which `LeadDetail` already reads. The carried draft's "Version {m}" is the carried request's `target_version`.
+  - [Likely] "New proposal" is a link (the plan's 3b says it links to `/leads/{id}/proposals/new`), so it is matched as a link, not a button.
+  - [Certain] A correction to my 2a note: the A-R2 assertion belongs to step 6a (plan A-R2), not step 3. Noted from the verifier for later: step 4 pins the exact S-LN-BELOW string "… (12.5%). Needs approval."; step 5 pins `datePrepared` = the India date of `created_at` for unsent versions.
+- Next: builder — 3b (after the planner settles the `CommercialEffect.tsx` scope question); verifier — 3c with P8's local e2e.

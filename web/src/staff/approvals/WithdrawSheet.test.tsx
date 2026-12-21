@@ -16,7 +16,8 @@ vi.hoisted(() => {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WithdrawSheet } from "./WithdrawSheet";
 import type { ApprovalRow } from "./data";
-import { approvalRow, textOf } from "../../fixtures/signed-in";
+import { fakePostgrest } from "../../fixtures/postgrest";
+import { approvalRow, textOf, uid } from "../../fixtures/signed-in";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.style.overflow = ""; });
 
@@ -46,4 +47,28 @@ describe("the extension copy, unchanged (characterization)", () => {
     expect(box.placeholder).toBe("e.g. They replied, so the lead isn't silent any more");
     expect(textButtons(sheet)).toEqual(["Keep it", "Withdraw request"]);
   });
+});
+
+describe("N7: a proposal request's text and placeholder (ux §7.6)", () => {
+  const PROPOSAL = uid(6501);
+  const TEXT = "The request to approve proposal PR-00031, version 1 closes without a decision. This version can't be sent unless you ask again or make changes.";
+  const PLACEHOLDER = "e.g. The client now wants 8 seats, so I'm changing the proposal";
+
+  for (const type of ["price_exception", "deposit_change", "notice_change"] as const) {
+    it(`${type}: the N7 text and placeholder; title, label and footer as for an extension`, async () => {
+      const row = approvalRow(2, {
+        type, extend_until: null, target_type: "proposal_version", target_id: PROPOSAL, target_version: 1,
+        terms: { notice: { tariff_months: 2, requested_months: 1 } },
+      }) as unknown as ApprovalRow;
+      // The ref comes from one proposals read (useProposalRefs)
+      const fake = fakePostgrest({ url: "https://withdraw-sheet-fake.example.test", tables: { proposals: [{ id: PROPOSAL, ref: "PR-00031", lead_id: row.lead_id }] } });
+      vi.stubGlobal("fetch", fake.fetch);
+      const sheet = open(row);
+      await screen.findByText(TEXT);
+      expect(textOf(sheet)).not.toContain("more time");
+      const box = field(sheet, "Why you're withdrawing");
+      expect(box.placeholder).toBe(PLACEHOLDER);
+      expect(textButtons(sheet)).toEqual(["Keep it", "Withdraw request"]);
+    });
+  }
 });

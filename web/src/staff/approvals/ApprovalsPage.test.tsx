@@ -137,7 +137,7 @@ describe("who sees the queue (AC-24, AC-U10)", () => {
   it("S-Q-NOPERM-STAFF: the refusal and \"Go to Home\"; no spinner and nothing read", async () => {
     const { fake, container } = page({ me: STAFF, rows: [queued(1)] });
     await screen.findByText("Only super admins decide approvals");
-    expect(textOf(container)).toContain("You can ask for more time on a flagged lead from the lead's page, and follow your requests under My requests on Home.");
+    expect(textOf(container)).toContain("You can ask for more time on a flagged lead, or for approval of a proposal, from the lead's page. Follow your requests under My requests on Home.");
     expect(screen.getByRole("link", { name: "Go to Home" }).getAttribute("href")).toBe("/");
     await settle();
     expect(container.querySelectorAll(".animate-spin").length).toBe(0);
@@ -657,5 +657,126 @@ describe("focus after a decision or withdraw (AC-U3, D8)", () => {
     await waitFor(() => expect(document.activeElement).toBe(heading(B)));
     expect(cards().length).toBe(1);
     await waitFor(() => expect(textOf(document.body)).toContain("Request withdrawn"));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// 05 (spec 05 AC map "Approvals queue (§9)", ux §9.1–§9.4; plan 05 step 3a, against step 3b). Tester-owned.
+// Red until 3b. Requests on proposal versions: the target is the proposal (target_id) and its version
+// (target_version); the ref comes from one proposals read per page. The cases above are unchanged (P9 only).
+describe("proposal requests (05)", () => {
+  const P1 = uid(6531);
+  const P2 = uid(6532);
+  const LINES = [
+    { service: "E2E Hot Desk", location: "E2E Centre", per: "seat", period: "month", quantity: 6, tariff_paise: 400000, requested_paise: 350000 },
+    { service: "E2E Private Cabin", location: "E2E Centre", per: "cabin", period: "month", quantity: 1, tariff_paise: 1260000, requested_paise: 1260000 },
+  ];
+  const onProposal = (n: number, proposal: string, version: number, over: Partial<FakeRow> = {}) => queued(n, {
+    type: "price_exception", extend_until: null, target_type: "proposal_version", target_id: proposal, target_version: version,
+    terms: { lines: LINES }, ...over,
+  });
+  const W1 = onProposal(31, P1, 1);
+  const W2 = onProposal(32, P2, 2, { type: "deposit_change", terms: { deposit: { tariff_paise: 2400000, requested_paise: 1200000 } } });
+  const LINK1 = "Proposal PR-00031, version 1";
+
+  function proposalsPage(rows: FakeRow[], rpc: Rpc = ok) {
+    const fake = fakePostgrest({
+      url: SUPABASE_URL,
+      tables: {
+        approval_overview: rows, staff_users: PEOPLE as unknown as FakeRow[], settings: [],
+        proposals: [{ id: P1, ref: "PR-00031", lead_id: uid(6331) }, { id: P2, ref: "PR-00032", lead_id: uid(6332) }],
+      },
+      rpc,
+    });
+    vi.stubGlobal("fetch", fake.fetch);
+    const fresh = vi.fn<EnsureFresh>(async () => {});
+    renderSignedIn(<FreshCtx.Provider value={fresh}><ApprovalsPage /></FreshCtx.Provider>, { me: SUPER_A, path: "/approvals" });
+    return fake;
+  }
+  async function showDecided(rows: FakeRow[]) {
+    proposalsPage(rows);
+    const decided = await waitFor(() => within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: "Decided" }));
+    await act(async () => { fireEvent.click(decided); });
+  }
+
+  it("one proposals?id=in.(…)&select=id,ref read for the page's proposal requests", async () => {
+    const fake = proposalsPage([W1, W2, queued(1)]);
+    await waitFor(() => expect(cards().length).toBe(3));
+    await settle();
+    expect(fake.to("proposals").length).toBe(1);
+    const params = Object.fromEntries(fake.to("proposals")[0].params);
+    expect(params.select).toBe("id,ref");
+    expect(String(params.id).replace(/^in\.\((.*)\)$/, "$1").split(",").sort()).toEqual([P1, P2].sort());
+  });
+
+  it('the card: "Proposal {ref}, version {n}" under the heading, linked to /proposals/{id}/versions/{n}', async () => {
+    proposalsPage([W1, W2]);
+    const c = await waitFor(() => cardFor(R(W1).ref));
+    const link = await within(c.card).findByRole("link", { name: LINK1 });
+    expect(link.getAttribute("href")).toBe(`/proposals/${P1}/versions/1`);
+    expect(c.heading.contains(link)).toBe(false);
+    const c2 = cardFor(R(W2).ref);
+    expect(within(c2.card).getByRole("link", { name: "Proposal PR-00032, version 2" }).getAttribute("href")).toBe(`/proposals/${P2}/versions/2`);
+  });
+
+  it("the decision sheet's summary carries the same line", async () => {
+    proposalsPage([W1]);
+    const { sheet } = await openDecision(R(W1).ref, "Approve");
+    expect((await within(sheet).findByRole("link", { name: LINK1 })).getAttribute("href")).toBe(`/proposals/${P1}/versions/1`);
+  });
+
+  it("a Decided row carries the same line", async () => {
+    await showDecided([decidedRow(33, "approved", "2026-12-08T06:00:00+00:00", { type: "price_exception", extend_until: null,
+      target_type: "proposal_version", target_id: P1, target_version: 1, terms: { lines: LINES } })]);
+    expect((await screen.findByRole("link", { name: LINK1 })).getAttribute("href")).toBe(`/proposals/${P1}/versions/1`);
+  });
+
+  it("C4 for a combined request: every price row, the Overall line, the deposit row, then the notice row", async () => {
+    const combined = onProposal(34, P1, 1, { terms: { lines: LINES,
+      deposit: { tariff_paise: 2400000, requested_paise: 1200000 }, notice: { tariff_months: 2, requested_months: 1 } } });
+    proposalsPage([combined]);
+    const c = await waitFor(() => cardFor(R(combined).ref));
+    const t = textOf(c.card);
+    const at = (s: string) => { const i = t.indexOf(s); expect(i, s).toBeGreaterThanOrEqual(0); return i; };
+    const order = [at("E2E Hot Desk at E2E Centre"), at("E2E Private Cabin at E2E Centre"), at("Overall: ₹3,000 less a month than tariff"),
+      at("Deposit: Tariff ₹24,000"), at("Notice: Tariff 2 months")];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("§9.3 Approve: the placeholder for a commercial request, the hint unchanged, and the toast naming the proposal", async () => {
+    proposalsPage([W1]);
+    const { sheet, reason } = await openDecision(R(W1).ref, "Approve");
+    expect(reason.placeholder).toBe("e.g. 12 seats for 11 months is worth the discount");
+    expect(textOf(sheet)).toContain("Shown on the lead and kept in the audit log.");
+    fireEvent.change(reason, { target: { value: "E2E worth it for two years" } });
+    await act(async () => { fireEvent.click(textButtons(sheet, "Approve")[0]); });
+    await waitFor(() => expect(textOf(document.body)).toContain(`Approved. ${STAFF.full_name} can now send proposal PR-00031, version 1.`));
+  });
+
+  it("§9.3 Reject: the placeholder, the hint naming the proposal, and the toast", async () => {
+    proposalsPage([W1]);
+    const { sheet, reason } = await openDecision(R(W1).ref, "Reject");
+    expect(reason.placeholder).toBe("e.g. Too far below tariff; offer ₹3,800 a seat instead");
+    expect(textOf(sheet)).toContain(`${STAFF.full_name} sees this on the proposal and the lead.`);
+    fireEvent.change(reason, { target: { value: "E2E too far below tariff" } });
+    await act(async () => { fireEvent.click(textButtons(sheet, "Reject")[0]); });
+    await waitFor(() => expect(textOf(document.body)).toContain(`Rejected. ${STAFF.full_name} will see your reason on the proposal.`));
+  });
+
+  it('§9.4 a voided approval in Decided: "Voided", the proposal line, "Approved by … · {date-time}", the reason, then "Voided {date-time}: {void reason}"', async () => {
+    const voided = decidedRow(35, "approved", "2026-12-03T09:00:00+00:00", { status: "voided", type: "price_exception", extend_until: null,
+      target_type: "proposal_version", target_id: P1, target_version: 1, terms: { lines: LINES }, decision_reason: "E2E worth it",
+      voided_at: "2026-12-03T10:40:00+00:00", void_reason: "Version 2 changed the prices or terms" });
+    await showDecided([voided]);
+    await waitFor(() => expect(textOf(document.body)).toContain("E2E worth it"));
+    const t = textOf(document.body);
+    const approved = `Approved by ${SUPER_B.full_name} · ${fmtDateTime("2026-12-03T09:00:00+00:00")}`;
+    const voidLine = `Voided ${fmtDateTime("2026-12-03T10:40:00+00:00")}: Version 2 changed the prices or terms`;
+    expect(t).toContain(voidLine);
+    expect(t).toContain(approved);
+    expect(screen.getByRole("link", { name: LINK1 }).getAttribute("href")).toBe(`/proposals/${P1}/versions/1`);
+    expect(t.indexOf(approved)).toBeLessThan(t.indexOf("E2E worth it"));
+    expect(t.indexOf("E2E worth it")).toBeLessThan(t.indexOf(voidLine));
+    expect(screen.getAllByText("Voided").filter(outsideDialogs).length).toBe(1);
   });
 });

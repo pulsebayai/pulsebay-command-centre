@@ -59,3 +59,11 @@ describe("Change stage: the offered stages (characterization)", () => {
     });
   }
 });
+
+describe("Change stage: the helper sentence (ux §3; red until 3b)", () => {
+  it('"Proposal sent" is set when you mark a proposal sent; no "(coming next)"', async () => {
+    const sheet = await openStageSheet("in_discussion");
+    expect(textOf(sheet)).toContain('"Proposal sent" is set when you mark a proposal sent. Use Won or Lost to close a lead.');
+    expect(textOf(sheet)).not.toContain("coming next");
+  });
+});
