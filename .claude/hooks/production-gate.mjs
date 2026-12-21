@@ -39,9 +39,15 @@
 //       dispatches API, or a gh alias set that expands to one) with a target
 //       field of prod in any form (-f/-F/--field/--raw-field, attached or with
 //       =, quoted inside, upper case), a target value the gate can't read ($,
-//       backticks, quotes, @file), JSON inputs holding "target": "prod" (in a
-//       piped echo/printf, a heredoc or a here-string), or JSON inputs from a
-//       redirected file, another command or an --input file (00c FR-9)
+//       backticks, quotes, @file), or JSON inputs (--json, --input -) that are
+//       not on the allow-list: a piped echo/printf of one literal word, a
+//       here-string or a quoted-delimiter heredoc, with no $ or backtick, that
+//       parses as JSON with at most one target key (decoded, any case) whose
+//       value is dev or staging; an earlier exec with < blocks; an --input
+//       file blocks. Any gh alias set for workflow run or dispatches, and gh
+//       alias import, block (00c FR-9, B1-B6)
+//   R4/R12 match full-URL gh api endpoints (https://host/, api/v3/) like paths
+//       (B9); createRef with a non-literal name and git/refs ref=@file block (B7, B8)
 //
 // "Allowed refs" are the lines of allowed-supabase-refs next to this file.
 // The linked ref is found by walking up from the tracked cwd to the first
@@ -116,6 +122,7 @@ export function parseShell(src) {
         i = eol < n ? eol + 1 : n;
         if (line === h.delim) { bodyEnd = lineStart; break; }
       }
+      h.body = src.slice(bodyStart, bodyEnd);
       if (h.expand) scanSubstitutions(bodyStart, bodyEnd);
     }
   }
@@ -130,15 +137,22 @@ export function parseShell(src) {
     let pending = []; // heredocs whose bodies start after the next newline
     let pipeFrom = null; // the command whose stdout feeds the next command (a | b)
     let lastCmd = null; // the command the latest endCmd pushed
+    let hereString = false; // the redirection target is a here-string (<<<)
+    let heres = []; // this command's here-string words
+    let cmdHeredocs = []; // this command's heredocs ({ delim, expand, body })
 
     const add = (t) => { word = (word ?? '') + t; };
     const endWord = () => {
       if (word === null) return;
       if (heredocNext) {
-        pending.push({ delim: word, strip: heredocNext.strip, expand: !quoted });
+        const h = { delim: word, strip: heredocNext.strip, expand: !quoted, body: null };
+        pending.push(h);
+        cmdHeredocs.push(h);
         heredocNext = null;
       } else if (redirect) {
+        if (hereString) heres.push(word);
         redirect = false;
+        hereString = false;
       } else {
         words.push(word);
       }
@@ -149,10 +163,13 @@ export function parseShell(src) {
       endWord();
       lastCmd = null;
       if (words.length) {
-        lastCmd = { words, raw: src.slice(start, at), pipeFrom };
+        lastCmd = { words, raw: src.slice(start, at), pipeFrom, heres, heredocs: cmdHeredocs };
         cmds.push(lastCmd);
       }
       pipeFrom = null;
+      heres = [];
+      cmdHeredocs = [];
+      hereString = false;
       words = [];
       redirect = false;
       heredocNext = null;
@@ -211,7 +228,8 @@ export function parseShell(src) {
       if (c === '|' && src[i + 1] === '|') { endCmd(i); i += 2; start = i; continue; }
       if (c === '|') {
         endCmd(i);
-        pipeFrom = lastCmd;
+        // A subshell or group ends with no words of its own: its output can't be read.
+        pipeFrom = lastCmd ?? { words: [], raw: '', unknown: true };
         i += src[i + 1] === '&' ? 2 : 1;
         start = i;
         continue;
@@ -223,7 +241,7 @@ export function parseShell(src) {
         if (word !== null && !quoted && /^\d+$/.test(word)) word = null; // fd number, as in 2>
         endWord();
         if (src[i + 1] === '(') { i += 2; parseList(')'); continue; } // process substitution
-        if (c === '<' && src[i + 1] === '<' && src[i + 2] === '<') { i += 3; redirect = true; continue; }
+        if (c === '<' && src[i + 1] === '<' && src[i + 2] === '<') { i += 3; redirect = true; hereString = true; continue; }
         if (c === '<' && src[i + 1] === '<') {
           i += 2;
           let strip = false;
@@ -626,21 +644,76 @@ function prodTarget(value) {
 const JSON_PROD = /\\*"target\\*"\s*:\s*\\*"\s*prod(uction)?\s*\\*"/i;
 const R12 = (how) => `a prod regression dispatch (${how}); Claude never dispatches prod, Sankar runs prod smoke himself (rule R12)`;
 
+// R12: the target values a JSON dispatch may carry. No target at all is the workflow default (dev).
+const JSON_TARGETS = new Set(['dev', 'staging']);
+
+/** Why JSON text is not an allowed dispatch input, or null (00c B1–B5 allow-list). */
+function jsonTargetProblem(text) {
+  let data;
+  try {
+    data = JSON.parse(text.trim());
+  } catch {
+    return "JSON inputs the gate can't parse";
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'JSON inputs that are not an object';
+  // Every key in the text, decoded (so \u escapes and case variants can't hide a second target).
+  let keys = 0;
+  for (const m of text.matchAll(/"((?:[^"\\]|\\.)*)"\s*:/g)) {
+    let k;
+    try { k = JSON.parse(`"${m[1]}"`); } catch { return "JSON inputs with a key the gate can't read"; }
+    if (k.toLowerCase() === 'target') keys++;
+  }
+  if (keys > 1) return 'JSON inputs with more than one target key';
+  const values = [];
+  const walk = (o) => {
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (k.toLowerCase() === 'target') values.push(v);
+      walk(v);
+    }
+  };
+  walk(data);
+  for (const v of values) if (typeof v !== 'string' || !JSON_TARGETS.has(v)) return `JSON inputs with target ${JSON.stringify(v)}`;
+  return null;
+}
+
 /**
- * R12: JSON inputs on stdin. Readable sources are a piped echo or printf, a heredoc or a
- * here-string, all of which are in the command text; then the text decides. Anything else
- * (a redirected file, another command) can't be read, so it blocks.
+ * R12: JSON inputs on stdin, as an allow-list (00c B1–B5). Allowed only when every source is
+ * visibly literal: a piped echo (no flags) or printf (no % or \) of one literal word with no $
+ * or backtick; a here-string or a quoted-delimiter heredoc with no $ or backtick; and the text
+ * parses as JSON whose target, if any, is dev or staging. A redirected file, another command, a
+ * subshell or group, or an earlier `exec` with < blocks.
  */
 function stdinJsonProblem(cmd, ctx, what) {
-  if (JSON_PROD.test(ctx.command)) return R12(`${what} with JSON inputs holding "target": "prod"`);
-  if (cmd.pipeFrom) {
-    const from = unwrap(cmd.pipeFrom.words).words;
-    const prog = from.length ? progName(from[0]) : '';
-    if (prog !== 'echo' && prog !== 'printf') return R12(`${what} with JSON inputs piped from ${prog || 'a command'}, which the gate can't read`);
-    return null;
+  const no = (why) => R12(`${what} with ${why}`);
+  if (JSON_PROD.test(ctx.command)) return no('JSON inputs holding "target": "prod"');
+  if (/(^|[\s;&|({])exec\b[^;&|\n]*</.test(ctx.command)) return no("stdin redirected by an earlier exec, which the gate can't read");
+  if (/(^|[^<])<(?![<(])/.test(cmd.raw.replace(/<<<?/g, '')) || /<\(/.test(cmd.raw)) {
+    return no("JSON inputs from a redirected file or command, which the gate can't read");
   }
-  if (/(^|[^<])<(?![<(])/.test(cmd.raw.replace(/<<<?/g, ''))) {
-    return R12(`${what} with JSON inputs from a redirected file, which the gate can't read`);
+  const texts = [];
+  if (cmd.pipeFrom) {
+    const from = cmd.pipeFrom.unknown ? [] : unwrap(cmd.pipeFrom.words).words;
+    const prog = from.length ? progName(from[0]) : '';
+    const arg = from[1];
+    if (prog !== 'echo' && prog !== 'printf') return no(`JSON inputs piped from ${prog || 'a subshell or group'}, which the gate can't read`);
+    if (from.length !== 2 || arg.startsWith('-')) return no(`a ${prog} that is not one literal word`);
+    if (/[$`]/.test(cmd.pipeFrom.raw)) return no(`a ${prog} built at run time ($ or a backtick)`);
+    if (prog === 'printf' && /[%\\]/.test(arg)) return no('a printf with a format or an escape');
+    texts.push(arg);
+  }
+  for (const h of cmd.heres ?? []) {
+    if (/[$`]/.test(cmd.raw)) return no('a here-string built at run time ($ or a backtick)');
+    texts.push(h);
+  }
+  for (const h of cmd.heredocs ?? []) {
+    if (h.expand) return no('a heredoc whose delimiter is not quoted');
+    if (/[$`]/.test(h.body ?? '')) return no('a heredoc holding $ or a backtick');
+    texts.push(h.body ?? '');
+  }
+  for (const t of texts) {
+    const why = jsonTargetProblem(t);
+    if (why) return no(why);
   }
   return null;
 }
@@ -672,9 +745,13 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
   // R12: gh workflow run (the first two positionals).
   const wfAt = args.findIndex((a, k) => a === 'workflow' && args[k + 1] === 'run');
   if (wfAt !== -1 && !args.slice(0, wfAt).includes('api')) return checkWorkflowRun(args.slice(wfAt + 2), cmd, ctx);
-  // R12 (gap G9): gh alias set <name> <expansion> that expands to a prod dispatch.
+  // R12 (B6): gh alias import can define anything, unseen.
+  if (pos[0] === 'alias' && pos[1] === 'import') return R12('gh alias import, whose aliases the gate can\'t check');
+  // R12 (gaps G9, B6): gh alias set <name> <expansion>; any workflow run or dispatches alias
+  // blocks whatever its target, since a later call can add the rest.
   if (pos[0] === 'alias' && pos[1] === 'set' && pos[3] !== undefined) {
     const expansion = pos[3];
+    if (/workflow\s+run|dispatches/.test(expansion)) return R12('a gh alias for workflow run or the dispatches API');
     if (expansion.startsWith('!')) return analyseScript(expansion.slice(1), ctx, 1);
     if (args.includes('--shell') || args.includes('-s')) return analyseScript(expansion, ctx, 1);
     for (const c of parseShell(expansion)) {
@@ -714,7 +791,8 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
     if (endpoint === null) endpoint = a;
   }
   method = (method || (fields.length || input ? 'POST' : 'GET')).toUpperCase();
-  const ep = (endpoint ?? '').replace(/^\/+/, '');
+  // B9: a full URL (GitHub or an Enterprise host's api/v3) is matched like its path.
+  const ep = (endpoint ?? '').replace(/^https?:\/\/[^/]+\/+/i, '').replace(/^\/+/, '').replace(/^api\/v3\/+/, '');
   const qAt = ep.indexOf('?');
   const epPath = (qAt === -1 ? ep : ep.slice(0, qAt)).replace(/\/+$/, '');
   const epQuery = qAt === -1 ? '' : ep.slice(qAt + 1);
@@ -737,9 +815,15 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
       }
       const m = GRAPHQL_WRITES.exec(text);
       if (m) return `a GitHub GraphQL ${m[1]} mutation, which can change main (rule R4)`;
-      // 00c FR-9 (gap G1): createRef of a ref that counts as main.
-      if (/\bcreateRef\b/.test(text) && new RegExp(`["'](refs/heads/)?(${MAIN_ALT})["'\\\\]`).test(text)) {
-        return 'a GitHub GraphQL createRef of a branch that counts as main (rule R4)';
+      // 00c FR-9 (gaps G1, B7): createRef of a ref that counts as main, or whose name the gate
+      // can't read (not a string literal, or one with $ or a backtick).
+      if (/\bcreateRef\b/.test(text)) {
+        if (new RegExp(`["'](refs/heads/)?(${MAIN_ALT})["'\\\\]`).test(text)) {
+          return 'a GitHub GraphQL createRef of a branch that counts as main (rule R4)';
+        }
+        for (const m of text.matchAll(/\bname\s*:\s*("((?:[^"\\]|\\.)*)"|[^\s,})]*)/g)) {
+          if (m[2] === undefined || /[$`]/.test(m[2])) return "a GitHub GraphQL createRef whose name the gate can't read (rule R4)";
+        }
       }
     }
     return null;
@@ -765,7 +849,7 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
   // 00c FR-9: creating a ref that counts as main.
   if (/^repos\/[^/]+\/[^/]+\/git\/refs$/.test(epPath)) {
     if (input) return `a ${method} to git/refs with --input, so the gate can't see the ref (rule R4)`;
-    if (fieldValues('ref').some(([, v]) => isMainName(v))) return `creating a branch that counts as main through the GitHub API ("${endpoint}") (rule R4)`;
+    if (fieldValues('ref').some(([, v]) => isMainName(v) || v.startsWith('@'))) return `creating a branch that counts as main through the GitHub API ("${endpoint}") (rule R4)`;
   }
   if (new RegExp(`^repos/[^/]+/[^/]+/branches/(${MAIN_ALT})(/.*)?$`).test(epPath)) {
     return `a ${method} to the main branch through the GitHub API ("${endpoint}") (rule R4)`;
