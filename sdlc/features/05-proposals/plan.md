@@ -1,5 +1,5 @@
 # Plan: Proposals, part 05a
-Spec: ./spec.md (Stage 2 gate approved by Sankar 2026-12-21; FR-1 sha256 `121bd29d4b7e44a9a1d6f2550d838d7824c7e49bff575776eb201191f5c5d4b0`) · UX: ./ux.md · Intent: ./intent.md (approved 2026-12-11) · Status: **draft for the architect's plan review and Sankar's plan gate** · Schema lock: 05 (exactly one migration, `20261211000010_proposals.sql`; held until 9a's first green dev proof from `main`, so a fix migration stays possible, then released in 9b, because 05b has no migration; architect review 2026-12-21) · Architecture lock: none (00c holds it)
+Spec: ./spec.md (Stage 2 gate approved by Sankar 2026-12-21; FR-1 sha256 `7876bd9369bd224ef0c8305499d08b79b1ef4d12d796114f21830112adcdaccb`) · UX: ./ux.md · Intent: ./intent.md (approved 2026-12-11) · Status: **draft for the architect's plan review and Sankar's plan gate** · Schema lock: 05 (exactly one migration, `20261211000010_proposals.sql`; held until 9a's first green dev proof from `main`, so a fix migration stays possible, then released in 9b, because 05b has no migration; architect review 2026-12-21) · Architecture lock: none (00c holds it)
 
 **How to read this plan.** This branch (`feat/05-proposals`) builds **05a** only, as Sankar approved on 2026-12-21: the whole FR-1 migration with every DB check (outcomes and discard included), the builder, ask for approval, the N7 withdraw text, mark sent, copy text, make changes, the lead's Proposals card, the approvals card line, zero-net, D-6 (a) and (b) (tester's P7–P9), the AC-18 e2e, the landlord refusal and smoke 3c. **05b** (outcome sheets, discard screens, printable page, Home "My requests" proposal rows, the accepted strip) is a later feature with no migration. Steps 1–7 run on this branch; steps 8–9 are checkpoints, the dev push and after-merge work, not builder steps. Every copy string, state ID, SQL text and test row comes from spec.md and ux.md; this plan says where each piece goes and in what order, not what it says.
 
@@ -82,7 +82,7 @@ Exactly one, under 05's schema lock:
   ```bash
   diff <(awk '/^### FR-1 /{f=1} f&&/^```sql$/{g=1;next} g&&/^```$/{exit} g' sdlc/features/05-proposals/spec.md) \
        supabase/migrations/20261211000010_proposals.sql        # prints nothing
-  sha256sum supabase/migrations/20261211000010_proposals.sql     # 121bd29d4b7e44a9a1d6f2550d838d7824c7e49bff575776eb201191f5c5d4b0
+  sha256sum supabase/migrations/20261211000010_proposals.sql     # 7876bd9369bd224ef0c8305499d08b79b1ef4d12d796114f21830112adcdaccb
   ```
 - Until the dev push (step 8d), the file may change only through an architect amendment of the spec block, re-proved, then copied again (as 04's Stage 5). From the dev push on it is never edited; a fix is a new migration with Sankar's OK (Risks R1).
 - **Dev push (step 8d):** `supabase db push --remote` on dev after the Stage 5 review and CP2, announced first (CLAUDE.md standing permission; schema lock held). Staging and prod get it with their first push (00c, then the R1a release).
