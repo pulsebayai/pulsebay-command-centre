@@ -954,3 +954,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
       - the `|& … -f target=dev` case has no `--json`.
   - [Certain] The decision's stopping rule applies to further bypasses; these cases cover every form named in the verifier's entry.
 - Next: verifier — red re-check of the 31; then builder fix (attempt 1 of 3).
+
+#### orchestrator · owner step A done · 2026-12-21
+- Sankar created `pulsebay-cc-staging` in ap-south-1. Staging ref: `texcenwknwziuqgunmzr` (not secret; the builder adds it as the staging host constant in G4 and to the CSP text in G5). Owner step B (build staging from the migrations) sent to Sankar.
+- Agents paused by the usage limit (resets 18:20 IST): verifier mid red re-check of B1–B9 (0a93043); 05a tester mid step 1e/2a.
