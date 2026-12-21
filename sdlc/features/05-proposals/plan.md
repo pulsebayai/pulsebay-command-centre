@@ -641,3 +641,7 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] "New proposal" is a link (the plan's 3b says it links to `/leads/{id}/proposals/new`), so it is matched as a link, not a button.
   - [Certain] A correction to my 2a note: the A-R2 assertion belongs to step 6a (plan A-R2), not step 3. Noted from the verifier for later: step 4 pins the exact S-LN-BELOW string "… (12.5%). Needs approval."; step 5 pins `datePrepared` = the India date of `created_at` for unsent versions.
 - Next: builder — 3b (after the planner settles the `CommercialEffect.tsx` scope question); verifier — 3c with P8's local e2e.
+
+#### orchestrator · step 3 scope: C4 order · 2026-12-21
+- Decision (technical, pre-approved): option (a). Step 3b may move the Overall line in `web/src/staff/approvals/CommercialEffect.tsx` to straight after the price rows (ux §9.2), no wording change. `CommercialEffect.test.tsx` stays unedited and must stay green. Added to step 3b's files.
+- Step 3 is screen work (low risk): no separate verifier red check; the tester's exact red messages stand and the 3c green check confirms them (CLAUDE.md pace rules). P8's e2e red is confirmed when local e2e runs (00c's one-command stack, or CI at CP1).
