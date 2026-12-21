@@ -547,3 +547,27 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: done
 - Assumptions / open issues: [Certain] CLAUDE.md's "≥ 569" floor text and `.claude/agents` are not mine to edit; I left them for the orchestrator.
 - Next: tester — step 2a.
+
+#### tester · step 2a · 2026-12-21
+- Read: this plan's step 2 (2a Tests-first, 2c interfaces); spec FR-2–FR-4, Detail: unit tests, AC map rows U2, U10, U12; ux §0, §0.1, §4.2, §6.1, §10.1; FR-1 views (`proposal_version_overview`, `proposal_price_list`, `proposal_lines`); `effect.ts`, `approvals/data.ts`, `settings/data.ts` `useAction`, `fixtures/postgrest.ts`.
+- Produced, commit 1: 6fd1846, characterization, green. `effect.test.ts` gains "a net of ₹1 keeps 04's wording", which expects `Overall: ₹1 less a month than tariff (0%)` (string read from today's code). Existing cases are untouched (append only).
+- Produced, commit 2: the red tests.
+  - `effect.test.ts`: two S-CE-PRICE-NET-ZERO cases.
+  - New `web/src/staff/proposals/text.test.ts`: 20 cases. The full literal, the D-3 space line, one case per rule, the one-paisa view money, and AC-U10 cases 1–3 and AC-U12's text part.
+  - New `web/src/staff/proposals/data.test.ts`: 21 cases. Covers all seven reads (incl. A-R1 `useProposalTariffs` and `useProposalLocations` without manager columns) and the five mutations (rpc name, exact args, `p_seen_at` byte for byte, `price_paise: null`, `tariff_id`, `PROPOSAL_REFRESH` invalidation).
+  - New `web/src/staff/proposals/status.test.tsx`: 17 cases, covering the 13 statuses and the three line results.
+  - New `web/src/fixtures/proposals.ts`: row builders, `import type` only.
+- Red (`npm test`): 4 files fail, 2 tests fail, 291 pass. The breakdown:
+  - `effect.test.ts`: the two zero-net cases fail with `AssertionError: expected { rows: [ { …(2) }, { …(2) } ], …(1) } to deeply equal { rows: [ { …(2) }, { …(2) } ], …(1) }`. The diff is only `- "overall": "Overall: same as tariff"` / `+ "overall": "Overall: ₹0 less a month than tariff (0%)"`. The plan expected the header to read `[ …(2) ]`; vitest prints the rows in full, but the reason is the same. The ₹1 case and the 9 existing cases are green.
+  - `text.test.ts`, `data.test.ts` and `status.test.tsx` each fail to load with `Error: Failed to resolve import "./text"` (likewise `"./data"` and `"./status"`) `… Does the file exist?`. 0 tests run in those files.
+  - `npm run typecheck` fails with TS2307 `Cannot find module '../staff/proposals/data'` and `'./data'`/`'./status'`/`'./text'`. TS7006 errors follow from those. Expected; green at 2c.
+  - `npm run lint` 0.
+- Non-vacuity: in a scratch copy outside the repo (deleted afterwards), I wrote stub modules with the 2c interfaces. `tsc -b` passed on the test files. A plain reference implementation made all 58 new cases pass. Dropping the number conversion, or adding `manager_name` to the select, each turned exactly the matching case red.
+- State: done
+- Assumptions / open issues (for the builder at 2c):
+  - [Certain] `proposalText`'s `validUntil` and `datePrepared` are ISO dates (YYYY-MM-DD) and print with `fmtDate`. `spaceLine()` takes the already-formatted date text. A sent version prints its own `sent_on` and `valid_until` and ignores the passed dates. An unsent one prints the passed `validUntil` and the IST date of `created_at` (the tests pass a matching `datePrepared`). "Minimum term" is the offered `term_months`. Locations print in first-line order, lines in position order. The output may end with one `\n`.
+  - [Certain] The overview hooks (`useLeadProposals`, `useProposal`) return `line_count`, `monthly_paise`, `tariff_monthly_paise`, `gst_paise` and `total_paise` as numbers whether PostgREST sends numbers or strings (the verifier's 1d note).
+  - [Likely] The view has no proposal `created_at`, so `useLeadProposals`'s order is checked through the rows it returns, not the `order` param. Ordering by `ref` then `version_no`, or sorting on the client, both pass. `useProposal`'s order is checked the same way. `useProposalLines` and `usePriceList` pin the `order` param exactly.
+  - [Likely] `LineResult` takes paise (`tariff`, `price`) and is checked with `toContain` for "₹500 below tariff per seat (12.5%)" and "₹500 above tariff per cabin", so the editor may add "Needs approval." (S-LN-BELOW).
+  - [Uncertain] The `approved` badge's "Ready to send" sub-text can be nested or follow as a sibling. Only the word order is pinned. The A-R2 assertion (`APPROVAL_REFRESH` gains "proposals") belongs to step 3's `sheets.test.tsx`, not 2a.
+- Next: verifier — 2b light red check: `cd web && npx vitest run src/staff/approvals/effect.test.ts src/staff/proposals/text.test.ts`

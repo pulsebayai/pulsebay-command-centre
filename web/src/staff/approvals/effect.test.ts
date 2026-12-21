@@ -152,3 +152,44 @@ describe("commercialEffect(): the Overall line near zero (05 FR-3)", () => {
     });
   });
 });
+
+// New behaviour (red until 05 step 2c): two or more lines whose Σ (tariff − requested) × quantity is 0
+// read "Overall: same as tariff" (S-CE-PRICE-NET-ZERO). Each line's own rows are 04's, unchanged.
+describe("commercialEffect(): S-CE-PRICE-NET-ZERO (05 FR-3, AC-15)", () => {
+  it("equal quantities: ₹500 below on one line and ₹500 above on the other give \"Overall: same as tariff\"", () => {
+    expect(commercialEffect({ lines: [hotDesk(), desk({ requested_paise: 350000 })] })).toEqual({
+      rows: [
+        {
+          line1: "E2E Hot Desk at E2E Centre: Tariff ₹4,000 per seat a month → Requested ₹3,500 per seat a month",
+          line2: "₹500 less per seat a month · 12.5% below tariff",
+        },
+        {
+          line1: "E2E Dedicated Desk at E2E Centre: Tariff ₹3,000 per desk a month → Requested ₹3,500 per desk a month",
+          line2: "₹500 more per desk a month · 16.7% above tariff",
+        },
+      ],
+      overall: "Overall: same as tariff",
+    });
+  });
+
+  it("unequal quantities: 2 seats ₹500 below and 1 cabin ₹1,000 above net to zero", () => {
+    expect(commercialEffect({
+      lines: [
+        hotDesk({ quantity: 2 }),
+        { service: "E2E Private Cabin", location: "E2E Centre", per: "cabin", period: "month", quantity: 1, tariff_paise: 1200000, requested_paise: 1300000 },
+      ],
+    })).toEqual({
+      rows: [
+        {
+          line1: "E2E Hot Desk at E2E Centre: Tariff ₹4,000 per seat a month → Requested ₹3,500 per seat a month",
+          line2: "₹500 less per seat a month · 12.5% below tariff · ₹1,000 less a month across 2 seats",
+        },
+        {
+          line1: "E2E Private Cabin at E2E Centre: Tariff ₹12,000 per cabin a month → Requested ₹13,000 per cabin a month",
+          line2: "₹1,000 more per cabin a month · 8.3% above tariff",
+        },
+      ],
+      overall: "Overall: same as tariff",
+    });
+  });
+});
