@@ -47,3 +47,10 @@ This file holds only the session log until Stage 3a.
 
 #### orchestrator · UX section · 2026-12-21
 - Decision (process): spec.md's "UX flows & screens" stays a pointer to ux.md rather than a copy, so the designer's file is the single source and can't drift. The reconciliation items stay in spec.md.
+
+#### architect · Stage 2 FR-1 final void wording and re-proof · 2026-12-21
+- Read: ux.md §12 and §13 (5c41123); spec.md FR-1, T2, AC-8, reconciliation; migration 9 (`approval_overview`, `void_approval`); `tests/run.sh`, `tests/parity/manifest.sql`.
+- Produced: spec.md only. FR-1's five void reasons and the "cancelled" lead note are now exactly ux §12's; T2 and AC-8 quote them; reconciliation item 7 (applied; every other §12 text re-checked against FR-1 after A1, A2 and this change: all match, with one reading note on `version_not_draft`'s template; FR-1's text stands) and new item 9 (ux §13 item 16: `voided` unreachable confirmed; item 17: reads confirmed, no new column). Re-proved on Postgres 16.16 (`pb-cctest05`, stopped after): 569 ok, race green, every migration re-run clean, "1069 lines"; four of the five void reasons checked in use; new sha256 `121bd29d…f5c5d4b0`. Commit "arch: 05 FR-1: final void wording (ux §12), re-proof".
+- State: done
+- Assumptions / open issues: [Certain] Correction to my previous entry: the parity count change isn't from `main` (that merge was docs-only). The 2026-12-11 FR-1 text itself gives 1069 today; the count is the schema (1021 with FR-1 on a fresh build) plus 48 lines of test helpers left by the DB checks; A1, A2 and the void wording change only hashes. The 1041 in the 2026-12-11 note can't be reproduced; the likely cause is a number taken from an earlier draft (Proof note). [Certain] "Version {m} was sent instead" can't be reached today, like status `voided`; kept on purpose. [Uncertain] none.
+- Next: orchestrator — Stage 2 gate with Sankar (D-1, D-2, D-4, D-5, D-7, A-1, A-2, D-6, 05a/05b split, D-D); tester — write the AC-8 checks to the final reasons and pin `already_sent` per A1.
