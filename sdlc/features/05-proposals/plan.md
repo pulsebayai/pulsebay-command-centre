@@ -579,3 +579,9 @@ The largest single builder session. If 4b can't finish in one session, the orche
   3. **P-D7:** Sankar merges 05a the same day its migration goes to dev.
   4. **P7** strengthened (case renamed "five" → "four", plus `expect(ps("Proposals")).toHaveLength(0)`) approved.
 - Plan gate passed; the build continues at step 2. Roadmap split goes to `main` by a docs PR.
+
+#### verifier · step 2b light red check (and 1e confirmation) · 2026-12-21 (logged by the orchestrator)
+- Produced: nothing (read-only; own container on 5440, stopped). effect 12 tests: 2 fail (zero-net; diff only the `overall` line), 9 existing + ₹1 pass; text, data, status fail only on missing modules; `npm test` 4 files / 2 tests failed, 291 passed; lint 0; typecheck only 7 × TS2307 + 4 follow-on TS7006. Non-vacuity: a ≤ ₹1 "same as tariff" mutation turns the ₹1 case red. 1e: `test:db` 885/0, pass.txt identical to a fresh run, short.txt 884, MIN_CHECKS 885, "568" → 884; `test:hooks` 424/424. The truncate notice wrap doesn't weaken the checks (fails on wrong message and with the guard triggers disabled). Money pinned in exact rupees and paise; string totals converted; D-1 pinned in `proposals.sql`.
+- State: PASS
+- Open: CP0's CI `db` count. **CP0 push held (orchestrator):** the Vercel project's first deployment is always Production (00c T10); the next branch push would become it. Pushing waits until Sankar answers 00c Q-D and does D4, so AC-2's single cancelled Production entry stays clean.
+- Next: builder — 2c.
