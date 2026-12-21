@@ -38,3 +38,12 @@ This file holds only the session log until Stage 3a.
 - State: done
 - Assumptions / open issues: [Certain] The parity manifest now reports 1069 lines (1041 on 2026-12-11); it ran identical twice, so this reflects `main`'s merged changes, not FR-1. [Certain] Multi-cause line fixtures can't pin the function's code (it stops at the first failing line); single-cause fixtures do. [Likely] The designer's §9.4 wording needs a fourth form for a whole never-sent proposal discarded; flagged in item 7. [Uncertain] none.
 - Next: designer — finish D-A to D-E in ux.md (incl. the void-reason forms and, optionally, the 500-character message); architect — apply the final void reasons to FR-1 and AC-8, re-prove, update the sha256; orchestrator — Stage 2 gate with Sankar.
+
+#### designer · Stage 2 tester gaps D-A–D-E · 2026-12-21 (logged by the orchestrator; the designer has no shell)
+- Read: ux.md, spec.md (design decisions, FR-1 copy, AC-8, reconciliation, Test strategy and gaps), intent.md, `Home.tsx` (`requestLine`).
+- Produced: ux.md ("Changes 2026-12-21" at the top): D-A badges and panels for `closed` ("Request closed") and `voided` ("Approval cancelled", S-P-VOIDED); D-B carried draft shows the send panel (S-P-DRAFT-CARRIED, S-ED-APPROVAL-CARRIED, S-ED-CARRY-LOST, S-SEND-BLOCKED); D-C word bans cover only app-added text; D-E final void reasons per function in §12 and the note "Approval for proposal {ref}, version {n} cancelled: {reason}"; refusal codes renamed to the architect's, texts per code per sheet (S-ED-DISCARDED, S-ED-NOT-CURRENT); D-D recommends D-6 (a) and (b) in 05a (§9.8).
+- State: done
+- Next: architect — apply §12's five void reasons and the cancel note to FR-1 and AC-8, re-prove, new sha256; tester — update the AU2/U10/U12 and panel rows for the new states; orchestrator — Sankar's gate.
+
+#### orchestrator · UX section · 2026-12-21
+- Decision (process): spec.md's "UX flows & screens" stays a pointer to ux.md rather than a copy, so the designer's file is the single source and can't drift. The reconciliation items stay in spec.md.

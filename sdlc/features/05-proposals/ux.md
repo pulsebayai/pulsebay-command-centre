@@ -1,6 +1,16 @@
 # UX flows & screens: Proposals (05)
-Author: sdlc-designer · Date: 2026-12-11 · Status: draft for the spec gate (merged into spec.md "UX flows & screens" by the orchestrator)
+Author: sdlc-designer · Date: 2026-12-11, updated 2026-12-21 · Status: draft for the spec gate (merged into spec.md "UX flows & screens" by the orchestrator)
 Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amended: space is reserved only once the security deposit is received)
+
+> **Changes 2026-12-21** (designer, answering the spec's gaps D-A to D-E and "Reconciliation with ux.md"):
+> - **D-A:** two more version statuses, `closed` ("Request closed", `MinusCircle`) and `voided` ("Approval cancelled", `Ban`), in §0.1, the lead card (§3), the status panel (S-P-NO-LONGER-NEEDED now maps to `closed` and gains "Ask again" and "Make changes" once the lead is reopened; new S-P-VOIDED), the send panel and the printable page.
+> - **D-B:** a draft that carries an earlier version's approval (status `approved`, still editable) gets its own states: S-P-DRAFT-CARRIED and S-ED-APPROVAL-CARRIED. The send panel **shows** on it (saved, no unsaved changes). A save that changes anything commercial gives the toast in S-ED-CARRY-LOST.
+> - **D-C:** AC-U10, AC-U12 and the §0 and §10 word bans now cover only the text the app adds. Staff free text (availability note, standard terms, amenities) prints exactly as written; the availability-note hint now warns against promising space.
+> - **D-E:** final void reasons are in §12 (one place); §9.4 points there. The lead note now says "cancelled". FR-1's built text must be updated to match before the build.
+> - **Codes:** §12 uses the architect's names (`version_not_current`, `date_out_of_range`) and adds texts and screen states for `proposal_discarded`, `already_approved`, `not_sent` and `proposal_accepted`. `proposal_expired` now covers declined as well (D-7 as built).
+> - **Carry-over (D-2 as built, T2):** §7.5's "Make changes" texts, S-P-REPLACED's optional sentences and the Discard sheet's "Its approval is cancelled." line now follow the carry and void rules.
+> - **A-2:** §12 marks the three 04 notes (approved, rejected, withdrawn, closed) as 04's own wording unless Sankar picks A-2's alternative.
+> - **D-D:** §9.6 and §9.7 recommend moving D-6 (a) and (b) into 05a. D-6 in §14 is updated.
 
 > **Ownership.** The designer owns every flow, state and piece of copy here, including the lead-history notes and database refusal texts in §12. Where text is built is the architect's call. The architect owns the data model, functions, refusal codes and RLS. §13 lists what the screens need from them. The tester turns each `S-…` state into a unit or e2e check.
 > **Patterns reused from 04** (04 spec, "UX flows & screens"): the §0 conventions, the status-badge table, the A3 ask sheet, the A4 withdraw sheet, the C1–C4 queue, decision sheet and commercial-effect block, and H2 "My requests". Nothing here restyles a screen outside 05's scope.
@@ -19,7 +29,8 @@ Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amen
 - **Fixed availability wording.** Wherever this document says **{SPACE LINE}**, the exact text is:
   > "Prices are valid until {valid until}. Space is subject to availability on a first-come, first-served basis and is reserved only once the security deposit is received. A confirmation, purchase order or token payment doesn't reserve space."
   The first two sentences are Sankar's (intent Q5), unchanged. The third sentence is my recommendation (question D-3), because Sankar ruled that a confirmation, PO or token doesn't reserve space and that the text "must say so". If he declines it, drop only the third sentence. It is never editable per proposal.
-- **Nothing may suggest a sent or accepted proposal reserves space.** These words and phrases never appear on any 05 screen, toast, note or client text: "reserved for you", "booked", "held for", "blocked for", "confirmed space", "your space". "Accepted" always comes with the reminder in §8.3. (AC-U12.)
+- **Nothing may suggest a sent or accepted proposal reserves space.** These words and phrases never appear in any text the app writes on a 05 screen, toast, note or in client text: "reserved for you", "booked", "held for", "blocked for", "confirmed space", "your space". "Accepted" always comes with the reminder in §8.3. (AC-U12.)
+- **Staff free text is shown as written.** The availability note, the standard terms (`proposal_terms`, from Settings), a location's amenities and every typed reason or note are shown and printed exactly as staff wrote them. The app never filters, rewrites or checks them for words. The word bans in this document (here, §10 and AC-U10, AC-U12) apply only to the text the app adds. The availability-note hint (§4.4) asks staff not to promise space.
 
 ### 0.1 Version status words
 Every status shows a word and an icon, never colour alone. The word is worked out by the server (principle 2), never typed.
@@ -28,9 +39,11 @@ Every status shows a word and an icon, never colour alone. The word is worked ou
 |---|---|---|---|---|
 | draft | "Draft" | grey | `FilePen` | Being written. The only state that can be edited. |
 | waiting | "Waiting for approval" | amber | `Hourglass` | Sent to the super admins. Frozen. |
-| approved | "Approved" | green | `CheckCircle2` | Approved, not sent yet. Frozen. Sub-text "Ready to send". |
+| approved | "Approved" | green | `CheckCircle2` | Approved, not sent yet. Sub-text "Ready to send". Frozen, **except** a draft that carries an earlier version's approval (T2), which stays editable (S-P-DRAFT-CARRIED). |
 | rejected | "Rejected" | red | `XCircle` | Can't be sent. Frozen. |
 | withdrawn | "Request withdrawn" | grey | `Undo2` | The approval request was withdrawn. Frozen. |
+| closed | "Request closed" | grey | `MinusCircle` | The approval request closed without a decision because the lead was won or lost. Frozen. Same icon as 04's "No longer needed". |
+| voided | "Approval cancelled" | grey | `Ban` | This version's own approval was cancelled before it was sent. Frozen. Same icon as 04's "Voided". [Likely] not reachable through the app today (spec gap A3, the architect confirms); designed so the screen never goes blank. |
 | sent | "Sent" | blue | `Send` | Marked sent and still within its valid-until date. |
 | accepted | "Accepted" | green | `ThumbsUp` | The client agreed to price and terms. Not a reservation. |
 | declined | "Declined" | red | `ThumbsDown` | The client said no. |
@@ -38,7 +51,9 @@ Every status shows a word and an icon, never colour alone. The word is worked ou
 | replaced | "Replaced" | grey | `History` | A later version exists. |
 | discarded | "Discarded" | grey | `Trash2` | Never sent; set aside with a reason. |
 
-The approval request's own status keeps 04's table (Waiting, Overdue, Approved, Rejected, Withdrawn, No longer needed) plus **"Voided"** (grey, `Ban`), already in `status.tsx`.
+There are 13 version statuses, the server's full list (spec AC-13).
+
+The approval request's own status keeps 04's table (Waiting, Overdue, Approved, Rejected, Withdrawn, No longer needed) plus **"Voided"** (grey, `Ban`), already in `status.tsx`. 04's words stay as they are on `/approvals` and Home. 05's own screens say "cancelled" for a voided approval, because it is plainer. Where both could be seen together, S-P-VOIDED says "(Approvals shows it as Voided)".
 
 ---
 
@@ -96,14 +111,17 @@ Decisions stay only on `/approvals` (04's rule). The proposal page links there f
   - draft: "Draft by {preparer} · last saved {date-time}". If it needs approval, add " · Needs approval before sending".
   - waiting: "Asked {deciders} on {date} · {waiting text}" (04's "Waiting 2 working days"), with the "Overdue" badge when overdue.
   - approved: "Approved by {decider} on {date} · Ready to send".
+  - approved, on a draft that carries an approval: "Draft by {preparer} · last saved {date-time} · Version {m}'s approval still applies · Ready to send".
   - rejected: "Rejected by {decider} on {date}: "{decision reason}"".
   - withdrawn: "Request withdrawn on {date}".
+  - closed: "Request closed on {date}: the lead was {won | lost}".
+  - voided: "Approval cancelled on {date}: {void reason}".
   - sent: "Sent {date} by {name} · Valid until {date} ({n} days left)". On the last day: "Valid until today". With 1 day left: "(1 day left)".
   - accepted: "Accepted on {date}. Space isn't reserved until the security deposit is received."
   - declined: "Declined on {date}: {lost reason label}".
   - expired: "Expired on {valid until}. Make changes to send a new version."
   - discarded: "Discarded on {date}".
-- **When the latest version is a draft, waiting, approved, rejected or withdrawn and an earlier version was sent**, an extra line keeps the client-facing fact visible: "Client has version {m}: sent {date}, valid until {date}" (or "…, expired on {date}", or "…, accepted on {date}").
+- **When the latest version is a draft, waiting, approved, rejected, withdrawn, closed or voided and an earlier version was sent**, an extra line keeps the client-facing fact visible: "Client has version {m}: sent {date}, valid until {date}" (or "…, expired on {date}", or "…, accepted on {date}").
 
 **States**
 - **S-LP-LOADING:** `Spinner` with "Loading proposals…"
@@ -134,7 +152,7 @@ Used for a new proposal (`/leads/{id}/proposals/new`) and for any draft version 
 ### 4.1 Page header
 - Back link: "← {lead title}" to the lead page.
 - **`h1`:** "New proposal" (not saved yet), else "Proposal {ref}".
-- **Sub:** "For {contact name}[ · {company}] · {lead ref}". On a saved proposal, the badge "Draft" and "Version {n}" follow.
+- **Sub:** "For {contact name}[ · {company}] · {lead ref}". On a saved proposal, the version's status badge and "Version {n}" follow: "Draft", or "Approved" on a draft that carries an approval (D-B; the server's status word, §0.1).
 - **Version picker** (saved proposals with more than one version): `Field` "Version" with `Pills` (a labelled group): "Version 3 · Draft", "Version 2 · Sent", "Version 1 · Replaced". The default is the latest. Each pill navigates to that version's URL.
 
 ### 4.2 Section "Lines" (`h2` "What you're offering")
@@ -187,7 +205,8 @@ Each is one `Input` in its own `Field`:
 ### 4.4 Section "Availability note and terms" (`h2`)
 - **"Availability note (optional)"** (`Textarea`, 3 rows, up to 500 characters, with a counter "{n} of 500").
   - Placeholder: "e.g. 6 seats free on the first floor from 1 February".
-  - Hint: "Shown to the client as written. The line about availability and the security deposit is added for you."
+  - Hint: "Shown to the client exactly as written. Don't promise to hold space here: the line about availability and the security deposit is added for you."
+  - The app doesn't check this text for words (§0, "Staff free text is shown as written").
 - **"What the client also sees"** (read-only, `text-ink-2`, not a form control):
   - the {SPACE LINE}, with "{valid until}" shown as "the valid-until date you pick when sending";
   - "Standard terms (from Settings):" followed by `proposal_terms`.
@@ -200,11 +219,12 @@ On desktop it sits under the sections in the main column, not sticky, because th
 - **Approval line** (`aria-live="polite"`; announced only when the needed or not-needed state changes):
   - **S-ED-NO-APPROVAL:** `CheckCircle2` "No approval needed. Everything is at tariff or above."
   - **S-ED-NEEDS-APPROVAL:** `AlertTriangle` "Needs approval from {deciders} before it can be sent:", then a list in words, one item per reason: "{n} lines below tariff" (or "{service} at {location} is below tariff" for one line), "a lower deposit" or "a higher deposit", "a shorter notice period".
+  - **S-ED-APPROVAL-CARRIED** (a saved draft whose status is `approved` because it carries an earlier version's approval, D-B): `CheckCircle2` "Approved: version {m}'s approval by {decider} still applies, because the prices, deposit, notice and term are the same." Then, as a second sentence in the same line: "Changing any of them means asking {deciders} again." The reasons list is not shown. While the user has unsaved changes, this line stays as it is; the server decides on save (S-ED-CARRY-LOST).
 
 ### 4.6 Builder actions (bottom of the page)
 A `role="group"` labelled "Draft actions":
 - **"Save draft"** (outline when approval is needed, primary when not). Saves and stays. Toast "Draft saved" (first save: "Draft saved as {ref}"; the URL becomes the proposal's).
-- **"Save and ask for approval"** (primary), shown only in S-ED-NEEDS-APPROVAL. It saves, then opens §5 "Ask for approval".
+- **"Save and ask for approval"** (primary), shown only in S-ED-NEEDS-APPROVAL (never in S-ED-APPROVAL-CARRIED, where "Save draft" is primary). It saves, then opens §5 "Ask for approval".
 - **"Discard"** (quiet, right-aligned), only on a saved draft. Opens §7.4.
 - "Cancel" (quiet), only on a new unsaved proposal; it returns to the lead.
 - Disabled-state text (AC-U8): when a field error blocks saving, a line above the buttons reads "Fix the {n} highlighted fields to save." and focus moves to the first error on a save attempt. The buttons stay enabled, so the press can explain what is wrong.
@@ -219,6 +239,9 @@ A `role="group"` labelled "Draft actions":
 - **S-ED-NO-LOCATIONS** (no active location has a long-term tariff): `Empty` "No prices to quote from" with the body "Ask a super admin to add long-term prices under Settings → Tariffs."
 - **S-ED-SAVING:** the pressed button is busy and the fields are read-only.
 - **S-ED-SAVED:** toast as above; the page shows the saved draft.
+- **S-ED-CARRY-LOST** (the draft's status was `approved` through a carried approval before the save, and is `draft` with `needs_approval` after it; the screen compares the two rows it read, no status maths): toast "Draft saved. Version {m}'s approval no longer applies, so this version needs approval before it can be sent." The page shows S-P-DRAFT-NEEDS-APPROVAL. If the save made it at tariff (no approval needed), the ordinary "Draft saved" toast shows and the page shows S-P-DRAFT-AT-TARIFF.
+- **S-ED-DISCARDED** (the version or the proposal was discarded meanwhile; code `proposal_discarded`): `ErrorNote` (`role="alert"`) with the database text ("This version was discarded, so it can't be changed.") and "Your changes weren't saved.", with the button "See the latest".
+- **S-ED-NOT-CURRENT** (a newer version exists; code `version_not_current`): `ErrorNote` (`role="alert"`) with the database text ("Version {m} is newer, so this version can't be changed.") and the button "Open version {m}".
 - **S-ED-SAVE-ERROR:** an `ErrorNote` above the actions: "Couldn't save the draft. Check your connection and try again." Entries stay as typed.
 - **S-ED-NOT-DRAFT** (someone else asked for approval or marked it sent meanwhile): `ErrorNote` (`role="alert"`): "{name} already {asked for approval of | marked as sent} this version at {time}, so it can't be changed. Your changes weren't saved." with the button "See the latest" (reloads).
 - **S-ED-DRAFT-CHANGED** (someone else saved this draft after you opened it): "{name} saved changes to this draft at {time}. Your changes weren't saved. See the latest, then make your changes again." with "See the latest".
@@ -251,12 +274,16 @@ Opened by "Save and ask for approval" (after a successful save), or by "Ask for 
 - **States:**
   - **S-ASKP-IDLE**, **S-ASKP-SENDING** (button busy, reason read-only).
   - **S-ASKP-SUCCESS:** the sheet closes; toast "Sent to {deciders} for approval"; the page shows S-P-WAITING; the lead's Proposals card and History gain the entry.
-  - **S-ASKP-ERROR** (`ErrorNote` in the sheet, reason kept):
-    - a request is already waiting: "{requester} already asked for approval of this version." Footer "Close"; the page refreshes.
-    - nothing needs approval any more (for example the tariff dropped): "This version is at tariff now, so it doesn't need approval. Close this, then copy or print it and mark it sent."
-    - the version isn't the latest or isn't askable: "This version can't be sent for approval any more. See the latest version."
-    - lead closed: "This lead was closed, so the proposal can't be sent. Reopen the lead first."
-    - anything else: "Couldn't send the request. Check your connection and try again."
+  - **S-ASKP-ERROR** (`ErrorNote` in the sheet, reason kept). Each coded case shows the database text (§12), has `role="alert"`, switches the footer to "Close" and refreshes the page:
+    - `approval_waiting_exists`: "{requester} already asked for approval of this version."
+    - `approval_not_needed`: "This version is at tariff now, so it doesn't need approval. Close this, then copy or print it and mark it sent."
+    - `already_approved`: "This version is already approved. Copy or print it and mark it sent."
+    - `already_sent`: "{name} already marked this version sent at {time}. Nothing was changed."
+    - `version_not_current`: "Version {m} is newer, so this version can't be changed."
+    - `proposal_discarded`: "This version was discarded, so it can't be changed."
+    - `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`: the database text (§12); the page then shows the draft's or version's matching line state.
+    - `lead_closed`: "This lead was closed, so the proposal can't be sent. Reopen the lead first."
+    - anything else (no code): "Couldn't send the request. Check your connection and try again." The footer stays "Cancel" · "Send for approval".
 - **Cancel after "Save and ask"** keeps the saved draft (toast "Draft saved" already shown). The page shows S-P-DRAFT-NEEDS-APPROVAL with "Ask for approval".
 
 ---
@@ -278,31 +305,41 @@ A `Card` with a heading and body. Actions sit in a `role="group"` labelled by th
 |---|---|---|---|
 | **S-P-DRAFT-AT-TARIFF** | "Draft" | "No approval needed. Save any changes, then copy or print it below and mark it sent." | (builder actions §4.6) |
 | **S-P-DRAFT-NEEDS-APPROVAL** | "Draft: needs approval" | "{reasons in words, as §4.5}. {deciders} must approve it before it can be sent." | "Ask for approval" (primary; when there are no unsaved changes) |
+| **S-P-DRAFT-CARRIED** (status `approved` on an unfrozen draft, D-B) | "Draft: approved" | "Version {m}'s approval by {decider} on {date} still applies, because the prices, deposit, notice and term are the same. You can still edit this draft. Changing any of those means asking for approval again. Save any changes, then copy or print it below and mark it sent." | (builder actions §4.6; no "Ask for approval"). The "Send this version" panel shows (§6.3). |
 | **S-P-WAITING** | "Waiting for approval" | "{requester} asked {deciders} on {date-time}. {waiting text}." Overdue adds the "Overdue" badge and "It has waited longer than {3} working days." Then "Reason: "{reason}"". | "Withdraw request" (outline; requester and super admins only). Super admins who didn't ask: "Decide in Approvals" (quiet link to `/approvals`). Note: "To change it, withdraw the request first." |
 | **S-P-APPROVED** | "Approved: ready to send" | "Approved by {decider} on {date-time}: "{decision reason}". Copy or print it below, send it yourself, then mark it sent." | "Make changes" (quiet) |
 | **S-P-REJECTED** | "Rejected" | "{decider} rejected it on {date-time}: "{decision reason}". This version can't be sent. Make changes to start version {n+1}, or ask again with more detail." | "Make changes" (primary) · "Ask again" (outline) |
 | **S-P-WITHDRAWN** | "Approval request withdrawn" | "{name} withdrew the request on {date-time}: "{reason}". This version can't be sent unless you ask again." | "Ask again" (outline) · "Make changes" (outline) |
-| **S-P-NO-LONGER-NEEDED** | "Request closed" | "The approval request closed without a decision because the lead was {won \| lost} on {date}." | none (reopening the lead doesn't bring the request back; use "Make changes" after reopening) |
+| **S-P-NO-LONGER-NEEDED** (status `closed`) | "Request closed" | "The approval request closed without a decision because the lead was {won \| lost} on {date}." When the lead has been reopened, add: "To send this version, ask for approval again or make changes." | Lead still closed: none (the closed-lead line below shows). Lead reopened: "Ask again" (primary) · "Make changes" (outline). Reopening doesn't bring the old request back. |
+| **S-P-VOIDED** (status `voided`) | "Approval cancelled" | "{decider} approved it on {date-time}, but the approval was cancelled on {void date-time}: {void reason}. (Approvals shows it as Voided.) This version can't be sent. Ask again, or make changes to start version {n+1}." | "Ask again" (outline) · "Make changes" (primary) |
 | **S-P-SENT** | "Sent" | "{name} marked it sent on {date}. Prices are valid until {valid until} ({n} days left). Space isn't reserved: it stays subject to availability until the security deposit is received." Then "Planned follow-ups: {date}, {date}, {date} and {date}." | "Accepted" (go) · "Declined" (outline) · "Make changes" (quiet) |
 | **S-P-ACCEPTED** | "Accepted" | "{name} recorded on {date}: "{note}". {contact} agreed to the prices and terms in this version. Space isn't reserved until the security deposit is received." When the lead is open: "Mark the lead won when they sign up." | "Mark won" (go; open leads only, opens the existing WonSheet) |
 | **S-P-DECLINED** | "Declined" | "{name} recorded on {date}: {lost reason label}[ ({detail})]. "{note}"" | "Make changes" (outline: a revised offer) |
 | **S-P-EXPIRED** | "Expired" | "The prices were valid until {valid until}, and no outcome was recorded. To offer again, make changes: version {n+1} is checked against today's tariff." | "Make changes" (primary) |
-| **S-P-REPLACED** | "Replaced by version {m}" | "This is an earlier version, kept as it was.[ It was sent on {date}.][ Its approval was voided when version {m} started.]" | "Open version {m}" (quiet link) |
+| **S-P-REPLACED** | "Replaced by version {m}" | "This is an earlier version, kept as it was.[ It was sent on {date}.][ Its approval carried over to version {m}.][ Its approval was cancelled on {date}: {void reason}.]" The carried sentence shows when a later version carries this version's approval; the cancelled sentence when this version's own request is voided. They never show together. | "Open version {m}" (quiet link) |
 | **S-P-DISCARDED** | "Discarded" | "{name} discarded it on {date}[: "{reason}"]. It was never sent." | none |
 
 - **On a closed lead** (won or lost), every action except links is hidden, and the panel adds: "This lead is closed. Reopen it to work on this proposal."
-- **"Make changes"** shows only on the latest version, and never on accepted, waiting, discarded or replaced versions (question D-5 covers accepted).
+- **"Make changes"** shows only on the latest version, and never on drafts (including a carried draft: edit it directly), accepted, waiting, discarded or replaced versions (question D-5 covers accepted). If the server refuses it anyway, S-MC-ERROR shows the coded text.
+- **"Ask again"** shows only on the current version in S-P-REJECTED, S-P-WITHDRAWN, S-P-NO-LONGER-NEEDED (lead reopened) and S-P-VOIDED. It opens §5 with the reason box empty.
 - **"Accepted" and "Declined"** show only on the latest sent version, before its valid-until date ends. Once it has expired, no outcome can be recorded (intent Q5); the lead can still be closed as lost.
 
 ### 6.3 "Send this version" panel
-Shown under the status panel for **S-P-DRAFT-AT-TARIFF** (saved, no unsaved changes) and **S-P-APPROVED**. For sent, accepted, declined and expired versions a reduced panel, **"Copy or print again"**, offers only "Copy text" and "Print" (with the stored date, no date field). It is never shown for a version that can't be sent (waiting, rejected, withdrawn, voided, replaced-before-sending, discarded), and never for a draft that needs approval: client text with unapproved prices must not leave the system.
+Shown under the status panel for **S-P-DRAFT-AT-TARIFF** and **S-P-DRAFT-CARRIED** (each saved, with no unsaved changes) and **S-P-APPROVED**. For sent, accepted, declined and expired versions a reduced panel, **"Copy or print again"**, offers only "Copy text" and "Print" (with the stored date, no date field). It is never shown for a version that can't be sent (waiting, rejected, withdrawn, closed, voided, replaced-before-sending, discarded), and never for a draft that needs approval: client text with unapproved prices must not leave the system.
+- **Rule for the builder:** the full panel shows exactly when the version's `send_blocker` is null and there are no unsaved changes. The status words above say the same thing in screen terms. A carried draft's `send_blocker` is null, so it shows.
+- **Carried draft (D-B):** the panel is the same as for S-P-APPROVED. A carried draft is still editable, so the "Save your changes first…" rule below applies to it too. A save that drops the carry takes the panel away (S-ED-CARRY-LOST).
 
 - **`h2`:** "Send this version"
 - **Steps** as an ordered list:
   1. **Field "Prices valid until"** (one date `Input`). Default today + {30} days. Min tomorrow; max today + 120 days. Hint: "{30} days from today by default. The client text uses this date." Out of range (field error): "Pick a date between {tomorrow} and {max}."
   2. **"Copy text"** (outline, `Copy`) and **"Print or save as PDF"** (outline, `Printer`; opens §10 in a new tab with this date).
   3. **"Mark as sent"** (primary), with the text beside it: "Do this after you've sent it yourself."
-- **Unsaved changes** (draft only): the whole panel is disabled, with the line "Save your changes first, so the client gets what's saved."
+- **S-SEND-BLOCKED** (the version would otherwise be sendable, but `send_blocker` is `tariff_changed`, `line_not_offered`, `below_min_quantity` or `below_min_term`): instead of the panel, a note with `AlertTriangle`, `h2` "Can't be sent yet", and:
+  - `tariff_changed`: "The tariff for {service} at {location} changed on {date}."
+  - `line_not_offered`: "{service} at {location} isn't offered any more."
+  - `below_min_quantity` / `below_min_term`: the §12 minimum text.
+  - Then, on a draft: "Save the draft again to use today's tariff, or change the line." On a frozen version: "Make changes to start version {n+1} on today's tariff."
+- **Unsaved changes** (draft only, including a carried draft): the whole panel is disabled, with the line "Save your changes first, so the client gets what's saved."
 - **S-CT-COPIED:** toast "Copied. Paste it into your email or WhatsApp, then mark it sent."
 - **S-CT-FALLBACK** (the clipboard is blocked or unavailable): a sheet "Copy the text" with a read-only `Textarea` ("Proposal text", 14 rows, text pre-selected) and the line "Select all and copy it (Ctrl+C, or press and hold on a phone)." Footer "Done".
 - Copying and printing record nothing (no history note), so a test copy is harmless.
@@ -335,13 +372,16 @@ Shown under the status panel for **S-P-DRAFT-AT-TARIFF** (saved, no unsaved chan
 - **Footer:** "Cancel" (outline) · "Mark as sent" (primary).
 - **S-MS-SAVING:** button busy.
 - **S-MS-SUCCESS:** the sheet closes; toast "Marked as sent. Next follow-up {d+2}."; the page shows S-P-SENT; the lead's stage, next follow-up, History and Proposals card update.
-- **S-MS-ERROR** (`ErrorNote` in the sheet; the coded ones use `role="alert"` and switch the footer to "Close"):
-  - not approved, or the approval was voided or rejected meanwhile: "This version needs an approval before it can be sent. {deciders} haven't approved it, or the approval was cancelled."
-  - already sent: "{name} already marked this version sent at {time}. Nothing was changed."
-  - the date is out of range (for example the sheet was left open overnight): "Pick a valid-until date between {tomorrow} and {max}." The footer becomes "Close", and the panel's date is reset.
-  - lead closed: "This lead was closed, so the proposal can't be sent. Reopen the lead first."
-  - not the latest version: "Version {m} is newer, so this version can't be sent."
-  - anything else: "Couldn't mark it sent. Check your connection and try again."
+- **S-MS-ERROR** (`ErrorNote` in the sheet; the coded ones show the database text (§12), use `role="alert"`, switch the footer to "Close" and refresh the page):
+  - `approval_needed` (not approved, or the approval was cancelled or rejected meanwhile): "This version needs an approval before it can be sent. {deciders} haven't approved it, or the approval was cancelled."
+  - `approval_waiting_exists`: "{requester} already asked for approval of this version."
+  - `already_sent`: "{name} already marked this version sent at {time}. Nothing was changed."
+  - `date_out_of_range` (for example the sheet was left open overnight): "Pick a valid-until date between {tomorrow} and {max}." The panel's date is also reset.
+  - `lead_closed`: "This lead was closed, so the proposal can't be sent. Reopen the lead first."
+  - `version_not_current`: "Version {m} is newer, so this version can't be sent."
+  - `proposal_discarded`: "This version was discarded, so it can't be sent."
+  - `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`: the database text; the page then shows S-SEND-BLOCKED.
+  - anything else (no code): "Couldn't mark it sent. Check your connection and try again."
 - No fresh authenticator code is needed (marking sent decides nothing commercial; the approval already did).
 
 ### 7.2 Accepted
@@ -352,11 +392,13 @@ Shown under the status panel for **S-P-DRAFT-AT-TARIFF** (saved, no unsaved chan
 - **"What happens next":** "The lead moves to In discussion. Mark it won when they sign up."
 - **Footer:** "Cancel" · "Mark as accepted" (go). Disabled until 3 characters, with the hint "Add a note to save."
 - **S-ACC-SUCCESS:** toast "Marked as accepted. Mark the lead won when they sign up."; S-P-ACCEPTED; the lead shows S-L-ACCEPTED.
-- **S-ACC-ERROR:**
-  - "This version expired on {date}, so it can't be accepted. Make changes to send a new version."
-  - "{name} already recorded "{outcome}" for this version at {time}. Nothing was changed." (footer "Close")
-  - lead closed (as §7.1)
-  - "Couldn't save. Check your connection and try again."
+- **S-ACC-ERROR** (coded cases show the database text, use `role="alert"`, switch the footer to "Close" and refresh the page):
+  - `proposal_expired`: "This version expired on {date}, so it can't be accepted. Make changes to send a new version."
+  - `outcome_recorded`: "{name} already recorded "{accepted | declined}" for this version at {time}. Nothing was changed."
+  - `version_not_current`: "Version {m} is newer, so this version can't be changed."
+  - `not_sent`: "Only a sent version can be accepted or declined."
+  - `lead_closed` (as §7.1)
+  - no code: "Couldn't save. Check your connection and try again." (footer unchanged)
 
 ### 7.3 Declined
 - **Title:** "Mark as declined"
@@ -366,28 +408,30 @@ Shown under the status panel for **S-P-DRAFT-AT-TARIFF** (saved, no unsaved chan
 - **Field "Note"** (one `Textarea`, required, at least 3 characters). Placeholder: "e.g. Went with a space nearer their clients".
 - **Footer:** "Cancel" · "Mark as declined" (danger). Disabled until there is a reason (plus detail when needed) and a note; the hint says what is missing: "Pick a reason." / "Add the detail." / "Add a note."
 - **S-DEC-P-SUCCESS:** toast "Marked as declined. The lead stays open."; S-P-DECLINED.
-- **S-DEC-P-ERROR:** as §7.2, without the expired case (a sent version that has expired shows no Declined button).
+- **S-DEC-P-ERROR:** as §7.2, with "declined" in the expired text: "This version expired on {date}, so it can't be declined. Make changes to send a new version." (An expired version shows no Declined button, but it can expire while the sheet is open, D-7.)
 
 ### 7.4 Discard
-Shown only for a draft, approved, rejected or withdrawn latest version (never sent, nothing waiting).
+Shown only for a draft, approved (including a carried draft), rejected, withdrawn, closed or voided current version (never sent, nothing waiting).
 - **Title:** "Discard proposal" when no version of it was ever sent; else "Discard version {n}".
 - **Text:**
   - Proposal: "Proposal {ref} won't be sent. It stays on the lead as Discarded and can't be brought back."
-  - Version: "Version {n} won't be sent. Version {m} stays as the one the client has."
-  - Approved version: add "Its approval is cancelled."
+  - Version: "Version {n} won't be sent. Version {m} stays as the one the client has." When more than one unsent version comes after version {m}, add: "Every unsent version after version {m} is discarded too." (AC-10.)
+  - Status `approved`: add "Its approval is cancelled." **unless** the approval is the one version {m} was sent under (its `applicable_approval_id` equals version {m}'s `approval_id`, which happens on a carried draft). An approval used to send a version is never cancelled (AC-8).
 - **Field "Why (optional)"** (one `Input`). Placeholder: "e.g. They chose the other location, see the other proposal".
 - **Footer:** "Keep it" (outline) · "Discard" (danger).
 - **While a request is waiting**, "Discard" isn't offered. The status panel says "To change it, withdraw the request first." (S-P-WAITING).
 - **S-DIS-SUCCESS:** toast "Proposal discarded" / "Version {n} discarded". A discarded proposal stays on its page (S-P-DISCARDED); a discarded later version returns the page to version {m}.
-- **S-DIS-ERROR:** "Couldn't discard it. Try again." Coded refusals ("{name} already asked for approval of this version…", "already marked as sent…") show as in §4.7 S-ED-NOT-DRAFT, with footer "Close".
+- **S-DIS-ERROR:** no code: "Couldn't discard it. Try again." Coded refusals show the database text (§12) with `role="alert"` and footer "Close", and refresh the page: `approval_waiting_exists`, `already_sent`, `version_not_current`, `proposal_discarded`, `lead_closed`.
 
 ### 7.5 Make changes (start a new version)
 - **Title:** "Start version {n+1}"
 - **Text, by the current version's state:**
   - sent or expired: "Version {n} stays exactly as sent. Version {n+1} starts as a draft copy, checked against today's tariff. When you mark it sent, the lead's follow-up plan starts again."
-  - approved (not sent): "Version {n} won't be sent, and its approval is cancelled. Version {n+1} starts as a draft copy, checked against today's tariff, and needs its own approval if it's still below tariff." Question D-2 may change this sentence for note-only changes.
-  - rejected or withdrawn: "Version {n} stays as it was. Version {n+1} starts as a draft copy, checked against today's tariff."
+  - approved (not sent): "Version {n} won't be sent. Version {n+1} starts as a draft copy, checked against today's tariff."
+  - rejected, withdrawn, closed or voided: "Version {n} stays as it was. Version {n+1} starts as a draft copy, checked against today's tariff."
   - declined: "Version {n} stays declined. Version {n+1} starts as a draft copy for a revised offer, checked against today's tariff."
+  - **Carry sentence** (D-2 as built, T2), added after any of the texts above when the version has a usable approval (`applicable_approval_id` is set): "Its approval carries over while the prices, deposit, notice and term stay the same. Change any of them and it needs approval again." When the version is approved but not sent, add: "If it needs approval again, version {n}'s approval is cancelled."
+  - A line that was at tariff moves to today's price, which counts as a price change. So when a tariff changed, the new draft opens with S-ED-TARIFF-CHANGED's note and, if the copy is still below tariff, as S-P-DRAFT-NEEDS-APPROVAL.
 - **"Checked against today's tariff" means:**
   - lines that were at tariff move to today's tariff price;
   - lines with their own price keep it and show how it compares now;
@@ -396,7 +440,12 @@ Shown only for a draft, approved, rejected or withdrawn latest version (never se
 - **Footer:** "Cancel" · "Start version {n+1}" (primary).
 - **S-MC-SUCCESS:** the page opens the new draft (version URL); toast "Version {n+1} started as a draft"; focus goes to the `h1`.
 - **S-MC-EXISTS** (someone already started a draft): "{name} already started version {n+1} at {time}." The footer becomes "Open version {n+1}" (primary) · "Close".
-- **S-MC-ERROR:** "Couldn't start a new version. Try again."
+- **S-MC-ERROR:** no code: "Couldn't start a new version. Try again." Coded refusals show the database text (§12) with `role="alert"` and footer "Close", and refresh the page:
+  - `proposal_accepted`: "Version {n} was accepted. Start a new proposal for a changed deal."
+  - `proposal_discarded`: "This proposal was discarded. Start a new proposal instead."
+  - `approval_waiting_exists`: "{requester} already asked for approval of this version."
+  - `line_not_offered`: "{service} at {location} isn't offered any more. Remove this line." Here a new version can't be started at all, so the sheet adds: "Start a new proposal from the lead instead."
+  - `lead_closed` (as §7.1).
 
 ### 7.6 Withdraw request (04's sheet; N7 copy for proposal requests)
 04's `WithdrawSheet` picks its text by request type. The extension text is unchanged.
@@ -450,9 +499,7 @@ A version may carry price lines, a deposit and a notice in one request (04 inter
 
 ### 9.4 Decided list and "Voided"
 A Decided row for a voided approval reads: status badge "Voided"; type; lead link; "Proposal {ref}, version {n}"; "Approved by {decider} · {date-time}", then the decision reason; then "Voided {date-time}: {void reason}".
-The void reasons, written by 05's functions:
-- "Replaced by version {m} before it was sent"
-- "Version {n} was discarded"
+The void reasons are written by 05's functions; their final wording is in §12 ("Void reasons"). Example: "Voided 3 Dec 2026, 4:10 pm: Version 2 changed the prices or terms".
 
 ### 9.5 Home "My requests" rows (H2)
 For commercial requests, the row's second line reads:
@@ -466,15 +513,20 @@ For commercial requests, the row's second line reads:
 The row's link stays the lead (as today). The proposal line adds a second link to the proposal.
 
 ### 9.6 Staff refusal copy on `/approvals`
-S-Q-NOPERM-STAFF's body becomes: "You can ask for more time on a flagged lead, or for approval of a proposal, from the lead's page. Follow your requests under My requests on Home." (The title and link are unchanged.) This changes an existing assertion; see question D-6.
+S-Q-NOPERM-STAFF's body becomes: "You can ask for more time on a flagged lead, or for approval of a proposal, from the lead's page. Follow your requests under My requests on Home." (The title and link are unchanged.) This changes an existing assertion (`ApprovalsPage.test.tsx`, the tester's P9); see question D-6.
 
 ### 9.7 Home "Coming in the next releases"
-Remove the "Proposals" card; it ships in 05. This changes the `COMING` list in `Home.test.tsx`, so it needs Sankar's OK (question D-6).
+Remove the "Proposals" card; it ships in 05. This changes the `COMING` list in `Home.test.tsx` and the `comingCards` list and "five" title in `web/e2e/specs/leads-flag.spec.ts` (the tester's P7 and P8), so it needs Sankar's OK (question D-6).
+
+### 9.8 Which part ships these copy changes (D-D, for the orchestrator's gate)
+- **Recommend moving D-6 (a) and (b) into 05a,** if Sankar says yes to D-6.
+- Why: 05a ships building, asking for approval and sending. If (a) waits for 05b, Home lists "Proposals" under "Coming in the next releases" for the whole gap between the two merges, while staff are already using proposals. That is wrong on the first screen everyone sees. (b) has the same problem in reverse: from 05a, staff can ask for a proposal approval, but the refusal text on `/approvals` only mentions extensions.
+- Each is a one-line source change plus the P7, P8 and P9 test changes. They read nothing new and depend on no 05b screen. "My requests" on Home already lists every request the user made (04), so the refusal's pointer to it is true in 05a, even before 05b adds the proposal wording to those rows (§9.5).
 
 ---
 
 ## 10. Copy text and printable page (client-facing)
-One pure function builds the content for both (§13 item 9). **Never included:** a tariff price next to an offered price, the words "tariff", "approval", "discount", "exception" or "below", any reason, any decider, the lead ref, the lead source, or anything internal.
+One pure function builds the content for both (§13 item 10). **Never added by the app:** a tariff price, the words "tariff", "approval", "approved", "discount", "exception" or "below", any request or decision reason, any decider, the lead ref, the lead source, or anything internal. Staff free text (the availability note, the standard terms and a location's amenities) is printed exactly as written, even if it contains one of those words (§0).
 
 ### 10.1 Copy text (plain text, exact template)
 ```
@@ -536,7 +588,7 @@ Rules:
   - **S-PR-ERROR:** "Couldn't load the proposal." + "Try again"
   - **S-PR-NOT-FOUND:** "Proposal not found"
   - **S-PR-NOPERM-LANDLORD:** as S-P-NOPERM-LANDLORD
-  - **S-PR-NOT-READY** (draft needing approval, waiting, rejected, withdrawn, discarded, or replaced before sending): `Empty` "This version can't be printed" with the body "Only a version that's ready to send, or already sent, can be printed. {Get approval first. | Open the latest version.}" and the link "Back to proposal"
+  - **S-PR-NOT-READY** (draft needing approval, waiting, rejected, withdrawn, closed, voided, discarded, replaced before sending, or any version whose `send_blocker` isn't null and that was never sent): `Empty` "This version can't be printed" with the body "Only a version that's ready to send, or already sent, can be printed. {Get approval first. | Open the latest version.}" and the link "Back to proposal"
   - **S-PR-READY**
   - **S-PR-EXPIRED-NOTE** (screen only, not printed): "This version expired on {date}. To send it again, make changes and send a new version."
   - **S-PR-BAD-DATE** (unsent version, date missing or out of range): it falls back to today + {30} and shows (screen only): "The valid-until date was missing or out of range, so {date} is used. Go back to change it."
@@ -546,7 +598,7 @@ Rules:
 
 ## 11. Accessibility acceptance criteria (proposed to the planner)
 - **AC-U1 Labels.** Every text box, number box, date and drop-down is a single control inside `Field`'s `<label>`: "Location", "Service", "Quantity", "Price per {unit} a month (₹)", "Security deposit (₹)", "Notice period (months)", "Minimum term (months)", "Availability note (optional)", "Prices valid until", "Why it's worth it", "Note (optional)", "What did they agree to?", "Why", "Note", "Why (optional)", "Why you're withdrawing", "Proposal text". Each builder line is a `role="group"` with `aria-labelledby` its "Line {i}" heading, so repeated labels are told apart. The version picker and every status panel's actions are `role="group"`s labelled by a visible heading. No `<label>` wraps more than one control.
-- **AC-U2 No colour-only meaning.** Every version status (§0.1), approval status and line result shows its word and an icon. "below tariff", "above tariff", "less", "more", "shorter", "longer", "Needs approval", "Expired" and "Overdue" are words. A unit test renders each status and line result and checks the text.
+- **AC-U2 No colour-only meaning.** Every version status (§0.1, all 13, including "Request closed" and "Approval cancelled"), approval status and line result shows its word and an icon. "below tariff", "above tariff", "less", "more", "shorter", "longer", "Needs approval", "Expired" and "Overdue" are words. A unit test renders each status and line result and checks the text.
 - **AC-U3 Focus.** Every sheet follows 04's AC-U3 (`Sheet` FR-5): focus in on open, trapped, Escape closes only the top sheet and not while busy, and focus returns to the opener. In addition:
   - "Add a line" moves focus to the new line's "Location".
   - "Remove line {i}" moves focus to the next line's heading, else the previous one's, else "Add a line".
@@ -554,49 +606,70 @@ Rules:
   - A route change (new proposal saved, version started, version picked) moves focus to the page `h1`.
   - After "Mark as sent", accept, decline, withdraw or discard, focus goes to the status panel heading.
 - **AC-U4 Keyboard.** Every action works by keyboard alone in visual order with a visible focus ring. Enter in a single-line field doesn't submit or save (no implicit form submit). Enter in a `Textarea` adds a new line.
-- **AC-U5 Announcements.** Success messages use the toast live region. The summary's approval line is `aria-live="polite"` and changes only when needed/not-needed flips. Blocking refusals in sheets and on the page (S-ED-NOT-DRAFT, S-ED-DRAFT-CHANGED, S-ED-TARIFF-CHANGED, S-ASKP-ERROR coded cases, S-MS-ERROR coded cases, S-MC-EXISTS) have `role="alert"`. Field errors are tied to their control with `aria-describedby` and `aria-invalid`.
+- **AC-U5 Announcements.** Success messages use the toast live region. The summary's approval line is `aria-live="polite"` and changes only when needed/not-needed flips. Blocking refusals in sheets and on the page (S-ED-NOT-DRAFT, S-ED-DRAFT-CHANGED, S-ED-TARIFF-CHANGED, S-ED-DISCARDED, S-ED-NOT-CURRENT, S-MC-EXISTS, and the coded cases of S-ASKP-ERROR, S-MS-ERROR, S-MC-ERROR, S-ACC-ERROR, S-DEC-P-ERROR and S-DIS-ERROR) have `role="alert"`. Field errors are tied to their control with `aria-describedby` and `aria-invalid`.
 - **AC-U6 Phone (390 × 844).** The lead page Proposals card, the builder, the proposal page, every 05 sheet, the approval card with a proposal line, and the printable page have no horizontal scroll. Every button and link-button is at least 44 px tall, including the sheet's × (already `size-11` below `md`), "Remove line", the version pills, quiet buttons ("Try again", "Make changes", "Use the tariff deposit", which must not use 04's `h-8` below `md`) and the print toolbar. Number fields open a numeric keyboard (`inputMode`). This is covered by the e2e phone project (intent metric 5: the super admin approves at phone size).
 - **AC-U7 Structure.** One `h1` per page ("New proposal", "Proposal {ref}", "Proposal" on the refusal). Sections are `h2`s; lines are `h3`s. Dates are `<time dateTime=…>`. The printable page's tables have `th scope="col"` and the page has a meaningful `document.title`.
 - **AC-U8 Disabled controls explain themselves.** Every disabled button has a visible line saying why: "Add a reason of at least 10 characters to send.", "Save your changes first, so the client gets what's saved.", "To change it, withdraw the request first.", "A proposal can have up to 20 lines…", "Add a note to save.", "Pick a reason.", "Pick a location first.".
 - **AC-U9 Refusals, not blanks.** A landlord on any proposal route sees S-P-NOPERM-LANDLORD (no spinner left running, no empty page, no data request needed). A missing proposal or version shows S-P-NOT-FOUND. A closed lead shows S-ED-LEAD-CLOSED or the closed-lead panel text.
-- **AC-U10 Client text has no internal facts.** A unit test of the text builder (§10) with made-up data, including a below-tariff line, checks that the output contains the {SPACE LINE} with the date, and none of: "tariff", "approval", "approved", "discount", "exception", "below", the request reason, the lead ref, or any tariff price that differs from the offered price.
+- **AC-U10 The app adds no internal facts to client text.** A unit test of the text builder (§10) with made-up data, including a below-tariff line, a request reason and a lead ref in its inputs, and with every staff free-text input (availability note, standard terms, amenities) set to neutral made-up text that contains none of the words below, checks that the output contains the {SPACE LINE} with the date, and none of: "tariff", "approval", "approved", "discount", "exception", "below" (case-insensitive), the request reason, the lead ref, or any tariff price that differs from the offered price. A second case sets the availability note to made-up text that does contain "tariff" and checks that the note is printed exactly as written: the app doesn't filter or rewrite staff text, and the ban covers only the text the app adds.
 - **AC-U11 Money and number input.** Price and deposit fields accept "3500", "3,500" and "₹3,500" (`toPaise`). A bad value shows the field error in words. Paise never show unless the amount has them.
-- **AC-U12 No reservation wording.** A unit test over the copy-text output and the rendered S-P-SENT, S-P-ACCEPTED, S-L-ACCEPTED and accepted-sheet text checks that "Space isn't reserved until the security deposit is received" (or the {SPACE LINE}) is present, and that none of "reserved for you", "booked", "held for", "blocked for", "confirmed space" or "your space" appears.
+- **AC-U12 The app adds no reservation wording.** A unit test over the copy-text output (with neutral made-up free text, as in AC-U10) and the rendered S-P-SENT, S-P-ACCEPTED, S-L-ACCEPTED and accepted-sheet text (with a neutral made-up outcome note) checks that "Space isn't reserved until the security deposit is received" (or the {SPACE LINE}) is present, and that none of "reserved for you", "booked", "held for", "blocked for", "confirmed space" or "your space" appears (case-insensitive). Staff free text and typed notes are outside this check; they are shown as written (§0).
 - **AC-U13 Copy fallback.** When `navigator.clipboard.writeText` is missing or rejects, S-CT-FALLBACK opens with the full text selected; no error toast is shown.
 
 ---
 
 ## 12. Lead-history notes and refusal texts (designer's wording; the architect decides where they're built)
+This section is the one place for the final wording. FR-1 builds these texts in the database, so **before the build the architect updates FR-1's strings to match this section** (the void reasons and the cancelled note changed on 2026-12-21), re-runs the proof and updates the sha256. After a hosted push, a wording change needs a new migration.
+
 **History notes** (`lead_activities`, kind "update"):
 - "Proposal {ref}, version {n}: asked {deciders} for approval: {reason}"
-- "Proposal {ref}, version {n} approved by {decider}: {reason}"
-- "Proposal {ref}, version {n} rejected by {decider}: {reason}"
-- "Approval request for proposal {ref}, version {n} withdrawn: {reason}"
-- "Approval request for proposal {ref}, version {n} closed without a decision because the lead was {won | lost}"
-- "Approval for proposal {ref}, version {n} voided: {void reason}"
+- Approved, rejected, withdrawn, and closed because the lead was won or lost: **04's own notes, unchanged** (spec T8 and question A-2), for example "Price exception approved by {decider}: {reason}", "Price exception request rejected by {decider}: {reason}", "Price exception request withdrawn: {reason}" and "Price exception request closed without a decision because the lead was {won | lost}". Only if Sankar picks A-2's alternative do these become:
+  - "Proposal {ref}, version {n} approved by {decider}: {reason}"
+  - "Proposal {ref}, version {n} rejected by {decider}: {reason}"
+  - "Approval request for proposal {ref}, version {n} withdrawn: {reason}"
+  - "Approval request for proposal {ref}, version {n} closed without a decision because the lead was {won | lost}"
+- "Approval for proposal {ref}, version {n} cancelled: {void reason}" (was "… voided: …"; 05's screens say "cancelled", §0.1. Example: "Approval for proposal PR-00012, version 1 cancelled: Version 2 changed the prices or terms")
 - "Proposal {ref}, version {n} marked sent. Valid until {date}. Next follow-up {date}.[ {note}]"
 - "Proposal {ref}, version {n} accepted: {note}"
 - "Proposal {ref}, version {n} declined ({lost reason label}[: {detail}]): {note}"
 - "Proposal {ref} discarded[: {reason}]" / "Proposal {ref}, version {n} discarded[: {reason}]"
 - Saving a draft and starting a version write no note (too noisy); the proposal itself keeps those dates.
 
-**Refusals the screens tell apart** (suggested codes; the architect names them):
-- version_not_draft: "{name} already {asked for approval of | marked as sent} this version at {time}, so it can't be changed. Your changes weren't saved."
-- draft_changed: "{name} saved changes to this draft at {time}. Your changes weren't saved. See the latest, then make your changes again."
-- tariff_changed: "The tariff for {service} at {location} changed on {date}. See the latest prices before saving."
-- approval_waiting_exists: "{requester} already asked for approval of this version."
-- approval_not_needed: "This version is at tariff now, so it doesn't need approval. Close this, then copy or print it and mark it sent."
-- approval_needed: "This version needs an approval before it can be sent. {deciders} haven't approved it, or the approval was cancelled."
-- already_sent: "{name} already marked this version sent at {time}. Nothing was changed."
-- not_latest_version: "Version {m} is newer, so this version can't be {sent | changed}."
-- valid_until_out_of_range: "Pick a valid-until date between {tomorrow} and {max}."
-- proposal_expired: "This version expired on {date}, so it can't be accepted. Make changes to send a new version."
-- outcome_recorded: "{name} already recorded "{accepted | declined}" for this version at {time}. Nothing was changed."
-- draft_exists: "{name} already started version {n+1} at {time}."
-- lead_closed (reused from 04; new text for proposals): "This lead was closed, so the proposal can't be sent. Reopen the lead first."
-- below_min_quantity: "The minimum for {service} is {n} {units}." · below_min_term: "The minimum term for {service} is {n months}."
-- line_not_offered: "{service} at {location} isn't offered any more. Remove this line."
-- Everything else: an ordinary `ErrorNote` with the generic copy given for each state.
+**Void reasons** (D-E, final). Written by 05's functions into `void_approval` (so they show on 04's Decided row as "Voided {date-time}: {void reason}" and in the audit log) and into the cancelled note above. Each is a standalone sentence without a full stop, so it reads well after a colon and on its own:
+
+| When (function in FR-1) | Void reason | Replaces FR-1's |
+|---|---|---|
+| A draft save changed anything commercial (`save_proposal_draft`; {m} is the saved version) | "Version {m} changed the prices or terms" | "{ref} changed after approval (version {n})" |
+| A new version's copy was re-priced on a changed tariff (`start_proposal_version`; {m} is the new version) | "Version {m} started on a changed tariff" | "{ref} changed after approval (version {n})" |
+| Another version was sent (`mark_proposal_sent`; {m} is the sent version) | "Version {m} was sent instead" | "{ref} changed after approval (version {n})" |
+| Some versions were discarded (`discard_proposal_version`, an earlier version was sent; {n} is the version the user discarded) | "Version {n} was discarded" | "{ref} version {n} was discarded" |
+| The whole proposal was discarded (`discard_proposal_version`, nothing was ever sent) | "The proposal was discarded" | "Proposal {ref} was discarded" |
+
+The ref is left out because every place that shows a void reason already names "Proposal {ref}, version {n}" beside it (the 04 row, the cancelled note, S-P-VOIDED, S-P-REPLACED). The `pb.reason` audit value is the same text. Spec AC-8's quoted reasons follow this table.
+
+**Refusals the screens tell apart** (the architect's code names, spec "API / interfaces"; the error hint carries the code, the message is the text below):
+- `lead_closed` (every action): "This lead was closed, so the proposal can't be sent. Reopen the lead first."
+- `version_not_current` (save, ask, send, outcome, discard): "Version {m} is newer, so this version can't be {sent | changed}." ("sent" from Mark as sent, "changed" from everything else.)
+- `proposal_discarded` (save, ask, send, discard): "This version was discarded, so it can't be {changed | sent}." From start: "This proposal was discarded. Start a new proposal instead."
+- `version_not_draft` (save): "{name} already {asked for approval of | marked as sent} this version at {time}, so it can't be changed. Your changes weren't saved."
+- `draft_changed` (save): "{name} saved changes to this draft at {time}. Your changes weren't saved. See the latest, then make your changes again."
+- `draft_exists` (start): "{name} already started version {n} at {time}." ({n} is the existing draft's number.)
+- `proposal_accepted` (start): "Version {n} was accepted. Start a new proposal for a changed deal."
+- `approval_waiting_exists` (ask, send, discard, start): "{requester} already asked for approval of this version."
+- `approval_not_needed` (ask): "This version is at tariff now, so it doesn't need approval. Close this, then copy or print it and mark it sent."
+- `already_approved` (ask): "This version is already approved. Copy or print it and mark it sent."
+- `approval_needed` (send): "This version needs an approval before it can be sent. {deciders} haven't approved it, or the approval was cancelled."
+- `already_sent` (ask, send, discard): "{name} already marked this version sent at {time}. Nothing was changed."
+- `not_sent` (outcome): "Only a sent version can be accepted or declined."
+- `outcome_recorded` (outcome): "{name} already recorded "{accepted | declined}" for this version at {time}. Nothing was changed."
+- `proposal_expired` (outcome, both outcomes, D-7): "This version expired on {date}, so it can't be {accepted | declined}. Make changes to send a new version."
+- `date_out_of_range` (send; 04's code): "Pick a valid-until date between {tomorrow} and {max}."
+- `tariff_changed` (save, ask, send): "The tariff for {service} at {location} changed on {date}. See the latest prices before saving."
+- `line_not_offered` (save, ask, send, start): "{service} at {location} isn't offered any more. Remove this line."
+- `below_min_quantity` (save, ask, send): "The minimum for {service} is {n} {units}." · `below_min_term` (save, ask, send): "The minimum term for {service} is {n months}."
+- Everything else (no code): an ordinary `ErrorNote` with the generic copy given for each state.
+
+Every text above except the void reasons and the cancelled note already matches FR-1 as committed in 42843b4.
 
 ---
 
@@ -626,13 +699,16 @@ Rules:
    - `decide_approval`'s notes "Extension until … approved by …" and "Extension request rejected by …";
    - the won/lost trigger's "Extension request closed without a decision …".
    05 needs the §12 proposal wording for these. Replacing 04 functions in 05's migration is the architect's call; the UX only needs the right text.
+   **Answered (spec T8, 2026-12-21):** 04's notes already name the request type ("Price exception approved by …"), so they are kept unless Sankar picks A-2's alternative (§12).
 9. **The 04 approval card needs the proposal ref** for "Proposal {ref}, version {n}". `approval_overview` has `target_id` (the proposal id) and `target_version`, but no ref. Appending a column to `approval_overview` may hit the same rerun problem as `lead_overview` (04 T4), so a client-side join to the proposal view may be safer. The architect decides.
 10. **A pure web text builder** (`proposalText(version, validUntil)`) shared by "Copy text" and the printable page, unit-tested (AC-U10, AC-U12). The builder owns it; it needs the location details in item 2 and the preparer's name.
 11. **The proposal-level deposit** across several lines (question D-1): the sum of each line's tariff deposit, computed on the rule Sankar picks, with `tariff_months` set in 04's terms only when every line uses a months deposit with the same months. **The notice** across lines: the longest tariff notice. **The minimum term:** the longest minimum commitment.
-12. **Voiding** (N8) when an approved, unsent version is replaced or discarded, with the void reasons in §9.4, from 05's own `require()`-guarded function.
-13. **Approval carry-over** for an availability-note-only change (question D-2), if Sankar picks it.
+12. **Voiding** (N8) when an approved, unsent version is replaced or discarded, with the void reasons in §12, from 05's own `require()`-guarded function. **Answered** (spec T2); FR-1's reason strings and the lead note change to §12's wording before the build (D-E).
+13. **Approval carry-over** for an availability-note-only change (question D-2), if Sankar picks it. **Built** as recommended (spec T2); designed as S-P-DRAFT-CARRIED, S-ED-APPROVAL-CARRIED and S-ED-CARRY-LOST (D-B).
 14. **The lost-reason list** is reused for "Declined" (`ref_items` list `lost_reason`, active only).
 15. **Staff can read `settings`** for `proposal_validity_days`, `followup_days_after_proposal` and `proposal_terms` (the builder previews the plan dates and terms).
+16. **Status `voided` reachability (spec gap A3).** My reading of FR-1: a current version's own live approval always applies to it, so `proposal_settle_approvals` never voids it, and the app doesn't produce `voided` today (only a direct call to 04's `void_approval` does). Please confirm in the spec. The screens still design it (S-P-VOIDED), so a future change never leaves a blank panel.
+17. **What S-P-VOIDED, S-P-NO-LONGER-NEEDED and S-P-REPLACED read:** the request's decider, decision time, void time and void reason, and `closed_because` with its time, from `approval_overview` by `request_id` (as spec FR-2 already plans); and, for "Its approval carried over to version {m}", whether a later version's `carried_approval_id` (or `approval_id`) equals this version's request. All are in the existing views; no new column is needed.
 
 ---
 
@@ -641,8 +717,8 @@ Rules:
   - **Recommend:** months × the **offered** rent. A discounted proposal's deposit falls in line with its rent, and only a deposit changed on its own counts as a deposit change. The price approval already covers the lower rent.
   - Alternative: months × the **tariff** rent. Then every discounted proposal also shows a "deposit higher than 2 months' rent" to the client, or needs a deposit approval to bring it down.
 - **D-2. A change only to the availability note on an approved, unsent version.** You decided a note change needs no approval (Q9), but a new version normally needs its own approval when it's below tariff.
-  - **Recommend:** the approval carries over to the new version when prices, deposit, notice and term are unchanged, so a note fix doesn't go back to the queue. This depends on the architect confirming it fits 04's one-approval-per-version rule.
-  - Alternative (simpler build): every new version of a below-tariff proposal is asked again.
+  - **Recommend:** the approval carries over to the new version when prices, deposit, notice and term are unchanged, so a note fix doesn't go back to the queue. The architect has confirmed it fits 04's interface and built it this way (spec T2). The new version is still an editable draft that shows "Approved" and can be sent straight away (S-P-DRAFT-CARRIED). Changing anything commercial means asking again, and an approval that was never used to send is then cancelled.
+  - Alternative (simpler build): every new version of a below-tariff proposal is asked again. Then S-P-DRAFT-CARRIED, S-ED-APPROVAL-CARRIED, S-ED-CARRY-LOST and the §7.5 carry sentence are dropped.
 - **D-3. The fixed availability line.** Your sentence is used word for word.
   - **Recommend** adding a third sentence: "A confirmation, purchase order or token payment doesn't reserve space." It matches your ruling and heads off "but we confirmed" disputes.
   - Alternative: your two sentences only.
@@ -652,10 +728,12 @@ Rules:
 - **D-5. After "Accepted", can staff make changes?**
   - **Recommend no:** accepted is final for that proposal. A changed deal is a new proposal. After "Declined", "Make changes" is allowed (a revised offer).
   - Alternative: allow "Make changes" after accepted too.
-- **D-6. Two existing screens and tests change.** Both need your OK, because they edit existing test assertions:
-  - (a) remove "Proposals" from Home's "Coming in the next releases" (it ships now);
+- **D-6. Two existing screens and tests change.** Both need your OK, because they edit existing test assertions (the tester's P7, P8 and P9):
+  - (a) remove "Proposals" from Home's "Coming in the next releases" (it ships now). This also changes the browser test that counts those cards ("five" becomes "four");
   - (b) reword the staff refusal on `/approvals` to mention proposals (§9.6).
-  - **Recommend yes to both.**
+  - **Recommend yes to both, shipped in the first part (05a)**, the day proposals go live, so Home never says proposals are "coming" while staff are using them (§9.8).
 - **D-7. No outcome after expiry.** Once a version expires, it can't be marked accepted or declined; staff send a new version or close the lead as lost.
-  - **Recommend yes**, as the intent says for "accepted", extended to "declined" to keep one rule.
-  - Alternative: allow "Declined" after expiry for the record.
+  - **Recommend yes**, as the intent says for "accepted", extended to "declined" to keep one rule. Built this way in FR-1 (`proposal_expired` for both).
+  - Alternative: allow "Declined" after expiry for the record (one refusal removed from FR-1, and the Declined button shows on expired versions).
+
+D-4 and D-5 are also built as recommended (spec T1 and `proposal_accepted`). Each alternative is a small change to FR-1 before the build.
