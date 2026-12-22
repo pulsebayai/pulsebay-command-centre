@@ -213,7 +213,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (hosted proofs of 1a's tests).
 
 ### Step 5 · G4 targets and prod smoke (FR-1, FR-3, FR-7 host; AC-1 harness part, AC-4) · build days 5–7 · **needs owner step A**
-- [ ] **5a · tester · `test:` (red).**
+- [x] **5a · tester · `test:` (red).**
   - `fixtures/guard.spec.ts`: the pairing table with the real staging ref, the `guardDeployed` cases, run scope for `staging` and `prod`, the prod child runs, and FR-10 item 12. Item 13 is unchanged.
   - New `guards/parity-target.spec.ts`.
   - `playwright-projects.test.mjs`: the projects per target, the prod `--list`, the throws, and `globalTimeout`, plus FR-10 item 14.
@@ -243,12 +243,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - the staging-constant equality covers `guard.ts` ⇔ `row-counts.mjs` here. 6a adds the `vercel.json` leg.
 
     **FR-10 edits** (after the gate approves them): repo-config items 1–6 and 8, item 7's `smoke_only` half, and items 12, 14 and 16. Separate verifier red check: **kept** (5b).
-- [ ] **5b · verifier · red check.**
+- [x] **5b · verifier · red check.**
   - Each case fails for its stated reason: `staging` refused by `e2eTarget()`; `guardDeployed` missing; every project listed under prod; no `staging`, `prod`, `smoke_only` or `prod-smoke` in the workflow.
   - The negative controls flag their mutation.
   - Existing `guards/parity.spec.ts` cases still pass unchanged.
   - Tests first: none (the red check of 5a). `npm run typecheck` is green on the red commit.
-- [ ] **5c · tester · `test:` (harness, a separate commit).** FR-3.1–3.8:
+- [x] **5c · tester · `test:` (harness, a separate commit).** FR-3.1–3.8:
   - `helpers/env.ts` (`staging`, `isHostedTarget`);
   - `fixtures/guard.ts` (the pairing, `guardDeployed`);
   - `fixtures.setup.ts` (`guardDeployed` when `E2E_BASE_URL` is set; the `regression@` snapshot on dev or staging);
@@ -259,7 +259,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `hosted/hosted.spec.ts` (SMTP guard for dev or staging);
   - `speed/speed-data.setup.ts` (FR-10 item 16).
   - Tests first: 5a. This harness commit is tester code. It may change only the harness files listed here, not a 5a assertion (the verifier diffs it in 5e).
-- [ ] **5d · builder · `build:`.**
+- [x] **5d · builder · `build:`.**
   - `regression.yml` per FR-1.1–1.6: the triggers and the staging cron `30 21 * * 2,6`; the target expression everywhere; `permissions` for the job; the secret selection rule; "Check `<target>` is up"; the parity outputs `<target>.txt` and `<target>.error.txt`; Find the Preview; Build (dev only); the row-count steps; the E2E env per target; Smoke under prod rules; the summary flags; the upload name; and the gate's `!smoke_only`.
   - The new `prod-smoke` job, with **no `secrets.` anywhere in it**.
   - In `scripts/row-counts.mjs`, the staging host if 3c left it out.
@@ -1376,3 +1376,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] Staging runs need owner steps C and E (the four `STAGING_*` secrets, the staging regression account for the SMTP row). Until E, a staging dispatch fails at "Check staging is up".
   - [Uncertain] The dev path is checked only by repo-config until D1 (a dev dispatch on the branch head after CP2, plan 7c/7d) runs it live.
 - Next: verifier — 5e green check.
+
+#### verifier · step 5b separate red check · 2026-12-22 (run in parallel with builder 5d; logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md; plan.md step 5, "tester · step 5a (red)", "tester · step 5c", "orchestrator · tester 5a/5c decisions"; spec FR-1, FR-3, FR-10, Test strategy; 0b54761 (in a detached scratch worktree, removed) and the 0b54761..956d3e4 diff.
+- Produced: nothing (read-only). On 0b54761: lint 0; typecheck 0; `test:hooks` 865 / 842 pass / 23 fail (repo-config 16, playwright-projects 7); guards project (E2E_TARGET=local, no stack, dummy-VITE build) 424 / 324 / 100 fail. "Must not change" prints nothing.
+- State: **PASS**
+- Assumptions / open issues:
+  - [Certain] Each security case fails for its stated reason: guard pairing (target ignored; staging host refused "is not the local stack or dev"); reset with target staging refused; `guardDeployed` (14) and `isDeployedHostAllowed` (19) "is not a function"; prod child runs list 5 projects, key/host/app-env refusal texts absent, "dummy-service-key" never in child output; smoke origin not from build-target.json; playwright-projects prod not `[smoke]`, no throws; repo-config 8 secrets outside the selection rule, no prod-smoke job, smoke_only not wired, staging constant `[]` in guard.ts.
+  - [Certain] Characterization rows and all 60 FR-1 negative controls, the fixture self-check and the 1a/N3/S6a controls green; every older case green except the 3 run-scope skip lines (FR-10 item 12).
+  - [Certain] No assertion loosened (00b secret controls all in `FR1_CONTROLS.secrets` plus 7 more; the 1a N1 base rewrite equally strict); 956d3e4 touches no 5a file.
+  - [Likely] Wording nit: on staging a missing/foreign run record prints "Run scope: skipped on dev (…)" (FR-3.3 "staging behaves exactly like dev"). Not a fail; a target-named message may come later as an approved test change.
+- Next: verifier 5e green check of fcfbd05.
