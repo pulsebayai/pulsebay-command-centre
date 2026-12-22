@@ -1446,3 +1446,17 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Decision (technical, pre-approved): accept 41fe2fa (the 6a pairing case accepts any per-target expression that evaluates to "1" on staging; four negative controls added; equally strict). 6b's separate red check covers e46e63f and 41fe2fa together.
 - Decision (technical): the R1 rehearsal (7e) runs **after 8c** (CSP enforced), option (a). R1 proves row counts and no secret, not the CSP phase; options (b) and (c) would weaken or bend an existing check.
 - Next: verifier 6b on 41fe2fa (scratch worktree) in parallel with builder 6d on HEAD (`E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}` in the shared E2E step).
+
+#### builder · step 6d · 2026-12-22
+- Read: CLAUDE.md, architecture.md; spec FR-5, FR-6.1–6.6, T10; plan.md step 6 (6d) and the entries tester 6a, 6a fix, 6c, orchestrator 6a/6c decisions; `tests/hooks/repo-config.test.mjs` (`vercel.json` block, pairing), `web/e2e/smoke/smoke.spec.ts`, `web/vercel.json`, `.github/workflows/regression.yml`.
+- Produced (commit `build: 00c step 6d report-only CSP, git key, CSP phase env`):
+  - `web/vercel.json`: one `Content-Security-Policy-Report-Only` entry after the five headers, value exactly FR-6.1's text with `https://texcenwknwziuqgunmzr.supabase.co`; top-level `"git": { "deploymentEnabled": { "vercel-production": false } }`. Rewrite and five header entries unchanged (only the comma after Permissions-Policy). No `ignoreCommand`.
+  - `regression.yml`, shared "E2E tests" step: `E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}`.
+- Deviation from plan (6d text says `E2E_CSP_REPORT_ONLY: "1"`): the per-target expression instead, as the orchestrator's 6a/6c decision and tester 6c require; the step is shared by dev and staging, and a literal would set it on dev (FR-1 control "E2E_CSP_REPORT_ONLY on dev").
+- Proof (local, dummy `VITE_*` build): lint 0; typecheck 0; `npm test` 290/290; `test:hooks` **872/872**; build exit 0; guards project (`E2E_TARGET=local`) **460/460**; `npm run test:smoke` 8 passed, 1 skipped (test 5, no `E2E_EXPECT_VERCEL_HEADERS`); `vercel.json` parses as JSON, `regression.yml` as YAML (PyYAML).
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] No test path touched; nothing pushed or dispatched.
+  - [Likely] The first guards run failed to start the preview web server (exit 143, before any test); an immediate rerun with no change passed 460/460. Transient, not caused by this step.
+  - [Certain, carried] R1 (7e) runs after 8c (orchestrator decision), since "Smoke under prod rules" expects the enforced header.
+- Next: verifier — 6e green check
