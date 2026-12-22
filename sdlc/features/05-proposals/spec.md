@@ -4,6 +4,7 @@ Intent: ./intent.md (approved 2026-12-11) · Status: approved (Stage 2 gate, San
 > **Who owns what.** The architect owns the design decisions, the functional ACs, FR-1 to FR-5 and the technical sections. The designer owns "UX flows & screens" (./ux.md), every piece of copy (including the database messages and lead-history notes in FR-1, which use the designer's ux.md §12 wording except where "Reconciliation with ux.md" says otherwise) and the UX ACs. "Test strategy" is the tester's.
 > **Locks.** 05 holds the schema lock ("proposal tables and approval link", claimed 2026-12-11; on `main` in roadmap.md since PR #17, `39ead32`) for **exactly one migration**, FR-1, built in 05a. 05b adds no migration; the lock is released after 05a's first green dev proof from `main` (plan.md 9a, 9b). There is no architecture lock (00c holds it), so `architecture.md` changes are listed under "Proposed architecture changes".
 > **FR-1 is proven** (re-proved three times on 2026-12-21: after the tester's gaps A1 and A2, after the designer's final void wording from ux §12, and after the null-safe shape checks, with the tester's `tests/proposals.sql` and `tests/proposals-race.sh`; see FR-1 "Proof"). It was first run on Postgres 16.16 (container `postgres:16`), 2026-12-11, from `tests/shim.sql` plus every migration, with FR-1 last. Every migration was then run twice more with no error (also with proposal data present), and the full existing DB suite passed with one equally strict test change (the policy set, 40 → 46): **569 ok**, race script included, ending "every migration ran a second time without error". A behavioural smoke run (58 checks, made-up data, two-session lock check included) passed. Details under FR-1 "Proof".
+> **Amended 2026-12-23 (architect, Stage 5 finding I1; not yet on any hosted project).** D-5 is now enforced on save, ask and send as well as start (T13), `proposal_line_guard` pins `search_path` (N2), and the approval reason is passed trimmed (N4). New sha256 `483738c1…4a74db4`; re-proved (FR-1 "Re-proof 4"). See "FR-1 amendment I1".
 > **Source note.** The PRD v1.2 (Claude Docs) wasn't reachable from this session; §4.3, §6.3 and the ProposalVersion row were taken from the intent's quotes. The orchestrator should check them before the gate, as for 04.
 
 ## Design decisions (architect; technical, under Sankar's standing pre-approval)
@@ -38,6 +39,12 @@ Intent: ./intent.md (approved 2026-12-11) · Status: approved (Stage 2 gate, San
   - **Notice** = the longest tariff notice among the lines (a null tariff notice counts as 0). Staff may offer any notice from 0 to 24 months in halves; only a shorter one needs approval.
   - **Term** = optional, whole months from 1 to 120, at least the longest tariff minimum commitment (Q4). A quantity below a line's tariff minimum is refused (Q4). Neither is an approval type. In a copied version (new version), both are kept as they were and then block asking or sending until fixed (`below_min_quantity`, `below_min_term`).
 
+- **T13. Accepted is final for the whole proposal (D-5, enforced everywhere; Stage 5 finding I1, 2026-12-23).** Once any version of a proposal has the outcome `accepted`, `save_proposal_draft`, `request_proposal_approval` and `mark_proposal_sent` refuse every version of it with `proposal_accepted` ("Version {n} was accepted. Start a new proposal for a changed deal.", {n} the accepted version), as `start_proposal_version` already did. The view's `send_blocker` gives `accepted` for the current unsent version (after `not_current`, before `waiting`).
+  - Recording `accepted` is not blocked by a later unsent version, and nothing is discarded or voided automatically. A later unsent version can still be discarded (`discard_proposal_version` is unchanged), which voids its unused approval through `proposal_settle_approvals` as today.
+  - Why this option: it is D-5 as Sankar approved it ("accepted is final for that proposal; a changed deal is a new proposal") and adds no step for the user. Refusing the outcome while a later draft exists (option a) would make staff discard first, a new step in 05b's Accepted flow. Discarding later versions on accept (option b) is a hidden side effect, and can't handle a waiting request: 04's `void_approval` only cancels approved requests, and closing a waiting one would need a new 04 path.
+  - Only the latest sent version can be accepted, and nothing can be sent after it, so "any version accepted" and "the latest sent version accepted" (start's existing test) are the same condition; start is not re-written.
+  - Known residue (accepted, no change): a request for a later version that was already waiting when the outcome was recorded stays in 04's queue and can still be decided; the version can't be sent either way. Staff withdraw it (04) or, once decided, discard the version. 05b's screens say so (see "FR-1 amendment I1", UX).
+
 ## User stories & acceptance criteria
 Stories:
 - As a staff user, I want to build a proposal for a lead from today's tariffs and get approval when I go below tariff, so that I can send a correct quote quickly and the follow-ups start.
@@ -59,7 +66,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - a line's `tariff_id` isn't today's tariff version: `tariff_changed`; a line not offered: `line_not_offered`;
 - a quantity below the tariff minimum: `below_min_quantity` ("The minimum for {service} is {n} {units}."); a term below the longest minimum commitment, or no term when one is needed: `below_min_term`;
 - a service and location twice; a short-term or unknown service; a quantity outside 1–2,000 or not whole; a price below 1 paisa or not whole; a deposit below 0; a notice outside 0–24 or not in halves; a term outside 1–120; an availability note over 500 characters after trimming (ux §4.4; "Keep the availability note under 500 characters.");
-- the version is not current (`version_not_current`) or was discarded (`proposal_discarded`); the lead is won or lost (`lead_closed`); the caller is a landlord, disabled, `aal1` or has no account (no hint).
+- the version is not current (`version_not_current`) or was discarded (`proposal_discarded`); a version of the proposal was accepted (`proposal_accepted`, T13); the lead is won or lost (`lead_closed`); the caller is a landlord, disabled, `aal1` or has no account (no hint).
 
 **AC-3 What needs approval.** After each save, `approval_type` and `approval_terms` are:
 - `price_exception` with every line in `lines` when any line is below its tariff (also when the deposit or notice differ, which are added to the same terms);
@@ -71,7 +78,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 **AC-4 Ask for approval.** `request_proposal_approval(version, reason)` on the current, unsent version, with a reason of 10 characters or more:
 - freezes the version (`frozen_at`), and one `approval_requests` row is `waiting`, with the version's type and terms, `target_type 'proposal_version'`, `target_id` = the proposal, `target_version` = its number, and the lead;
 - writes "Proposal {ref}, version {n}: asked {deciders} for approval: {reason}"; 04 logs `APPROVAL_REQUESTED`, and the audit row carries the reason;
-- is refused with `approval_not_needed` (at tariff), `approval_waiting_exists`, `already_approved` (a usable approval exists, own or carried), `already_sent`, `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`, `version_not_current`, `proposal_discarded`, `lead_closed`, or with "Add a reason of at least 10 characters to send." (no hint).
+- is refused with `proposal_accepted` (T13; checked after currency, before the rest), `approval_not_needed` (at tariff), `approval_waiting_exists`, `already_approved` (a usable approval exists, own or carried), `already_sent`, `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`, `version_not_current`, `proposal_discarded`, `lead_closed`, or with "Add a reason of at least 10 characters to send." (no hint).
 
 **AC-5 Decisions come from 04.** A super admin approves or rejects in 04's queue, unchanged (fresh code, not their own request, first decision wins). Then:
 - approved: `PROPOSAL_APPROVED` is logged once, with `{lead_id, proposal_id, version_no, approval_id}` and `record_id` = the version; the version's status is `approved` and it can be sent;
@@ -83,14 +90,14 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - stores `sent_at`, `sent_by`, `sent_on`, `valid_until`, `followup_days` (the setting at that moment, e.g. `{2,5,10,20}`) and `approval_id` (the approval used, else null), and freezes the version;
 - moves the lead to `proposal_sent` from any open stage (`stage_changed_at` changes only if the stage changes) and sets `next_followup = sent_on + followup_days[1]`;
 - writes "Proposal {ref}, version {n} marked sent. Valid until {date}. Next follow-up {date}.[ {note}]", and logs `PROPOSAL_SENT` with `{lead_id, proposal_id, version_no, sent_on, valid_until, followup_days, approval_id}`;
-- is refused with `already_sent` (any sent version, current or not: checked before currency, as in the view), `approval_waiting_exists`, `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`, `version_not_current` ("Version {m} is newer, so this version can't be sent."), `proposal_discarded` or `lead_closed`.
+- is refused with `already_sent` (any sent version, current or not: checked before currency, as in the view), `proposal_accepted` (a version of the proposal was accepted: T13; checked right after currency), `approval_waiting_exists`, `tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`, `version_not_current` ("Version {m} is newer, so this version can't be sent."), `proposal_discarded` or `lead_closed`.
 - A later setting change doesn't change a stored plan.
 
 **AC-7 Start a new version.** `start_proposal_version(proposal)` on a proposal whose current version is frozen:
 - creates version n+1 (one more than the highest, discarded included) as a draft copy, checked against today's tariff: lines that were at tariff take today's price; own prices stay; a deposit or notice equal to the tariff's follows the tariff; quantities, term and the availability note are copied; quantities and term below a new minimum are kept (and block asking and sending);
 - carries the previous version's usable approval when nothing commercial changed (T2);
 - the previous version shows `replaced` once version n+1 exists (if it was never sent) or once n+1 is sent (if it was);
-- is refused with `draft_exists` ("{name} already started version {n} at {time}."), `approval_waiting_exists`, `proposal_accepted` (D-5: the latest sent version was accepted), `proposal_discarded`, `line_not_offered` (a line can't be priced today) or `lead_closed`;
+- is refused with `draft_exists` ("{name} already started version {n} at {time}."), `approval_waiting_exists`, `proposal_accepted` (D-5: the latest sent version was accepted, which is the only version that can be; T13), `proposal_discarded`, `line_not_offered` (a line can't be priced today) or `lead_closed`;
 - writes no lead note.
 
 **AC-8 Carry and void (T2).**
@@ -110,12 +117,14 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - **declined**: as accepted, plus an active lost reason (and its detail when the reason needs one); "Proposal {ref}, version {n} declined ({label}[: {detail}]): {note}"; `PROPOSAL_DECLINED` with the reason;
 - refused: not sent (`not_sent`); already recorded (`outcome_recorded`); a later version was sent (`version_not_current`); **past its valid-until date, for both outcomes** (`proposal_expired`, D-7); "Pick a reason." / "Add the detail." / "Add a note of at least 3 characters."; a closed lead (`lead_closed`).
 - `next_followup` is not changed by an outcome. Accepting doesn't mark the lead won (Q7).
+- Accepting is allowed while a later version is unsent (draft, waiting, approved or refused); from then on that version can't be saved, asked for or sent (`proposal_accepted`, T13), only discarded.
 
 **AC-10 Discard.** `discard_proposal_version(version, reason)` on the current, unsent version with nothing waiting (the reason is optional, up to 1,000 characters):
 - discards every unsent version after the latest sent one, or every version if none was sent; they stay, marked discarded, and the latest sent version becomes current again;
 - writes "Proposal {ref} discarded[: {reason}]" (nothing was sent) or "Proposal {ref}, version {n} discarded[: {reason}]"; logs `PROPOSAL_DISCARDED`; voids any approval that no longer applies (AC-8);
 - refused: `already_sent`, `approval_waiting_exists`, `version_not_current`, `proposal_discarded`, `lead_closed`.
 - A fully discarded proposal can't be changed again (`proposal_discarded` on start).
+- After a version is accepted, a later unsent version can still be discarded (T13); the accepted version becomes current again.
 
 **AC-11 Nothing is rewritten.** Even as the table owner, by direct SQL:
 - a frozen version's content can't change; a written sent, outcome or discard group can't change; a discarded version can't change at all; a version's proposal, number and author never change;
@@ -130,7 +139,7 @@ All test data is made up (`@example.test`). `{date}` is `ist_date_text` ("2 Jan 
 - `authenticated` can execute exactly the seven actions in "API / interfaces" plus `price_basis_word(text)`; no API role can execute the 14 internal functions, `void_approval`, `insert_approval_request` or `approved_request_for`.
 - All six new policies call their helpers only as `(select public.fn())`.
 
-**AC-13 Status is worked out, never typed.** `proposal_version_overview.status` is exactly one of `draft`, `waiting`, `approved`, `rejected`, `withdrawn`, `closed`, `voided`, `sent`, `expired`, `accepted`, `declined`, `replaced`, `discarded`, by the precedence in FR-1. `expired` is a sent version without an outcome whose `valid_until` is before `today_ist()`. `send_blocker` is null exactly when `mark_proposal_sent` would succeed (for the caller's lead state), else the first of `lead_closed`, `discarded`, `sent`, `not_current`, `waiting`, `line_not_offered`, `tariff_changed`, `below_min_quantity`, `below_min_term`, `approval_needed`. The function's refusal for each blocker is: `lead_closed` → `lead_closed`, `discarded` → `proposal_discarded`, `sent` → `already_sent`, `not_current` → `version_not_current`, `waiting` → `approval_waiting_exists`, and the same name for the other five. For a version with one cause, the view's blocker and the function's code always match; with several causes in the line checks (`line_not_offered`, `tariff_changed`, `below_min_quantity` on different lines) the function stops at the first failing line in line order, so only single-cause fixtures pin that mapping.
+**AC-13 Status is worked out, never typed.** `proposal_version_overview.status` is exactly one of `draft`, `waiting`, `approved`, `rejected`, `withdrawn`, `closed`, `voided`, `sent`, `expired`, `accepted`, `declined`, `replaced`, `discarded`, by the precedence in FR-1. `expired` is a sent version without an outcome whose `valid_until` is before `today_ist()`. `send_blocker` is null exactly when `mark_proposal_sent` would succeed (for the caller's lead state), else the first of `lead_closed`, `discarded`, `sent`, `not_current`, `accepted`, `waiting`, `line_not_offered`, `tariff_changed`, `below_min_quantity`, `below_min_term`, `approval_needed` (11; `accepted` added by T13). The function's refusal for each blocker is: `lead_closed` → `lead_closed`, `discarded` → `proposal_discarded`, `sent` → `already_sent`, `not_current` → `version_not_current`, `accepted` → `proposal_accepted`, `waiting` → `approval_waiting_exists`, and the same name for the other five. For a version with one cause, the view's blocker and the function's code always match; with several causes in the line checks (`line_not_offered`, `tariff_changed`, `below_min_quantity` on different lines) the function stops at the first failing line in line order, so only single-cause fixtures pin that mapping.
 
 **AC-14 Lead rules are unchanged.**
 - `set_lead_stage` still refuses `proposal_sent` ("That stage is set by other actions."); Won, Lost and Reopen behave as today.
@@ -158,7 +167,7 @@ See ux.md §11 (AC-U1 to AC-U13), merged here by the orchestrator.
 ## Functional requirements
 
 ### FR-1 Migration (builder; needs the schema lock; the only migration in 05)
-**File:** `supabase/migrations/20261211000010_proposals.sql`. Use exactly this name, whatever the build date. Copy this block **byte for byte**. It is the text proven below (sha256 of the file: `7876bd9369bd224ef0c8305499d08b79b1ef4d12d796114f21830112adcdaccb`; re-proved 2026-12-21 after the A1 and A2 decisions, the designer's final void wording, and the null-safe shape checks found by the 05a step 1a DB checks).
+**File:** `supabase/migrations/20261211000010_proposals.sql`. Use exactly this name, whatever the build date. Copy this block **byte for byte**. It is the text proven below (sha256 of the file: `483738c1089c6ec5f485f0c18177ce5092745570c20e4821752a9ec924a74db4`; re-proved 2026-12-21 after the A1 and A2 decisions, the designer's final void wording, and the null-safe shape checks found by the 05a step 1a DB checks; amended and re-proved 2026-12-23 for Stage 5 finding I1 with N2 and N4, "Re-proof 4". The previous text, as committed in the migration up to 3a853e1, was `7876bd93…adcdaccb`).
 
 ```sql
 -- Pulsebay Command Centre — 05: proposals
@@ -172,6 +181,8 @@ See ux.md §11 (AC-U1 to AC-U13), merged here by the orchestrator.
 --     to a new version only while nothing commercial changed; otherwise it is cancelled (voided)
 --   * Marking a version sent moves the lead to "Proposal sent", stores the follow-up plan and sets the
 --     lead's next follow-up to the first plan day. Accepted and declined move the lead to "In discussion"
+--   * Once a version is accepted the proposal is final: no version of it can be changed, asked for or sent again
+--     (a changed deal is a new proposal). A later unsent version can still be discarded
 --   * Every line is priced per month
 -- Staff and super admins read proposals; landlords never do. Writes only through the functions below.
 -- Refusals the screens tell apart carry a code in the error hint (spec 05, API / interfaces).
@@ -346,7 +357,7 @@ create trigger proposal_versions_no_truncate before truncate on public.proposal_
 
 -- A draft's lines are replaced on every save; a frozen or discarded version's lines never change
 create or replace function public.proposal_line_guard() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 declare v_id uuid; v_frozen timestamptz; v_discarded timestamptz;
 begin
   if tg_op = 'TRUNCATE' then
@@ -715,6 +726,7 @@ select v.id, v.proposal_id, p.ref, p.lead_id, v.version_no, v.created_by, v.crea
             when v.discarded_at is not null then 'discarded'
             when v.sent_at is not null then 'sent'
             when cur.no <> v.version_no then 'not_current'
+            when cur.accepted_no is not null then 'accepted'
             when rq.id is not null and rq.decision is null then 'waiting'
             when tc.not_offered then 'line_not_offered'
             when tc.tariff_changed then 'tariff_changed'
@@ -730,7 +742,8 @@ select v.id, v.proposal_id, p.ref, p.lead_id, v.version_no, v.created_by, v.crea
   left join public.staff_users sb on sb.user_id = v.sent_by
   left join public.staff_users ob on ob.user_id = v.outcome_by
   cross join lateral (select coalesce(max(x.version_no) filter (where x.discarded_at is null), max(x.version_no)) as no,
-                             max(x.version_no) filter (where x.sent_at is not null) as sent_no
+                             max(x.version_no) filter (where x.sent_at is not null) as sent_no,
+                             max(x.version_no) filter (where x.outcome = 'accepted') as accepted_no
                         from public.proposal_versions x where x.proposal_id = v.proposal_id) cur
   cross join lateral (select max(x.version_no) as no from public.proposal_versions x
                        where x.proposal_id = v.proposal_id and x.sent_at is not null and x.version_no > v.version_no) later
@@ -792,11 +805,16 @@ end $$;
 -- else's newer save is refused (draft_changed).
 create or replace function public.save_proposal_draft(p_version uuid, p jsonb, p_seen_at timestamptz) returns void
 language plpgsql security definer set search_path = public as $$
-declare v proposal_versions; r approval_requests;
+declare v proposal_versions; r approval_requests; v_acc int;
 begin
   perform require(public.is_staff(), 'Only the Pulsebay team can prepare proposals.');
   v := proposal_lock(p_version);
   perform proposal_check_current(v, 'changed');
+  -- D-5: once a version is accepted, no version of the proposal is changed, asked for or sent
+  select max(version_no) into v_acc from proposal_versions where proposal_id = v.proposal_id and outcome = 'accepted';
+  if v_acc is not null then
+    perform refuse('proposal_accepted', format('Version %s was accepted. Start a new proposal for a changed deal.', v_acc));
+  end if;
   if v.sent_at is not null then
     perform refuse('version_not_draft', format('%s already marked this version as sent at %s, so it can''t be changed. Your changes weren''t saved.',
                                                staff_name(v.sent_by), ist_time_text(v.sent_at)));
@@ -865,7 +883,7 @@ end $$;
 -- Ask the super admins to approve the current version (one request per version; 04's interface)
 create or replace function public.request_proposal_approval(p_version uuid, p_reason text) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare v proposal_versions; pr proposals; v_who uuid; v_id uuid;
+declare v proposal_versions; pr proposals; v_who uuid; v_id uuid; v_acc int;
 begin
   perform require(public.is_staff(), 'Only the Pulsebay team can ask for approval.');
   v := proposal_lock(p_version);
@@ -876,6 +894,11 @@ begin
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
   perform proposal_check_current(v, 'changed');
+  -- D-5: once a version is accepted, no version of the proposal is changed, asked for or sent
+  select max(version_no) into v_acc from proposal_versions where proposal_id = v.proposal_id and outcome = 'accepted';
+  if v_acc is not null then
+    perform refuse('proposal_accepted', format('Version %s was accepted. Start a new proposal for a changed deal.', v_acc));
+  end if;
   if v.approval_type is null then
     perform refuse('approval_not_needed', 'This version is at tariff now, so it doesn''t need approval. Close this, then copy or print it and mark it sent.');
   end if;
@@ -893,7 +916,7 @@ begin
     update proposal_versions set frozen_at = now() where id = p_version;
   end if;
   v_id := insert_approval_request(v.approval_type, pr.lead_id, 'proposal_version', v.proposal_id, v.version_no, null,
-                                  v.approval_terms, p_reason);
+                                  v.approval_terms, trim(p_reason));
   perform lead_note(pr.lead_id, format('Proposal %s, version %s: asked %s for approval: %s', pr.ref, v.version_no,
                                        other_super_admins(auth.uid()), trim(p_reason)));
   return v_id;
@@ -902,7 +925,7 @@ end $$;
 -- Staff sent the current version themselves: freeze it, store the plan, move the lead (Q5, Q6)
 create or replace function public.mark_proposal_sent(p_version uuid, p_valid_until date, p_note text) returns void
 language plpgsql security definer set search_path = public as $$
-declare v proposal_versions; pr proposals; v_app uuid; v_valid date; v_days int[]; v_today date := public.today_ist();
+declare v proposal_versions; pr proposals; v_app uuid; v_valid date; v_days int[]; v_today date := public.today_ist(); v_acc int;
 begin
   perform require(public.is_staff(), 'Only the Pulsebay team can send proposals.');
   v := proposal_lock(p_version);
@@ -913,6 +936,11 @@ begin
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
   perform proposal_check_current(v, 'sent');
+  -- D-5: once a version is accepted, no version of the proposal is changed, asked for or sent
+  select max(version_no) into v_acc from proposal_versions where proposal_id = v.proposal_id and outcome = 'accepted';
+  if v_acc is not null then
+    perform refuse('proposal_accepted', format('Version %s was accepted. Start a new proposal for a changed deal.', v_acc));
+  end if;
   if proposal_waiting_requester(v) is not null then
     perform refuse('approval_waiting_exists', staff_name(proposal_waiting_requester(v)) || ' already asked for approval of this version.');
   end if;
@@ -1102,6 +1130,7 @@ docker stop pb-05arch
 - **Re-proof, 2026-12-21 (A1 and A2).** Changes from the 2026-12-11 text (sha256 `8146290…c8d1f`): the availability-note limit 1,000 → 500 in the `proposal_version_amounts` check and in `proposal_write_draft` (counted after trimming, as stored), and the `already_sent` refusal moved before `proposal_check_current` in `request_proposal_approval`, `mark_proposal_sent` and `discard_proposal_version` (a sent version can't be discarded, so only its order against `version_not_current` changes). The SQL block was extracted from this spec into a scratch copy (the old block's extract matched the old sha256, so the method is faithful). Container `pb-cctest05`, `postgres:16` (16.16), port 5434: `tests/reset.sh` "db ready"; every migration run twice more with no error; `tests/run.sh` exit 3 with only rls.sql's "exactly the 40 policies" failing (extra: the 6 proposal policies); with that check updated 40 → 46 on the scratch copy only, exit 0, **569 ok**, race script green, "parity manifest ran: 1069 lines, identical twice, every section present", "every migration ran a second time without error". A scratch behavioural check (as `ap-staff` at `aal2`, inside a rollback) passed: a 501-character note refused with "Keep the availability note under 500 characters.", 500 accepted; with version 1 sent and version 2 a draft, version 1's `send_blocker` is `sent` and `mark_proposal_sent`, `request_proposal_approval` and `discard_proposal_version` on version 1 each refuse with hint `already_sent`; version 2's blocker is null; after discarding version 2, sending it gives `proposal_discarded` and the view `discarded`.
 - **Re-proof 2, 2026-12-21 (final void wording, ux §12 at 5c41123).** Changes from re-proof 1 (sha256 `40e77a1c…f59670`): the five `proposal_settle_approvals` reasons ("Version {m} changed the prices or terms" from save, "Version {m} started on a changed tariff" from start, "Version {m} was sent instead" from send, "Version {n} was discarded" and "The proposal was discarded" from discard) and the lead note "Approval for proposal {ref}, version {n} cancelled: {reason}" (was "voided"). Same method and container name (`pb-cctest05`, `postgres:16`, 16.16, port 5434; stopped after): "db ready"; every migration twice more with no error; with the scratch-only 40 → 46 policy-set change, `tests/run.sh` exit 0, **569 ok**, race script green, "parity manifest ran: 1069 lines, identical twice, every section present", "every migration ran a second time without error". A scratch behavioural check (made-up data, staff `ap-staff` and super admin `ap-super-b` at `aal2`, inside a rollback) passed for four of the five reasons, each stored in `void_reason`, carried as the audit `pb.reason` (one audit row on the request whose reason equals it) and appended to the lead note: save ("Approval for proposal PR-00002, version 1 cancelled: Version 2 changed the prices or terms"), whole discard ("… version 1 cancelled: The proposal was discarded"), partial discard after a sent version 1 ("… version 2 cancelled: Version 3 was discarded"), and start after a new tariff dated today ("… version 1 cancelled: Version 2 started on a changed tariff"). **"Version {m} was sent instead" is not reachable today**, like status `voided` (gap A3): every write settles at once, so by the time a version is sent no live, unused approval other than the one it is sent under is left (an earlier approval is voided by the save or start that stopped it applying, and a request can't be decided while a later version exists, because a waiting request blocks start and discard). The send call site keeps the reason so the rule stays one line per action; the DB check for it is optional (built, if wanted, with an owner-inserted approval).
 - **Re-proof 3, 2026-12-21 (null-safe shape checks; found by the tester's 05a step 1a DB checks, 5e48206).** A check constraint passes when its expression is null, so `proposal_version_sent_shape` accepted a sent version with a null `followup_days` (`cardinality(null) between 1 and 8` is null) or a null `valid_until` (`valid_until > sent_on` is null). Every check in FR-1 was reviewed for the same flaw; two more had it: `proposal_version_outcome_shape` accepted outcome fields with a null `outcome` (`outcome in (…)` is null, and so is the declined-reason equality), and `proposal_version_approval_shape` accepted non-empty `approval_terms` with a null `approval_type`. Changes: the sent group is now all-or-nothing (`valid_until is not null`, `followup_days is not null`, one dimension, 1 to 8 days, no null day, each day 1–90, the range `set_setting` allows for `followup_days_after_proposal`), `outcome is not null` and `approval_type is not null` lead their branches, and a comment states the rule. The discard group, `proposal_version_amounts` and every column check on `proposal_lines` were already null-safe (not-null columns, or `x is null or …`). No function changes. Same method, container `pb-cctest05` (`postgres:16`, 16.16, port 5434; stopped after), with the repo's tests at 5e48206 (`proposals.sql`, `proposals-race.sh`, and the policy set at 46 in `rls.sql`, P1): "db ready"; every migration twice more with no error; `tests/run.sh` exit 0, **859 ok, none failing** (the tester's scratch run had 858 passing plus the AC-11 failure), race scripts green, "parity manifest ran: 1293 lines, identical twice, every section present" (more lines than 1069 because `proposals.sql` leaves its own helpers), "every migration ran a second time without error". A scratch check as the table owner, with the version guard disabled inside the throwaway container, refused each new case with the named constraint (sent: null valid-until, null plan, a null day, day 0, day 91, a two-dimensional plan; outcome fields with no outcome; terms with no type) and accepted a valid plan `{1,90}`.
+- **Re-proof 4, 2026-12-23 (Stage 5 finding I1, with N2 and N4).** Changes from re-proof 3 (sha256 `7876bd93…adcdaccb`, the committed migration): a header comment line pair on D-5; `set search_path = public` on `proposal_line_guard`; `accepted_no` in the view's `cur` lateral and the `accepted` blocker after `not_current` (no new view column); the D-5 check (`proposal_accepted`) after `proposal_check_current` in `save_proposal_draft`, `request_proposal_approval` and `mark_proposal_sent`; `trim(p_reason)` passed to `insert_approval_request`. No table, constraint, grant, policy or new function; `start_proposal_version`, `record_proposal_outcome` and `discard_proposal_version` unchanged. The block was extracted from this spec with `awk '/^### FR-1 /{f=1} f&&/^```sql$/{p=1;next} p&&/^```$/{exit} p'` (the same command gives `7876bd93…` on the previous text and on the committed file, so the method is faithful) into a scratch copy of `supabase/` and `tests/` at eecf533. Container `pb-05i1arch`, `postgres:16`, port 5437 (stopped after): `tests/run.sh` exit 0, **885 ok, none failing** (the existing suite, unedited), race scripts green, "parity manifest ran: 1300 lines, identical twice, every section present", "every migration ran a second time without error". A scratch behavioural check (made-up data through the test helpers `proposals.sql` leaves, as `pp-staff` at `aal2` and `pp-super-b` fresh, inside a rollback) passed: v1 sent at tariff, v2 a draft, v1 accepted → v2 `draft/accepted`, v1 `accepted/sent`; send, save and ask on v2 each refused with "Version 1 was accepted. Start a new proposal for a changed deal." and hint `proposal_accepted`, nothing written; discarding v2 works (v2 `discarded/discarded`, lead stays `in_discussion`). Second proposal: v2 saved below tariff and asked with a reason padded by spaces (stored trimmed), then v1 accepted → v2 `waiting/accepted`; Super B approves → `approved/accepted`; send refused `proposal_accepted`; discard v2 → v2's approval voided with "Version 2 was discarded".
 - **Parity manifest: why 1069 lines now and 1041 in the 2026-12-11 note.** Measured on this container:
   - `run.sh` counts the manifest **after** the DB checks have run, so the count includes the test helpers they leave in `public`: 18 functions (`_t`, `_fails`, `_as` from `foundation.sql`; `_refused` and 14 `_ap_*` from `approvals.sql`) and their 30 grant lines, 48 lines in all. On a fresh build (`reset.sh` only) the schema gives 772 lines without FR-1 and 1021 with it, so FR-1 adds 249 lines (61 columns of `proposal_version_overview`, 34 of `proposal_versions`, 22 of `proposal_lines`, 21 of `proposal_price_list`, 5 of `proposals`, 35 constraints, 11 indexes (10 on the new tables, 1 on `approval_requests`), 6 policies, 10 triggers, 22 functions, 13 grants, and the relation, view and sequence lines); 1021 + 48 = 1069.
   - The 2026-12-11 FR-1 text (sha256 `8146290…c8d1f`, the one the note says was proven) gives **1069** today too: `run.sh` with it is exit 0, 569 ok, "1069 lines". Its fresh-build manifest has the same 1021 lines as the final text, line for line once md5 and body hashes are ignored; A1, A2 and the void wording change only hashes (a check expression and function bodies), never the line count. The `origin/main` merge was docs-only, and `tests/run.sh`, `tests/parity/manifest.sql`, the test helpers and every migration before FR-1 are unchanged since 2026-12-11, so they don't explain it either.
@@ -1126,9 +1155,43 @@ docker stop pb-05arch
 - **Speed** (2,000 extra leads, 4,000 versions, 8,000 lines, `analyze`, as staff at `aal2`): one lead's versions from `proposal_version_overview` in 3–6 ms; the whole view, filtered to `is_current`, in 50 ms.
 - **Rollback.** Before any hosted push, delete the file. After a hosted push the file is never edited. A new migration (architect-specified, Sankar's OK) then drops the trigger `approval_requests_proposal_approved` and the index `approval_requests_proposal_target_idx`, the two views, the 22 new functions, the three tables and `proposal_ref_seq`. Leads already moved to "Proposal sent" stay there (a stage, not a column). Proposal data is lost, which is acceptable only on dev and staging. 04's objects are untouched either way.
 
+### FR-1 amendment I1 (architect, 2026-12-23; Stage 5 finding I1, nits N2 and N4)
+**Finding.** D-5 ("accepted is final for that proposal") was enforced only in `start_proposal_version`. With v1 sent and v2 already drafted, `record_proposal_outcome(v1, 'accepted')` succeeded and `mark_proposal_sent(v2)` then also succeeded: the lead went back to "Proposal sent" with a new plan, and v2 could still be asked for and get a below-tariff approval.
+
+**Decision: option (c), alone** (T13). Save, ask and send refuse with `proposal_accepted` once any version of the proposal is accepted, and the view's `send_blocker` says `accepted`. Option (a) (refuse the outcome while a later version is unsent) adds a "discard first" step to 05b's Accepted sheet; option (b) (accept discards later versions and voids their approvals) is a hidden side effect and can't close a waiting request without a new 04 path. (c) changes no flow beyond what D-5 already says, so it needs no new product choice. Discard stays allowed, so staff can tidy a later version away.
+
+**N2.** `proposal_line_guard` already reads `public.proposal_versions` fully qualified (FR-1 line "select frozen_at, discarded_at … from public.proposal_versions"). It is not `security definer`, so there was no hijack path; it now also has `set search_path = public`, like every other 05 function that reads a table. The other two guards read no table and are unchanged.
+
+**N4.** 04's `insert_approval_request` already checks `trim(p_reason)` (3–1,000) and stores `trim(p_reason)` (migration 9), so the stored reason and the audit `pb.reason` were already trimmed. FR-1 now passes `trim(p_reason)` itself, so the 05 side doesn't rely on that; no behaviour change. (A reason over 1,000 characters still gets 04's "Give a reason for the request." with no hint, after 05's 10-character check; the ask sheet's own limit keeps it from the screen.)
+
+**DB checks the tester adds first** (`tests/proposals.sql`, a new block at the end of §9 or a §9b "D-5 after accept (T13)"; committed fixtures like §9, made-up data, existing helpers). Each label below is the `ok` text; refusals use `_pp_refused` (exact message, exact hint, nothing written):
+1. Setup `ia`: lead, `_pp_new('ia', _pp_two())` (at tariff), `_pp_send('ia', 1)`, `_pp_start('ia')`, `_pp_outcome('ia', 1, 'accepted', null, null, 'E2E accepted with a later draft')`.
+   - `T13: accepting version 1 works while version 2 is a draft` — the outcome is stored, lead `in_discussion`.
+   - `T13: after version 1 is accepted, version 2 shows send_blocker accepted` — `_pp_sb('ia', 2) = 'draft/accepted'` and `_pp_sb('ia', 1) = 'accepted/sent'`.
+   - `T13: version 2 can't be sent after version 1 was accepted (proposal_accepted)` — `_pp_q_send('ia', 2)`; message "Version 1 was accepted. Start a new proposal for a changed deal.", hint `proposal_accepted`; lead stage and `next_followup` unchanged after it.
+   - `T13: version 2 can't be saved after version 1 was accepted (proposal_accepted)` — `_pp_q_save('ia', 2, _pp_two(350000))`; same message and hint.
+   - `T13: version 2 can't be asked for after version 1 was accepted (proposal_accepted)` — `_pp_q_ask('ia', 2)`; same message and hint (at tariff, so this also pins that the check comes before `approval_not_needed`).
+   - `T13: version 2 can still be discarded after version 1 was accepted` — `_pp_discard('ia', 2)`; `_pp_sb('ia', 2) = 'discarded/discarded'`, `_pp_sb('ia', 1) = 'accepted/sent'`, the note "Proposal {ref}, version 2 discarded"; then `_pp_q_start('ia')` still refused `proposal_accepted` ("Version 1 was accepted. …").
+2. Setup `ib`: lead, `_pp_new('ib', _pp_two())`, `_pp_send('ib', 1)`, `_pp_start('ib')`, save v2 below tariff (`_pp_save` with `_pp_two(350000)`), `_pp_ask('ib', 2, '   E2E Proposals: padded reason here   ')`, then `_pp_outcome('ib', 1, 'accepted', …)`.
+   - `N4: the approval reason is stored trimmed` — `approval_requests.reason` for `_pp_req('ib', 2)` = 'E2E Proposals: padded reason here', and the lead note "Proposal {ref}, version 2: asked {deciders} for approval: E2E Proposals: padded reason here". (Green before and after the amendment: a characterization check, 04 already trims.)
+   - `T13: a version waiting when its proposal was accepted shows waiting with send_blocker accepted` — `_pp_sb('ib', 2) = 'waiting/accepted'`.
+   - Super B (fresh) approves v2 (`_pp_decide`; 04 unchanged, allowed): `T13: approving it doesn't make it sendable` — `_pp_sb('ib', 2) = 'approved/accepted'`, and `_pp_q_send('ib', 2)` refused `proposal_accepted`.
+   - `T13: discarding it cancels its unused approval` — `_pp_discard('ib', 2)`; the request is voided with `void_reason` "Version 2 was discarded" and the note "Approval for proposal {ref}, version 2 cancelled: Version 2 was discarded".
+3. Setup `ic`, **left committed in this state** so §13's pairing check meets an `accepted` blocker: lead, `_pp_new('ic', _pp_two())`, `_pp_send('ic', 1)`, `_pp_start('ic')`, `_pp_outcome('ic', 1, 'accepted', …)`; v2 stays a draft.
+   - Inside `begin … rollback`: `mark_lead_won(_pp_k('l_ic'), 'E2E Proposals: signed')` (as `won31` does), then `T13: a closed lead answers lead_closed before proposal_accepted` — `_pp_sb('ic', 2) = 'draft/lead_closed'` and `_pp_q_send('ic', 2)` refused `lead_closed` with its existing text.
+4. `N2: proposal_line_guard pins search_path` — `select proconfig from pg_proc where oid = 'public.proposal_line_guard()'::regprocedure` is `{search_path=public}`.
+5. **`_pp_pairing()` (§13)**: add `when 'accepted' then 'proposal_accepted'` to its blocker-to-code `case`, so the AC-13 pairing check covers `ic` v2 (without it, its `else r.send_blocker` would want hint `accepted` and fail once the amendment is in). This extends an existing helper equally strictly (a new key, nothing removed); list it under "Changes to existing tests" as P11 (technical pre-approval).
+- **Expected red on the current migration** (`7876bd93…`): check 1's blocker reads `draft/-` (want `draft/accepted`); send, save and ask on v2 print "FAIL (should have been refused)" (send succeeds and moves the lead back to `proposal_sent`); 2's `waiting/waiting` and `approved/-`; 4's `proconfig` is null; `_pp_pairing` stays green on the old migration (`ic` v2 has no blocker and sending it succeeds inside its savepoint), and with P11 it is green after the amendment. N4's check is green on both (characterization). This touches security rules and a migration, so it keeps the separate verifier red check (CLAUDE.md pace rule).
+
+**Web (builder, 05a).** `web/src/staff/proposals/data.ts`: add `"accepted"` to `SendBlocker` (11 values). Nothing else is needed in 05a: `SendArea` already shows no send panel for a blocker outside `LINE_BLOCKERS`, `PrintPage` already says "It can't be sent yet…" for any non-null blocker, and every coded refusal already shows the database text (`ErrorNote` in the editor, `Refusal` in the sheets). In 05a an outcome can only be recorded by a direct call or a fixture (no Accepted screen until 05b), so a user can't reach this state yet. Tester: a page fixture with `send_blocker: "accepted"` (red by `npm run typecheck` until the union changes) and a unit case that the page shows no "Mark as sent" and no "Ask for approval" for it.
+
+**UX and copy (designer, for 05b; nothing new in 05a).**
+- The refusal text is the existing ux §12 `proposal_accepted` text, now raised by save, ask and send as well as start: "Version {n} was accepted. Start a new proposal for a changed deal." It reads correctly in the editor and the send and ask sheets; the designer confirms (no wording change is needed in FR-1).
+- 05b needs: (1) a status-panel state for a current unsent version whose `send_blocker` is `accepted` (for example "Version {latest_sent_version_no} was accepted" with only "Discard", or "Withdraw" when waiting), with no Edit, Ask or Mark as sent; (2) the Accepted sheet on version n, when `current_version_no > version_no`, says that version {current_version_no} won't be sendable afterwards and can be discarded; (3) the lead card line for such a proposal. All read existing view columns (`send_blocker`, `current_version_no`, `latest_sent_version_no`); no new column.
+
 ### FR-2 Web data layer (builder)
 - **New `web/src/staff/proposals/data.ts`:**
-  - Types: `ProposalVersionRow` (every `proposal_version_overview` column; `status` the 13-value union, `send_blocker` the 10-value union or null, `approval_type` 04's three commercial types or null, `approval_terms: ApprovalTerms` from `approvals/effect.ts`); `ProposalLineRow` (every `proposal_lines` column); `PriceListRow` (every `proposal_price_list` column).
+  - Types: `ProposalVersionRow` (every `proposal_version_overview` column; `status` the 13-value union, `send_blocker` the 11-value union (with `accepted`, T13) or null, `approval_type` 04's three commercial types or null, `approval_terms: ApprovalTerms` from `approvals/effect.ts`); `ProposalLineRow` (every `proposal_lines` column); `PriceListRow` (every `proposal_price_list` column).
   - Reads (query keys under `["proposals", …]`):
     - `useLeadProposals(leadId)`: every version of the lead's proposals, ordered by proposal `created_at`, then `version_no`. The card picks each proposal's `is_current` row and its `latest_sent_version_no` row (selection, not status maths).
     - `useProposal(proposalId)`: its versions; `useProposalLines(versionId)`: its lines by `position`; `usePriceList()`: `proposal_price_list` by `location_sort`, `service_sort`.
@@ -1244,7 +1307,7 @@ Needs the schema lock (held by 05). One migration, FR-1:
   | `version_not_draft` | save | already asked for or sent |
   | `draft_changed` | save | someone saved after the editor loaded |
   | `draft_exists` | start | the current version is still a draft |
-  | `proposal_accepted` | start | the latest sent version was accepted (D-5) |
+  | `proposal_accepted` | start, save, ask, send | a version of the proposal was accepted (D-5, T13) |
   | `approval_waiting_exists` | ask, send, discard, start | a request for this version is waiting |
   | `approval_not_needed` | ask | at tariff |
   | `already_approved` | ask | a usable approval exists (own or carried) |
@@ -1502,6 +1565,9 @@ No rule changes. The orchestrator applies these on `main` after the merge, with 
 4. **Known debt, "Version guard and audit triggers" row:** add the proposal guards (proposals frozen; version content frozen at the first ask or send; lifecycle groups written once; lines of frozen or discarded versions fixed; no delete or truncate).
 5. **Known debt, new low row:** "No foreign key into `approval_requests`: 04's DB check expects its guard to refuse a truncate, and an FK makes Postgres refuse first. References to requests are plain `uuid`s written only by definer functions, with a DB check that each exists."
 6. **Known debt, new low row:** "Draft saves replace a version's lines, so each save adds one audit row per old and new line. Revisit if `audit_events` grows fast (check at the R1a review)."
+
+7. **Known debt, new low row (Stage 5 nit N1, 2026-12-23):** "A tariff whose notice is over 24 months or whose minimum commitment is over 120 months can be saved in Settings, but a proposal line priced on it fails `proposal_version_amounts` with Postgres's raw check-violation message (no hint) instead of a coded refusal. No such tariff exists. Fix in the next migration that touches tariffs or proposals: cap `set_tariff` to the proposal ranges, or a coded refusal in `proposal_write_draft`."
+8. **Decision log, appended to item 2's 05 row (or its own row):** "2026-12-23 | Accepted is final for the whole proposal: save, ask and send refuse `proposal_accepted` once any version is accepted; the view's send blocker says `accepted`; later versions are not discarded automatically | D-5 enforced on every path (Stage 5 finding I1) without adding a step for staff; a waiting request can't be voided by 04 | 05".
 
 ## Risks & areas of concern
 - **[Likely] Size.** About 3 weeks as one feature (see the size check). Recommended split below.
