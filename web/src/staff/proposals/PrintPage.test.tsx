@@ -18,17 +18,17 @@ vi.hoisted(() => {
 });
 
 import PrintPage from "./PrintPage";
-import type { Person } from "../leads/data";
+import type { Lead, Person } from "../leads/data";
 import type { ProposalLineRow, ProposalVersionRow } from "./data";
 import { spaceLine } from "./text";
 import { fmtDate } from "../../shared/format";
 import { fakePostgrest, type FakeAnswer, type FakeRequest, type FakeRow } from "../../fixtures/postgrest";
 import { LANDLORD, PEOPLE, STAFF, renderSignedIn, textOf } from "../../fixtures/signed-in";
-import { ED_LEAD, P, SERVICE_ROWS, edLead, edLine, priceList, tariffRows } from "../../fixtures/proposal-editor";
+import { ED_LEAD, P, SERVICE_ROWS, carriedPair, edLead, edLine, priceList, tariffRows } from "../../fixtures/proposal-editor";
 import {
-  NOTE, PAGE_SETTINGS, RICH_LOCATIONS, STORED_TERMS, approvedFrozen, belowLine, closedVersion, day, discardedVersion,
-  draftAtTariff, draftNeedsApproval, expiredVersion, rejectedVersion, replacedPair, sentVersion, voidedVersion, waitingVersion,
-  withdrawnVersion,
+  NOTE, PAGE_SETTINGS, RICH_LOCATIONS, STORED_TERMS, acceptedVersion, approvedFrozen, belowLine, closedVersion, day,
+  declinedVersion, discardedVersion, draftAtTariff, draftNeedsApproval, expiredVersion, lostLead, rejectedVersion, replacedPair,
+  sentVersion, voidedVersion, waitingVersion, withdrawnVersion,
 } from "../../fixtures/proposal-page";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.title = ""; });
@@ -36,12 +36,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.title = ""; });
 const asRows = (r: object[]) => r as unknown as FakeRow[];
 const fail500 = { status: 500, body: { code: "XX000", details: null, hint: null, message: "E2E read failed" } };
 
-type Opts = { me?: Person; versions?: ProposalVersionRow[]; lines?: ProposalLineRow[]; locations?: FakeRow[];
+type Opts = { me?: Person; lead?: Lead; versions?: ProposalVersionRow[]; lines?: ProposalLineRow[]; locations?: FakeRow[];
   fail?: (req: FakeRequest) => FakeAnswer | undefined; hang?: (url: URL) => boolean };
 
 function print(o: Opts, query = "", n = 1) {
   const tables: Record<string, FakeRow[]> = {
-    lead_overview: asRows([edLead()]), proposal_price_list: asRows(priceList()), locations: o.locations ?? asRows(RICH_LOCATIONS),
+    lead_overview: asRows([o.lead ?? edLead()]), proposal_price_list: asRows(priceList()), locations: o.locations ?? asRows(RICH_LOCATIONS),
     services: asRows(SERVICE_ROWS), tariffs: asRows(tariffRows()), settings: asRows(PAGE_SETTINGS), staff_users: asRows(PEOPLE),
     proposal_version_overview: asRows(o.versions ?? [approvedFrozen()]), proposal_lines: asRows(o.lines ?? [belowLine()]),
     approval_overview: [], proposals: asRows([{ id: P, ref: "PR-00041", lead_id: ED_LEAD }]),
@@ -252,5 +252,96 @@ describe('"No empty labels" (ux §10.1, §10.2; designer 2026-12-21, confirmed 2
     expect(t).not.toContain("https://");
     expect(t).toContain("1 Example Street, Testville 600001");
     expect(t).toMatch(/Security deposit:? ?None/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The designer's 2026-12-22 print decisions (ux §10.2, commit 5a33a0a; plan step 5 group). Red until 5b.
+// On a closed lead the view gives every version send_blocker "lead_closed" and lead_overview the closed lead, so the
+// fixtures set both (and lead_stage on the version) the way the database would.
+const LOST = { lead_stage: "lost", send_blocker: "lead_closed" } as const;
+const WON = { lead_stage: "won", send_blocker: "lead_closed" } as const;
+const wonLead = () => lostLead({ stage: "won", lost_reason: null });
+
+describe("S-PR-NOT-READY endings (ux §10.2 table, designer 2026-12-22): the first matching row wins, exactly one ending", () => {
+  const NOT_READY = "Only a version that's ready to send, or already sent, can be printed.";
+  const E = {
+    replaced: "Open the latest version.",
+    discarded: "It was discarded, so it was never sent.",
+    leadClosed: "This lead is closed. Reopen it to work on this proposal.",
+    needsApproval: "Get approval first.",
+    waiting: "It's waiting for approval.",
+    rejected: "Its approval was rejected. The proposal page says what to do next.",
+    withdrawn: "Its approval request was withdrawn. The proposal page says what to do next.",
+    closed: "Its approval request closed when the lead was won or lost. The proposal page says what to do next.",
+    voided: "Its approval was cancelled. The proposal page says what to do next.",
+    blocked: "It can't be sent yet. The proposal page says what to do next.",
+  };
+  const carried = (over: Partial<ProposalVersionRow> = {}): Opts => {
+    const { v1, v2, lines } = carriedPair();
+    return { versions: [v1, { ...v2, ...over }], lines };
+  };
+  // [case, opts, ending, version number]
+  const rows: [string, () => Opts, string, number][] = [
+    ["row 1: replaced, never sent", () => ({ versions: replacedPair() }), E.replaced, 1],
+    ["row 1 before row 3: replaced, never sent, on a lost lead", () => ({ lead: lostLead(), versions: replacedPair(LOST, LOST) }), E.replaced, 1],
+    ["row 2: discarded", () => ({ versions: [discardedVersion()], lines: [edLine()] }), E.discarded, 1],
+    ["row 2 before row 3: discarded, on a lost lead", () => ({ lead: lostLead(), versions: [discardedVersion(LOST)], lines: [edLine()] }), E.discarded, 1],
+    ["row 3: a draft at tariff on a lost lead", () => ({ lead: lostLead(), versions: [draftAtTariff(LOST)], lines: [edLine()] }), E.leadClosed, 1],
+    ["row 3: an approved version, never sent, on a won lead", () => ({ lead: wonLead(), versions: [approvedFrozen(WON)] }), E.leadClosed, 1],
+    ["row 3: a carried draft on a won lead", () => ({ lead: wonLead(), ...carried(WON) }), E.leadClosed, 2],
+    ["row 3 before row 4: a draft that needs approval, on a lost lead", () => ({ lead: lostLead(), versions: [draftNeedsApproval(LOST)] }), E.leadClosed, 1],
+    ["row 3 before row 8: a closed request, the lead still lost", () => ({ lead: lostLead(), versions: [closedVersion(false)] }), E.leadClosed, 1],
+    ["row 4: a draft that needs approval", () => ({ versions: [draftNeedsApproval()] }), E.needsApproval, 1],
+    ["row 5: waiting", () => ({ versions: [waitingVersion()] }), E.waiting, 1],
+    ["row 6: rejected", () => ({ versions: [rejectedVersion()] }), E.rejected, 1],
+    ["row 7: withdrawn", () => ({ versions: [withdrawnVersion()] }), E.withdrawn, 1],
+    ["row 8: closed, the lead since reopened", () => ({ versions: [closedVersion(true)] }), E.closed, 1],
+    ["row 9: voided", () => ({ versions: [voidedVersion()] }), E.voided, 1],
+    ["row 10: a draft at tariff with tariff_changed", () => ({ versions: [draftAtTariff({ send_blocker: "tariff_changed" })], lines: [edLine()] }), E.blocked, 1],
+    ["row 10: an approved version with line_not_offered", () => ({ versions: [approvedFrozen({ send_blocker: "line_not_offered" })] }), E.blocked, 1],
+    ["row 10: a carried draft with below_min_quantity", () => carried({ send_blocker: "below_min_quantity" }), E.blocked, 2],
+    ["row 10: a draft at tariff with below_min_term", () => ({ versions: [draftAtTariff({ send_blocker: "below_min_term" })], lines: [edLine()] }), E.blocked, 1],
+  ];
+  it.each(rows)('%s: the body is exactly "Only a version … can be printed. {ending}", and no other ending shows', async (_, opts, ending, n) => {
+    print(opts(), `?valid_until=${day(10)}`, n);
+    expect(await screen.findByText("This version can't be printed")).toBeTruthy();
+    const full = `${NOT_READY} ${ending}`;
+    // The deepest element holding both parts is the body paragraph, and it holds nothing else
+    const holders = Array.from(document.body.querySelectorAll("*")).filter((el) => textOf(el).includes(NOT_READY) && textOf(el).includes(ending));
+    const deepest = holders.filter((el) => !holders.some((o) => o !== el && el.contains(o)));
+    expect(deepest.map(textOf)).toEqual([full]);
+    for (const other of Object.values(E)) if (other !== ending) expect(body()).not.toContain(other);
+    expect(screen.getByRole("link", { name: /Back to proposal$/ }).getAttribute("href")).toMatch(new RegExp(`^/proposals/${P}`));
+    await settle();
+    expect(body()).not.toContain("Prices are valid until");
+    expect(screen.queryByRole("button", { name: "Print or save as PDF" })).toBeNull();
+  });
+});
+
+describe("on a closed lead (ux §10.2, designer 2026-12-22): sent, accepted, declined and expired versions still print", () => {
+  const cases: [string, () => { lead: Lead; v: ProposalVersionRow }][] = [
+    ["sent, on a lost lead", () => ({ lead: lostLead(), v: sentVersion(day(-3), day(27), LOST) })],
+    ["accepted, on a won lead", () => ({ lead: wonLead(), v: acceptedVersion(WON) })],
+    ["declined, on a lost lead", () => ({ lead: lostLead(), v: declinedVersion(LOST) })],
+    ["expired, on a lost lead", () => ({ lead: lostLead(), v: expiredVersion(LOST) })],
+  ];
+  it.each(cases)("%s: S-PR-READY with its stored valid-until date, ignoring ?valid_until", async (_, make) => {
+    const { lead, v } = make();
+    print({ lead, versions: [v], lines: [edLine()] }, `?valid_until=${day(5)}`);
+    expect(textOf(await ready())).toBe(spaceLine(fmtDate(v.valid_until)));
+    expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeTruthy();
+    expect(body()).not.toContain("This version can't be printed");
+    expect(body()).not.toContain("This lead is closed.");
+  });
+
+  it('S-PR-EXPIRED-NOTE on a closed lead shows only its first sentence: "This version expired on {date}."', async () => {
+    const v = expiredVersion(LOST);
+    print({ lead: lostLead(), versions: [v], lines: [edLine()] });
+    await ready();
+    const note = await screen.findByText(`This version expired on ${fmtDate(v.valid_until)}.`);
+    expect(textOf(note)).toBe(`This version expired on ${fmtDate(v.valid_until)}.`);
+    expect(screenOnly(note)).toBe(true);
+    expect(body()).not.toContain("To send it again, make changes and send a new version.");
   });
 });

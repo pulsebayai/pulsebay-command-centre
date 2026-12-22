@@ -888,3 +888,42 @@ describe("copy text (S-CT-COPIED, S-CT-FALLBACK; AC-U13) and \"Copy or print aga
     expect(rpcs(fake)).toEqual([]);
   });
 });
+
+// =============================================================================================
+// The designer's 2026-12-22 closed-lead decision (ux §6.2 "On a closed lead", §6.3; commit 5a33a0a; plan step 5 group).
+// Copying and printing change nothing, so sent and expired versions keep the reduced panel on a closed lead; the full
+// "Send this version" panel stays hidden, so an unsent version can't be sent. Red until 5b.
+describe('on a closed lead (ux §6.2, designer 2026-12-22): "Copy or print again" stays; "Send this version" stays hidden', () => {
+  const LOST = { lead_stage: "lost", send_blocker: "lead_closed" } as const;
+  it.each([
+    ["sent", () => sentVersion(day(-3), day(27), LOST)],
+    ["expired", () => expiredVersion(LOST)],
+  ] as [string, () => ProposalVersionRow][])('%s on a lost lead: the closed-lead line and the reduced panel with "Copy text" (the stored date) and "Print"; no "Send this version", "Mark as sent" or date field', async (_, make) => {
+    const writeText = vi.fn(async (_t: string) => {});
+    stubClipboard(writeText);
+    const v = make();
+    const { fake } = open2({ lead: lostLead(), versions: [v] });
+    const p = await panel("Copy or print again");
+    await waitFor(() => expect(textOf(document.body)).toContain(CLOSED_LINE));
+    expect(p.querySelector("input")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Send this version" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark as sent" })).toBeNull();
+    noButton("Make changes");
+    expect(within(p).getByRole("link", { name: "Print" }).getAttribute("href")).toMatch(new RegExp(`^/proposals/${P}/versions/1/print`));
+    await click(within(p).getByRole("button", { name: "Copy text" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith(clientText(v, [edLine()], v.valid_until!));
+    await settle();
+    expect(rpcs(fake)).toEqual([]);
+  });
+
+  it("an approved version, never sent, on a lost lead: the closed-lead line; no send panel, no copy panel and no print link", async () => {
+    open2({ lead: lostLead(), versions: [approvedFrozen(LOST)], lines: [belowLine()], requests: [approvedReq()] });
+    await panel("Approved: ready to send");
+    await waitFor(() => expect(textOf(document.body)).toContain(CLOSED_LINE));
+    await settle();
+    noSendPanel();
+    expect(screen.queryByRole("link", { name: "Print or save as PDF" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Print" })).toBeNull();
+  });
+});

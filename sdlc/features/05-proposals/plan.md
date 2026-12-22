@@ -879,3 +879,25 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: done
 - Assumptions / open issues: [Certain] Cases 1 and 2 fail for the expected reason: today the re-read counts as an unsaved change. [Likely] The fix is the designer's own note: the dirty check compares the at-tariff flag and typed values, not effective prices or tariff ids. [Uncertain] Not covered here: a beforeunload listener that is registered and then removed during the re-read. Case 1 checks only the state once the re-read has settled.
 - Next: builder — 5b with (a); verifier — 5c green check.
+
+#### tester · step 5 group: print-page endings and closed-lead copy panel (red) · 2026-12-22
+- Read: ux.md §6.2 "On a closed lead", §10.2 S-PR-NOT-READY table and S-PR-EXPIRED-NOTE (designer commit 5a33a0a); the view's `send_blocker` order in `20261211000010_proposals.sql` (a closed lead gives every version `lead_closed`, so the fixtures set that and `lead_stage` on the version, and the closed lead in `lead_overview`); `PrintPage.test.tsx`, `ProposalPage.test.tsx`, `fixtures/proposal-page.ts`.
+- Produced (additive; no existing assertion changed, because none conflicts with the new text; the existing 9-case S-PR-NOT-READY `it.each` stays as it is):
+  - `PrintPage.test.tsx`: the `print()` helper takes an optional `lead` (default `edLead()`, unchanged). New blocks:
+    1. **"S-PR-NOT-READY endings"**, 19 cases covering all 10 rows, plus first-match-wins checks: replaced on a lost lead → row 1; discarded on a lost lead → row 2; a draft needing approval on a lost lead → row 3, not 4; a `closed` version on a still-lost lead → row 3, not 8. Row 3 is covered for a draft at tariff, an approved version and a carried draft (v2). Row 10 is covered for `tariff_changed`, `line_not_offered`, `below_min_quantity` (carried) and `below_min_term`. Each case asserts that the deepest element holding both parts has exactly the text "Only a version that's ready to send, or already sent, can be printed. {ending}", and that none of the other nine endings appears.
+    2. **"on a closed lead … still print"**, 4 cases: sent (lost), accepted (won), declined (lost) and expired (lost) show S-PR-READY with the stored date and ignore `?valid_until`, with no not-ready text and no closed-lead line.
+    3. **S-PR-EXPIRED-NOTE on a closed lead**: the element's text is exactly "This version expired on {date}.", it is screen-only, and "To send it again, make changes and send a new version." doesn't appear.
+  - `ProposalPage.test.tsx`: new block "on a closed lead (ux §6.2, designer 2026-12-22)":
+    4. Sent and expired on a lost lead (2 cases): the closed-lead line, then the "Copy or print again" panel with no date field, "Print" linking to `/proposals/{P}/versions/1/print…`, and "Copy text" copying exactly `proposalText()` with the stored date, with no rpc. There is no "Send this version", "Mark as sent" or "Make changes".
+    5. An approved, never-sent version on a lost lead: the closed-lead line; no send or copy panel and no print link.
+- Red messages:
+  - Items 1–3 (PrintPage): the file doesn't load, so it's the same failure as 5a: `Error: Failed to resolve import "./PrintPage" from "src/staff/proposals/PrintPage.test.tsx". Does the file exist?`. Typecheck shows the existing `PrintPage.test.tsx(20,23): TS2307 Cannot find module './PrintPage'`. The new cases first fail on their own assertions once 5b adds `PrintPage.tsx`.
+  - Item 4, sent and expired: `TestingLibraryElementError: Unable to find role="heading" and name "Copy or print again"`.
+  - Item 5, approved: `TestingLibraryElementError: Unable to find role="heading" and name "Approved: ready to send"`. The 5a panels aren't built yet.
+- Counts: `npx vitest run src/staff/proposals` gives 3 files failed, 74 failed, 210 passed (284). That is 5a's 69, plus the 2 editor cases from 103c2aa, plus the 3 new page cases; PrintPage isn't counted because it doesn't load. Lint 0; typecheck has only the existing TS2307.
+- State: done
+- Assumptions / open issues:
+  - [Certain] No existing 5a assertion conflicted, so none was changed.
+  - [Uncertain] A never-sent **draft** on a closed lead isn't in the page block. Whether the page shows the "Draft" panel or S-ED-LEAD-CLOSED isn't pinned in ux, and the "no send panel" half already passes today, so it couldn't be committed red. The print side covers it (row 3).
+  - [Likely] The print page reads "closed lead" from the version's `send_blocker` or `lead_stage`, or from the lead, and the fixtures agree on all three.
+- Next: builder — 5b with (a) and these; verifier — 5c green check.
