@@ -1098,3 +1098,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `local-e2e.sh` may parse `status -o json` with `jq` or `node`; both are on the workstation, and the stub prints the CLI's `API_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY` keys.
   - [Certain] Not in 3b: repo-config's "the staging host constant in `row-counts.mjs` equals `guard.ts`'s and `vercel.json`'s `connect-src`" (5a and 6a, when those constants exist).
 - Next: verifier — the separate red check above (23 fail, `ERR_MODULE_NOT_FOUND` only); then builder 3c.
+
+#### verifier · step 3 red check · 2026-12-22 (logged by the orchestrator)
+- Produced: nothing (read-only; mutation test in a scratch copy, removed after). HEAD 013eb19 (tester 6ba3c28 + merge of main, roadmap.md only).
+  - Separate red check `node --test --test-name-pattern="separate red check" tests/tools/row-counts.test.mjs tests/tools/find-preview.test.mjs`: 23 tests, 23 fail, all `ERR_MODULE_NOT_FOUND` (16 row-counts host rule and service key, 7 find-preview token handling).
+  - Coverage: row-counts refuses dev, `cc.pulsebay.in`, another ref, staging-as-prefix, staging-in-path, `localhost.example.test`, `192.0.2.10`, missing URL or key (0 requests, no file, exit 1); allows staging, `127.0.0.1`, `localhost`; key sent as `apikey`, never in output or files; status checked before counts. find-preview: only api.github.com with Bearer and Accept; token never in stdout, stderr, `--out` or `$GITHUB_OUTPUT`; off-origin `statuses_url` never called.
+  - Mutations on a throwaway row-counts: host check removed → 7 red; `includes()` host check → 3 red; status check removed → 3 red; key in an error → 2 red plus the global helper.
+  - Full red: find-preview 37/37 fail; row-counts 38/38 fail; local-e2e 18 fail (17 `ENOENT` on `scripts/local-e2e.sh`, 1 no `test:e2e:local`) + 1 labelled self-check pass. `test:hooks` 830: 737 pass, 93 fail (only the new files). lint 0, typecheck 0, fixture-hygiene 3/3.
+  - Scope: 6ba3c28 touches only test paths, spec.md Test strategy (+2) and plan.md (+25). Canary keys and tokens only; staging ref only in `row-counts.test.mjs` (plan 3b).
+- State: PASS
+- Open:
+  - [Likely] Tests pin `apikey` only. The builder sends `Authorization: Bearer <key>` on the auth call as well (the local legacy JWT key needs it); 3d's row-counts positive control proves it locally, 7c on staging.
+  - [Uncertain] Hardening for the 9c reviewer: compare `new URL(u).hostname` exactly and require `https:` for the staging host (scheme, port and userinfo tricks are not pinned).
+- Next: builder — 3c.
