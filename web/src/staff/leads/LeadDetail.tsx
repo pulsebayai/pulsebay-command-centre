@@ -11,14 +11,22 @@ import {
   KIND_LABEL, OUTCOME_LABEL, STAGE_LABEL, STAGE_TONE, leadTitle, owners, personName, useActivities, useLead, useLeadExtension, usePeople,
   whatsappLink, type Activity, type Lead, type Stage,
 } from "./data";
-import { useLeadApprovals } from "../approvals/data";
+import { useLeadApprovals, type ApprovalRow } from "../approvals/data";
+import { useProposalRefs } from "../proposals/data";
+import { ProposalsCard } from "../proposals/ProposalsCard";
 import { LeadFlag } from "./LeadFlag";
 import { Extensions } from "./Extensions";
 import { LeadForm } from "./LeadForm";
 import { FollowupDate } from "./LeadsPage";
 
 type Panel = "log" | "followup" | "owner" | "stage" | "lost" | "won" | "reopen" | "edit" | null;
-const REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state"];
+const REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state", "proposals"];
+/** The Extensions card and the flag banner show extension requests only (05 ux §3) */
+const isExtension = (r: ApprovalRow) => r.type === "lead_extension";
+/** Waiting approval requests on the lead's proposals, oldest first (05 ux §3, Won and Lost sheets) */
+const waitingProposalRequests = (rs: ApprovalRow[] | undefined) =>
+  (rs ?? []).filter((r) => r.target_type === "proposal_version" && r.status === "waiting")
+    .sort((a, b) => Date.parse(a.requested_at) - Date.parse(b.requested_at));
 
 export default function LeadDetail() {
   const { id } = useParams();
@@ -38,6 +46,8 @@ export default function LeadDetail() {
   const l = lead.data;
   if (!l) return <Empty title="Lead not found" action={<Link to="/leads" className="text-pulse">Back to leads</Link>} />;
   const open = l.is_open;
+  const extRequests = reqs.data?.filter(isExtension);
+  const proposalWaiting = waitingProposalRequests(reqs.data);
   const wa = l.whatsapp || l.mobile;
 
   const openWhatsApp = () => {
@@ -64,7 +74,7 @@ export default function LeadDetail() {
 
       <StageTrack stage={l.stage} />
 
-      <LeadFlag lead={l} ext={ext.data} requests={reqs.data} people={people.data} />
+      <LeadFlag lead={l} ext={ext.data} requests={extRequests} people={people.data} />
 
       <div className="grid lg:grid-cols-[1fr_22rem] gap-4 mt-4 items-start">
         <div className="space-y-4 min-w-0">
@@ -86,6 +96,8 @@ export default function LeadDetail() {
             </Card>
           )}
           {l.stage === "won" && <Card className="p-4 text-sm"><b>Won:</b> {l.won_note}<p className="text-ink-3 mt-1">Customer records and onboarding arrive in release 1b.</p></Card>}
+
+          <ProposalsCard lead={l} />
 
           <Card>
             <div className="px-4 pt-3 pb-2 flex items-center">
@@ -116,7 +128,7 @@ export default function LeadDetail() {
               <Button variant="quiet" className="h-8 px-0" onClick={() => setPanel("owner")}>Change</Button>
             </div>
           </Card>
-          <Extensions lead={l} extensionCount={ext.data?.extension_count ?? 0} requests={reqs.data} loading={reqs.isLoading}
+          <Extensions lead={l} extensionCount={ext.data?.extension_count ?? 0} requests={extRequests} loading={reqs.isLoading}
             error={reqs.error} onRetry={() => { void reqs.refetch(); }} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center"><h2 className="font-semibold flex-1">Contact</h2>
@@ -148,8 +160,8 @@ export default function LeadDetail() {
       {panel === "followup" && <FollowupSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "owner" && <OwnerSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "stage" && <StageSheet lead={l} onClose={() => setPanel(null)} />}
-      {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} />}
-      {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} />}
+      {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} />}
+      {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} />}
       {panel === "reopen" && <ReopenSheet lead={l} onClose={() => setPanel(null)} />}
     </>
   );
@@ -313,7 +325,7 @@ function StageSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={save.isPending} onClick={() => save.mutate(undefined)}>Save</Button></>}>
       <div className="space-y-4">
         <Field label="Move to"><Pills value={stage} onChange={setStage} options={choices.map((s) => ({ value: s, label: STAGE_LABEL[s] }))} /></Field>
-        <p className="text-xs text-ink-3">"Proposal sent" is set when a proposal is sent from Command Centre (coming next). Use Won or Lost to close a lead.</p>
+        <p className="text-xs text-ink-3">"Proposal sent" is set when you mark a proposal sent. Use Won or Lost to close a lead.</p>
         <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorNote error={save.error} />
       </div>
@@ -323,7 +335,18 @@ function StageSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
 
 const WAITING_LINE = "The waiting request for more time will close as no longer needed.";
 
-export function LostSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClose: () => void; requestWaiting: boolean }) {
+/** One line per waiting proposal approval request, beside 04's WAITING_LINE (05 ux §3); a line waits for its ref */
+function ProposalWaitingLines({ requests }: { requests: ApprovalRow[] }) {
+  const refs = useProposalRefs([...new Set(requests.map((r) => r.target_id))].sort());
+  return <>{requests.map((r) => {
+    const ref = refs.data?.find((x) => x.id === r.target_id)?.ref;
+    return ref ? <p key={r.id} className="text-sm text-ink-3">The waiting approval request for proposal {ref}, version {r.target_version} will close as no longer needed.</p> : null;
+  })}</>;
+}
+
+export function LostSheet({ lead, onClose, requestWaiting, proposalRequests = [] }: {
+  lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[];
+}) {
   const items = useRefItems();
   const reasons = (items.data ?? []).filter((i) => i.list === "lost_reason" && i.active);
   const [reason, setReason] = useState("");
@@ -338,6 +361,7 @@ export function LostSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClo
         <Button variant="danger" busy={save.isPending} disabled={!r || (r.needs_detail && detail.trim().length < 2)} onClick={() => save.mutate(undefined)}>Close as lost</Button></>}>
       <div className="space-y-4">
         {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
+        <ProposalWaitingLines requests={proposalRequests} />
         <Field label="Why"><Select value={reason} onChange={(e) => setReason(e.target.value)}>
           <option value="" disabled>Pick a reason</option>
           {reasons.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
@@ -352,7 +376,9 @@ export function LostSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClo
   );
 }
 
-export function WonSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClose: () => void; requestWaiting: boolean }) {
+export function WonSheet({ lead, onClose, requestWaiting, proposalRequests = [] }: {
+  lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[];
+}) {
   const [note, setNote] = useState("");
   const save = useAction(() => rpc("mark_lead_won", { p_lead: lead.id, p_note: note }), { refresh: REFRESH, done: "Lead won", onDone: onClose });
   return (
@@ -360,6 +386,7 @@ export function WonSheet({ lead, onClose, requestWaiting }: { lead: Lead; onClos
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="go" busy={save.isPending} disabled={note.trim().length < 3} onClick={() => save.mutate(undefined)}>Mark won</Button></>}>
       <div className="space-y-4">
         {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
+        <ProposalWaitingLines requests={proposalRequests} />
         <Field label="What did they sign up for?" hint="Until customer records arrive in release 1b, this note is the record."><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 4-seater cabin at ECR from 1 Jan, 11 months" /></Field>
         <ErrorNote error={save.error} />
       </div>
