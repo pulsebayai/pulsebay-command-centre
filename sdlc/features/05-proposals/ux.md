@@ -1,5 +1,5 @@
 # UX flows & screens: Proposals (05)
-Author: sdlc-designer · Date: 2026-12-11, updated 2026-12-21 · Status: draft for the spec gate (merged into spec.md "UX flows & screens" by the orchestrator)
+Author: sdlc-designer · Date: 2026-12-11, updated 2026-12-22 · Status: draft for the spec gate (merged into spec.md "UX flows & screens" by the orchestrator)
 Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amended: space is reserved only once the security deposit is received)
 
 > **Changes 2026-12-21** (designer, answering the spec's gaps D-A to D-E and "Reconciliation with ux.md"):
@@ -13,6 +13,14 @@ Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amen
 > - **D-D:** §9.6 and §9.7 recommend moving D-6 (a) and (b) into 05a. D-6 in §14 is updated.
 > - **05a/05b split (Stage 3a, plan questions Q-D1 and Q-S1):** new §15 "05a interim". §15.1 confirms the plan's P-D4 with one change: accepted, declined and discarded versions show their status panel's heading and body (no actions), not a bare badge, so the page never looks blank. It names the interim states and lists the 05b controls 05a leaves out. §15.2 gives the copy-only wording for Q-S1 option (b), the strings that differ, the two database refusal texts (b) can't change, and confirms option (c) needs no copy change. The rest of this document stays the final (05b) design.
 > - **Empty client-text fields (builder question, 05a):** §10.1's "no empty labels" rule now covers every labelled line. "Minimum term:" is left out when `term_months` is null, and "Terms:" when `terms_text` is blank, as are "Availability:" and the location lines. "Security deposit" still always prints ("None" at ₹0). §10.2, the printable page (in 05a since Q-S1 = c), follows the same rule.
+
+> **Changes 2026-12-22** (designer, wording questions from the 2d, 3c and 4a session-log entries):
+> - **§10.1, §10.2:** confirmed, no change. "Minimum term:" is left out when `term_months` is null, and "Terms:" when `terms_text` is blank (done on 2026-12-21, above).
+> - **§7.6:** the builder's fallback while the proposal ref is unknown is confirmed as the exact text.
+> - **§3:** the Won and Lost sheets fall back to version-only wording when the refs read fails, and to a general line when the approvals read fails. They never drop the line silently.
+> - **§4.7, §12:** S-ED-TARIFF-CHANGED now uses the database text. The re-pricing sentence moves to a new 05b state, S-ED-REPRICED (§7.5).
+> - **§4.3:** new deposit field error S-DEP-BAD: "Enter a deposit of ₹0 or more."
+> - **§4.7, §12:** S-ED-NOT-DRAFT and `version_not_draft` now use FR-1's word order for the sent form ("already marked this version as sent at").
 
 > **Ownership.** The designer owns every flow, state and piece of copy here, including the lead-history notes and database refusal texts in §12. Where text is built is the architect's call. The architect owns the data model, functions, refusal codes and RLS. §13 lists what the screens need from them. The tester turns each `S-…` state into a unit or e2e check.
 > **Patterns reused from 04** (04 spec, "UX flows & screens"): the §0 conventions, the status-badge table, the A3 ask sheet, the A4 withdraw sheet, the C1–C4 queue, decision sheet and commercial-effect block, and H2 "My requests". Nothing here restyles a screen outside 05's scope.
@@ -143,6 +151,10 @@ Decisions stay only on `/approvals` (04's rule). The proposal page links there f
 **Other lead-page copy changes**
 - StageSheet helper text, replacing "(coming next)": ""Proposal sent" is set when you mark a proposal sent. Use Won or Lost to close a lead."
 - Won and Lost sheets: when a proposal approval request is waiting on this lead, add a line per request, like 04's WAITING_LINE: "The waiting approval request for proposal {ref}, version {n} will close as no longer needed." 04's extension line stays as it is.
+  - **Fallbacks (designer, 2026-12-22).** The line is never left out just because a read failed, because closing a lead really does close these requests:
+    - **S-WON-LOST-NOREF** (the approvals read worked, the proposal refs read failed): one waiting request gives "The waiting approval request for version {n} of a proposal on this lead will close as no longer needed." Two or more give one line: "The {count} waiting approval requests for proposals on this lead will close as no longer needed." ("a proposal on this lead", not "this proposal", because the sheet is on the lead, which may have several proposals.)
+    - **S-WON-LOST-NOAPPROVALS** (the approvals read failed, so the screen can't tell whether anything is waiting): "Any waiting approval request for a proposal on this lead will close as no longer needed."
+    - While either read is still loading, no line shows; it appears when the read finishes. Marking the lead won or lost doesn't wait for these reads.
 - The Requirement card's "Location details and photos fill in on proposals." stays.
 - **The "Extensions" card and the flag banner show extension requests only.** Proposal requests on the lead appear in the Proposals card and on the proposal page, never in Extensions (S-EXT-* copy is about extensions).
 
@@ -193,6 +205,7 @@ Each is one `Input` in its own `Field`:
   - Hint: "Tariff deposit: {₹26,000}[ ({2 months}' rent)]".
   - When it differs: "{₹13,000} less than the tariff deposit. Needs approval." / "{₹13,000} more than the tariff deposit. Needs approval." (04 counts any difference as a deposit change.)
   - A quiet button "Use the tariff deposit" shows only when it differs.
+  - **S-DEP-BAD** (field error, blocks saving; designer, 2026-12-22): "Enter a deposit of ₹0 or more." It shows when the box is empty, isn't an amount (for example "abc") or is below ₹0. It follows S-LN-NO-PRICE's style ("Enter a price above ₹0."), but ₹0 is allowed, because a deposit of none is valid (it prints as "Security deposit: None"). It works like the other field errors: shown after a save attempt, tied to the box with `aria-describedby` and `aria-invalid`, and counted in "Fix the {n} highlighted fields to save."
 - **"Notice period (months)"**, `inputMode="decimal"`, steps of 0.5.
   - Default: the longest tariff notice among the lines.
   - Hint: "Tariff: {2 months}".
@@ -245,9 +258,13 @@ A `role="group"` labelled "Draft actions":
 - **S-ED-DISCARDED** (the version or the proposal was discarded meanwhile; code `proposal_discarded`): `ErrorNote` (`role="alert"`) with the database text ("This version was discarded, so it can't be changed.") and "Your changes weren't saved.", with the button "See the latest".
 - **S-ED-NOT-CURRENT** (a newer version exists; code `version_not_current`): `ErrorNote` (`role="alert"`) with the database text ("Version {m} is newer, so this version can't be changed.") and the button "Open version {m}".
 - **S-ED-SAVE-ERROR:** an `ErrorNote` above the actions: "Couldn't save the draft. Check your connection and try again." Entries stay as typed.
-- **S-ED-NOT-DRAFT** (someone else asked for approval or marked it sent meanwhile): `ErrorNote` (`role="alert"`): "{name} already {asked for approval of | marked as sent} this version at {time}, so it can't be changed. Your changes weren't saved." with the button "See the latest" (reloads).
+- **S-ED-NOT-DRAFT** (someone else asked for approval or marked it sent meanwhile): `ErrorNote` (`role="alert"`) with the database text, one of:
+  - "{name} already asked for approval of this version at {time}, so it can't be changed. Your changes weren't saved."
+  - "{name} already marked this version as sent at {time}, so it can't be changed. Your changes weren't saved."
+  - Under either text, the button "See the latest" (reloads). (Designer, 2026-12-22: aligned to FR-1's word order, as built and tested. "Marked this version as sent" reads more naturally than the earlier "marked as sent this version".)
 - **S-ED-DRAFT-CHANGED** (someone else saved this draft after you opened it): "{name} saved changes to this draft at {time}. Your changes weren't saved. See the latest, then make your changes again." with "See the latest".
-- **S-ED-TARIFF-CHANGED** (a tariff on the draft changed since it was priced): `role="alert"` note at the top of "Lines": "The tariff for {service} at {location} changed on {date}. Lines that were at tariff now show today's price; check the others before saving." The architect decides when this is detected (on load or on save, §13 item 6).
+- **S-ED-TARIFF-CHANGED** (the save was refused because a tariff on the draft changed since it was priced; code `tariff_changed`): `role="alert"` note at the top of "Lines" with the database text: "The tariff for {service} at {location} changed on {date}. See the latest prices before saving." The entries stay as typed, and nothing was saved. The screen then re-reads today's tariff, so each line's tariff line and line result (§4.2) and the summary show the new price. The user checks the lines and presses "Save draft" again. No line price is changed for them.
+  - Designer, 2026-12-22: the database text is kept. The earlier wording ("Lines that were at tariff now show today's price; check the others before saving.") said the screen had re-priced lines, but the save refusal carries no re-pricing data, and the builder doesn't change a typed price on its own. That wording now belongs only to S-ED-REPRICED (§7.5, 05b), where the server really does re-price the copy.
 - **S-ED-LEAVE** (leaving with unsaved changes, in-app navigation): a sheet "Leave without saving?" with the text "Your changes to this draft will be lost." and the footer "Stay" (outline) · "Leave" (danger). A browser reload or tab close uses the browser's own prompt.
 - **S-ED-NOPERM-LANDLORD:** as S-P-NOPERM-LANDLORD (§6.4).
 - **S-ED-PHONE** (390 × 844):
@@ -435,12 +452,12 @@ Shown only for a draft, approved (including a carried draft), rejected, withdraw
   - rejected, withdrawn, closed or voided: "Version {n} stays as it was. Version {n+1} starts as a draft copy, checked against today's tariff."
   - declined: "Version {n} stays declined. Version {n+1} starts as a draft copy for a revised offer, checked against today's tariff."
   - **Carry sentence** (D-2 as built, T2), added after any of the texts above when the version has a usable approval (`applicable_approval_id` is set): "Its approval carries over while the prices, deposit, notice and term stay the same. Change any of them and it needs approval again." When the version is approved but not sent, add: "If it needs approval again, version {n}'s approval is cancelled."
-  - A line that was at tariff moves to today's price, which counts as a price change. So when a tariff changed, the new draft opens with S-ED-TARIFF-CHANGED's note and, if the copy is still below tariff, as S-P-DRAFT-NEEDS-APPROVAL.
+  - A line that was at tariff moves to today's price, which counts as a price change. So when a tariff changed, the new draft opens with S-ED-REPRICED's note and, if the copy is still below tariff, as S-P-DRAFT-NEEDS-APPROVAL.
 - **"Checked against today's tariff" means:**
   - lines that were at tariff move to today's tariff price;
   - lines with their own price keep it and show how it compares now;
   - the deposit follows the same rule, and so does the notice.
-  - The new draft opens with S-ED-TARIFF-CHANGED's note if anything moved.
+  - **S-ED-REPRICED** (05b; designer, 2026-12-22, split from S-ED-TARIFF-CHANGED): if anything moved, the new draft opens with a `role="status"` note at the top of "Lines": "The tariff for {service} at {location} changed on {date}. Lines that were at tariff now show today's price; check the others before saving." With several changed tariffs, one sentence per tariff, then the second sentence once.
 - **Footer:** "Cancel" · "Start version {n+1}" (primary).
 - **S-MC-SUCCESS:** the page opens the new draft (version URL); toast "Version {n+1} started as a draft"; focus goes to the `h1`.
 - **S-MC-EXISTS** (someone already started a draft): "{name} already started version {n+1} at {time}." The footer becomes "Open version {n+1}" (primary) · "Close".
@@ -455,6 +472,7 @@ Shown only for a draft, approved (including a carried draft), rejected, withdraw
 04's `WithdrawSheet` picks its text by request type. The extension text is unchanged.
 - **Title:** "Withdraw request" (unchanged).
 - **Text** for price exception, deposit change or notice period: "The request to approve proposal {ref}, version {n} closes without a decision. This version can't be sent unless you ask again or make changes."
+  - **While the ref is unknown** (the refs read is loading or failed; designer, 2026-12-22, confirming the builder's wording): "The request to approve version {n} of this proposal closes without a decision. This version can't be sent unless you ask again or make changes." "This proposal" is right here, because the sheet opens from one proposal's page or card. Withdrawing never waits for the refs read.
 - **Field "Why you're withdrawing"** (unchanged label). Placeholder for these types: "e.g. The client now wants 8 seats, so I'm changing the proposal".
 - **Footer, S-WD-ALREADY-DECIDED and S-WD-ERROR:** unchanged from 04.
 - **S-WD-SUCCESS:** toast "Request withdrawn" (unchanged); the proposal shows S-P-WITHDRAWN.
@@ -572,6 +590,7 @@ Rules:
   - "Availability:" when the note is empty or only spaces;
   - "Minimum term:" when `term_months` is null (none). It doesn't print "Minimum term: None", so the text never reads as a promise of no commitment;
   - "Terms:" when `terms_text` is empty or only spaces.
+- Designer, 2026-12-22: confirmed as built in step 2c (`proposalText`). No "Minimum term:" line when `term_months` is null, and no "Terms:" line when `terms_text` is blank. No change.
 - The deposit is the exception: it always prints, because the client needs to know there is none ("Security deposit: None" when it is ₹0).
 - Months print as "1 month", "2 months" or "1.5 months".
 - "{date prepared}" is the version's created date for drafts and approved versions, and the sent date for sent ones.
@@ -659,7 +678,7 @@ The ref is left out because every place that shows a void reason already names "
 - `lead_closed` (every action): "This lead was closed, so the proposal can't be sent. Reopen the lead first."
 - `version_not_current` (save, ask, send, outcome, discard): "Version {m} is newer, so this version can't be {sent | changed}." ("sent" from Mark as sent, "changed" from everything else.)
 - `proposal_discarded` (save, ask, send, discard): "This version was discarded, so it can't be {changed | sent}." From start: "This proposal was discarded. Start a new proposal instead."
-- `version_not_draft` (save): "{name} already {asked for approval of | marked as sent} this version at {time}, so it can't be changed. Your changes weren't saved."
+- `version_not_draft` (save): "{name} already {asked for approval of this version | marked this version as sent} at {time}, so it can't be changed. Your changes weren't saved." (FR-1's word order, 2026-12-22.)
 - `draft_changed` (save): "{name} saved changes to this draft at {time}. Your changes weren't saved. See the latest, then make your changes again."
 - `draft_exists` (start): "{name} already started version {n} at {time}." ({n} is the existing draft's number.)
 - `proposal_accepted` (start): "Version {n} was accepted. Start a new proposal for a changed deal."
