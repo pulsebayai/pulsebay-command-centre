@@ -29,6 +29,9 @@ Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amen
 > - **Verifier 4c points (later the same day):**
 >   - **§4.7 S-ED-LEAVE, point (a):** the tariff re-read after a `tariff_changed` refusal doesn't count as an unsaved change. With nothing typed, "Leave without saving?" doesn't ask and no `beforeunload` prompt is set, the same as a fresh open of that draft. Anything the user typed still counts. Reason: the prompt warns about losing the user's own work, and a fresh open would show today's price anyway, so the re-read leaves nothing to lose. Asking when nothing was typed teaches people to click "Leave" without reading.
 >   - **§4.7 S-ED-TARIFF-CHANGED, point (b):** "No line price is changed for them" is replaced. Lines still at tariff move to today's price and save at it. Typed prices never change. This matches the build, its tests and §7.5.
+> - **Tester 5a points (later the same day):**
+>   - **§10.2 S-PR-NOT-READY:** the body's second part is now a fixed table, one ending per case, checked in a fixed order, so each not-ready version gets exactly one ending. The two endings the tester pinned are unchanged ("Get approval first." for a draft that needs approval, "Open the latest version." for a version replaced before it was sent). The other cases get their own plain sentence. Rejected, withdrawn, request-closed, voided and blocked versions end with "The proposal page says what to do next.", because the right next step there depends on who you are and whether the lead is open, and the proposal page already shows it. A ready, unsent version on a closed lead is now not ready to print, the same as its send panel being hidden. S-PR-EXPIRED-NOTE drops its second sentence on a closed lead.
+>   - **§6.2 closed lead, §6.3:** on a closed lead, sent and expired versions **keep** the reduced "Copy or print again" panel ("Copy text" and "Print", stored date). The closed-lead rule hides actions that change something. Copying and printing change nothing and record nothing (§6.3), and they give back only the text the client already has. Staff often need it after a win (for paperwork) or when a lost client asks for the offer again. The full "Send this version" panel is still hidden on a closed lead. This is a screen rule, not a business rule. Sankar can still choose to hide the panel on closed leads.
 
 > **Ownership.** The designer owns every flow, state and piece of copy here, including the lead-history notes and database refusal texts in §12. Where text is built is the architect's call. The architect owns the data model, functions, refusal codes and RLS. §13 lists what the screens need from them. The tester turns each `S-…` state into a unit or e2e check.
 > **Patterns reused from 04** (04 spec, "UX flows & screens"): the §0 conventions, the status-badge table, the A3 ask sheet, the A4 withdraw sheet, the C1–C4 queue, decision sheet and commercial-effect block, and H2 "My requests". Nothing here restyles a screen outside 05's scope.
@@ -356,7 +359,7 @@ A `Card` with a heading and body. Actions sit in a `role="group"` labelled by th
 | **S-P-REPLACED** | "Replaced by version {m}" | "This is an earlier version, kept as it was.[ It was sent on {date}.][ Its approval carried over to version {m}.][ Its approval was cancelled on {date}: {void reason}.]" The carried sentence shows when a later version carries this version's approval; the cancelled sentence when this version's own request is voided. They never show together. | "Open version {m}" (quiet link) |
 | **S-P-DISCARDED** | "Discarded" | "{name} discarded it on {date}[: "{reason}"]. It was never sent." | none |
 
-- **On a closed lead** (won or lost), every action except links is hidden, and the panel adds: "This lead is closed. Reopen it to work on this proposal."
+- **On a closed lead** (won or lost), every action except links is hidden, and the panel adds: "This lead is closed. Reopen it to work on this proposal." Here "action" means something that changes a record. The full "Send this version" panel (§6.3) is hidden too, so an unsent version can't be sent from a closed lead. For sent and expired versions, the reduced "Copy or print again" panel **still shows**, because copying and printing change nothing (2026-12-22).
 - **"Make changes"** shows only on the latest version, and never on drafts (including a carried draft: edit it directly), accepted, waiting, discarded or replaced versions (question D-5 covers accepted). If the server refuses it anyway, S-MC-ERROR shows the coded text.
 - **"Ask again"** shows only on the current version in S-P-REJECTED, S-P-WITHDRAWN, S-P-NO-LONGER-NEEDED (lead reopened) and S-P-VOIDED. It opens §5 with the reason box empty.
 - **"Accepted" and "Declined"** show only on the latest sent version, before its valid-until date ends. Once it has expired, no outcome can be recorded (intent Q5); the lead can still be closed as lost.
@@ -631,9 +634,24 @@ Rules:
   - **S-PR-ERROR:** "Couldn't load the proposal." + "Try again"
   - **S-PR-NOT-FOUND:** "Proposal not found"
   - **S-PR-NOPERM-LANDLORD:** as S-P-NOPERM-LANDLORD
-  - **S-PR-NOT-READY** (draft needing approval, waiting, rejected, withdrawn, closed, voided, discarded, replaced before sending, or any version whose `send_blocker` isn't null and that was never sent): `Empty` "This version can't be printed" with the body "Only a version that's ready to send, or already sent, can be printed. {Get approval first. | Open the latest version.}" and the link "Back to proposal"
+  - **S-PR-NOT-READY** (draft needing approval, waiting, rejected, withdrawn, closed, voided, discarded, replaced before sending, any version whose `send_blocker` isn't null and that was never sent, or any never-sent version on a closed lead): `Empty` "This version can't be printed" with the body "Only a version that's ready to send, or already sent, can be printed. {ending}" and the link "Back to proposal". `{ending}` is the **first** row below that matches (2026-12-22):
+
+    | # | Case (checked in this order) | `{ending}` (exact) |
+    |---|---|---|
+    | 1 | `replaced`, never sent | "Open the latest version." |
+    | 2 | `discarded` | "It was discarded, so it was never sent." |
+    | 3 | Lead won or lost (any never-sent version, including a draft, an approved or a carried draft) | "This lead is closed. Reopen it to work on this proposal." |
+    | 4 | `draft` that needs approval | "Get approval first." |
+    | 5 | `waiting` | "It's waiting for approval." |
+    | 6 | `rejected` | "Its approval was rejected. The proposal page says what to do next." |
+    | 7 | `withdrawn` | "Its approval request was withdrawn. The proposal page says what to do next." |
+    | 8 | `closed` (lead since reopened) | "Its approval request closed when the lead was won or lost. The proposal page says what to do next." |
+    | 9 | `voided` | "Its approval was cancelled. The proposal page says what to do next." |
+    | 10 | Draft at tariff, carried draft or `approved`, never sent, with a `send_blocker` (`tariff_changed`, `line_not_offered`, `below_min_quantity`, `below_min_term`) | "It can't be sent yet. The proposal page says what to do next." |
+
+    A sent, accepted, declined or expired version is never S-PR-NOT-READY, on an open or a closed lead: it always prints its stored date (S-PR-READY). A `closed` version on a lead that is still closed matches row 3.
   - **S-PR-READY**
-  - **S-PR-EXPIRED-NOTE** (screen only, not printed): "This version expired on {date}. To send it again, make changes and send a new version."
+  - **S-PR-EXPIRED-NOTE** (screen only, not printed): "This version expired on {date}. To send it again, make changes and send a new version." On a closed lead, only the first sentence shows: "This version expired on {date}."
   - **S-PR-BAD-DATE** (unsent version, date missing or out of range): it falls back to today + {30} and shows (screen only): "The valid-until date was missing or out of range, so {date} is used. Go back to change it."
 - **Phone:** readable at 390 px with no horizontal scroll; the toolbar button is 44 px; the browser's print or share sheet does the rest.
 
