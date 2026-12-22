@@ -1047,3 +1047,13 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] Journey B also proves the "Save and ask" path against a 44 px Draft-actions group; journey A keeps "Save draft" exactly as the spec's step 2.
   - [Certain] One local Supabase stack at a time: none was running at start; mine was stopped and both scratch worktrees removed. The main checkout's `supabase/.temp` was not touched (file mtimes Dec 9 and Dec 21, before this session).
 - Next: verifier — 7c red and green (after 7b fixes the ask-on-arrival defect)
+
+#### builder · step 7b · 2026-12-22
+- Read: CLAUDE.md, architecture.md; this plan's step 7 (7b) and the entry "tester · step 7a"; `ProposalPage.tsx` (`ProposalView`), `ProposalEditor.tsx` (the "Save and ask" navigate and `ProposalHeader`'s focus-once effect); `ProposalPage.test.tsx` (the `{ ask: true }` describe, read-only).
+- Produced: one `build:` commit, "build: 05a step 7b ask sheet opens once per arrival", touching only `web/src/staff/proposals/ProposalPage.tsx` and this entry. `ProposalView`'s arrival effect now, after deciding on the sheet, replaces the current history entry with the same pathname, search and hash and the state minus `ask` (`focus` and anything else kept). The entry no longer carries the request, so Back, a reload or the same URL opened again can't reopen the sheet; the `useRef` guard stays (one replace per entry, also under StrictMode's double effect). The state is cleared whether or not the sheet opens (a version that no longer needs approval).
+- Checks: `npx vitest run src/staff/proposals/ProposalPage.test.tsx` 111/111 (incl. "doesn't open again after going to the lead page and back"); lint 0 (exit 0); typecheck 0; `npm test` 23 files, 738/738; `test:hooks` 424/424; build exit 0. `test:db` not run (no SQL change). Local e2e not run (7c's).
+- State: done · fix attempts used: 1
+- Assumptions / open issues:
+  - [Likely] The replace gives the entry a new `location.key` with `focus: "h1"` still in its state, so `ProposalHeader`'s focus-once effect runs again in the same commit that mounts the sheet. The header sits before the sheet in the tree, so the sheet's own focus effect runs after it and keeps focus; the unit case for the sheet is green. 7c's journey B should confirm focus lands in the sheet on a real browser. If it doesn't, the fallback is to drop `focus` from the replaced state too (the arrival's focus has already happened).
+  - [Certain] No test path touched; no files outside steps 2–6's list.
+- Next: verifier — 7c red and green

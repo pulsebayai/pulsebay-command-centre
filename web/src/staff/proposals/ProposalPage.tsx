@@ -87,14 +87,18 @@ function ProposalView() {
   const [picked, setPicked] = useState<PageActions["picked"]>(null);
   const asked = useRef<string | null>(null);
   const rowsNow = versions.data;
-  // A new proposal saved with "Save and ask for approval" arrives here asking for the sheet (ux §4.6)
+  // A new proposal saved with "Save and ask for approval" arrives here asking for the sheet (ux §4.6).
+  // The request is taken off the history entry (replace, other state kept), so the sheet opens once per arrival:
+  // not again after Back, a reload or the same URL opened again.
   useEffect(() => {
     const st = loc.state as { ask?: boolean } | null;
     if (!st?.ask || asked.current === loc.key || !rowsNow?.length) return;
     asked.current = loc.key;
     const v = rowsNow.find((r) => r.is_current) ?? rowsNow[rowsNow.length - 1];
     if (v.status === "draft" && v.needs_approval) setSheet({ kind: "ask", versionId: v.id });
-  }, [loc.key, loc.state, rowsNow]);
+    const { ask: _ask, ...rest } = st;
+    navigate({ pathname: loc.pathname, search: loc.search, hash: loc.hash }, { replace: true, state: rest });
+  }, [loc.key, loc.state, loc.pathname, loc.search, loc.hash, rowsNow, navigate]);
 
   if (versions.isPending) return <Spinner label="Loading proposal…" />;
   if (versions.isError) return (
