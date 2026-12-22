@@ -196,7 +196,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none. This is the green check of 3b. L1 and the row-counts positive control are the local proof of FR-8 and FR-7 that tests can't give (Docker, a real stack).
 
 ### Step 4 · CP1 and the dev proofs (AC-5 N1, N8) · build day 4
-- [ ] **4a · orchestrator · CP1.** Push the branch and `gh run watch` the PR run to the end. Every job green, `all-green` green, PR CI time recorded.
+- [x] **4a · orchestrator · CP1.** Push the branch and `gh run watch` the PR run to the end. Every job green, `all-green` green, PR CI time recorded.
   - Tests first: none.
 - [ ] **4b · tester · proof branches** (never merged; each forked from the CP1 head):
   - `proof/00c-n1-rename`: the hosted title rename (Test strategy "Hosted proofs" N1a);
@@ -1215,3 +1215,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] The verifier's own manual `supabase --version` from the worktree root rewrote the git-ignored `cli-latest` with the same content (checksum unchanged); not the script.
   - [Uncertain] Unchanged for 7c (architect): staging's key format, and whether hosted REST accepts an `sb_secret_` key as a Bearer.
 - Next: orchestrator — step 4a CP1 (push, PR run).
+
+#### orchestrator · step 4a CP1 · 2026-12-22
+- Pushed `feat/00c-staging-and-release-path` (first push) at 43a2c23 and opened draft PR #19 (checkpoint runs only; not for review).
+- PR run 51100157249: **success**; jobs changes, db, e2e, web, summary, all-green all green. Wall time 15:46:35 → 15:54:31 UTC = **7 m 56 s**.
+- Next: 4b — tester commits N1a and N1b on their proof branches, builder commits the P1 plant (decided 2026-12-21), each branch forked from 43a2c23; then 4c dispatches, one at a time.
