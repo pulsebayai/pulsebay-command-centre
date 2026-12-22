@@ -2680,8 +2680,14 @@ function vercelCspProblems(text) {
   return problems;
 }
 
-/** True if any workflow's code (comments removed) sets E2E_CSP_REPORT_ONLY: "1". */
-const setsReportOnly = (texts) => Object.values(texts).some((t) => /^\s*E2E_CSP_REPORT_ONLY:\s*(["']?)1\1\s*$/m.test(codeOnly(t)));
+/**
+ * True if any workflow's code (comments removed) sets E2E_CSP_REPORT_ONLY to "1" for some run:
+ * a literal 1, or a ${{ }} expression that renders "1" for env.TARGET dev, staging or prod (the
+ * shared E2E step sets it per target, e.g. ${{ env.TARGET == 'staging' && '1' || '' }}).
+ */
+const setsReportOnly = (texts) => Object.values(texts).some((t) =>
+  [...codeOnly(t).matchAll(/^\s*E2E_CSP_REPORT_ONLY:\s*(.*?)\s*$/gm)].some((m) =>
+    ['dev', 'staging', 'prod'].some((TARGET) => ghRender(m[1], { inputs: {}, github: {}, env: { TARGET } }) === '1')));
 
 /** FR-6.2/6.3: the key is Content-Security-Policy-Report-Only iff a workflow sets E2E_CSP_REPORT_ONLY "1". */
 function cspPhaseProblems(text, texts) {
@@ -2747,6 +2753,8 @@ describe('00c FR-5 / FR-6 web/vercel.json (step 6a; AC-3, T10 guard 2)', () => {
     const en = correctVercelCopy('Content-Security-Policy');
     const withRO = { 'regression.yml': 'jobs:\n  r:\n    steps:\n      - env:\n          E2E_CSP_REPORT_ONLY: "1"\n' };
     const withoutRO = { 'regression.yml': 'jobs:\n  r:\n    steps:\n      - env:\n          # E2E_CSP_REPORT_ONLY: "1"\n          CI: "true"\n' };
+    const withROExpr = { 'regression.yml': "jobs:\n  r:\n    steps:\n      - env:\n          E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}\n" };
+    const withEmpty = { 'regression.yml': "jobs:\n  r:\n    steps:\n      - env:\n          E2E_CSP_REPORT_ONLY: ''\n          E2E_X: ${{ env.TARGET == 'nowhere' && '1' || '' }}\n" };
     // Self-checks: the correct copies pass every check.
     for (const t of [ro, en]) {
       assert.deepStrictEqual(vercelKeptProblems(t), [], 'kept: correct copy');
@@ -2755,6 +2763,8 @@ describe('00c FR-5 / FR-6 web/vercel.json (step 6a; AC-3, T10 guard 2)', () => {
     }
     assert.deepStrictEqual(cspPhaseProblems(ro, withRO), [], 'phase: report-only with the env');
     assert.deepStrictEqual(cspPhaseProblems(en, withoutRO), [], 'phase: enforced without the env (a commented line does not count)');
+    assert.deepStrictEqual(cspPhaseProblems(ro, withROExpr), [], 'phase: report-only with the per-target expression');
+    assert.deepStrictEqual(cspPhaseProblems(en, withEmpty), [], 'phase: enforced when the env never renders "1"');
     const flagged = (problems, what) => assert.ok(problems.length > 0, `not flagged: ${what}`);
     // T10 guard 2 (spec FR-5 test hooks).
     flagged(vercelGitProblems(plantJson(ro, (c) => { c.git.deploymentEnabled.main = false; })), '"main": false added to git.deploymentEnabled');
@@ -2772,6 +2782,8 @@ describe('00c FR-5 / FR-6 web/vercel.json (step 6a; AC-3, T10 guard 2)', () => {
     // Phase pairing.
     flagged(cspPhaseProblems(ro, withoutRO), 'report-only key with no workflow setting E2E_CSP_REPORT_ONLY');
     flagged(cspPhaseProblems(en, withRO), 'enforced key while a workflow sets E2E_CSP_REPORT_ONLY');
+    flagged(cspPhaseProblems(en, withROExpr), 'enforced key while the per-target expression sets E2E_CSP_REPORT_ONLY on staging');
+    flagged(cspPhaseProblems(ro, withEmpty), 'report-only key while E2E_CSP_REPORT_ONLY never renders "1"');
     // Kept bytes.
     flagged(vercelKeptProblems(ro.replace('"DENY"', '"SAMEORIGIN"')), 'X-Frame-Options changed');
     flagged(vercelKeptProblems(ro.replace('{ "key": "X-Frame-Options", "value": "DENY" }', '{"key": "X-Frame-Options", "value": "DENY"}')), 'an entry reformatted');
