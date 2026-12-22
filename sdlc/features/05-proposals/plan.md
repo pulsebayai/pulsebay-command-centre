@@ -658,3 +658,13 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] A proposal row shows lines 2 and 3 only after its `proposal_lines` read settles; if that read fails, line 2 shows the total without names. The card reads `useLeadApprovals` itself (same query key as the page, so no extra request).
   - [Likely] When the refs read fails, cards and Decided rows show without the proposal line (C4 still renders), and approve toasts fall back to "Approved."
 - Next: tester — fix the 4 fixtures above; then verifier — 3c.
+
+#### tester · step 3b fixture fix · 2026-12-22
+- Read: the builder 3b entry ("Blocked - needs tester"); `web/src/staff/proposals/ProposalsCard.test.tsx`; `web/src/fixtures/signed-in.tsx` (`approvalRow`, `decidedRow`).
+- Produced: `ProposalsCard.test.tsx` only. A local helper `decidedProposal(status, at, over)` builds `proposalRequest({ <decidedRow's decision fields>, ...over })`, so the request's own null `decided_at`, `decided_by` and `decider_name` no longer overwrite the decider (SUPER_B) and the decision time. Used in "S-LP-LIST … line 3": approved, rejected, withdrawn and closed (the four blocked cases), and in "approved, on a draft carrying version 1's approval" (same flawed setup; it passed anyway because its expected line names no decider or date; changed for consistency). Commit "test: 05a step 3b fix decided-request setup in ProposalsCard line-3 cases".
+- Proof: `npm test` 403/403 (19 files), `ProposalsCard.test.tsx` 34/34; lint 0, typecheck 0. Builder code unchanged.
+- State: done
+- Assumptions / open issues:
+  - [Certain] **Setup-only change: no assertion, expected string or test name changed**, and each case's per-case overrides (rejected's decision reason, withdrawn's STAFF decider, closed's null decider and `closed_because: "lost"`) are passed exactly as before. The four blocked cases were never green (new red in 3a), so no passing test was altered to pass.
+  - [Certain] Three other cases use the same `{ ...proposalRequest(), … }` spread inside `decidedRow` (voided at line ~255, and the two version-2 cases at ~327 and ~334). Left untouched as instructed: they pass because their expected lines rely only on fields they set explicitly (`voided_at`, `void_reason`, status). A later tidy-up could move them to `decidedProposal` too; that would be a proposal for Sankar, not needed now.
+- Next: verifier — 3c green check (P8's e2e when local e2e or CI at CP1 runs).

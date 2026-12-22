@@ -65,6 +65,15 @@ const proposalRequest = (over: Partial<FakeRow> = {}, n = 1) => approvalRow(21, 
   id: REQ, type: "price_exception", extend_until: null, target_type: "proposal_version", target_id: P, target_version: n,
   terms: {}, reason: "E2E reason: a two-year term", requested_at: "2026-12-15T07:00:00+00:00", ...over,
 });
+/** A decided request on version 1 of P: proposalRequest() with decidedRow()'s decision fields (decider SUPER_B,
+ *  decision time `at`) laid over it, so the request's own null decision fields don't overwrite them; `over` last */
+function decidedProposal(status: Parameters<typeof decidedRow>[1], at: string, over: Partial<FakeRow> = {}) {
+  const d = decidedRow(21, status, at);
+  return proposalRequest({
+    decision: d.decision, status: d.status, decided_by: d.decided_by, decided_at: d.decided_at, decision_reason: d.decision_reason,
+    decider_name: d.decider_name, waiting_working_days: d.waiting_working_days, decision_working_days: d.decision_working_days, ...over,
+  });
+}
 /** The lines of a version: two at Harbour, one at Lakeside (line 2's location names) */
 const linesOf = (versionId: string) => threeLines().map((l, i) => ({ ...l, id: uid(6600 + i + (versionId === V2 ? 10 : 0)), version_id: versionId }));
 
@@ -202,7 +211,7 @@ describe("S-LP-LIST: one row per proposal; line 3 by the latest version's status
     await row([ver({ status: "approved", frozen_at: "2026-12-15T07:00:00+00:00", approval_type: "price_exception", needs_approval: true,
       request_id: REQ, request_decision: "approved", applicable_approval_id: REQ })],
     `Approved by ${SUPER_B.full_name} on ${fmtDate("2026-12-16T09:00:00+00:00")} · Ready to send`,
-    [decidedRow(21, "approved", "2026-12-16T09:00:00+00:00", { ...proposalRequest(), status: "approved", decision: "approved" })]);
+    [decidedProposal("approved", "2026-12-16T09:00:00+00:00")]);
   });
 
   it("approved, on a draft carrying version 1's approval: \"Draft by … · Version 1's approval still applies · Ready to send\"", async () => {
@@ -211,21 +220,21 @@ describe("S-LP-LIST: one row per proposal; line 3 by the latest version's status
       ver({ id: V2, version_no: 2, current_version_no: 2, status: "approved", approval_type: "price_exception", needs_approval: true,
         carried_approval_id: REQ, applicable_approval_id: REQ, updated_at: "2026-12-17T08:15:00+00:00" }),
     ], `Draft by ${STAFF.full_name} · last saved ${fmtDateTime("2026-12-17T08:15:00+00:00")} · Version 1's approval still applies · Ready to send`,
-    [decidedRow(21, "approved", "2026-12-16T09:00:00+00:00", { ...proposalRequest(), status: "approved", decision: "approved" })]);
+    [decidedProposal("approved", "2026-12-16T09:00:00+00:00")]);
   });
 
   it('rejected: "Rejected by {decider} on {date}: "{decision reason}""', async () => {
     await row([ver({ status: "rejected", frozen_at: "2026-12-15T07:00:00+00:00", approval_type: "price_exception", needs_approval: true,
       request_id: REQ, request_decision: "rejected", send_blocker: "approval_needed" })],
     `Rejected by ${SUPER_B.full_name} on ${fmtDate("2026-12-16T09:00:00+00:00")}: "E2E too far below tariff"`,
-    [decidedRow(21, "rejected", "2026-12-16T09:00:00+00:00", { ...proposalRequest(), status: "rejected", decision: "rejected", decision_reason: "E2E too far below tariff" })]);
+    [decidedProposal("rejected", "2026-12-16T09:00:00+00:00", { decision_reason: "E2E too far below tariff" })]);
   });
 
   it('withdrawn: "Request withdrawn on {date}"', async () => {
     await row([ver({ status: "withdrawn", frozen_at: "2026-12-15T07:00:00+00:00", approval_type: "price_exception", needs_approval: true,
       request_id: REQ, request_decision: "withdrawn", send_blocker: "approval_needed" })],
     `Request withdrawn on ${fmtDate("2026-12-16T09:00:00+00:00")}`,
-    [decidedRow(21, "withdrawn", "2026-12-16T09:00:00+00:00", { ...proposalRequest(), status: "withdrawn", decision: "withdrawn",
+    [decidedProposal("withdrawn", "2026-12-16T09:00:00+00:00", {
       decided_by: STAFF.user_id, decider_name: STAFF.full_name })], "Request withdrawn");
   });
 
@@ -233,8 +242,8 @@ describe("S-LP-LIST: one row per proposal; line 3 by the latest version's status
     page({ lead: openLead({ stage: "lost", is_open: false, lost_reason: "plans_changed", closed_at: "2026-12-16T09:00:00+00:00", next_followup: null }),
       versions: [ver({ status: "closed", frozen_at: "2026-12-15T07:00:00+00:00", approval_type: "price_exception", needs_approval: true,
         request_id: REQ, request_decision: "no_longer_needed", send_blocker: "lead_closed" })],
-      requests: [decidedRow(21, "no_longer_needed", "2026-12-16T09:00:00+00:00", { ...proposalRequest(), status: "no_longer_needed",
-        decision: "no_longer_needed", decided_by: null, decider_name: null, closed_because: "lost" })] });
+      requests: [decidedProposal("no_longer_needed", "2026-12-16T09:00:00+00:00", {
+        decided_by: null, decider_name: null, closed_because: "lost" })] });
     const t = await cardShows(`Request closed on ${fmtDate("2026-12-16T09:00:00+00:00")}: the lead was lost`);
     expect(t).toContain("Request closed");
   });
