@@ -1527,3 +1527,18 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The static "rewrite before start" case accepts any line naming `$scratch/supabase/config.toml` (or `${scratch}/…`), so a builder who assigns it to a variable first still passes.
   - [Uncertain] Real `docker ps -a` also lists running containers; the stub keeps running (`STUB_DOCKER_PS`) and all (`STUB_DOCKER_PS_ALL`) separate, as the Test strategy says. 2(a) is checked first, so a running scratch container is reported by (b) only if no `pulsebay-command-centre` container is running.
 - Next: verifier — 7.0b separate red check
+
+#### builder · step 7.0c · 2026-12-23
+- Read: CLAUDE.md, architecture.md; spec FR-8 (steps 2(a)/(b), 4a, test hooks) and the Test strategy "Scratch `project_id`"; plan step 7.0 and the entries "architect · FR-8 scratch project_id" and "tester · step 7.0a (red)"; `scripts/local-e2e.sh`; `tests/tools/local-e2e.test.mjs` (read-only).
+- Produced: this `build:` commit; `scripts/local-e2e.sh` only (plus this entry).
+  - Constant `scratch_project=pulsebay-cc-local-e2e` next to `root`.
+  - Step 2(b), after 2(a): `docker ps -a --format '{{.Names}}'` then `docker volume ls --format '{{.Name}}'`, each filtered by `^supabase_.*_pulsebay-cc-local-e2e$`; the first name (containers before volumes) goes into the spec's refusal, byte for byte with the cleanup command. Nothing is removed.
+  - Step 4a, after the copy and before `start`: `sed -i` rewrites only `^project_id…` lines of `"$scratch/supabase/config.toml"`; then `grep -E '^project_id'` must return exactly `project_id = "pulsebay-cc-local-e2e"`, else refuse with `local-e2e: could not set project_id in the scratch config.toml.`. On that refusal the scratch folder is removed and `scratch` cleared first, so the trap does not run `stop --no-backup` with a copy that may still be named `pulsebay-command-centre` (the 6e harm). The repo's `supabase/config.toml` is never written.
+  - Header comment describes both.
+- Checks: `bash -n` OK; `node --test tests/tools/local-e2e.test.mjs` 36/36; lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 886/886; build exit 0. `test:e2e:local` not run (verifier, 7.0d).
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] Only `scripts/local-e2e.sh` changed; no test path touched.
+  - [Likely] The 4a refusal skipping the trap's `stop` is safe: nothing has been started at that point. Not covered by a stubbed case (no fixture makes the rewrite fail); a tester could add a config with no `project_id` line if wanted.
+  - [Uncertain] none.
+- Next: verifier — 7.0d green check incl. `test:e2e:local` with `docker ps -a` / `docker volume ls` before and after

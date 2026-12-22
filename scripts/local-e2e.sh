@@ -7,14 +7,20 @@
 # stops only that stack (by --workdir) and removes the scratch copy. supabase/.temp is only
 # ever read: its checksums are printed before and after, and the run fails if they differ.
 #
-# Refuses to start unless Docker answers, the Supabase CLI is 3.5.0, and no
-# supabase_*_pulsebay-command-centre container is running (Sankar's own stack is never touched).
+# Refuses to start unless Docker answers, the Supabase CLI is 3.5.0, no
+# supabase_*_pulsebay-command-centre container is running (Sankar's own stack is never touched),
+# and no container (running or stopped) or volume named supabase_*_pulsebay-cc-local-e2e exists
+# (another run in progress, or a crashed run's leftovers: the script never removes them itself).
+# In the scratch copy only, config.toml's project_id becomes pulsebay-cc-local-e2e, so every
+# container and volume this script creates, and the trap's stop --no-backup removes, carries that
+# name and never a pulsebay-command-centre one. The repo's supabase/config.toml is never written.
 # Keys are read from `supabase status -o json` and never printed; only variable names are.
 # `supabase start` prints keys too, so its output goes to a scratch log, shown only (masked) if it fails.
 # It leaves a local-stack build in web/dist; `npm run build` restores a dev build.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+scratch_project=pulsebay-cc-local-e2e
 temp_dir="$root/supabase/.temp"
 scratch=""
 built=0
@@ -113,6 +119,16 @@ if [ -n "$running" ]; then
   refuse "a local Supabase stack for this project is already running ($(echo "$running" | head -n 1)). Stop it first; this script will not touch it."
 fi
 
+# 2(b). Never reuse or remove a scratch stack that already exists: another run may be using it, or
+# a crashed run left it. Containers (running or stopped) are named before volumes.
+scratch_names=$( {
+  docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E "^supabase_.*_${scratch_project}\$" || true
+  docker volume ls --format '{{.Name}}' 2>/dev/null | grep -E "^supabase_.*_${scratch_project}\$" || true
+} )
+if [ -n "$scratch_names" ]; then
+  refuse "a scratch stack named ${scratch_project} already exists ($(echo "$scratch_names" | head -n 1)). Another local-e2e run may be in progress; if none is, remove the leftovers with: docker ps -a --format '{{.Names}}' | grep -E '^supabase_.*_${scratch_project}\$' | xargs -r docker rm -f; docker volume ls --format '{{.Name}}' | grep -E '^supabase_.*_${scratch_project}\$' | xargs -r docker volume rm"
+fi
+
 # 3. supabase/.temp checksums before.
 before_sums=$(temp_sums)
 echo "supabase/.temp checksums before:"
@@ -124,6 +140,19 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 tar -C "$root" --exclude=.temp -cf - supabase | tar -C "$scratch" -xf -
+
+# 4a. In the scratch copy only, rename the project so the scratch stack's containers and volumes
+# never share names with this repo's own stacks; every other line stays byte-identical.
+scratch_config="$scratch/supabase/config.toml"
+sed -i "s/^project_id[[:space:]]*=.*\$/project_id = \"${scratch_project}\"/" "$scratch_config"
+id_lines=$(grep -E '^project_id' "$scratch_config" || true)
+# On failure the scratch copy may still carry this repo's project name, so it is removed and
+# forgotten first: the trap must not run stop --no-backup under that name.
+if [ "$id_lines" != "project_id = \"${scratch_project}\"" ]; then
+  rm -rf "$scratch"
+  scratch=""
+  refuse "could not set project_id in the scratch config.toml."
+fi
 
 # 6. Start the stack (CI's list; Mailpit kept) and reset the database. start prints the stack's
 # status, keys included, so its output goes to a file in the scratch folder: nothing of it is
