@@ -1441,3 +1441,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `readCspViolations` returns [] if the page is closed or mid-navigation; the console fallback (Node side, kept across navigations) still catches those. Events from an earlier document in the same test are caught only by the console fallback.
   - [Likely, carried from 6a] R1 (7e) runs "Smoke under prod rules" with `E2E_EXPECT_VERCEL_HEADERS: "1"` and no `E2E_CSP_REPORT_ONLY`, so test 5 fails while the CSP is report-only. Recommend R1 after 8c.
 - Next: verifier — 6b red check on e46e63f + 41fe2fa; then builder 6d; 6e diffs this commit against 41fe2fa.
+
+#### orchestrator · tester 6a/6c decisions · 2026-12-22
+- Decision (technical, pre-approved): accept 41fe2fa (the 6a pairing case accepts any per-target expression that evaluates to "1" on staging; four negative controls added; equally strict). 6b's separate red check covers e46e63f and 41fe2fa together.
+- Decision (technical): the R1 rehearsal (7e) runs **after 8c** (CSP enforced), option (a). R1 proves row counts and no secret, not the CSP phase; options (b) and (c) would weaken or bend an existing check.
+- Next: verifier 6b on 41fe2fa (scratch worktree) in parallel with builder 6d on HEAD (`E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}` in the shared E2E step).
