@@ -14,6 +14,9 @@
 # In the scratch copy only, config.toml's project_id becomes pulsebay-cc-local-e2e, so every
 # container and volume this script creates, and the trap's stop --no-backup removes, carries that
 # name and never a pulsebay-command-centre one. The repo's supabase/config.toml is never written.
+# The trap runs stop --no-backup only once 4a has passed (the copy is renamed); if the copy or the
+# rename fails, it only removes the scratch folder. Removing the scratch folder and comparing the
+# supabase/.temp checksums happen on every exit.
 # Keys are read from `supabase status -o json` and never printed; only variable names are.
 # `supabase start` prints keys too, so its output goes to a scratch log, shown only (masked) if it fails.
 # It leaves a local-stack build in web/dist; `npm run build` restores a dev build.
@@ -24,6 +27,7 @@ scratch_project=pulsebay-cc-local-e2e
 temp_dir="$root/supabase/.temp"
 scratch=""
 built=0
+renamed=0
 before_sums=""
 
 refuse() {
@@ -89,8 +93,11 @@ cleanup() {
   trap - EXIT INT TERM
   set +e
   if [ -n "$scratch" ]; then
-    echo "local-e2e: stopping the scratch stack"
-    supabase --workdir "$scratch" stop --no-backup || true
+    # Only a copy that 4a renamed is ever stopped: before that it may still carry this repo's name.
+    if [ "$renamed" = 1 ]; then
+      echo "local-e2e: stopping the scratch stack"
+      supabase --workdir "$scratch" stop --no-backup || true
+    fi
     rm -rf "$scratch"
   fi
   local after_sums
@@ -153,6 +160,8 @@ if [ "$id_lines" != "project_id = \"${scratch_project}\"" ]; then
   scratch=""
   refuse "could not set project_id in the scratch config.toml."
 fi
+# From here on the trap may stop the scratch stack: the copy carries only the scratch name.
+renamed=1
 
 # 6. Start the stack (CI's list; Mailpit kept) and reset the database. start prints the stack's
 # status, keys included, so its output goes to a file in the scratch folder: nothing of it is

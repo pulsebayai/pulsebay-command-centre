@@ -1573,3 +1573,11 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: done (red as expected)
 - Assumptions / open issues: [Certain] the stubs match the script's calls (bare `tar … | tar …` under pipefail; bare `sed -i` as a plain command). [Likely] the fix (a flag set after 4a passes, gating only the stop; `rm -rf "$scratch"` still runs) turns all three green with no other case changing. [Uncertain] none.
 - Next: builder 7.0f — the trap's stop runs only after 4a passes; then verifier 7.0g, stubbed green (no real stack needed).
+
+#### builder · step 7.0f · 2026-12-23
+- Read: CLAUDE.md, architecture.md; spec FR-8 (4a); plan entries "orchestrator · step 7.0 closed; trap window" and "tester · step 7.0e (red)"; `scripts/local-e2e.sh`; `tests/tools/local-e2e.test.mjs` (read-only).
+- Produced: `scripts/local-e2e.sh` only (commit below, prefix `build:`). A `renamed=0` flag is set to 1 right after the 4a `project_id` check passes; the EXIT trap runs `supabase --workdir "$scratch" stop --no-backup` only when `renamed=1`, while `rm -rf "$scratch"` and the `.temp` checksum comparison still run on every exit. Header comment updated. The 4a refusal branch is unchanged (it still removes and forgets the copy itself).
+- Proof: `bash -n` OK; `node --test tests/tools/local-e2e.test.mjs` 42/42 (the three trap-window cases now green); lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 892/892; build exit 0. Logs `70f-*.log` in the scratchpad. No real stack started.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] no test path touched; the happy path still makes exactly one stop with the scratch `--workdir`. [Likely] none. [Uncertain] none.
+- Next: verifier 7.0g — stubbed green (no real stack needed).
