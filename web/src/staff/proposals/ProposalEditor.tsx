@@ -82,12 +82,14 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
  * The builder (ux §4). No `version` = a new proposal. The totals, deviations and approval line are a preview only;
  * the server works them out again on save (FR-2 exceptions).
  */
-export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved }: {
+export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved, onAsk }: {
   lead: Lead; version?: ProposalVersionRow; lines?: ProposalLineRow[]; picker?: ReactNode;
   /** The proposal page's status and send panels (ux §6.2, §6.3), shown under the header */
   panels?: ReactNode;
   /** Told whenever the form gains or loses unsaved changes (the send panel is disabled meanwhile, ux §6.3) */
   onUnsaved?: (unsaved: boolean) => void;
+  /** "Save and ask for approval" on a saved version: runs once the save succeeds, to open §5's sheet (ux §4.6) */
+  onAsk?: () => void;
 }) {
   const prices = usePriceList(lead.is_open);
   const locations = useLocations();
@@ -109,7 +111,7 @@ export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved
   else if (prices.isError || locations.isError) body = <TariffError retry={retry} />;
   else if (!prices.data || !locations.data) body = <Card><Spinner label="Loading today's tariff…" /></Card>;
   else body = <EditorForm lead={lead} version={version} lines={lines ?? []} prices={prices.data}
-    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} />;
+    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} onAsk={onAsk} />;
 
   return (
     <LeaveGuardContext.Provider value={guard}>
@@ -195,9 +197,9 @@ function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved
 const snapshot = (ls: Ln[], deposit: string | null, notice: string | null, term: string | null, note: string) =>
   JSON.stringify([ls.map((l) => [l.location_id, l.service_code, l.quantity, l.atTariff ? null : l.price]), deposit, notice, term, note]);
 
-function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef, onUnsaved }: {
+function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef, onUnsaved, onAsk }: {
   lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; prices: PriceListRow[]; locations: Location[];
-  guardRef: { current: LeaveGuard | null }; onUnsaved?: (unsaved: boolean) => void;
+  guardRef: { current: LeaveGuard | null }; onUnsaved?: (unsaved: boolean) => void; onAsk?: () => void;
 }) {
   const me = useMe();
   const people = usePeople();
@@ -218,7 +220,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const [termText, setTermText] = useState<string | null>(() => (version ? (version.term_months == null ? "" : String(version.term_months)) : null));
   const [note, setNote] = useState(version?.availability_note ?? "");
   const [tried, setTried] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<"save" | "ask" | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [leaving, setLeaving] = useState<{ to: string; state?: unknown } | null>(null);
@@ -268,7 +270,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const termShown = termText ?? String(defaultTerm);
   const dep = depositPaise(depositShown);
   const notice = noticeValue(noticeShown);
-  const busy = saving;
+  const busy = saving !== null;
   const dirty = snapshot(ls, depositText, noticeText, termText, note);
   const [baseline, setBaseline] = useState(dirty);
   const unsaved = dirty !== baseline;
@@ -357,7 +359,8 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
 
   const reread = () => { setRefusal(null); void qc.invalidateQueries({ queryKey: ["proposals"] }); };
 
-  async function onSave() {
+  /** `ask`: "Save and ask for approval" (ux §4.6), which opens the ask sheet only once the save succeeded */
+  async function onSave(ask = false) {
     setTried(true);
     if (errors.length) {
       document.getElementById(errors[0].id)?.focus();
@@ -367,7 +370,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
     const snap = dirty;
     setRefusal(null);
     setSaveFailed(false);
-    setSaving(true);
+    setSaving(ask ? "ask" : "save");
     try {
       if (!version) {
         const id = await create.mutateAsync({ p_lead: lead.id, p });
@@ -377,12 +380,16 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
           ref = rows[0]?.ref ?? null;
         } catch { /* the toast falls back to "Draft saved" */ }
         toast(ref ? `Draft saved as ${ref}` : "Draft saved");
-        navigate(`/proposals/${id}`, { state: { focus: "h1" } });
+        navigate(`/proposals/${id}`, { state: ask ? { focus: "h1", ask: true } : { focus: "h1" } });
         return;
       }
       await saveDraft.mutateAsync({ p_version: version.id, p, p_seen_at: version.updated_at });
       setBaseline(snap);
-      if (!carried) { toast("Draft saved"); return; }
+      if (!carried) {
+        toast("Draft saved");
+        if (ask) onAsk?.();
+        return;
+      }
       // S-ED-CARRY-LOST: compare the row before the save with the row read after it (no status maths)
       const key = ["proposals", "versions", version.proposal_id];
       await qc.refetchQueries({ queryKey: key });
@@ -399,7 +406,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
         if (e.hint === "version_not_current" && version) void qc.refetchQueries({ queryKey: ["proposals", "versions", version.proposal_id] });
       } else setSaveFailed(true);
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
@@ -588,7 +595,11 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
       {tried && errors.length > 0 && <p className="text-sm text-alert">Fix the {errors.length} highlighted {errors.length === 1 ? "field" : "fields"} to save.</p>}
       <div role="group" aria-label="Draft actions" className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {!version && <Button variant="quiet" className="h-11" onClick={() => leave(`/leads/${lead.id}`)} disabled={busy}>Cancel</Button>}
-        <Button variant={reasons.length && !carried ? "outline" : "primary"} busy={busy} onClick={() => { void onSave(); }}>Save draft</Button>
+        <Button variant={reasons.length && !carried ? "outline" : "primary"} busy={saving === "save"} disabled={busy}
+          onClick={() => { void onSave(); }}>Save draft</Button>
+        {reasons.length > 0 && !carried && (
+          <Button busy={saving === "ask"} disabled={busy} onClick={() => { void onSave(true); }}>Save and ask for approval</Button>
+        )}
       </div>
 
       <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="Leave without saving?"

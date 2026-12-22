@@ -1,11 +1,12 @@
-import { Fragment, useId, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Fragment, createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Copy, Printer } from "lucide-react";
 import { addDays, fmtDate, plural, rupees, todayIST } from "../../shared/format";
 import { Button, Card, Empty, ErrorNote, PageTitle, Pills, Spinner, cx, useToast } from "../../shared/ui";
 import { useMe } from "../auth/AuthContext";
 import { deciders, useLeadApprovals, type ApprovalRow } from "../approvals/data";
 import { OverdueBadge, TimeText, waitingText } from "../approvals/status";
+import { WithdrawSheet } from "../approvals/WithdrawSheet";
 import { useLead, usePeople, type Stage } from "../leads/data";
 import { useRefItems, useSettings } from "../settings/data";
 import {
@@ -13,7 +14,7 @@ import {
   type PriceListRow, type ProposalLineRow, type ProposalStatus, type ProposalVersionRow,
 } from "./data";
 import { Labelled, NoProposalAccess, ProposalEditor, ProposalHeader, useLeaveGuard } from "./ProposalEditor";
-import { CopyFallbackSheet } from "./sheets";
+import { AskProposalSheet, CopyFallbackSheet, MakeChangesSheet, MarkSentSheet } from "./sheets";
 import { LineResult } from "./status";
 import { proposalText } from "./text";
 
@@ -49,6 +50,26 @@ function joinNodes(items: ReactNode[]): ReactNode {
   ));
 }
 
+/** A sheet the page has open (ux §5, §7.1, §7.5, §7.6). It lives above the panels and the builder, so it survives a
+ *  panel change and the builder starting again after a save. */
+type OpenSheet =
+  | { kind: "ask" | "changes"; versionId: string }
+  | { kind: "mark"; versionId: string; validUntil: string }
+  | { kind: "withdraw"; versionId: string; request: ApprovalRow };
+
+type PageActions = {
+  open: (s: OpenSheet) => void;
+  /** After mark sent or withdraw, focus moves to the status panel heading once the version's status has changed (AC-U3) */
+  focusAfter: { versionId: string; from: ProposalStatus } | null;
+  clearFocus: () => void;
+  /** The send panel's picked valid-until date (null = the default) */
+  picked: { versionId: string; date: string } | null;
+  setPicked: (p: { versionId: string; date: string } | null) => void;
+};
+const PageContext = createContext<PageActions>({
+  open: () => {}, focusAfter: null, clearFocus: () => {}, picked: null, setPicked: () => {},
+});
+
 /** `/proposals/:id` and `/proposals/:id/versions/:n` (ux §6). Landlords are refused from the role, before any read. */
 export default function ProposalPage() {
   const me = useMe();
@@ -59,7 +80,21 @@ export default function ProposalPage() {
 function ProposalView() {
   const { id, n } = useParams();
   const navigate = useNavigate();
+  const loc = useLocation();
   const versions = useProposal(id);
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const [focusAfter, setFocusAfter] = useState<PageActions["focusAfter"]>(null);
+  const [picked, setPicked] = useState<PageActions["picked"]>(null);
+  const asked = useRef<string | null>(null);
+  const rowsNow = versions.data;
+  // A new proposal saved with "Save and ask for approval" arrives here asking for the sheet (ux §4.6)
+  useEffect(() => {
+    const st = loc.state as { ask?: boolean } | null;
+    if (!st?.ask || asked.current === loc.key || !rowsNow?.length) return;
+    asked.current = loc.key;
+    const v = rowsNow.find((r) => r.is_current) ?? rowsNow[rowsNow.length - 1];
+    if (v.status === "draft" && v.needs_approval) setSheet({ kind: "ask", versionId: v.id });
+  }, [loc.key, loc.state, rowsNow]);
 
   if (versions.isPending) return <Spinner label="Loading proposal…" />;
   if (versions.isError) return (
@@ -94,8 +129,28 @@ function ProposalView() {
       onPick={(no) => navigate(`/proposals/${chosen.proposal_id}/versions/${no}`, { state: { focus: "h1" } })} />
   ) : undefined;
 
-  if (editable(chosen)) return <DraftVersion version={chosen} rows={rows} picker={picker} />;
-  return <ReadOnlyVersion version={chosen} rows={rows} picker={picker} />;
+  const page: PageActions = {
+    open: setSheet, focusAfter, clearFocus: () => setFocusAfter(null), picked, setPicked,
+  };
+  // A never-sent version on a closed lead shows the read-only view (S-P-UNSENT-LEAD-CLOSED), not the builder
+  const content = editable(chosen) && !leadClosed(chosen.lead_stage)
+    ? <DraftVersion version={chosen} rows={rows} picker={picker} />
+    : <ReadOnlyVersion version={chosen} rows={rows} picker={picker} />;
+  const sv = sheet ? rows.find((r) => r.id === sheet.versionId) : undefined;
+  const close = () => setSheet(null);
+  const doneAndFocus = () => { if (sv) setFocusAfter({ versionId: sv.id, from: sv.status }); close(); };
+  return (
+    <PageContext.Provider value={page}>
+      {content}
+      {sheet && sv && sheet.kind === "ask" && <AskProposalSheet version={sv} onClose={close} />}
+      {sheet && sv && sheet.kind === "mark" && (
+        <MarkSentSheet version={sv} validUntil={sheet.validUntil} onClose={close} onDone={doneAndFocus}
+          onDateReset={() => setPicked(null)} />
+      )}
+      {sheet && sv && sheet.kind === "changes" && <MakeChangesSheet version={sv} onClose={close} />}
+      {sheet && sv && sheet.kind === "withdraw" && <WithdrawSheet request={sheet.request} onClose={close} onDone={doneAndFocus} />}
+    </PageContext.Provider>
+  );
 }
 
 /** The pills ask first when the builder has unsaved changes (S-ED-LEAVE); the picker renders inside the builder's header */
@@ -118,6 +173,7 @@ function VersionPicker({ rows, chosen, onPick }: { rows: ProposalVersionRow[]; c
 function DraftVersion({ version, rows, picker }: { version: ProposalVersionRow; rows: ProposalVersionRow[]; picker?: ReactNode }) {
   const lead = useLead(version.lead_id);
   const lines = useProposalLines(version.id);
+  const page = useContext(PageContext);
   const [unsaved, setUnsaved] = useState(false);
   if (lead.isPending || lines.isPending) {
     if ((lead.isError && !lead.data) || (lines.isError && !lines.data)) return <LoadError retry={() => { void lead.refetch(); void lines.refetch(); }} />;
@@ -135,7 +191,8 @@ function DraftVersion({ version, rows, picker }: { version: ProposalVersionRow; 
     ? <VersionPanels version={version} rows={rows} lines={lines.data} unsaved={unsaved} /> : undefined;
   // A newer save or a reread starts the builder again from what is saved
   return <ProposalEditor key={`${version.id}:${version.updated_at}:${lines.dataUpdatedAt}`}
-    lead={lead.data} version={version} lines={lines.data} picker={picker} panels={panels} onUnsaved={setUnsaved} />;
+    lead={lead.data} version={version} lines={lines.data} picker={picker} panels={panels} onUnsaved={setUnsaved}
+    onAsk={() => page.open({ kind: "ask", versionId: version.id })} />;
 }
 
 function LoadError({ retry }: { retry: () => void }) {
@@ -205,8 +262,10 @@ function ReadOnlySections({ version: v, lines }: { version: ProposalVersionRow; 
 
       <Card className="p-4 space-y-2 text-sm">
         <h2 className="text-lg font-semibold">Availability note and terms</h2>
-        <p>{v.availability_note.trim() ? <>Availability note: {v.availability_note}</> : "No availability note."}</p>
-        <p>{v.terms_text.trim() ? <>Standard terms (as sent to the client): {v.terms_text}</> : "No standard terms."}</p>
+        <p className="whitespace-pre-line">{v.availability_note.trim() ? <>Availability note: {v.availability_note}</> : "No availability note."}</p>
+        <p className="whitespace-pre-line">{v.terms_text.trim()
+          ? <>Standard terms ({v.sent_at ? "as sent to the client" : "saved with this version"}): {v.terms_text}</>
+          : "No standard terms."}</p>
       </Card>
 
       <Card className="p-4 space-y-2">
@@ -243,17 +302,31 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
   const approvals = useLeadApprovals(v.lead_id);
   const refItems = useRefItems();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const page = useContext(PageContext);
   const closed = leadClosed(v.lead_stage);
   const latest = v.is_current;
   const next = v.current_version_no + 1;
   const req = (id: string | null): ApprovalRow | undefined => (id ? approvals.data?.find((r) => r.id === id) : undefined);
   const own = req(v.request_id);
   const quote = (s: string | null | undefined) => (s ? `"${s}"` : "");
-  // Buttons that change something; their sheets arrive in step 6. A closed lead hides them all (links stay).
-  const act = (show: boolean, label: string, variant: "primary" | "outline" | "quiet") =>
-    show && !closed ? <Button key={label} variant={variant} className={variant === "quiet" ? "h-11" : undefined}>{label}</Button> : null;
-  const makeChanges = (variant: "primary" | "outline" | "quiet") => act(latest, "Make changes", variant);
-  const askAgain = (variant: "primary" | "outline") => act(latest, "Ask again", variant);
+  // Buttons that change something open their sheets. A closed lead hides them all (links stay).
+  const act = (show: boolean, label: string, variant: "primary" | "outline" | "quiet", onClick: () => void) =>
+    show && !closed
+      ? <Button key={label} variant={variant} className={variant === "quiet" ? "h-11" : undefined} onClick={onClick}>{label}</Button>
+      : null;
+  const openAsk = () => page.open({ kind: "ask", versionId: v.id });
+  const makeChanges = (variant: "primary" | "outline" | "quiet") =>
+    act(latest, "Make changes", variant, () => page.open({ kind: "changes", versionId: v.id }));
+  const askAgain = (variant: "primary" | "outline") => act(latest, "Ask again", variant, openAsk);
+
+  // AC-U3: after mark sent or withdraw, the new status panel's heading takes focus
+  useEffect(() => {
+    const f = page.focusAfter;
+    if (!f || f.versionId !== v.id || f.from === v.status || !headingRef.current) return;
+    page.clearFocus();
+    headingRef.current.focus();
+  });
 
   let p: Panel;
   switch (v.status) {
@@ -265,7 +338,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Draft: needs approval",
         body: `${upperFirst(joinWords(draftReasons(v, lines)))}. ${deciders(people.data, me.user_id)} must approve it before it can be sent.`,
-        actions: [act(!unsaved, "Ask for approval", "primary")],
+        actions: [act(!unsaved, "Ask for approval", "primary", openAsk)],
       };
       break;
     }
@@ -300,7 +373,8 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
           </>
         ) : "",
         actions: [
-          act(!!own && (mine || me.isSuper), "Withdraw request", "outline"),
+          act(!!own && (mine || me.isSuper), "Withdraw request", "outline",
+            () => { if (own) page.open({ kind: "withdraw", versionId: v.id, request: own }); }),
           me.isSuper && own && !mine
             ? <Link key="decide" to="/approvals" className="inline-flex items-center h-11 text-pulse hover:underline">Decide in Approvals</Link> : null,
         ],
@@ -396,6 +470,13 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
     }
   }
 
+  // S-P-UNSENT-LEAD-CLOSED (designer 2026-12-22): a never-sent draft or approved version on a closed lead
+  const unsentClosed = closed && !v.sent_at && (v.status === "draft" || v.status === "approved");
+  if (unsentClosed) {
+    p = { heading: "This lead is closed",
+      body: `Version ${v.version_no} was never sent, so it can't be sent or changed while the lead is closed. Reopen the lead to work on this proposal.` };
+  }
+
   // The panel shows once its facts are read, so its heading, body and actions arrive together
   const needsRequest = !!(v.request_id || v.carried_approval_id);
   if (people.isPending || settings.isPending || (needsRequest && approvals.isPending)
@@ -404,11 +485,11 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
   return (
     <Card className="p-4 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id={headingId} tabIndex={-1} className="text-lg font-semibold focus:outline-none">{p.heading}</h2>
+        <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-none">{p.heading}</h2>
         {p.badge}
       </div>
       <p className="text-sm text-ink-2">{p.body}</p>
-      {closed && <p className="text-sm text-ink-2">{CLOSED_LINE}</p>}
+      {closed && !unsentClosed && <p className="text-sm text-ink-2">{CLOSED_LINE}</p>}
       {actions.length > 0 && (
         <div role="group" aria-labelledby={headingId} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">{actions}</div>
       )}
@@ -433,6 +514,8 @@ function draftReasons(v: ProposalVersionRow, lines: ProposalLineRow[]): string[]
 function SendArea({ version: v, lines, unsaved }: { version: ProposalVersionRow; lines: ProposalLineRow[]; unsaved: boolean }) {
   // Copying and printing change nothing, so sent and expired versions keep them on a closed lead too (2026-12-22)
   if (v.status === "sent" || v.status === "expired") return <ReducedPanel version={v} lines={lines} />;
+  // Replaced after it was sent (designer 2026-12-22): the reduced panel, with the earlier-version line
+  if (v.status === "replaced" && v.sent_at) return <ReducedPanel version={v} lines={lines} replacedBy={v.current_version_no} />;
   if (leadClosed(v.lead_stage)) return null;
   const sendable = (v.status === "draft" && !v.needs_approval) || v.status === "approved";
   if (!sendable) return null;
@@ -494,7 +577,8 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
   const settings = useSettings();
   const client = useClientText(v, lines);
   const base = useId();
-  const [picked, setPicked] = useState<string | null>(null);
+  const page = useContext(PageContext);
+  const picked = page.picked?.versionId === v.id ? page.picked.date : null;
   if (!settings.data || !client.ready) return null;
   const validity = num(settings.data.proposal_validity_days, 30);
   const today = todayIST();
@@ -513,7 +597,7 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
             hint={`${plural(validity, "day")} from today by default. The client text uses this date.`}
             error={valid ? undefined : `Pick a date between ${fmtDate(min)} and ${fmtDate(max)}.`}>
             {(a) => <input {...a} type="date" min={min} max={max} value={date} disabled={unsaved}
-              onChange={(e) => setPicked(e.target.value)}
+              onChange={(e) => page.setPicked({ versionId: v.id, date: e.target.value })}
               className="w-full sm:w-60 h-11 rounded-xl border border-line bg-white px-3 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20 aria-[invalid=true]:border-alert disabled:bg-mist" />}
           </Labelled>
         </li>
@@ -525,8 +609,7 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
         </li>
         <li>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {/* Opens the Mark as sent sheet from step 6 */}
-            <Button disabled={off}>Mark as sent</Button>
+            <Button disabled={off} onClick={() => page.open({ kind: "mark", versionId: v.id, validUntil: date })}>Mark as sent</Button>
             <span className="text-sm text-ink-2">Do this after you've sent it yourself.</span>
           </div>
         </li>
@@ -536,12 +619,15 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
 }
 
 /** "Copy or print again" (ux §6.3): sent and expired versions, with the stored valid-until date */
-function ReducedPanel({ version: v, lines }: { version: ProposalVersionRow; lines: ProposalLineRow[] }) {
+function ReducedPanel({ version: v, lines, replacedBy }: { version: ProposalVersionRow; lines: ProposalLineRow[]; replacedBy?: number }) {
   const client = useClientText(v, lines);
   if (!client.ready) return null;
   return (
     <Card className="p-4 space-y-3">
       <h2 className="text-lg font-semibold">Copy or print again</h2>
+      {replacedBy !== undefined && (
+        <p className="text-sm text-ink-2">This is an earlier version. Version {replacedBy} replaced it, so check this is the one the client needs.</p>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <CopyButton text={() => client.text(v.valid_until ?? todayIST())} />
         <PrintLink href={`/proposals/${v.proposal_id}/versions/${v.version_no}/print`} label="Print" />

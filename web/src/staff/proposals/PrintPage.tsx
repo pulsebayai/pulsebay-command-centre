@@ -125,6 +125,10 @@ function Printable({ version: v, back }: { version: ProposalVersionRow; back: st
               : `This version expired on ${fmtDate(v.valid_until)}. To send it again, make changes and send a new version.`}
           </p>
         )}
+        {/* S-PR-REPLACED-NOTE: a version replaced after it was sent (designer 2026-12-22) */}
+        {v.status === "replaced" && sent && (
+          <p className="rounded-xl bg-mist px-3 py-2 text-sm">{`This is an earlier version. Version ${v.current_version_no} replaced it.`}</p>
+        )}
         {badDate && (
           <p className="rounded-xl bg-mist px-3 py-2 text-sm">
             {`The valid-until date was missing or out of range, so ${fmtDate(validUntil)} is used. Go back to change it.`}
