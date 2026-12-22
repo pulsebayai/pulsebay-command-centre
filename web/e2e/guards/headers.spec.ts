@@ -182,6 +182,21 @@ test.describe("checkSecurityHeaders: planted sets, each refused with exactly one
   });
 });
 
+// Step 7.0a (verifier 6b's unplanted FR-6.4 cases; orchestrator 6b follow-up). Characterization:
+// they pass against today's checker and pin what FR-6.4 already requires.
+test.describe("checkSecurityHeaders: characterization (passes today), FR-6.4 cases 6b left unplanted, each refused with exactly one line", () => {
+  const plants: Array<{ name: string; policy: string; line: string }> = [
+    { name: "a wrong style-src ('self' plus another host)", policy: withDirective(POLICY, "style-src", "'self' https://cdn.example.test"), line: `${ENFORCED}: style-src is "'self' https://cdn.example.test", expected "'self'"` },
+    { name: "an http: scheme source (in font-src)", policy: withDirective(POLICY, "font-src", "'self' http:"), line: `${ENFORCED}: font-src allows "http:"` },
+    { name: "'unsafe-inline' outside script-src (in img-src)", policy: withDirective(POLICY, "img-src", "'self' data: 'unsafe-inline'"), line: `${ENFORCED}: img-src allows "'unsafe-inline'"` },
+  ];
+  for (const plant of plants) {
+    test(plant.name, async () => {
+      expect(await run(good(ENFORCED, plant.policy))).toEqual([plant.line]);
+    });
+  }
+});
+
 test.describe("checkSecurityHeaders: a response with no security headers (vite preview; plan 6e's negative control)", () => {
   test("returns the five missing-header lines in order, then the CSP line", async () => {
     const expected = FIVE.map(([n, v]) => `${n}: missing, expected ${JSON.stringify(v)}`);

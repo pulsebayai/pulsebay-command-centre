@@ -18,7 +18,7 @@ import { describe, test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -201,7 +201,12 @@ const STUB_DOCKER = `#!/usr/bin/env bash
 printf 'docker|%s\\n' "$*" >> "$STUB_LOG"
 case "$1" in
   info) if [ "\${STUB_DOCKER_INFO:-ok}" != ok ]; then echo "Cannot connect to the Docker daemon (stub)" >&2; exit 1; fi; echo "Server Version: 27.0.0 (stub)";;
-  ps) if [ -n "\${STUB_DOCKER_PS:-}" ]; then echo "$STUB_DOCKER_PS"; fi;;
+  ps)
+    case " $* " in
+      *" -a "*|*" --all "*) if [ -n "\${STUB_DOCKER_PS_ALL:-}" ]; then echo "$STUB_DOCKER_PS_ALL" | tr ',' '\\n'; fi;;
+      *) if [ -n "\${STUB_DOCKER_PS:-}" ]; then echo "$STUB_DOCKER_PS"; fi;;
+    esac;;
+  volume) if [ "\${2:-}" = ls ] && [ -n "\${STUB_DOCKER_VOLUMES:-}" ]; then echo "$STUB_DOCKER_VOLUMES" | tr ',' '\\n'; fi;;
 esac
 exit 0
 `;
@@ -218,6 +223,11 @@ printf 'supabase-cwd|%s|%s\\n' "$PWD" "$*" >> "$STUB_LOG"
 case " $* " in
   *" --version "*) echo "\${STUB_SUPABASE_VERSION:-3.5.0}"; exit 0;;
   *" start "*)
+    echo "startcfg-begin|" >> "$STUB_LOG"
+    if [ -f "$wd/supabase/config.toml" ]; then
+      while IFS= read -r line || [ -n "$line" ]; do printf 'startcfg|%s\\n' "$line" >> "$STUB_LOG"; done < "$wd/supabase/config.toml"
+    fi
+    echo "startcfg-end|" >> "$STUB_LOG"
     if [ "\${STUB_START_KEYS:-}" = 1 ] || [ "\${STUB_START_FAIL:-}" = 1 ]; then
       echo "Started supabase local development setup. (stub)"
       echo '{"API_URL":"${API_URL}","ANON_KEY":"${ANON}","SERVICE_ROLE_KEY":"${SERVICE}","SECRET_KEY":"${START_SECRET}","PUBLISHABLE_KEY":"${START_PUBLISHABLE}","JWT_SECRET":"${START_JWT_SECRET}"}'
@@ -255,6 +265,10 @@ esac
 exit 0
 `;
 
+// The hermetic tree's config.toml: project_id plus more lines (7.0a), so "only the project_id line
+// changes in the scratch copy" is checkable.
+const TREE_CONFIG = 'project_id = "pulsebay-command-centre"\n\n[db]\nmajor_version = 17\n';
+
 // A temp tree with the script, a stub bin folder, a TMPDIR and an unrelated working folder.
 function tree() {
   const base = scratch();
@@ -264,7 +278,7 @@ function tree() {
   mkdirSync(join(root, "supabase", "migrations"), { recursive: true });
   mkdirSync(join(root, "web"), { recursive: true });
   copyFileSync(SCRIPT, join(root, "scripts", "local-e2e.sh"));
-  writeFileSync(join(root, "supabase", "config.toml"), 'project_id = "pulsebay-command-centre"\n');
+  writeFileSync(join(root, "supabase", "config.toml"), TREE_CONFIG);
   writeFileSync(join(root, "supabase", "migrations", "20260101000000_example.sql"), "select 1;\n");
   writeFileSync(join(root, "supabase", ".temp", "project-ref"), `${REF}\n`);
   writeFileSync(join(root, "web", "package.json"), '{ "name": "stub-web", "private": true }\n');
@@ -496,5 +510,196 @@ describe("local-e2e: step 3d findings", () => {
     if (wd) assert.ok(!inRepo(wd), `supabase --version ran with --workdir ${wd}, inside the repo`);
     else assert.ok(!inRepo(cwd), `supabase --version ran from ${cwd}, inside the repo, with no --workdir`);
     assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+  });
+});
+
+// ---------- step 7.0a: scratch project_id (tester, 2026-12-23; spec FR-8 steps 2(b) and 4a) ----------
+// 6e found that the scratch stack shared its container and volume names with every other stack of
+// this repo (`supabase_*_pulsebay-command-centre`), so the trap's `stop --no-backup` deleted a
+// stopped stack's kept volumes. From 7.0c the script rewrites project_id in the scratch copy only
+// to `pulsebay-cc-local-e2e`, and refuses (before anything is copied or started) if any container,
+// running or stopped, or any volume already carries that name.
+// The stub docker answers `ps -a` from STUB_DOCKER_PS_ALL and `volume ls` from STUB_DOCKER_VOLUMES
+// (comma-separated, one name per line); plain `ps` still answers from STUB_DOCKER_PS only. The stub
+// supabase copies <workdir>/supabase/config.toml into the log at every start (startcfg rows).
+// Red before 7.0c:
+//   - the scratch-config cases: start sees `project_id = "pulsebay-command-centre"`;
+//   - the three refusal (b) cases: the script starts anyway (supabase start is called);
+//   - static: the script never names pulsebay-cc-local-e2e, nor the scratch config.toml.
+// Pass today and guard the change (characterization, not red proof): the repo config unchanged
+// cases, the two "not refused" cases, the unchanged (a) message, and the root-config write detector
+// with its self-check.
+
+const SCRATCH_PROJECT = "pulsebay-cc-local-e2e";
+const SCRATCH_ID_LINE = `project_id = "${SCRATCH_PROJECT}"`;
+const CLEANUP = "docker ps -a --format '{{.Names}}' | grep -E '^supabase_.*_pulsebay-cc-local-e2e$' | xargs -r docker rm -f; docker volume ls --format '{{.Name}}' | grep -E '^supabase_.*_pulsebay-cc-local-e2e$' | xargs -r docker volume rm";
+const refusalB = (name) =>
+  `local-e2e: a scratch stack named ${SCRATCH_PROJECT} already exists (${name}). Another local-e2e run may be in progress; if none is, remove the leftovers with: ${CLEANUP}`;
+const REFUSAL_A = "local-e2e: a local Supabase stack for this project is already running (supabase_db_pulsebay-command-centre). Stop it first; this script will not touch it.";
+
+// The config.toml each start saw, in log order: [{ at, lines }], `at` being the index of the start's
+// supabase row in log.rows.
+function startConfigs(log) {
+  const out = [];
+  let cur = null;
+  log.rows.forEach((r, i) => {
+    if (r[0] === "startcfg-begin") {
+      let at = -1;
+      for (let j = i - 1; j >= 0; j--) if (log.rows[j][0] === "supabase") { at = j; break; }
+      cur = { at, lines: [] };
+    } else if (r[0] === "startcfg" && cur) cur.lines.push(r.slice(1).join("|"));
+    else if (r[0] === "startcfg-end" && cur) { out.push(cur); cur = null; }
+  });
+  return out;
+}
+
+// Lines that write to the repo's supabase/config.toml: any line naming config.toml (or a variable
+// assigned from a path naming it) that is not under $scratch, with a write command or redirect.
+function rootConfigWrites(lines) {
+  const vars = new Set();
+  const scratchy = (l) => /\$\{?scratch\b/.test(l);
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:local\s+|readonly\s+|declare\s+\S*\s*)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (m && /config\.toml/.test(m[2]) && !scratchy(m[2])) vars.add(m[1]);
+  }
+  const names = (l) => (/config\.toml/.test(l) && !scratchy(l)) || [...vars].some((v) => new RegExp(`\\$\\{?${v}\\b`).test(l));
+  const WRITE = /sed\s+(?:-[A-Za-z]*\s+)*-i|(?:^|[\s;&|(])(?:tee|cp|mv|rm|truncate|install|dd|perl\s+-[A-Za-z]*i)\s|>\s*\S/;
+  return lines.filter((l) => names(l) && WRITE.test(l.replace(/>\s*\/dev\/null|2>&1|>&2/g, "")));
+}
+
+describe("local-e2e: 7.0a scratch project_id (static)", () => {
+  test("the script names the scratch project pulsebay-cc-local-e2e (outside comments)", T, () => {
+    assert.ok(code().some((l) => l.includes(SCRATCH_PROJECT)), "the script never names pulsebay-cc-local-e2e");
+  });
+
+  test("the project_id rewrite targets the scratch config.toml and comes before the supabase start", T, () => {
+    const lines = code();
+    const rewrite = lines.findIndex((l) => /\$\{?scratch\}?\/supabase\/config\.toml/.test(l));
+    const start = lines.findIndex((l) => SUPABASE_CALL.test(l) && /\sstart\s/.test(l));
+    assert.ok(rewrite >= 0, 'no line names "$scratch/supabase/config.toml"');
+    assert.ok(start >= 0, "no supabase start");
+    assert.ok(rewrite < start, `the scratch config.toml is first named on line ${rewrite + 1}, after the start on line ${start + 1}`);
+  });
+
+  test("characterization (passes today): no line writes to $root/supabase/config.toml (no sed -i, tee, cp, mv or > naming it)", T, () => {
+    assert.deepEqual(rootConfigWrites(code()), []);
+  });
+
+  test("self-check (passes today, not red proof): the root-config write detector flags planted writes and allows scratch writes and reads", T, () => {
+    for (const planted of [
+      `sed -i 's/^project_id = .*/${SCRATCH_ID_LINE}/' "$root/supabase/config.toml"`,
+      `echo '${SCRATCH_ID_LINE}' > "$root/supabase/config.toml"`,
+      `printf '%s\\n' "$x" | tee "$root/supabase/config.toml"`,
+      `cp "$tmpcfg" "$root/supabase/config.toml"`,
+      `sed -i -e 's/a/b/' supabase/config.toml`,
+    ]) {
+      assert.deepEqual(rootConfigWrites([planted]), [planted], planted);
+    }
+    assert.deepEqual(rootConfigWrites(['cfg="$root/supabase/config.toml"', 'sed -i "s/a/b/" "$cfg"']), ['sed -i "s/a/b/" "$cfg"']);
+    const allowed = [
+      `sed -i 's/^project_id = .*/${SCRATCH_ID_LINE}/' "$scratch/supabase/config.toml"`,
+      'cfg="$scratch/supabase/config.toml"',
+      'sed -i "s/a/b/" "$cfg"',
+      'grep -c "^project_id" "$scratch/supabase/config.toml"',
+      'grep -q "^project_id" "$root/supabase/config.toml"',
+    ];
+    assert.deepEqual(rootConfigWrites(allowed), []);
+  });
+
+  test("characterization (passes today): the repo's supabase/config.toml still holds project_id = \"pulsebay-command-centre\" (CI and Sankar's checkout use it)", T, () => {
+    const ids = readFileSync(join(REPO, "supabase", "config.toml"), "utf8").split("\n").filter((l) => /^project_id\b/.test(l));
+    assert.deepEqual(ids, ['project_id = "pulsebay-command-centre"']);
+  });
+});
+
+describe("local-e2e: 7.0a scratch project_id (stubbed runs)", () => {
+  test("happy path: the config.toml start sees has exactly one project_id line, project_id = \"pulsebay-cc-local-e2e\", and every other line byte-identical to the tree's", T, () => {
+    const t = tree();
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    const log = parseLog(t);
+    const wd = scratchOf(log);
+    assert.ok(wd.startsWith(t.tmp + "/"), `--workdir ${wd} is not a mktemp folder under TMPDIR`);
+    const cfgs = startConfigs(log);
+    assert.equal(cfgs.length, 1, `expected one start with a config copy, got ${cfgs.length}`);
+    const { lines } = cfgs[0];
+    const ids = lines.filter((l) => /^project_id/.test(l));
+    assert.deepEqual(ids, [SCRATCH_ID_LINE], `start saw: ${JSON.stringify(ids)}`);
+    const want = TREE_CONFIG.replace(/\n$/, "").split("\n");
+    assert.equal(lines.length, want.length, `start saw ${lines.length} lines, the tree has ${want.length}:\n${JSON.stringify(lines)}`);
+    want.forEach((w, i) => {
+      if (/^project_id/.test(w)) return;
+      assert.equal(lines[i], w, `line ${i + 1} differs`);
+    });
+  });
+
+  test("characterization (passes today): after the run, <root>/supabase/config.toml is byte-identical (same sha256) and still holds project_id = \"pulsebay-command-centre\"", T, () => {
+    const t = tree();
+    const cfg = join(t.root, "supabase", "config.toml");
+    const before = sha(readFileSync(cfg));
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    assert.equal(sha(readFileSync(cfg)), before, "the repo's config.toml changed");
+    assert.ok(readFileSync(cfg, "utf8").split("\n").includes('project_id = "pulsebay-command-centre"'));
+  });
+
+  test("ordering: the config copy is taken at start (right after the start call), and no start ever saw pulsebay-command-centre", T, () => {
+    const t = tree();
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    const log = parseLog(t);
+    const starts = log.rows.map((row, i) => [row, i]).filter(([row]) => row[0] === "supabase" && /\bstart\b/.test(row[2]));
+    const cfgs = startConfigs(log);
+    assert.equal(cfgs.length, starts.length, `${starts.length} start call(s), ${cfgs.length} config copies`);
+    cfgs.forEach((c, k) => assert.equal(c.at, starts[k][1], `config copy ${k + 1} is not taken at start ${k + 1}`));
+    const seen = cfgs.flatMap((c) => c.lines).filter((l) => l.includes("pulsebay-command-centre"));
+    assert.deepEqual(seen, [], "a start saw pulsebay-command-centre");
+  });
+
+  for (const [name, extra, first] of [
+    ["a stopped container supabase_db_pulsebay-cc-local-e2e (docker ps -a)", { STUB_DOCKER_PS_ALL: "supabase_db_pulsebay-cc-local-e2e" }, "supabase_db_pulsebay-cc-local-e2e"],
+    ["a kept volume supabase_db_pulsebay-cc-local-e2e (docker volume ls)", { STUB_DOCKER_VOLUMES: "supabase_db_pulsebay-cc-local-e2e" }, "supabase_db_pulsebay-cc-local-e2e"],
+    ["a container supabase_kong_pulsebay-cc-local-e2e and a volume supabase_db_pulsebay-cc-local-e2e (containers named first)", { STUB_DOCKER_PS_ALL: "supabase_kong_pulsebay-cc-local-e2e", STUB_DOCKER_VOLUMES: "supabase_db_pulsebay-cc-local-e2e" }, "supabase_kong_pulsebay-cc-local-e2e"],
+  ]) {
+    test(`refusal (b), ${name}: refuses before anything is copied or started, naming ${first}, with the cleanup command (separate red check)`, T, () => {
+      const t = tree();
+      const r = runSync(t, extra);
+      const log = parseLog(t);
+      assert.deepEqual(log.supabase.filter((c) => /\bstart\b/.test(c.args)).map((c) => c.args), [], "the script started anyway: supabase start was called");
+      assert.notEqual(r.status, 0, r.all);
+      assert.deepEqual(log.supabase.filter((c) => /\bstop\b/.test(c.args)).map((c) => c.args), [], "supabase stop was called");
+      assert.deepEqual(log.npm, [], "npm was called");
+      assert.ok(r.err.includes(refusalB(first)), `stderr lacks the exact refusal:\n${refusalB(first)}\ngot:\n${r.err}`);
+      assert.ok(r.err.includes("xargs -r docker rm -f") && r.err.includes("xargs -r docker volume rm"));
+      assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+      assert.deepEqual(readdirSync(t.tmp), [], "a scratch folder was left in TMPDIR");
+      assert.deepEqual(log.rows.filter((x) => x[0] === "docker" && /^(?:rm|volume rm)\b/.test(x[1])), [], "the script removed something itself");
+    });
+  }
+
+  for (const [name, extra] of [
+    ["a stopped (not running) container supabase_db_pulsebay-command-centre", { STUB_DOCKER_PS_ALL: "supabase_db_pulsebay-command-centre" }],
+    ["kept volumes supabase_db_pulsebay-command-centre and supabase_edge_runtime_pulsebay-command-centre (the 6e situation)", { STUB_DOCKER_VOLUMES: "supabase_db_pulsebay-command-centre,supabase_edge_runtime_pulsebay-command-centre" }],
+  ]) {
+    test(`characterization (passes today), not refused: ${name}: exit 0, stop --no-backup once with the scratch --workdir, no docker rm or volume rm`, T, () => {
+      const t = tree();
+      const r = runSync(t, extra, ["--project=guards"]);
+      assert.equal(r.status, 0, r.all);
+      const log = parseLog(t);
+      const wd = scratchOf(log);
+      const stops = log.supabase.filter((c) => /\bstop\b/.test(c.args));
+      assert.equal(stops.length, 1, `expected one stop, got ${JSON.stringify(stops)}`);
+      assert.match(stops[0].args, /--no-backup/);
+      assert.equal(stops[0].wd, wd);
+      assert.ok(wd.startsWith(t.tmp + "/"), `stop's --workdir ${wd} is not the scratch folder`);
+      assert.deepEqual(log.rows.filter((x) => x[0] === "docker" && /^(?:rm|volume rm)\b/.test(x[1])), [], "docker rm or docker volume rm was called");
+    });
+  }
+
+  test("characterization (passes today): the (a) refusal for a running supabase_db_pulsebay-command-centre keeps its exact message", T, () => {
+    const t = tree();
+    const r = runSync(t, { STUB_DOCKER_PS: "supabase_db_pulsebay-command-centre" });
+    assert.notEqual(r.status, 0, r.all);
+    assert.equal(r.err.trim(), REFUSAL_A);
   });
 });

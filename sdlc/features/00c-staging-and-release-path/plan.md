@@ -1505,3 +1505,25 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Uncertain] Whether `supabase stop --project-id … --no-backup` from a neutral folder would be a shorter cleanup command; the refusal uses plain `docker` commands, which are certain.
   - Treated as a security-relevant step (it deletes Docker volumes), so 7.0 keeps the separate red check.
 - Next: tester — 7.0a (with the three FR-6.4 characterization cases); then verifier 7.0b, builder 7.0c, verifier 7.0d, all before 7c.
+
+#### tester · step 7.0a (red) · 2026-12-23
+- Read: CLAUDE.md, architecture.md; spec FR-8 (steps 2(a)/(b), 4a, static hooks), FR-6.4, Test strategy "Scratch `project_id`"; plan step 7.0 and the entries "verifier · step 6b separate red check", "orchestrator · step 6b follow-up", "orchestrator · step 6 closed; FR-8 volume gap", "architect · FR-8 scratch project_id"; `scripts/local-e2e.sh`, `supabase/config.toml`, `web/e2e/smoke/headers.ts` (read-only); the two test files.
+- Produced: the `test:` commit that adds this entry; `tests/tools/local-e2e.test.mjs` and `web/e2e/guards/headers.spec.ts` only.
+  - `local-e2e.test.mjs` (+14 cases, 36 in the file): stub `docker` answers `ps -a`/`--all` from `STUB_DOCKER_PS_ALL` and `volume ls` from `STUB_DOCKER_VOLUMES` (comma lists, one name per line; plain `ps` still answers only from `STUB_DOCKER_PS`); stub `supabase` copies `<workdir>/supabase/config.toml` into the log at every `start` (`startcfg` rows); the hermetic tree's `config.toml` gains `[db]` / `major_version = 17` after `project_id`. These fixture extensions keep the 22 older cases green. New block "7.0a scratch project_id": static (names `pulsebay-cc-local-e2e`; the rewrite names `"$scratch/supabase/config.toml"` before the start; no line writes the root config, with a detector self-check; the repo's `config.toml` still `project_id = "pulsebay-command-centre"`); stubbed (happy-path scratch config, root config sha unchanged, ordering, three refusal (b) cases asserting the spec's exact message, two not-refused cases, the (a) message exact).
+  - `headers.spec.ts` (+3, characterization): wrong `style-src` (`'self' https://cdn.example.test`), `http:` in `font-src`, `'unsafe-inline'` in `img-src`; each refused with exactly one exact line.
+- Red (exact), `node --test tests/tools/local-e2e.test.mjs`: 36 tests, 29 pass, **7 fail**:
+  - static "names the scratch project": `the script never names pulsebay-cc-local-e2e`;
+  - static "rewrite before start": `no line names "$scratch/supabase/config.toml"`;
+  - happy-path scratch config: `start saw: ["project_id = \"pulsebay-command-centre\""]`;
+  - ordering: `a start saw pulsebay-command-centre`;
+  - the three refusal (b) cases: `the script started anyway: supabase start was called`.
+- Green today (characterization, not red proof): root config sha unchanged (stubbed) and the repo config's `project_id`; the root-config write detector and its self-check; both not-refused cases (stopped `supabase_db_pulsebay-command-centre`; the 6e volumes); the (a) refusal's exact message; the three FR-6.4 cases.
+- Satisfiability: a scratch copy outside the repo (deleted afterwards) with the (b) check after step 2(a) and a `sed` rewrite of the scratch `config.toml` plus the one-line check after the copy: 36/36.
+- Local loop (dummy `VITE_*` build): lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 886, 879 pass, **7 fail** (exactly the seven above); build exit 0; guards project (`E2E_TARGET=local`) **463/463**. `test:e2e:local` not run (a 05a verifier may hold the local stack).
+- State: done
+- Assumptions / open issues:
+  - [Certain] The red cases fail for the stated reasons only; every older case is still green.
+  - [Likely] The refusal (b) cases assert the spec's full message (with the cleanup command) byte for byte, so the builder must quote `'{{.Names}}'`, `'{{.Name}}'` and the `grep -E '…$'` patterns exactly as FR-8 step 2(b) prints them.
+  - [Likely] The static "rewrite before start" case accepts any line naming `$scratch/supabase/config.toml` (or `${scratch}/…`), so a builder who assigns it to a variable first still passes.
+  - [Uncertain] Real `docker ps -a` also lists running containers; the stub keeps running (`STUB_DOCKER_PS`) and all (`STUB_DOCKER_PS_ALL`) separate, as the Test strategy says. 2(a) is checked first, so a running scratch container is reported by (b) only if no `pulsebay-command-centre` container is running.
+- Next: verifier — 7.0b separate red check
