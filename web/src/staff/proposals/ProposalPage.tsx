@@ -95,9 +95,13 @@ function ProposalView() {
     if (!st?.ask || asked.current === loc.key || !rowsNow?.length) return;
     asked.current = loc.key;
     const v = rowsNow.find((r) => r.is_current) ?? rowsNow[rowsNow.length - 1];
-    if (v.status === "draft" && v.needs_approval) setSheet({ kind: "ask", versionId: v.id });
-    const { ask: _ask, ...rest } = st;
-    navigate({ pathname: loc.pathname, search: loc.search, hash: loc.hash }, { replace: true, state: rest });
+    const opening = v.status === "draft" && v.needs_approval;
+    if (opening) setSheet({ kind: "ask", versionId: v.id });
+    // When the sheet opens it takes focus, so the h1 focus request goes too: a header that mounts or
+    // runs its focus effect after the sheet (e.g. once the lead loads) must not pull focus out of it.
+    const { ask: _ask, ...kept } = st as { ask?: boolean; focus?: string };
+    const { focus: _focus, ...rest } = kept;
+    navigate({ pathname: loc.pathname, search: loc.search, hash: loc.hash }, { replace: true, state: opening ? rest : kept });
   }, [loc.key, loc.state, loc.pathname, loc.search, loc.hash, rowsNow, navigate]);
 
   if (versions.isPending) return <Spinner label="Loading proposal…" />;
