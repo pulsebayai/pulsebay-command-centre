@@ -82,8 +82,12 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
  * The builder (ux §4). No `version` = a new proposal. The totals, deviations and approval line are a preview only;
  * the server works them out again on save (FR-2 exceptions).
  */
-export function ProposalEditor({ lead, version, lines, picker }: {
+export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved }: {
   lead: Lead; version?: ProposalVersionRow; lines?: ProposalLineRow[]; picker?: ReactNode;
+  /** The proposal page's status and send panels (ux §6.2, §6.3), shown under the header */
+  panels?: ReactNode;
+  /** Told whenever the form gains or loses unsaved changes (the send panel is disabled meanwhile, ux §6.3) */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const prices = usePriceList(lead.is_open);
   const locations = useLocations();
@@ -105,13 +109,14 @@ export function ProposalEditor({ lead, version, lines, picker }: {
   else if (prices.isError || locations.isError) body = <TariffError retry={retry} />;
   else if (!prices.data || !locations.data) body = <Card><Spinner label="Loading today's tariff…" /></Card>;
   else body = <EditorForm lead={lead} version={version} lines={lines ?? []} prices={prices.data}
-    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} />;
+    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} />;
 
   return (
     <LeaveGuardContext.Provider value={guard}>
       <div className="space-y-4">
         <ProposalHeader leadId={lead.id} backText={leadTitle(lead)} title={version ? `Proposal ${version.ref}` : "New proposal"}
           contact={lead.contact_name} company={lead.company} leadRef={lead.ref} version={version} picker={picker} />
+        {panels}
         {body}
       </div>
     </LeaveGuardContext.Provider>
@@ -182,12 +187,17 @@ function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved
   return out.length ? out : [{ key: newKey(), location_id: "", service_code: "", quantity: "", price: "", atTariff: false }];
 }
 
-const snapshot = (ls: { l: Ln; text: string }[], deposit: string, notice: string, term: string, note: string) =>
-  JSON.stringify([ls.map(({ l, text }) => [l.location_id, l.service_code, l.quantity, text]), deposit, notice, term, note]);
+/**
+ * What the user has changed (S-ED-LEAVE, ux §4.7): a line at tariff counts as "at tariff", not as its price, and a
+ * field that follows the tariff counts as following it. So the tariff re-read after a `tariff_changed` refusal, which
+ * moves at-tariff lines and the following deposit to today's price, is not an unsaved change; anything typed still is.
+ */
+const snapshot = (ls: Ln[], deposit: string | null, notice: string | null, term: string | null, note: string) =>
+  JSON.stringify([ls.map((l) => [l.location_id, l.service_code, l.quantity, l.atTariff ? null : l.price]), deposit, notice, term, note]);
 
-function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef }: {
+function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef, onUnsaved }: {
   lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; prices: PriceListRow[]; locations: Location[];
-  guardRef: { current: LeaveGuard | null };
+  guardRef: { current: LeaveGuard | null }; onUnsaved?: (unsaved: boolean) => void;
 }) {
   const me = useMe();
   const people = usePeople();
@@ -259,9 +269,10 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const dep = depositPaise(depositShown);
   const notice = noticeValue(noticeShown);
   const busy = saving;
-  const dirty = snapshot(priced, depositShown, noticeShown, termShown, note);
+  const dirty = snapshot(ls, depositText, noticeText, termText, note);
   const [baseline, setBaseline] = useState(dirty);
   const unsaved = dirty !== baseline;
+  useEffect(() => { onUnsaved?.(unsaved); }, [unsaved, onUnsaved]);
 
   // ── Field errors ──
   const errors: { id: string; text: string }[] = [];
@@ -615,7 +626,7 @@ type ControlProps = { id: string; "aria-labelledby": string; "aria-describedby"?
  * One control in its own <label> (AC-U1), with its hint and field error tied to it by id (AC-U5). shared/ui's
  * Field can't give the error an id, so the builder renders its own.
  */
-function Labelled({ id, caption, hint, error, children }: {
+export function Labelled({ id, caption, hint, error, children }: {
   id: string; caption: string; hint?: string; error?: string; children: (a: ControlProps) => ReactNode;
 }) {
   const described = [hint ? `${id}-hint` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ");

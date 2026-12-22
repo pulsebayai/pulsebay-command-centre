@@ -28,6 +28,7 @@ const Enquiries = lazy(() => import("./staff/leads/EnquiriesPage"));
 const Approvals = lazy(() => import("./staff/approvals/ApprovalsPage"));
 const NewProposal = lazy(() => import("./staff/proposals/NewProposalPage"));
 const Proposal = lazy(() => import("./staff/proposals/ProposalPage"));
+const ProposalPrint = lazy(() => import("./staff/proposals/PrintPage"));
 const Portal = lazy(() => import("./portal/Portal"));
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: true } } });
@@ -66,6 +67,8 @@ function StaffGate() {
       <IdleTimeout />
       <Suspense fallback={<Spinner />}>
         <Routes>
+          {/* The printable page (ux §10.2): signed in, outside Layout, so no app navigation */}
+          <Route path="proposals/:id/versions/:n/print" element={<ProposalPrint />} />
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="team" element={<Team />} />
