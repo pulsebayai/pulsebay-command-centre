@@ -160,7 +160,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 ### Step 3 · G3 tools and local e2e (FR-2, FR-7, FR-8; AC-6, AC-4 tool part) · build days 3–4 · no Sankar action (except the staging host; see 3c)
 - [x] **3a · verifier · record the auth total header (gap 4).** On the local stack (04 scratch-worktree method), record the response headers of `GET /auth/v1/admin/users?page=1&per_page=1` with the local service key. Write the header names and the total value, with no key, in the session log. If `x-total-count` is absent: `Blocked - needs architect`, and FR-7's auth count waits; the rest of G3 goes on.
   - Tests first: none. This is the input for 3b's auth fixture: header names and the total value only, never a key.
-- [ ] **3b · tester · `test:`.**
+- [x] **3b · tester · `test:`.**
   - `find-preview.test.mjs` (fake fetch and fake clock; every case in "FR-2");
   - `row-counts.test.mjs` (every case in "FR-7"; the auth fixture uses 3a's recorded header);
   - `local-e2e.test.mjs` (static and hermetic stubbed runs; every case in "FR-8").
@@ -187,7 +187,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `scripts/local-e2e.sh` (FR-8: root from its own path, `--workdir "$scratch"` on every `supabase` call, the trap on EXIT, INT and TERM, the checksums);
   - the `test:e2e:local` line in `web/package.json`.
   - Tests first: 3b.
-- [ ] **3d · verifier · green check and Proof L1.**
+- [x] **3d · verifier · green check and Proof L1.**
   - The local loop.
   - **L1:** `cd web && npm run test:e2e:local` on the workstation. It passes the whole suite, the two `.temp` checksum blocks printed are identical, and afterwards `docker ps` shows no stack and the scratch folder is gone. Also run `sha256sum supabase/.temp/*` in the main folder before and after, by hand.
   - The row-counts positive control on the same local stack: snapshot, create one lead through the fixtures, snapshot, compare → exit 1 with "leads: n → n+1".
@@ -1200,3 +1200,18 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] Each new case fails for the reason the tester gave, not a syntax or set-up error; no new case passes before the fix.
   - [Certain] The F2 failure messages show key names only. The F1 failure diffs print the expected `Bearer <canary>` value (made-up canaries built in the test). This shows only while red, is not a real key and not a fail reason. Orchestrator decision (technical, pre-approved): left as is; a made-up canary in a red diff is harmless and changing it now would churn green tests.
 - Next: verifier — green check of d43cd23 (full local loop, scope check), then L1 again and the row-counts positive control with the legacy JWT key.
+
+#### verifier · step 3d green check and Proof L1 (re-run after F1–F2) · 2026-12-22 (logged by the orchestrator)
+- Read: CLAUDE.md, product.md, architecture.md; this plan (step 3, 3a–3d and the step-3d entries); commits d43cd23 and 9e97dd8; `scripts/{local-e2e.sh,row-counts.mjs}`.
+- Produced: nothing (read-only; scratch stack and logs in the session scratchpad, no keys kept) · commands and counts:
+  - Local loop (9e97dd8): lint 0; typecheck 0; `npm test` 290/290 (13 files); `test:hooks` 836/836; build 0. Tool tests 100/100 (find-preview 37, row-counts 41, local-e2e 22), incl. the 6 step-3d cases. `test:db` not run (no SQL change).
+  - Scope: d43cd23 only `scripts/local-e2e.sh`, `scripts/row-counts.mjs`, plan.md; no test path. 9e97dd8 plan.md only.
+  - **Proof L1** (`cd web && npm run test:e2e:local`, once, not retried): exit 0, 356 s; Playwright **356 passed (5.3 m)**, 0 failed, 0 flaky (`retries: 0`); run scope ok, protected rows unchanged. `.temp` checksums identical in the main checkout (9 files) and the worktree before, after L1 and after the control; the worktree `cli-latest` timestamp unchanged during L1. Output scanned for the real local key values and `eyJ…`/`sb_…_` tokens: none. Afterwards no `supabase_*` container, volume or network; scratch gone; `pb-pg16`/`pb-pg17` untouched.
+  - **Row-counts positive control** (legacy JWT service key): snapshot 1 exit 0 (staff_users 4, was 401 before the fix); one `create_lead` → 200; `compare` → exit 1, "leads: 0 → 1", "audit_events: 98 → 99"; self-compare → exit 0. No key in any output or file.
+  - Evidence: `evidence/local-e2e-L1-2026-12-22.md`.
+- State: **PASS**
+- Assumptions / open issues:
+  - [Certain] F1 and F2 fixed on the real stack and CLI.
+  - [Certain] The verifier's own manual `supabase --version` from the worktree root rewrote the git-ignored `cli-latest` with the same content (checksum unchanged); not the script.
+  - [Uncertain] Unchanged for 7c (architect): staging's key format, and whether hosted REST accepts an `sb_secret_` key as a Bearer.
+- Next: orchestrator — step 4a CP1 (push, PR run).
