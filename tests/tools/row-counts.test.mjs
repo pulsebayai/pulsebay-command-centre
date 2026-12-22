@@ -388,3 +388,68 @@ describe("row-counts: as a script", () => {
     assert.equal(existsSync(join(dir, "c.json")), false);
   });
 });
+
+// ---------- step 3d finding F1 (tester, 2026-12-22) ----------
+// Proof L1's positive control: the local gateway treats a REST call that sends a legacy JWT
+// service key only as `apikey` as anon (401 / 42501); with `Authorization: Bearer <key>` as well
+// it is service_role (200). So every one of the 10 calls (9 tables + auth) sends both headers,
+// whatever the key's format: a JWT-shaped canary (the local stack and CI's legacy keys) and an
+// sb_secret_-style canary (the newer format). Made-up keys built here; neither is a real key.
+// Red before the fix: the 9 REST HEAD calls send no Authorization header (null).
+const JWT_CANARY = [
+  Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
+  Buffer.from(JSON.stringify({ iss: "made-up-canary", role: "service_role", note: "row-counts test" })).toString("base64url"),
+  "canary-signature-0000000000",
+].join(".");
+const SB_SECRET_CANARY = "sb_secret_canary0000000000000000000000";
+
+describe("row-counts: Bearer on every call (step 3d F1, separate red check)", () => {
+  for (const [name, key] of [["a JWT-shaped key", JWT_CANARY], ["an sb_secret_ key", SB_SECRET_CANARY]]) {
+    test(`with ${name}: all 10 calls send apikey and Authorization: Bearer <key>; the key is in no output or file`, T, async () => {
+      const { run } = await load();
+      const sb = fakeSupabase(LOCAL);
+      const dir = scratch();
+      const file = join(dir, "counts.json");
+      let out = "";
+      let err = "";
+      const code = await run(["snapshot", "--out", file], {
+        env: { E2E_SUPABASE_URL: LOCAL, E2E_SERVICE_ROLE_KEY: key },
+        fetch: sb.fetch,
+        sleep: async () => {},
+        now: () => Date.parse("2026-12-22T10:00:00Z"),
+        stdout: { write: (s) => { out += String(s); return true; } },
+        stderr: { write: (s) => { err += String(s); return true; } },
+      });
+      assert.equal(code, 0, out + err);
+      assert.equal(sb.calls.length, 10);
+      assert.equal(sb.calls.filter((c) => new URL(c.url).pathname.startsWith("/rest/v1/")).length, 9);
+      for (const c of sb.calls) {
+        assert.equal(c.headers.get("apikey"), key, `apikey on ${c.method} ${c.url}`);
+        assert.equal(c.headers.get("authorization"), `Bearer ${key}`, `Authorization on ${c.method} ${c.url}`);
+      }
+      assert.ok(!(out + err).includes(key), "the key was printed");
+      const text = readFileSync(file, "utf8");
+      assert.ok(!text.includes(key), "the key was written to the snapshot");
+      assert.deepEqual(JSON.parse(text), EXPECTED);
+    });
+  }
+
+  test("an error answer with a JWT-shaped key (401 on staff_users) prints neither the key nor its Bearer header; no file", T, async () => {
+    const { run } = await load();
+    const sb = fakeSupabase(LOCAL, { table: { staff_users: { range: "0-2/3", status: 401 } } });
+    const dir = scratch();
+    const file = join(dir, "counts.json");
+    let all = "";
+    const sink = { write: (s) => { all += String(s); return true; } };
+    const code = await run(["snapshot", "--out", file], {
+      env: { E2E_SUPABASE_URL: LOCAL, E2E_SERVICE_ROLE_KEY: JWT_CANARY },
+      fetch: sb.fetch, sleep: async () => {}, now: () => 0, stdout: sink, stderr: sink,
+    });
+    assert.equal(code, 1, all);
+    assert.equal(sb.calls.length, 1);
+    assert.equal(sb.calls[0].headers.get("authorization"), `Bearer ${JWT_CANARY}`, "the first REST call has no Bearer");
+    assert.ok(!all.includes(JWT_CANARY), all);
+    assert.ok(!all.includes("canary-signature-0000000000"), all);
+    assert.equal(existsSync(file), false, "a snapshot file was written");
+  });
+});

@@ -32,6 +32,11 @@ const REF = "abcdefghijklmnopqrst";
 const API_URL = "http://127.0.0.1:54321";
 const ANON = "anon-canary-0000000000";
 const SERVICE = "service-canary-0000000000";
+// Step 3d F2: what the real `supabase start` prints (its status, keys included). Made-up canaries.
+const START_SECRET = "secret-key-canary-0000000000";
+const START_PUBLISHABLE = "publishable-key-canary-0000000000";
+const START_JWT_SECRET = "jwt-secret-canary-0000000000";
+const START_CANARIES = { ANON_KEY: ANON, SERVICE_ROLE_KEY: SERVICE, SECRET_KEY: START_SECRET, PUBLISHABLE_KEY: START_PUBLISHABLE, JWT_SECRET: START_JWT_SECRET };
 const CI_X = "studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta";
 
 const temps = [];
@@ -209,9 +214,21 @@ for a in "$@"; do
   prev="$a"
 done
 printf 'supabase|%s|%s\\n' "$wd" "$*" >> "$STUB_LOG"
+printf 'supabase-cwd|%s|%s\\n' "$PWD" "$*" >> "$STUB_LOG"
 case " $* " in
   *" --version "*) echo "\${STUB_SUPABASE_VERSION:-3.5.0}"; exit 0;;
   *" start "*)
+    if [ "\${STUB_START_KEYS:-}" = 1 ] || [ "\${STUB_START_FAIL:-}" = 1 ]; then
+      echo "Started supabase local development setup. (stub)"
+      echo '{"API_URL":"${API_URL}","ANON_KEY":"${ANON}","SERVICE_ROLE_KEY":"${SERVICE}","SECRET_KEY":"${START_SECRET}","PUBLISHABLE_KEY":"${START_PUBLISHABLE}","JWT_SECRET":"${START_JWT_SECRET}"}'
+      echo "        anon key: ${ANON}"
+      echo "service_role key: ${SERVICE}"
+      echo "      Secret key: ${START_SECRET}"
+      echo " Publishable key: ${START_PUBLISHABLE}"
+      echo "      JWT secret: ${START_JWT_SECRET}"
+      if [ "\${STUB_START_FAIL:-}" = 1 ]; then echo "failed to start: a service is unhealthy (stub)" >&2; exit 1; fi
+      exit 0
+    fi
     if [ -f "$wd/supabase/config.toml" ]; then echo "start-config|yes" >> "$STUB_LOG"; else echo "start-config|no" >> "$STUB_LOG"; fi
     if [ -e "$wd/supabase/.temp" ]; then echo "start-temp|yes" >> "$STUB_LOG"; else echo "start-temp|no" >> "$STUB_LOG"; fi
     if [ "\${STUB_LEAK:-}" = 1 ]; then echo "leakedrefleakedrefxx" > "$STUB_ROOT/supabase/.temp/project-ref"; fi
@@ -414,4 +431,70 @@ describe("local-e2e: stubbed runs", () => {
       assert.ok(r.err.length + r.out.length > 0, "no message");
     });
   }
+});
+
+// ---------- step 3d findings (tester, 2026-12-22) ----------
+// F2 (FR-8 step 7, keys never printed): Proof L1 showed the real `supabase --workdir "$scratch"
+// start` printing the stack's status, keys included, straight into the run's output. The stub
+// start does the same when STUB_START_KEYS=1 (or STUB_START_FAIL=1, which then exits 1). No key
+// value may reach stdout or stderr, on success or on a failed start; a failed start still exits
+// non-zero, stops the stack and removes the scratch folder.
+// Red before the fix: start's stdout passes straight through, so every canary is printed.
+// Version check ([Likely] item): `npm run test:e2e:local` runs the script from web/, and the real
+// CLI run with a project above its working folder writes supabase/.temp/cli-latest. The
+// `supabase --version` call must run neither with a --workdir inside the repo nor, without one,
+// from a folder inside the repo. Red before the fix: it runs from web/ with no --workdir.
+
+function runSyncIn(t, cwd, extra = {}, args = []) {
+  const r = spawnSync("bash", [join(t.root, "scripts", "local-e2e.sh"), ...args], { cwd, env: envFor(t, extra), encoding: "utf8", timeout: 12_000 });
+  return { status: r.status, signal: r.signal, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr, error: r.error };
+}
+
+function printedCanaries(text) {
+  return Object.entries(START_CANARIES).filter(([, v]) => text.includes(v)).map(([k]) => k);
+}
+
+describe("local-e2e: step 3d findings", () => {
+  test("F2: a supabase start that prints the status with keys: exit 0, no key value (ANON_KEY, SERVICE_ROLE_KEY, SECRET_KEY, PUBLISHABLE_KEY, JWT_SECRET) in stdout or stderr; the keys still reach the build and the e2e run (separate red check)", T, () => {
+    const t = tree();
+    const r = runSync(t, { STUB_START_KEYS: "1" }, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    assert.deepEqual(printedCanaries(r.out), [], "key values printed on stdout");
+    assert.deepEqual(printedCanaries(r.err), [], "key values printed on stderr");
+    const { npm } = parseLog(t);
+    const build = npm.find((c) => /\brun build\b/.test(c.args));
+    const e2e = npm.find((c) => /\brun test:e2e\b/.test(c.args));
+    assert.ok(build && e2e, `build or test:e2e missing:\n${JSON.stringify(npm)}`);
+    assert.equal(build.anon, "yes", "VITE_SUPABASE_ANON_KEY is not the stack's anon key");
+    assert.equal(e2e.svc, "yes", "E2E_SERVICE_ROLE_KEY is not the stack's service key");
+    assertCleanedUp(t, parseLog(t));
+  });
+
+  test("F2: a supabase start that prints the keys and then fails: non-zero exit, no key value in stdout or stderr (any start output shown is masked), no npm, stop --no-backup called, scratch gone (separate red check)", T, () => {
+    const t = tree();
+    const r = runSync(t, { STUB_START_FAIL: "1" });
+    assert.notEqual(r.status, 0, r.all);
+    assert.deepEqual(printedCanaries(r.out), [], "key values printed on stdout");
+    assert.deepEqual(printedCanaries(r.err), [], "key values printed on stderr");
+    const log = parseLog(t);
+    assert.deepEqual(log.npm, [], "npm ran after a failed start");
+    assertCleanedUp(t, log);
+  });
+
+  test("version check: run from web/ (as npm runs it), supabase --version runs with neither a --workdir nor a working folder inside the repo", T, () => {
+    const t = tree();
+    const r = runSyncIn(t, join(t.root, "web"));
+    assert.equal(r.status, 0, r.all);
+    const rows = readFileSync(t.log, "utf8").split("\n").filter(Boolean).map((l) => l.split("|"));
+    const versions = rows.filter((x) => x[0] === "supabase" && /--version/.test(x[2]));
+    const cwds = rows.filter((x) => x[0] === "supabase-cwd" && /--version/.test(x[2]));
+    assert.equal(versions.length, 1, `expected one supabase --version call:\n${JSON.stringify(rows)}`);
+    assert.equal(cwds.length, 1);
+    const [, wd] = versions[0];
+    const [, cwd] = cwds[0];
+    const inRepo = (p) => p === t.root || p.startsWith(t.root + "/");
+    if (wd) assert.ok(!inRepo(wd), `supabase --version ran with --workdir ${wd}, inside the repo`);
+    else assert.ok(!inRepo(cwd), `supabase --version ran from ${cwd}, inside the repo, with no --workdir`);
+    assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+  });
 });
