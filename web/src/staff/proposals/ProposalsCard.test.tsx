@@ -388,6 +388,67 @@ describe("Won and Lost sheets: one line per waiting proposal request (ux §3)", 
 });
 
 // ---------------------------------------------------------------------------------------------
+describe("Won and Lost sheets: fallbacks when a read fails (ux §3, designer 2026-12-22)", () => {
+  const NOREF_ONE = "The waiting approval request for version 1 of a proposal on this lead will close as no longer needed.";
+  const NOREF_MANY = "The 2 waiting approval requests for proposals on this lead will close as no longer needed.";
+  const NOAPPROVALS = "Any waiting approval request for a proposal on this lead will close as no longer needed.";
+  const LINE1 = "The waiting approval request for proposal PR-00031, version 1 will close as no longer needed.";
+  const waitingProposal = proposalRequest({ status: "waiting" });
+  const waitingProposal2 = approvalRow(22, { id: uid(6522), type: "deposit_change", extend_until: null, target_type: "proposal_version",
+    target_id: P2, target_version: 2, terms: {}, requested_at: "2026-12-16T07:00:00+00:00" });
+  const fail500: FakeAnswer = { status: 500, body: { code: "XX000", details: null, hint: null, message: "E2E read failed" } };
+  const refsFail = (req: FakeRequest) => (req.path === "/rest/v1/proposals" ? fail500 : undefined);
+  const approvalsFail = (req: FakeRequest) => (req.path === "/rest/v1/approval_overview" ? fail500 : undefined);
+
+  async function sheet(button: "Won" | "Lost", o: { requests?: FakeRow[]; fail?: (req: FakeRequest) => FakeAnswer | undefined }) {
+    const fake = page({ versions: [ver()], requests: o.requests ?? [], fail: o.fail });
+    const open = await screen.findByRole("button", { name: button });
+    await act(async () => { fireEvent.click(open); });
+    return { fake, s: screen.getByRole("dialog", { name: button === "Won" ? "Mark as won" : "Close as lost" }) };
+  }
+  /** Fills the sheet and presses its main button; the rpc must go out whatever the reads did */
+  async function finish(button: "Won" | "Lost", s: HTMLElement, fake: ReturnType<typeof fakePostgrest>) {
+    if (button === "Won") {
+      await act(async () => { fireEvent.change(within(s).getByRole("textbox"), { target: { value: "E2E 6 seats at Harbour" } }); });
+      await act(async () => { fireEvent.click(within(s).getByRole("button", { name: "Mark won" })); });
+      await waitFor(() => expect(fake.requests.filter((r) => r.path === "/rest/v1/rpc/mark_lead_won").length).toBe(1));
+    } else {
+      const select = within(s).getByRole("combobox") as HTMLSelectElement;
+      await waitFor(() => expect(Array.from(select.options).some((o) => o.value === "plans_changed")).toBe(true));
+      await act(async () => { fireEvent.change(select, { target: { value: "plans_changed" } }); });
+      await act(async () => { fireEvent.click(within(s).getByRole("button", { name: "Close as lost" })); });
+      await waitFor(() => expect(fake.requests.filter((r) => r.path === "/rest/v1/rpc/close_lead_lost").length).toBe(1));
+    }
+  }
+
+  for (const button of ["Won", "Lost"] as const) {
+    it(`${button}: S-WON-LOST-NOREF, one waiting request: the version-only line; marking still goes through`, async () => {
+      const { fake, s } = await sheet(button, { requests: [waitingProposal], fail: refsFail });
+      await waitFor(() => expect(textOf(s)).toContain(NOREF_ONE));
+      expect(textOf(s)).not.toContain(LINE1);
+      expect(textOf(s)).not.toContain(NOAPPROVALS);
+      await finish(button, s, fake);
+    });
+
+    it(`${button}: S-WON-LOST-NOREF, two waiting requests: one line with the count`, async () => {
+      const { fake, s } = await sheet(button, { requests: [waitingProposal, waitingProposal2], fail: refsFail });
+      await waitFor(() => expect(textOf(s)).toContain(NOREF_MANY));
+      expect(textOf(s)).not.toContain(NOREF_ONE);
+      expect(textOf(s)).not.toContain("for version 2 of a proposal");
+      expect(textOf(s).split("will close as no longer needed.").length - 1).toBe(1);
+      await finish(button, s, fake);
+    });
+
+    it(`${button}: S-WON-LOST-NOAPPROVALS: the general line when the approvals read fails; marking still goes through`, async () => {
+      const { fake, s } = await sheet(button, { fail: approvalsFail });
+      await waitFor(() => expect(textOf(s)).toContain(NOAPPROVALS));
+      expect(textOf(s)).not.toContain(NOREF_ONE);
+      await finish(button, s, fake);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
 describe("the Extensions card and the flag banner show extension requests only (ux §3)", () => {
   const waitingProposal = proposalRequest({ status: "waiting", lead_contact_name: "E2E Flag Contact" });
 

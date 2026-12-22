@@ -740,3 +740,43 @@ The largest single builder session. If 4b can't finish in one session, the orche
 
 #### orchestrator · step 4 follow-up round (4d) · 2026-12-22
 - Decision (technical, pre-approved): the designer's 2026-12-22 wording goes in as one more tester → builder pass inside step 4, before the 4c verifier, so step 4 has one green check (CLAUDE.md pace rules).
+
+#### tester · step 4d designer wording (red) · 2026-12-22
+- Read: CLAUDE.md; this plan's step 4 and the tester 4a, builder 4b, designer (wording and 4b questions) and orchestrator 4d entries; ux "Changes 2026-12-22", §3 (S-WON-LOST-NOREF, -NOAPPROVALS), §4.1, §4.2 (S-ED-LINE-REFUSED), §4.3 (S-DEP-BAD, S-NOTICE-BAD, S-TERM-BAD), §4.6–§4.7 (Cancel, S-ED-TARIFF-CHANGED, S-ED-LEAVE), §13 item 18; `ProposalEditor.tsx`, `ProposalPage.tsx`, `status.tsx`, `leads/LeadDetail.tsx` (Won and Lost lines), `proposals/data.ts` (read-only); the 4a tests and `fixtures/proposal-editor.ts`. An interrupted tester session had left uncommitted edits to both test files; I reviewed them, kept them, and finished them.
+- Produced (one `test:` commit, "test: 05a step 4d designer wording (red)"), test files only, no fixture change:
+  - `web/src/staff/proposals/ProposalEditor.test.tsx`, +27 cases and 1 changed:
+    - S-DEP-BAD: "abc" (**changed existing case**, see below), empty and "-500".
+    - S-NOTICE-BAD ×5: empty, "abc", "-1", "25", "1.3".
+    - S-TERM-BAD ×3: "abc", "0", "6.5". The tariff-minimum error must not show instead.
+    - An empty term is allowed: no error, and `term_months` null.
+    - S-ED-TARIFF-CHANGED then the re-read, two cases. (1) No button press: `proposal_price_list` is read again, the tariff line shows today's price, the alert stays and a typed "3,700" stays. (2) A two-line draft: the line saved at tariff follows today's price ("At tariff"). The line with a typed ₹12,000 keeps it ("₹1,000 below tariff per cabin (7.7%). Needs approval."). The monthly total is ₹37,200. The next save sends `[{HD, price_paise null, new tariff_id}, {PC, price_paise 1200000, new tariff_id}]`, with `p_seen_at` byte-identical.
+    - S-ED-LINE-REFUSED ×3 (`below_min_quantity`, `below_min_term`, `line_not_offered`): exactly one `role="alert"`, containing exactly the DB text. It sits inside "What you're offering" and not inside a line. No button and no "See the latest". Entries stay as typed.
+    - The carried draft's sub reads "Approved · Ready to send" before "Version 2" (separators stripped, as `status.test.tsx` does it), never bare "Approved".
+    - S-ED-LEAVE on "Cancel" (new) and on the version pills: each asks with unsaved changes (Stay keeps the entries, Leave goes) and leaves at once without them. `beforeunload`: a listener is on `window` only while there are unsaved changes, and a dispatched event is cancelled only then.
+  - `web/src/staff/proposals/ProposalsCard.test.tsx`, +6 cases, Won and Lost each: S-WON-LOST-NOREF with one request (the version-only line) and with two (one line with the count), and S-WON-LOST-NOAPPROVALS (the general line). Each one then presses the sheet's main button and sees `mark_lead_won` / `close_lead_lost` go out.
+- **Changed existing assertion (equally strict, stricter):** the 4a case 'a deposit of "abc" is a field error …' kept every assertion (`aria-invalid`, the non-empty description, no rpc). It adds `describedText(deposit())` toContain "Enter a deposit of ₹0 or more." 4a left that text open until the designer gave it (4a open issue). Its title now names S-DEP-BAD.
+- Red (`npx vitest run src/staff/proposals`): 2 files failed; 23 failed, 185 passed (208). Full `npm test`: 23 failed, 495 passed (518); every earlier case passes except the changed deposit case. Exact first failures:
+  - S-DEP-BAD ×3: `AssertionError: expected 'Tariff deposit: ₹48,000 (2 months\' r…' to contain 'Enter a deposit of ₹0 or more.'` (built text "Enter the deposit as an amount of ₹0 or more.").
+  - S-NOTICE-BAD ×5: `AssertionError: expected 'Tariff: 2 months Enter the notice in …' to contain 'Enter a notice period of 0 to 24 mont…'`.
+  - S-TERM-BAD ×3: `AssertionError: expected 'The shortest commitment the client si…' to contain 'Enter a minimum term of 1 to 120 whol…'`.
+  - Empty term: `AssertionError: expected 'Deposit, notice and termSecurity depo…' not to contain 'The minimum term for E2E Hot Desk is …'` (the build treats empty as 0, below the minimum).
+  - Tariff re-read (1): `AssertionError: expected 1 to be greater than 1` (no second `proposal_price_list` read). (2): `AssertionError: expected 'Line 2LocationPick a locationE2E Harb…' to contain 'Tariff: ₹13,000 per cabin a month, fr…'`.
+  - "Cancel" and pill asking: `TestingLibraryElementError: Unable to find role="dialog" and name "Leave without saving?"`.
+  - `beforeunload`: `AssertionError: expected 0 to be greater than 0`.
+  - Won/Lost ×6: `AssertionError: expected 'Mark as wonWhat did they sign up for?…' to contain '<NOREF_ONE | NOREF_MANY | NOAPPROVALS>'`, and the same with `'Close as lostWhyPick a reasonE2E Plan…'`.
+  - Already green, pinning what the designer confirmed "as built": S-ED-LINE-REFUSED ×3, the carried sub, and the two "nothing changed, no sheet" guards ("Cancel", pill). Each of these is paired with a red case or was shown non-vacuous by a mutation (below).
+  - `npm run lint` 0; `npm run typecheck` 0.
+- Satisfiability and non-vacuity: I made a scratch copy outside the repo (deleted afterwards). In it, a plain reference change to `ProposalEditor.tsx`, `ProposalPage.tsx` and `LeadDetail.tsx` made all 208 pass. The changes: the three texts; empty term allowed; an "at tariff" flag per line, cleared on typing; a price-list refetch on `tariff_changed`; one leave sheet with a destination, used by Cancel, the back link and the pills; `beforeunload` while unsaved; the Won/Lost fallbacks from the reads' `isError`. Full suite: 518/518, three runs in a row. Mutations, one at a time:
+  - line codes given "See the latest": the 3 S-ED-LINE-REFUSED cases go red;
+  - a bare badge: the carried-sub case goes red;
+  - every line following today's price: both re-read cases go red;
+  - no line following: the two-line case goes red.
+- State: done
+- Separate verifier red check: **not needed** (screen wording and behaviour; no RLS, grants, migration, money storage or sign-in; CLAUDE.md pace rules). The 4c green check confirms these.
+- Assumptions / open issues:
+  - [Certain] The Won/Lost fallbacks key on the reads failing (`proposals` refs → NOREF; `approval_overview` → NOAPPROVALS). The 500s come from the fake.
+  - [Likely] "A line that was at tariff" means a line that was saved at tariff (`price_paise = tariff_paise`), or filled from the tariff, and whose price box hasn't been typed in since. ux §4.7's "No line price is changed for them" read together with the orchestrator's 8c note: typed prices never move, at-tariff lines follow. If the designer meant that at-tariff lines keep their old price too, the two-line case's line-1 assertions and its payload `price_paise: null` change.
+  - [Likely] The pill guard is tested through `ProposalPage`'s picker (as the app mounts it). How the editor's unsaved state reaches the page is the builder's choice.
+  - [Uncertain] The `beforeunload` case counts `window.addEventListener`/`removeEventListener` calls. A builder using `window.onbeforeunload =` would fail it. The listener form is the standard one, so I kept it.
+  - [Certain] Not pinned here: §7.6's withdraw fallback (step 6 sheets) and §10.1/§10.2's omissions (step 5 print and text; already in `text.test.ts`).
+- Next: builder — 4d

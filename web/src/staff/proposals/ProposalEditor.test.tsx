@@ -2,6 +2,9 @@
 // AC-U1, U3, U4, U5, U8, U11 and the AC-U12 hint; plan 05 step 4a, against step 4b). Tester-owned.
 // Red until 4b: ./ProposalEditor, ./NewProposalPage and ./ProposalPage don't exist, so the file fails to load.
 // Left for later steps: "Save and ask for approval" and the ask sheet (step 6), "Discard" (05b).
+// Step 4d (red until the 4d build): the designer's 2026-12-22 decisions (ux "Changes 2026-12-22"): S-DEP-BAD, S-NOTICE-BAD,
+// S-TERM-BAD (empty allowed), the tariff re-read after S-ED-TARIFF-CHANGED, S-ED-LINE-REFUSED, the carried sub, and S-ED-LEAVE on
+// "Cancel", the version pills and beforeunload.
 //
 // How it runs: on the fake PostgREST with the made-up catalogue in fixtures/proposal-editor.ts. A new proposal
 // renders ProposalEditor at /leads/:id/proposals/new (its first save navigates to ProposalPage at
@@ -33,7 +36,7 @@ import type { PriceListRow, ProposalLineRow, ProposalVersionRow } from "./data";
 import { fakePostgrest, type FakeAnswer, type FakeRequest, type FakeRow } from "../../fixtures/postgrest";
 import { BOTH_SUPERS, LANDLORD, PEOPLE, STAFF, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 import {
-  ED_LEAD, HARBOUR, LAKESIDE, LOCATION_ROWS, NEW_P, NEW_V, P, SEEN_AT, SERVICE_ROWS, SETTINGS_ROWS, T_HD_H, TERMS,
+  ED_LEAD, HARBOUR, LAKESIDE, LOCATION_ROWS, NEW_P, NEW_V, P, SEEN_AT, SERVICE_ROWS, SETTINGS_ROWS, T_HD_H, T_PC_H, TERMS,
   V1, V2, approvedV1Request, carriedPair, edDraft, edLead, edLine, priceList, tariffRows,
 } from "../../fixtures/proposal-editor";
 
@@ -49,6 +52,10 @@ const SPACE_PREVIEW = "Prices are valid until the valid-until date you pick when
 const NOTE_HINT = "Shown to the client exactly as written. Don't promise to hold space here: the line about availability and the security deposit is added for you.";
 const NO_APPROVAL = "No approval needed. Everything is at tariff or above.";
 const NEEDS = `Needs approval from ${BOTH_SUPERS} before it can be sent:`;
+// Field errors from the designer's 2026-12-22 pass (ux §4.3)
+const DEP_BAD = "Enter a deposit of ₹0 or more.";
+const NOTICE_BAD = "Enter a notice period of 0 to 24 months, in whole or half months.";
+const TERM_BAD = "Enter a minimum term of 1 to 120 whole months.";
 
 /** Shows the router's current path, so a test can see where a navigation went */
 function Where() {
@@ -616,15 +623,73 @@ describe("money input (AC-U11)", () => {
     expect(bodyOf(rpcCalls(fake, "create_proposal")[0]).p.deposit_paise).toBe(paise);
   });
 
-  it('a deposit of "abc" is a field error (aria-invalid, described) and blocks saving', async () => {
+  // 4d: the description was left loose in 4a until the designer gave the text; S-DEP-BAD (ux §4.3, 2026-12-22) pins it
+  it('a deposit of "abc" is a field error (aria-invalid, described) and blocks saving: S-DEP-BAD "Enter a deposit of ₹0 or more."', async () => {
     const { fake } = renderNew();
     await priced();
     await type(deposit(), "abc");
     await save();
     expect(deposit().getAttribute("aria-invalid")).toBe("true");
     expect(describedText(deposit())).not.toBe("");
+    expect(describedText(deposit())).toContain(DEP_BAD);
     await settle();
     expect(rpcCalls(fake)).toEqual([]);
+  });
+
+  it.each([["empty", ""], ["below ₹0", "-500"]])('S-DEP-BAD: a deposit that is %s shows "Enter a deposit of ₹0 or more." and blocks saving', async (_what, value) => {
+    const { fake } = renderNew();
+    await priced();
+    await type(deposit(), value);
+    await save();
+    expect(deposit().getAttribute("aria-invalid")).toBe("true");
+    expect(describedText(deposit())).toContain(DEP_BAD);
+    expect(textOf(region("Deposit, notice and term"))).toContain(DEP_BAD);
+    await settle();
+    expect(rpcCalls(fake)).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("notice and term field errors (ux §4.3, designer 2026-12-22: S-NOTICE-BAD, S-TERM-BAD)", () => {
+  it.each([["empty", ""], ["not a number", "abc"], ["below 0", "-1"], ["above 24", "25"], ["not a whole or half month", "1.3"]])(
+    'S-NOTICE-BAD: a notice period that is %s ("%s") shows the error and blocks saving', async (_what, value) => {
+      const { fake } = renderNew();
+      await priced();
+      await type(notice(), value);
+      await save();
+      expect(notice().getAttribute("aria-invalid")).toBe("true");
+      expect(describedText(notice())).toContain(NOTICE_BAD);
+      expect(textOf(region("Deposit, notice and term"))).toContain(NOTICE_BAD);
+      await settle();
+      expect(rpcCalls(fake)).toEqual([]);
+    });
+
+  it.each(["abc", "0", "6.5"])('S-TERM-BAD: a minimum term of "%s" shows "Enter a minimum term of 1 to 120 whole months." (not the tariff-minimum error) and blocks saving', async (value) => {
+    const { fake } = renderNew();
+    await priced();
+    await type(term(), value);
+    await save();
+    expect(term().getAttribute("aria-invalid")).toBe("true");
+    expect(describedText(term())).toContain(TERM_BAD);
+    const dn = textOf(region("Deposit, notice and term"));
+    expect(dn).toContain(TERM_BAD);
+    expect(dn).not.toContain("The minimum term for E2E Hot Desk is 6 months.");
+    await settle();
+    expect(rpcCalls(fake)).toEqual([]);
+  });
+
+  it("an empty minimum term is allowed: no term error, and the save sends term_months null", async () => {
+    const { fake } = renderNew({ rpc: () => new Promise<FakeAnswer>(() => {}) });
+    await priced();
+    await type(term(), "");
+    await save();
+    // The field checks first, so a refusal names the error it found; then the save itself
+    const dn = textOf(region("Deposit, notice and term"));
+    expect(dn).not.toContain(TERM_BAD);
+    expect(dn).not.toContain("The minimum term for E2E Hot Desk is 6 months.");
+    expect(term().getAttribute("aria-invalid")).not.toBe("true");
+    await waitFor(() => expect(rpcCalls(fake, "create_proposal").length).toBe(1));
+    expect(bodyOf(rpcCalls(fake, "create_proposal")[0]).p.term_months).toBeNull();
   });
 });
 
@@ -880,6 +945,93 @@ describe("a saved draft (ux §4.6, §4.7)", () => {
     expect(textOf(alert)).toContain(msg);
   });
 
+  it("S-ED-TARIFF-CHANGED, then (designer 2026-12-22): today's tariff is read again by itself, the tariff line shows the new price, the alert stays, and a typed price keeps its typed value", async () => {
+    const msg = "The tariff for E2E Hot Desk at E2E Harbour Centre changed on 22 Dec 2026. See the latest prices before saving.";
+    const { fake } = renderSaved({
+      rpc: (fn, a, t) => {
+        if (fn !== "save_proposal_draft") return ok(fn, a, t);
+        // The Hot Desk tariff at Harbour moved to ₹4,200 from 22 Dec 2026 since the draft was priced
+        t.proposal_price_list.splice(0, 1, { ...t.proposal_price_list[0], price_paise: 420000, effective_from: "2026-12-22" });
+        return refuse(msg, "tariff_changed");
+      },
+    });
+    await priced();
+    await type(price(1), "3,700");
+    const before = fake.to("proposal_price_list").length;
+    await save();
+    const alert = await screen.findByRole("alert");
+    expect(textOf(alert)).toContain(msg);
+    // No "See the latest" press: the screen re-reads the tariff after the refusal
+    await waitFor(() => expect(fake.to("proposal_price_list").length).toBeGreaterThan(before));
+    await waitFor(() => expect(textOf(line(1))).toContain("Tariff: ₹4,200 per seat a month, from 22 Dec 2026"));
+    expect(textOf(screen.getByRole("alert"))).toContain(msg);
+    expect(price(1).value).toBe("3,700");
+    expect(rpcCalls(fake, "save_proposal_draft").length).toBe(1);
+  });
+
+  it("S-ED-TARIFF-CHANGED, then (designer 2026-12-22; orchestrator note for 8c): after the re-read a line that was at tariff follows today's price and a line with a typed price keeps it; the next save says so", async () => {
+    const msg = "The tariff for E2E Hot Desk at E2E Harbour Centre changed on 22 Dec 2026. See the latest prices before saving.";
+    const T_HD_H_NEW = uid(6416);
+    const T_PC_H_NEW = uid(6417);
+    let refused = false;
+    const { fake } = renderSaved({
+      // Line 1: 6 Hot Desk seats at tariff (₹4,000). Line 2: 1 Private Cabin at a typed ₹12,000 (tariff ₹12,600). Term 12 (the cabin's minimum)
+      versions: [edDraft({ term_months: 12 })],
+      lines: [edLine(), edLine({ id: uid(6454), position: 2, service_code: "E2E-PC", tariff_id: T_PC_H, service_name: "E2E Private Cabin",
+        per: "cabin", quantity: 1, tariff_paise: 1260000, price_paise: 1200000, notice_months: 1, min_commitment_months: 12 })],
+      rpc: (fn, a, t) => {
+        if (fn !== "save_proposal_draft" || refused) return ok(fn, a, t);
+        refused = true;
+        // Both Harbour tariffs moved on 22 Dec 2026 since the draft was priced: Hot Desk ₹4,200, Private Cabin ₹13,000
+        const pl = t.proposal_price_list;
+        pl.splice(0, 2, { ...pl[0], tariff_id: T_HD_H_NEW, price_paise: 420000, effective_from: "2026-12-22" },
+          { ...pl[1], tariff_id: T_PC_H_NEW, price_paise: 1300000, effective_from: "2026-12-22" });
+        return refuse(msg, "tariff_changed");
+      },
+    });
+    await priced();
+    expect(textOf(line(1))).toContain("At tariff");
+    expect(textOf(line(2))).toContain("₹600 below tariff per cabin (4.8%). Needs approval.");
+    await save();
+    expect(textOf(await screen.findByRole("alert"))).toContain(msg);
+    await waitFor(() => expect(textOf(line(2))).toContain("Tariff: ₹13,000 per cabin a month, from 22 Dec 2026"));
+    expect(textOf(line(1))).toContain("Tariff: ₹4,200 per seat a month, from 22 Dec 2026");
+    // Line 1 was at tariff, so it follows today's price; line 2's typed ₹12,000 stays and is now ₹1,000 below
+    expect(textOf(line(1))).toContain("At tariff");
+    expect(textOf(line(1))).not.toContain("below tariff");
+    expect(textOf(line(2))).toContain("₹1,000 below tariff per cabin (7.7%). Needs approval.");
+    expect(textOf(document.body)).toMatch(/Monthly total: ₹37,200\b/);
+    await save();
+    await waitFor(() => expect(rpcCalls(fake, "save_proposal_draft").length).toBe(2));
+    const body = bodyOf(rpcCalls(fake, "save_proposal_draft")[1]);
+    expect(body.p.lines).toEqual([
+      { service_code: "E2E-HD", location_id: HARBOUR, quantity: 6, price_paise: null, tariff_id: T_HD_H_NEW },
+      { service_code: "E2E-PC", location_id: HARBOUR, quantity: 1, price_paise: 1200000, tariff_id: T_PC_H_NEW },
+    ]);
+    expect(body.p_seen_at).toBe(SEEN_AT);
+  });
+
+  it.each([
+    ["below_min_quantity", "The minimum for E2E Hot Desk at E2E Harbour Centre is 8 seats."],
+    ["below_min_term", "The minimum term for E2E Hot Desk at E2E Harbour Centre is 12 months."],
+    ["line_not_offered", "E2E Hot Desk at E2E Harbour Centre isn't offered any more. Remove this line."],
+  ])('S-ED-LINE-REFUSED (%s; designer 2026-12-22): the database text only, in the single role="alert" note at the top of "What you\'re offering", not on a line; no "See the latest"; entries stay as typed', async (code, msg) => {
+    const { fake } = renderSaved({ rpc: (fn, a, t) => (fn === "save_proposal_draft" ? refuse(msg, code) : ok(fn, a, t)) });
+    await priced();
+    await type(quantity(1), "7");
+    await save();
+    const alert = await screen.findByRole("alert");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(textOf(alert)).toBe(msg);
+    expect(region("What you're offering").contains(alert)).toBe(true);
+    expect(line(1).contains(alert)).toBe(false);
+    expect(textOf(line(1))).not.toContain(msg);
+    expect(within(alert).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "See the latest" })).toBeNull();
+    expect(quantity(1).value).toBe("7");
+    expect(rpcCalls(fake, "save_proposal_draft").length).toBe(1);
+  });
+
   it("S-ED-LEAVE: in-app navigation with unsaved changes asks \"Leave without saving?\"; \"Stay\" keeps the entries, \"Leave\" goes", async () => {
     renderSaved();
     await priced();
@@ -969,6 +1121,16 @@ describe("a draft carrying version 1's approval (ux §4.5, §4.7; D-B)", () => {
     expect(textOf(document.body)).toContain("Approved");
   });
 
+  it('the carried draft\'s sub shows the existing badge, "Approved · Ready to send", then "Version 2" (ux §4.1, designer 2026-12-22), never a bare "Approved"', async () => {
+    carried();
+    await priced();
+    // One element holds exactly the badge and "Version 2"; separators and spacing are the badge's own (as status.test.tsx checks VersionBadge)
+    const strip = (el: Element) => textOf(el).replace(/[\s·–-]/g, "");
+    const subs = Array.from(document.body.querySelectorAll("*")).filter((el) => strip(el).endsWith("Version2") && strip(el).length <= "ApprovedReadytosendVersion2".length);
+    expect(subs.map(strip)).toContain("ApprovedReadytosendVersion2");
+    expect(subs.map(strip)).not.toContain("ApprovedVersion2");
+  });
+
   it("the carried line stays as it is while there are unsaved edits (the server decides on save)", async () => {
     carried();
     await priced();
@@ -1011,5 +1173,109 @@ describe("a draft carrying version 1's approval (ux §4.5, §4.7; D-B)", () => {
     expect(await screen.findByText("Draft saved")).toBeTruthy();
     expect(screen.queryByText(/approval no longer applies/)).toBeNull();
     await waitFor(() => expect(textOf(document.body)).not.toContain("still applies"));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe('S-ED-LEAVE on "Cancel", the version pills and reload (ux §4.6, §4.7; designer 2026-12-22)', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  /** Version 2 (draft, current) and version 1 (replaced) of PR-00041 */
+  function twoVersions() {
+    const v1 = edDraft({ status: "replaced", frozen_at: "2026-12-19T05:00:00+00:00", current_version_no: 2, is_current: false });
+    const v2 = edDraft({ id: V2, version_no: 2, current_version_no: 2, created_at: "2026-12-20T06:00:00+00:00" });
+    return { versions: [v1, v2], lines: [edLine(), edLine({ id: uid(6463), version_id: V2 })] };
+  }
+  const pill = (name: string) => within(screen.getByRole("group", { name: "Version" })).getByRole("button", { name });
+  const leaveSheet = async () => {
+    const sheet = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    expect(textOf(sheet)).toContain("Your changes to this draft will be lost.");
+    expect(within(sheet).getByRole("button", { name: "Stay" })).toBeTruthy();
+    expect(within(sheet).getByRole("button", { name: "Leave" })).toBeTruthy();
+    return sheet;
+  };
+  const inSheet = (sheet: HTMLElement, name: "Stay" | "Leave") =>
+    act(async () => { fireEvent.click(within(sheet).getByRole("button", { name })); });
+
+  it('"Cancel" on a new proposal with unsaved changes asks first; "Stay" keeps the entries, "Leave" goes to the lead', async () => {
+    renderNew();
+    await priced();
+    await type(quantity(1), "7");
+    await press("Cancel");
+    const sheet = await leaveSheet();
+    expect(where()).toBe(`/leads/${ED_LEAD}/proposals/new`);
+    await inSheet(sheet, "Stay");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(quantity(1).value).toBe("7");
+    expect(where()).toBe(`/leads/${ED_LEAD}/proposals/new`);
+    await press("Cancel");
+    await inSheet(await leaveSheet(), "Leave");
+    await waitFor(() => expect(where()).toBe(`/leads/${ED_LEAD}`));
+  });
+
+  it('"Cancel" with nothing changed leaves at once, with no sheet', async () => {
+    renderNew();
+    await priced();
+    await press("Cancel");
+    await waitFor(() => expect(where()).toBe(`/leads/${ED_LEAD}`));
+    expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).toBeNull();
+  });
+
+  it('a version pill with unsaved changes asks first; "Stay" keeps the entries, "Leave" opens the chosen version', async () => {
+    renderSaved(twoVersions());
+    await priced();
+    await type(quantity(1), "7");
+    await act(async () => { fireEvent.click(pill("Version 1 · Replaced")); });
+    const sheet = await leaveSheet();
+    expect(where()).toBe(`/proposals/${P}`);
+    await inSheet(sheet, "Stay");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(quantity(1).value).toBe("7");
+    expect(where()).toBe(`/proposals/${P}`);
+    await act(async () => { fireEvent.click(pill("Version 1 · Replaced")); });
+    await inSheet(await leaveSheet(), "Leave");
+    await waitFor(() => expect(where()).toBe(`/proposals/${P}/versions/1`));
+  });
+
+  it("a version pill with nothing changed opens the version at once, with no sheet", async () => {
+    renderSaved(twoVersions());
+    await priced();
+    await act(async () => { fireEvent.click(pill("Version 1 · Replaced")); });
+    await waitFor(() => expect(where()).toBe(`/proposals/${P}/versions/1`));
+    expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).toBeNull();
+  });
+
+  /**
+   * Reload or tab close uses the browser's own prompt: a `beforeunload` listener on window, added only while there
+   * are unsaved changes and removed once there are none. Counted from window.addEventListener/removeEventListener;
+   * a dispatched event must be cancelled (preventDefault, or returnValue set to "") only while it is added.
+   */
+  it("a beforeunload handler is registered only while there are unsaved changes", async () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const live = () => {
+      const added = add.mock.calls.filter((c) => c[0] === "beforeunload").map((c) => c[1]);
+      const removed = remove.mock.calls.filter((c) => c[0] === "beforeunload").map((c) => c[1]);
+      return added.filter((l) => {
+        const n = added.filter((x) => x === l).length - removed.filter((x) => x === l).length;
+        return n > 0;
+      }).length;
+    };
+    const unload = () => {
+      const ev = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    renderSaved();
+    await priced();
+    expect(live()).toBe(0);
+    expect(unload()).toBe(false);
+    await type(quantity(1), "7");
+    await waitFor(() => expect(live()).toBeGreaterThan(0));
+    expect(unload()).toBe(true);
+    // Back to what is saved: nothing unsaved, so the handler goes
+    await type(quantity(1), "6");
+    await waitFor(() => expect(live()).toBe(0));
+    expect(unload()).toBe(false);
   });
 });
