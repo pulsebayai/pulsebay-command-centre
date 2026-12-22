@@ -1184,3 +1184,21 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] `MIN_CHECKS` (885) is **not** raised in this commit: P2–P4 say "the real count of the first green run" and the `pass.txt`/`short.txt` captures must come from a real green run, which needs the builder's migration. After step 4's green: tester raises `MIN_CHECKS` 885 → 897 in `tests/db-junit.mjs` and `tests/tools/db-junit.test.mjs`, the "884" literals → 896, and re-captures `pass.txt`/`short.txt` (a small `test:` commit before CP2); orchestrator updates the "≥ 885" text per P-D8. Until then the floor still holds the old suite.
   - [Uncertain] Spec's expected red for ask says "FAIL (should have been refused)"; the real red is a wrong-code refusal (line 4 above). Verifier: compare against line 4, not the spec's wording.
 - Next: verifier — 8c-fix step 2, separate red check (migration `7876bd93…`): `test:db` stops at line 1; run `proposals.sql` without ON_ERROR_STOP for lines 1–7 and no others; typecheck shows only the fixture error.
+
+#### builder · 8c-fix step 3 · 2026-12-23
+- Read: CLAUDE.md, product.md, architecture.md; spec.md "FR-1 amendment I1" (web change) and the FR-1 block; plan.md "Migrations" (byte-check `awk`), 8c-fix, "architect · I1 FR-1 amendment", "tester · 8c-fix step 1 (red)"; `web/src/staff/proposals/data.ts`, `ProposalPage.tsx` (`SendArea`), `PrintPage.tsx` (send-blocker use).
+- Produced (commit `build: 05a FR-1 amendment I1 (accepted is final), N2, N4`):
+  - `supabase/migrations/20261211000010_proposals.sql`: extracted from spec.md FR-1 with the plan's `awk` (no hand edits). Byte check (`diff` against the spec block) prints nothing; sha256 `483738c1089c6ec5f485f0c18177ce5092745570c20e4821752a9ec924a74db4` (the architect's value). `git diff --stat`: 25 insertions, 6 deletions.
+  - `web/src/staff/proposals/data.ts`: `"accepted"` added to `SendBlocker` (11 values). No other source change.
+- Proof (worktree, HEAD 0366272 plus this change):
+  - `npm run typecheck` 0 errors (the fixture's TS2322 is gone); `npm run lint` 0 errors, 0 warnings.
+  - `npm test` 23 files, 739/739. `npm run test:hooks` 424/424 (floor 300). `npm run build` exit 0.
+  - `PGHOST=127.0.0.1 PGPORT=5434 npm run test:db` on throwaway `postgres:16` `pb-cctest-05a` (stopped after): exit 0, `db-junit: 897 passed, 0 failed, 0 errors, 0 skipped`; `tests/proposals.sql` 313 ok, every T13, N2 and N4 line `ok`; `proposals-race.sh` 15 ok; parity manifest 1303 lines, identical twice; ends "every migration ran a second time without error". MIN_CHECKS floor still 885.
+  - Logs: `/tmp/claude-1000/s/752593938273/scratchpad/05a-8cfix-build-*.log`.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] Only the migration (tool-copied), `data.ts` and this entry changed; no test path touched. Checkbox left for the orchestrator.
+  - [Certain] `test:smoke` not run here (step 4's verifier loop runs it).
+  - [Likely] The migration's `git diff` matches spec "Re-proof 4"'s change list, since it is the spec block byte for byte; verifier confirms in step 4.
+  - [Uncertain] A second container `pb-cctest-05a-red` (127.0.0.1:5436) was already running when I started; not mine, left untouched.
+- Next: tester raises MIN_CHECKS to the real count (897) and re-captures `pass.txt`/`short.txt`; then verifier — 8c-fix step 4 (green, full local loop).

@@ -9,7 +9,7 @@ export type ProposalStatus = "draft" | "waiting" | "approved" | "rejected" | "wi
   | "sent" | "expired" | "accepted" | "declined" | "replaced" | "discarded";
 /** Why a version can't be sent yet (proposal_version_overview.send_blocker) */
 export type SendBlocker = "lead_closed" | "discarded" | "sent" | "not_current" | "waiting" | "line_not_offered"
-  | "tariff_changed" | "below_min_quantity" | "below_min_term" | "approval_needed";
+  | "tariff_changed" | "below_min_quantity" | "below_min_term" | "approval_needed" | "accepted";
 
 /** Every proposal_version_overview column */
 export type ProposalVersionRow = { id: string; proposal_id: string; ref: string; lead_id: string; version_no: number;

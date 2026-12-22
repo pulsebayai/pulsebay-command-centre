@@ -9,6 +9,8 @@
 --     to a new version only while nothing commercial changed; otherwise it is cancelled (voided)
 --   * Marking a version sent moves the lead to "Proposal sent", stores the follow-up plan and sets the
 --     lead's next follow-up to the first plan day. Accepted and declined move the lead to "In discussion"
+--   * Once a version is accepted the proposal is final: no version of it can be changed, asked for or sent again
+--     (a changed deal is a new proposal). A later unsent version can still be discarded
 --   * Every line is priced per month
 -- Staff and super admins read proposals; landlords never do. Writes only through the functions below.
 -- Refusals the screens tell apart carry a code in the error hint (spec 05, API / interfaces).
@@ -183,7 +185,7 @@ create trigger proposal_versions_no_truncate before truncate on public.proposal_
 
 -- A draft's lines are replaced on every save; a frozen or discarded version's lines never change
 create or replace function public.proposal_line_guard() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 declare v_id uuid; v_frozen timestamptz; v_discarded timestamptz;
 begin
   if tg_op = 'TRUNCATE' then
@@ -552,6 +554,7 @@ select v.id, v.proposal_id, p.ref, p.lead_id, v.version_no, v.created_by, v.crea
             when v.discarded_at is not null then 'discarded'
             when v.sent_at is not null then 'sent'
             when cur.no <> v.version_no then 'not_current'
+            when cur.accepted_no is not null then 'accepted'
             when rq.id is not null and rq.decision is null then 'waiting'
             when tc.not_offered then 'line_not_offered'
             when tc.tariff_changed then 'tariff_changed'
@@ -567,7 +570,8 @@ select v.id, v.proposal_id, p.ref, p.lead_id, v.version_no, v.created_by, v.crea
   left join public.staff_users sb on sb.user_id = v.sent_by
   left join public.staff_users ob on ob.user_id = v.outcome_by
   cross join lateral (select coalesce(max(x.version_no) filter (where x.discarded_at is null), max(x.version_no)) as no,
-                             max(x.version_no) filter (where x.sent_at is not null) as sent_no
+                             max(x.version_no) filter (where x.sent_at is not null) as sent_no,
+                             max(x.version_no) filter (where x.outcome = 'accepted') as accepted_no
                         from public.proposal_versions x where x.proposal_id = v.proposal_id) cur
   cross join lateral (select max(x.version_no) as no from public.proposal_versions x
                        where x.proposal_id = v.proposal_id and x.sent_at is not null and x.version_no > v.version_no) later
@@ -629,11 +633,16 @@ end $$;
 -- else's newer save is refused (draft_changed).
 create or replace function public.save_proposal_draft(p_version uuid, p jsonb, p_seen_at timestamptz) returns void
 language plpgsql security definer set search_path = public as $$
-declare v proposal_versions; r approval_requests;
+declare v proposal_versions; r approval_requests; v_acc int;
 begin
   perform require(public.is_staff(), 'Only the Pulsebay team can prepare proposals.');
   v := proposal_lock(p_version);
   perform proposal_check_current(v, 'changed');
+  -- D-5: once a version is accepted, no version of the proposal is changed, asked for or sent
+  select max(version_no) into v_acc from proposal_versions where proposal_id = v.proposal_id and outcome = 'accepted';
+  if v_acc is not null then
+    perform refuse('proposal_accepted', format('Version %s was accepted. Start a new proposal for a changed deal.', v_acc));
+  end if;
   if v.sent_at is not null then
     perform refuse('version_not_draft', format('%s already marked this version as sent at %s, so it can''t be changed. Your changes weren''t saved.',
                                                staff_name(v.sent_by), ist_time_text(v.sent_at)));
@@ -702,7 +711,7 @@ end $$;
 -- Ask the super admins to approve the current version (one request per version; 04's interface)
 create or replace function public.request_proposal_approval(p_version uuid, p_reason text) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare v proposal_versions; pr proposals; v_who uuid; v_id uuid;
+declare v proposal_versions; pr proposals; v_who uuid; v_id uuid; v_acc int;
 begin
   perform require(public.is_staff(), 'Only the Pulsebay team can ask for approval.');
   v := proposal_lock(p_version);
@@ -713,6 +722,11 @@ begin
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
   perform proposal_check_current(v, 'changed');
+  -- D-5: once a version is accepted, no version of the proposal is changed, asked for or sent
+  select max(version_no) into v_acc from proposal_versions where proposal_id = v.proposal_id and outcome = 'accepted';
+  if v_acc is not null then
+    perform refuse('proposal_accepted', format('Version %s was accepted. Start a new proposal for a changed deal.', v_acc));
+  end if;
   if v.approval_type is null then
     perform refuse('approval_not_needed', 'This version is at tariff now, so it doesn''t need approval. Close this, then copy or print it and mark it sent.');
   end if;
@@ -730,7 +744,7 @@ begin
     update proposal_versions set frozen_at = now() where id = p_version;
   end if;
   v_id := insert_approval_request(v.approval_type, pr.lead_id, 'proposal_version', v.proposal_id, v.version_no, null,
-                                  v.approval_terms, p_reason);
+                                  v.approval_terms, trim(p_reason));
   perform lead_note(pr.lead_id, format('Proposal %s, version %s: asked %s for approval: %s', pr.ref, v.version_no,
                                        other_super_admins(auth.uid()), trim(p_reason)));
   return v_id;
@@ -739,7 +753,7 @@ end $$;
 -- Staff sent the current version themselves: freeze it, store the plan, move the lead (Q5, Q6)
 create or replace function public.mark_proposal_sent(p_version uuid, p_valid_until date, p_note text) returns void
 language plpgsql security definer set search_path = public as $$
-declare v proposal_versions; pr proposals; v_app uuid; v_valid date; v_days int[]; v_today date := public.today_ist();
+declare v proposal_versions; pr proposals; v_app uuid; v_valid date; v_days int[]; v_today date := public.today_ist(); v_acc int;
 begin
   perform require(public.is_staff(), 'Only the Pulsebay team can send proposals.');
   v := proposal_lock(p_version);
@@ -750,6 +764,11 @@ begin
                                           staff_name(v.sent_by), ist_time_text(v.sent_at)));
   end if;
   perform proposal_check_current(v, 'sent');
+  -- D-5: once a version is accepted, no version of the proposal is changed, asked for or sent
+  select max(version_no) into v_acc from proposal_versions where proposal_id = v.proposal_id and outcome = 'accepted';
+  if v_acc is not null then
+    perform refuse('proposal_accepted', format('Version %s was accepted. Start a new proposal for a changed deal.', v_acc));
+  end if;
   if proposal_waiting_requester(v) is not null then
     perform refuse('approval_waiting_exists', staff_name(proposal_waiting_requester(v)) || ' already asked for approval of this version.');
   end if;
