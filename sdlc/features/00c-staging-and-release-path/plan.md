@@ -1581,3 +1581,9 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: done · fix attempts used: 0
 - Assumptions / open issues: [Certain] no test path touched; the happy path still makes exactly one stop with the scratch `--workdir`. [Likely] none. [Uncertain] none.
 - Next: verifier 7.0g — stubbed green (no real stack needed).
+
+#### verifier · step 7.0e separate red check · 2026-12-23 (run in parallel with builder 7.0f; logged by the orchestrator)
+- Read: CLAUDE.md; spec FR-8; the orchestrator trap-window and tester 7.0e entries; ce8f7e9 (detached scratch worktree, removed); `scripts/local-e2e.sh` at ce8f7e9 (trap armed at line 146 before tar at 149 and `sed -i` at 154).
+- Produced: nothing (read-only). `local-e2e.test.mjs` 42 / 39 / **3 fail**: exactly the trap-window cases (tar extract, tar create, `sed -i`), each `the trap ran supabase stop on a scratch copy that 4a had not renamed` (line 795) after "the stubbed failure point was reached" passed (line 794). `test:hooks` 892 / 889 / 3. Green: both 4a refusal cases and stub transparency. Diff additive (+111/−0); stubs call `/usr/bin/tar` and `/usr/bin/sed` by absolute path and touch only the per-test temp folder.
+- State: **PASS**
+- Next: verifier 7.0g green check of 39de0cc.
