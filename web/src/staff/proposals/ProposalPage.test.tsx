@@ -14,7 +14,7 @@
 // fixtures/proposal-editor.ts. The signed-in user is STAFF unless a case says otherwise.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 const SUPABASE_URL = "https://proposal-page-fake.example.test";
 vi.hoisted(() => {
@@ -1093,5 +1093,103 @@ describe('a version replaced after it was sent (ux §6.3, designer 2026-12-22 po
     await settle();
     noSendPanel();
     expect(textOf(document.body)).not.toContain("This is an earlier version. Version 2 replaced it");
+  });
+});
+
+// =============================================================================================
+// Plan 05 step 7a, the orchestrator's additions after step 6c (2026-12-22). Tester-owned.
+// (1) Mutation 7 at 6c (the closed-lead line also under "This lead is closed") survived: this absence check pins it.
+//     Characterization of 6b's code (green on HEAD); red only if the line is repeated.
+// (2) "Save and ask for approval" on a new proposal (ux §4.6): the editor saves, then navigates to /proposals/{id} with
+//     { ask: true } in the navigation state. The ask sheet opens exactly once there, and not again after a re-render
+//     or after going back to the page from another one (the history entry keeps its state). The harness stands in
+//     for the editor's navigate: "E2E save" navigates exactly as it does.
+// =============================================================================================
+describe("S-P-UNSENT-LEAD-CLOSED: the closed-lead line isn't repeated under the panel (7a; 6c mutation 7)", () => {
+  const cases: [string, () => Opts2][] = [
+    ["a draft at tariff", () => ({ lead: lostLead(), versions: [draftAtTariff(LOST_V)] })],
+    ["a draft that needs approval", () => ({ lead: lostLead(), versions: [draftNeedsApproval(LOST_V)], lines: [belowLine()] })],
+    ["a frozen approved version", () => ({ lead: lostLead(), versions: [approvedFrozen(LOST_V)], lines: [belowLine()], requests: [approvedReq()] })],
+  ];
+  it.each(cases)('%s: "This lead is closed" with its body, and "This lead is closed. Reopen it to work on this proposal." nowhere on the page', async (_, opts) => {
+    open2(opts());
+    const p = await panel("This lead is closed");
+    await shows(p, UNSENT_CLOSED(1));
+    await settle();
+    expect(textOf(document.body)).not.toContain(CLOSED_LINE);
+  });
+});
+
+describe('"Save and ask for approval" on a new proposal: the page opens the ask sheet once from { ask: true } (ux §4.6; 7a)', () => {
+  function Harness() {
+    const navigate = useNavigate();
+    return (
+      <>
+        <button type="button" onClick={() => navigate(`/proposals/${P}`, { state: { focus: "h1", ask: true } })}>E2E save</button>
+        <button type="button" onClick={() => navigate(-1)}>E2E back</button>
+      </>
+    );
+  }
+
+  function openAsk() {
+    const tables: Tables = {
+      lead_overview: asRows([edLead()]), proposal_price_list: asRows(priceList()), locations: asRows(RICH_LOCATIONS),
+      services: asRows(SERVICE_ROWS), tariffs: asRows(tariffRows()), settings: asRows(PAGE_SETTINGS), staff_users: asRows(PEOPLE),
+      proposal_version_overview: asRows([draftNeedsApproval()]), proposal_lines: asRows([belowLine()]),
+      approval_overview: [], proposals: asRows([{ id: P, ref: "PR-00041", lead_id: ED_LEAD }]),
+      lead_activities: [], lead_extension_state: [], ref_items: asRows(LOST_REASONS), aggregators: [],
+    };
+    const fake = fakePostgrest({ url: SUPABASE_URL, tables, rpc: () => ({ status: 200, body: null }) });
+    vi.stubGlobal("fetch", fake.fetch);
+    const view = renderSignedIn(
+      <>
+        <Routes>
+          <Route path="/start" element={<p>E2E start</p>} />
+          <Route path="/leads/:id" element={<p>E2E lead page</p>} />
+          <Route path="/proposals/:id" element={<ProposalPage />} />
+          <Route path="/proposals/:id/versions/:n" element={<ProposalPage />} />
+        </Routes>
+        <Harness />
+        <Where />
+      </>,
+      { me: STAFF, path: "/start" },
+    );
+    return { ...view, fake };
+  }
+  const askSheets = () => screen.queryAllByRole("dialog", { name: "Ask for approval" });
+
+  it("opens exactly once on arrival; Cancel closes it; a re-render (the versions read again) doesn't open it again", async () => {
+    const { fake, client } = openAsk();
+    await click(screen.getByRole("button", { name: "E2E save" }));
+    await waitFor(() => expect(where()).toBe(`/proposals/${P}`));
+    expect(await screen.findByRole("dialog", { name: "Ask for approval" })).toBeTruthy();
+    await settle();
+    expect(askSheets()).toHaveLength(1);
+    expect(rpcs(fake), "nothing is asked until the user sends").toEqual([]);
+    await click(within(askSheets()[0]).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(askSheets()).toHaveLength(0));
+    expect(await screen.findByRole("heading", { level: 2, name: "Draft: needs approval" })).toBeTruthy();
+    const reads = fake.to("proposal_version_overview").length;
+    await act(async () => { await client.invalidateQueries({ queryKey: ["proposals"] }); });
+    await waitFor(() => expect(fake.to("proposal_version_overview").length).toBeGreaterThan(reads));
+    await settle();
+    expect(askSheets()).toHaveLength(0);
+    expect(rpcs(fake)).toEqual([]);
+  });
+
+  it("doesn't open again after going to the lead page and back (the history entry still holds { ask: true })", async () => {
+    const { fake } = openAsk();
+    await click(screen.getByRole("button", { name: "E2E save" }));
+    expect(await screen.findByRole("dialog", { name: "Ask for approval" })).toBeTruthy();
+    await click(within(askSheets()[0]).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(askSheets()).toHaveLength(0));
+    await click(screen.getByRole("link", { name: /E2E Proposals Contact$/ }));
+    await waitFor(() => expect(where()).toBe(`/leads/${ED_LEAD}`));
+    await click(screen.getByRole("button", { name: "E2E back" }));
+    await waitFor(() => expect(where()).toBe(`/proposals/${P}`));
+    expect(await screen.findByRole("heading", { level: 2, name: "Draft: needs approval" })).toBeTruthy();
+    await settle();
+    expect(askSheets()).toHaveLength(0);
+    expect(rpcs(fake)).toEqual([]);
   });
 });

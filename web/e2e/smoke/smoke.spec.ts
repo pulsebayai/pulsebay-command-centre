@@ -199,3 +199,15 @@ test("3b. no console errors or page errors on /approvals", async ({ page }) => {
   await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// Spec 05 P6 (plan 05 step 7a): the read-only check for the proposal route. Signed out, /proposals/{zero uuid}
+// renders the sign-in form; the write listener above (auto fixture) still fails the test on any write. It passes
+// on the step-3 head by design (a regression guard, not a red test).
+test("3c. no console errors or page errors on /proposals/00000000-0000-0000-0000-000000000000", async ({ page }) => {
+  const path = "/proposals/00000000-0000-0000-0000-000000000000";
+  const errors = watchErrors(page);
+  await page.goto(path);
+  await expect(page).toHaveURL(new URL(path, page.url()).href);
+  await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
