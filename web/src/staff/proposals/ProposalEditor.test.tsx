@@ -1384,3 +1384,71 @@ describe("S-ED-LEAVE after the tariff re-read (ux §4.7, designer 2026-12-22 poi
     expect(where()).toBe(`/proposals/${P}`);
   });
 });
+
+/**
+ * "Save and ask for approval" (ux §4.6; plan 05 step 6a, against 6b). Red until 6b: the button doesn't exist.
+ * Shown only in S-ED-NEEDS-APPROVAL (never at tariff, never in S-ED-APPROVAL-CARRIED); it saves, and only once the
+ * save succeeds opens §5 "Ask for approval". The save's answer moves the version's updated_at, as the database does,
+ * so the sheet must survive the editor starting again from the saved row.
+ */
+describe('"Save and ask for approval" (ux §4.6, step 6)', () => {
+  const SAVE_AND_ASK = "Save and ask for approval";
+  const actionsGroup = () => screen.getByRole("group", { name: "Draft actions" });
+  const below = () => edDraft({ approval_type: "price_exception", needs_approval: true, send_blocker: "approval_needed",
+    monthly_paise: 2100000, approval_terms: { lines: [{ service: "E2E Hot Desk", location: "E2E Harbour Centre", per: "seat",
+      period: "month", quantity: 6, tariff_paise: 400000, requested_paise: 350000 }] } });
+  const belowLine1 = () => edLine({ price_paise: 350000 });
+  const bump: Rpc = (fn, a, t) => {
+    if (fn === "save_proposal_draft") t.proposal_version_overview[0].updated_at = "2026-12-21T05:00:00.000001+00:00";
+    return ok(fn, a, t);
+  };
+
+  it("shown only in S-ED-NEEDS-APPROVAL: absent at tariff, primary in \"Draft actions\" once a price is below tariff, gone again at tariff; absent on a carried draft", async () => {
+    renderNew();
+    await priced();
+    expect(within(actionsGroup()).queryByRole("button", { name: SAVE_AND_ASK })).toBeNull();
+    await type(price(1), "3,500");
+    expect(await within(actionsGroup()).findByRole("button", { name: SAVE_AND_ASK })).toBeTruthy();
+    await type(price(1), "4,000");
+    await waitFor(() => expect(within(actionsGroup()).queryByRole("button", { name: SAVE_AND_ASK })).toBeNull());
+    cleanup();
+    const { v1, v2, lines: carried } = carriedPair();
+    renderSaved({ versions: [v1, v2], lines: carried, requests: [approvedV1Request()] });
+    await priced();
+    expect(within(actionsGroup()).getByRole("button", { name: "Save draft" })).toBeTruthy();
+    expect(within(actionsGroup()).queryByRole("button", { name: SAVE_AND_ASK })).toBeNull();
+  });
+
+  it('saves first (save_proposal_draft once, no sheet yet), then opens "Ask for approval"; nothing is asked until the user sends', async () => {
+    const dialogAtSave: (HTMLElement | null)[] = [];
+    const { fake } = renderSaved({
+      versions: [below()], lines: [belowLine1()],
+      rpc: (fn, a, t) => { if (fn === "save_proposal_draft") dialogAtSave.push(screen.queryByRole("dialog", { name: "Ask for approval" })); return bump(fn, a, t); },
+    });
+    await priced();
+    await press(SAVE_AND_ASK);
+    const sheet = await screen.findByRole("dialog", { name: "Ask for approval" });
+    expect(rpcCalls(fake, "save_proposal_draft").length).toBe(1);
+    expect(dialogAtSave).toEqual([null]);
+    expect(textOf(sheet)).toContain(`${BOTH_SUPERS} will decide.`);
+    expect(rpcCalls(fake, "request_proposal_approval").length).toBe(0);
+  });
+
+  it("a refused save opens no sheet; the next successful one does", async () => {
+    let first = true;
+    const { fake } = renderSaved({
+      versions: [below()], lines: [belowLine1()],
+      rpc: (fn, a, t) => {
+        if (fn === "save_proposal_draft" && first) { first = false; return { status: 500, body: { code: "XX000", details: null, hint: null, message: "E2E unexpected failure" } }; }
+        return bump(fn, a, t);
+      },
+    });
+    await priced();
+    await press(SAVE_AND_ASK);
+    expect(await screen.findByText("Couldn't save the draft. Check your connection and try again.")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Ask for approval" })).toBeNull();
+    await press(SAVE_AND_ASK);
+    expect(await screen.findByRole("dialog", { name: "Ask for approval" })).toBeTruthy();
+    expect(rpcCalls(fake, "save_proposal_draft").length).toBe(2);
+  });
+});
