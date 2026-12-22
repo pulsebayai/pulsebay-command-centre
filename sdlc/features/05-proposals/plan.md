@@ -1202,3 +1202,20 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] The migration's `git diff` matches spec "Re-proof 4"'s change list, since it is the spec block byte for byte; verifier confirms in step 4.
   - [Uncertain] A second container `pb-cctest-05a-red` (127.0.0.1:5436) was already running when I started; not mine, left untouched.
 - Next: tester raises MIN_CHECKS to the real count (897) and re-captures `pass.txt`/`short.txt`; then verifier — 8c-fix step 4 (green, full local loop).
+
+#### tester · 8c-fix floor 897 · 2026-12-23
+- Read: plan.md "tester · 8c-fix step 1 (red)" and "builder · 8c-fix step 3"; `tests/db-junit.mjs`, `tests/tools/db-junit.test.mjs`, `tests/tools/fixtures/run-sh/` (pass, short, exit-codes), `tests/run.sh`; commit `20b6ab0` (how 1e captured them).
+- Produced (commit `test: 05a DB floor 897; re-captured db-junit fixtures`):
+  - `tests/db-junit.mjs`: `MIN_CHECKS` 885 → 897 (raised only).
+  - `tests/tools/db-junit.test.mjs`: constant 885 → 897; the "884" literals → 896 (same assertions, no test added, removed or loosened).
+  - `tests/tools/fixtures/run-sh/pass.txt`: re-captured from a real green `TESTS_FILE_MARKERS=1 tests/run.sh` (HEAD e209ed0, migration sha256 `483738c1…`): exit 0, 897 `ok` lines, only `##` and `ok` lines, stderr empty. Diff against the old capture: the 12 new §9b lines (10 × T13, N4, N2) and the parity line 1300 → 1303. `short.txt` is the same capture less line 57 (`the 15 prices from the tariff sheet…`, as in 1e): 896 ok.
+- Proof (throwaway `postgres:16` `pb-cctest-05a` on 127.0.0.1:5434, stopped after; `pb-cctest-05a-red` was not running and was not touched):
+  - `PGHOST=127.0.0.1 PGPORT=5434 npm run test:db` → exit 0, `db-junit: 897 passed, 0 failed, 0 errors, 0 skipped`, ends "every migration ran a second time without error".
+  - `npm run test:hooks` → 424/424 (floor 300), including the db-junit cases against the new captures.
+  - Logs: `/tmp/claude-1000/s/752593938273/scratchpad/05a-8cfix-floor-*.log` and `05a-8cfix-floor-capture.txt`.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Only test paths and this entry changed; no source, migration, seed or config.
+  - [Likely] The "≥ 885" text in CLAUDE.md / plan header needs updating to 897 per P-D8: orchestrator's job, not done here.
+  - [Uncertain] none.
+- Next: verifier — 8c-fix step 4 (green, full local loop).

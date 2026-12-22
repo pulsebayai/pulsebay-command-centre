@@ -724,6 +724,18 @@ ok  AC-13: a sent version past its valid-until date is expired; on its valid-unt
 ok  AC-9: an expired version can't be accepted (proposal_expired, D-7)
 ok  AC-9: … nor declined (proposal_expired, D-7)
 ok  AC-7: an expired version can be started again as a new draft
+ok  T13: accepting version 1 works while version 2 is a draft
+ok  T13: after version 1 is accepted, version 2 shows send_blocker accepted
+ok  T13: version 2 can't be sent after version 1 was accepted (proposal_accepted)
+ok  T13: version 2 can't be saved after version 1 was accepted (proposal_accepted)
+ok  T13: version 2 can't be asked for after version 1 was accepted (proposal_accepted)
+ok  T13: version 2 can still be discarded after version 1 was accepted
+ok  N4: the approval reason is stored trimmed
+ok  T13: a version waiting when its proposal was accepted shows waiting with send_blocker accepted
+ok  T13: approving it doesn't make it sendable
+ok  T13: discarding it cancels its unused approval
+ok  T13: a closed lead answers lead_closed before proposal_accepted
+ok  N2: proposal_line_guard pins search_path
 ok  AC-10: a reason over 1,000 characters is refused
 ok  AC-10: discarding a never-sent proposal discards every version, with the trimmed reason
 ok  AC-10: the note "Proposal … discarded: …" and PROPOSAL_DISCARDED for the whole proposal
@@ -891,5 +903,5 @@ ok  proposals-race (6): a second send of the same version waits while the first 
 ok  proposals-race (6): the second send gets already_sent, and exactly one PROPOSAL_SENT is logged
 ok  proposals-race: every session ended on its own
 ## tests/parity/manifest.sql
-ok  parity manifest ran: 1300 lines, identical twice, every section present
+ok  parity manifest ran: 1303 lines, identical twice, every section present
 ok  every migration ran a second time without error
