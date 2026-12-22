@@ -1242,3 +1242,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Run 51102474887 (`proof/00c-n1-rename`): **failure**, 15:56:48 → 16:07:50 UTC; the only failed step is "Hosted-row gate" (as expected). Detail checks (Playwright green, "missing — counted as failed") are 4d's.
 - **N1a email (AC-5 N1):** Sankar reported the GitHub failure email arrived at **21:38 IST (16:08 UTC)**, under a minute after the run ended (21:37:50 IST).
 - N1b dispatched: run 51105052571, created 16:08:04 UTC; P1 follows when it ends.
+
+#### orchestrator · step 4c N1b result and email; P1 dispatched · 2026-12-22
+- Run 51105052571 (`proof/00c-n1-skip`): **failure**, 16:08:04 → 16:19:52 UTC; the only failed step is "Hosted-row gate" (as expected). Detail checks are 4d's.
+- N1b failure email: Sankar reported it arrived at **21:50 IST (16:20 UTC)**, under a minute after the run ended (21:49:52 IST).
+- P1 dispatched on `proof/00c-n8-port`: run 51107876993, created 16:20:14 UTC.
