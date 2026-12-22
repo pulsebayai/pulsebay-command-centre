@@ -13,6 +13,7 @@
     "test:hooks": "mkdir -p test-results/hooks && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/hooks/junit.xml \"../tests/{hooks,tools}/*.test.mjs\" && node ../tests/min-tests.mjs --junit test-results/hooks/junit.xml --min 300",
     "test:db": "node ../tests/db-junit.mjs --out test-results/db/junit.xml",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "test:e2e:local": "bash ../scripts/local-e2e.sh",
     "test:smoke": "playwright test -c e2e/playwright.config.ts --project=smoke"
   },
   "dependencies": {
