@@ -1637,3 +1637,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: done
 - Assumptions / open issues: [Certain] the app's only non-GET Supabase calls on the csp pages are `whoami` and supabase-js's session refresh; sign-in, MFA, sign-out and `admin` are not on those pages. [Likely] Playwright doesn't report CORS preflight (OPTIONS) requests as `request` events, so preflights don't trip the rule; if S1 shows otherwise, that is a failing case first and a proposal, not a silent allowance. [Uncertain] none.
 - Next: verifier — re-run `test:hooks`, guards and smoke (csp itself first runs in S1); then 7c.
+
+#### orchestrator · step 7c CP2 and D1 dispatch · 2026-12-23
+- The csp read-rule tightening (0a43f65) is a low-risk test-only change: per the pace rule, no separate red check; the tester's mutation (5 `/auth/v1` cases red under the old rule) plus CP2 confirm it.
+- Pushed 0a43f65. CP2: CI run 51173683627 **success** (changes, db, e2e 7 m 43 s, web, all-green, summary), head 0a43f657.
+- D1 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=dev`, run 51175661911. S1 (staging) waits on owner steps C and E.
