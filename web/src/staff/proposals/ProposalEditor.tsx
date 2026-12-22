@@ -1,0 +1,605 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { must, RpcError, supabase } from "../../shared/supabase";
+import { fmtDate, plural, rupees, toPaise } from "../../shared/format";
+import { Button, Card, Empty, ErrorNote, PageTitle, Sheet, Spinner, cx, useToast } from "../../shared/ui";
+import { deciders, useLeadApprovals } from "../approvals/data";
+import { useMe } from "../auth/AuthContext";
+import { leadTitle, usePeople, type Lead } from "../leads/data";
+import { useLocations, useSettings, type Location } from "../settings/data";
+import {
+  useCreateProposal, usePriceList, useSaveProposalDraft,
+  type PriceListRow, type ProposalDraft, type ProposalLineRow, type ProposalVersionRow,
+} from "./data";
+import { spaceLine } from "./text";
+import { LineResult, VersionBadge } from "./status";
+
+const MAX_LINES = 20;
+const NOTE_MAX = 500;
+
+/** S-P-NOPERM-LANDLORD / S-ED-NOPERM-LANDLORD (ux §6.4): decided from the role, before any read */
+export function NoProposalAccess() {
+  return (
+    <div>
+      <PageTitle title="Proposal" />
+      <Card>
+        <Empty title="Proposals are for the Pulsebay team"
+          action={<Link to="/" className="inline-flex items-center h-11 px-3 text-pulse hover:underline">Go to Home</Link>} />
+      </Card>
+    </div>
+  );
+}
+
+// A route change that asks for it ({ focus: "h1" } in the navigation state) moves focus to the page h1 once (AC-U3).
+let focusedKey: string | null = null;
+
+/** The page header (ux §4.1): back link, h1, sub, then the version picker */
+export function ProposalHeader({ leadId, backText, title, contact, company, leadRef, version, picker, onBack }: {
+  leadId: string; backText: string; title: string; contact: string | null; company: string | null; leadRef: string;
+  version?: ProposalVersionRow; picker?: ReactNode; onBack?: () => boolean;
+}) {
+  const loc = useLocation();
+  const h1 = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const st = loc.state as { focus?: string } | null;
+    if (st?.focus === "h1" && focusedKey !== loc.key) {
+      focusedKey = loc.key;
+      h1.current?.focus();
+    }
+  }, [loc.key, loc.state]);
+  const who = [contact || backText, company].filter(Boolean).join(" · ");
+  return (
+    <div className="mb-4 space-y-2">
+      <Link to={`/leads/${leadId}`} onClick={(e) => { if (onBack && !onBack()) e.preventDefault(); }}
+        className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden="true" />{backText}
+      </Link>
+      <h1 ref={h1} tabIndex={-1} className="text-2xl font-semibold text-ink focus:outline-none">{title}</h1>
+      <p className="text-sm text-ink-3">For {who} · {leadRef}</p>
+      {version && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
+          <VersionBadge status={version.status} /><span>Version {version.version_no}</span>
+        </p>
+      )}
+      {picker}
+    </div>
+  );
+}
+
+/**
+ * The builder (ux §4). No `version` = a new proposal. The totals, deviations and approval line are a preview only;
+ * the server works them out again on save (FR-2 exceptions).
+ */
+export function ProposalEditor({ lead, version, lines, picker }: {
+  lead: Lead; version?: ProposalVersionRow; lines?: ProposalLineRow[]; picker?: ReactNode;
+}) {
+  const prices = usePriceList(lead.is_open);
+  const locations = useLocations();
+  // The form sets the guard for the back link (S-ED-LEAVE); the header stays mounted through every state below
+  const guardRef = useRef<(() => boolean) | null>(null);
+  const retry = () => { void prices.refetch(); void locations.refetch(); };
+
+  let body: ReactNode;
+  if (!lead.is_open) body = (
+    <Card>
+      <Empty title="This lead is closed"
+        action={<Link to={`/leads/${lead.id}`} className="inline-flex items-center h-11 px-3 text-pulse hover:underline">Back to the lead</Link>}>
+        Reopen the lead to make or change a proposal.
+      </Empty>
+    </Card>
+  );
+  else if (prices.isError || locations.isError) body = <TariffError retry={retry} />;
+  else if (!prices.data || !locations.data) body = <Card><Spinner label="Loading today's tariff…" /></Card>;
+  else body = <EditorForm lead={lead} version={version} lines={lines ?? []} prices={prices.data}
+    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} />;
+
+  return (
+    <div className="space-y-4">
+      <ProposalHeader leadId={lead.id} backText={leadTitle(lead)} title={version ? `Proposal ${version.ref}` : "New proposal"}
+        contact={lead.contact_name} company={lead.company} leadRef={lead.ref} version={version} picker={picker}
+        onBack={() => (guardRef.current ? guardRef.current() : true)} />
+      {body}
+    </div>
+  );
+}
+
+function TariffError({ retry }: { retry: () => void }) {
+  return (
+    <Card className="p-4 space-y-3">
+      <ErrorNote error="Couldn't load today's tariff, so prices can't be filled in." />
+      <Button variant="outline" onClick={retry}>Try again</Button>
+    </Card>
+  );
+}
+
+// ── Form state ──────────────────────────────────────────────────────────────
+type Ln = { key: string; location_id: string; service_code: string; quantity: string; price: string;
+  saved?: { service_name: string; location_name: string; per: string } };
+type FieldName = "location" | "service" | "quantity" | "price";
+type Refusal = { hint: string; message: string };
+
+let lineSeq = 0;
+const newKey = () => `l${++lineSeq}`;
+const priceText = (paise: number) => String(paise / 100);
+const unitsWord = (per: string) => (per ? per[0].toUpperCase() + per.slice(1) + "s" : "");
+const monthsText = (n: number) => plural(n, "month");
+const findRow = (prices: PriceListRow[], l: { location_id: string; service_code: string }) =>
+  prices.find((r) => r.location_id === l.location_id && r.service_code === l.service_code);
+
+/** A deposit of zero or more ("0" allowed, unlike a price); null if not an amount */
+function depositPaise(text: string): number | null {
+  const t = text.replace(/[₹,\s]/g, "");
+  if (/^0+(\.0+)?$/.test(t)) return 0;
+  return toPaise(text);
+}
+function noticeValue(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 0 && n <= 24 && Number.isInteger(n * 2) ? n : null;
+}
+const wholeIn = (text: string, lo: number, hi: number) => (/^\d+$/.test(text.trim()) && Number(text) >= lo && Number(text) <= hi ? Number(text) : null);
+
+function defaultQuantity(lead: Lead, row: PriceListRow) {
+  return String(row.per === "seat" && lead.seats ? lead.seats : row.min_quantity);
+}
+
+function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved: ProposalLineRow[], prices: PriceListRow[]): Ln[] {
+  if (version) {
+    const out = [...saved].sort((a, b) => a.position - b.position).map((l) => {
+      const row = findRow(prices, l);
+      // A line saved at tariff follows today's price when the tariff changed (ux §4.7)
+      const price = row && l.price_paise === l.tariff_paise ? row.price_paise : l.price_paise;
+      return { key: newKey(), location_id: l.location_id, service_code: l.service_code, quantity: String(l.quantity),
+        price: priceText(price), saved: { service_name: l.service_name, location_name: l.location_name, per: l.per } };
+    });
+    if (out.length) return out;
+  }
+  const out: Ln[] = [];
+  for (const loc of lead.location_ids) {
+    for (const code of lead.service_codes) {
+      const row = findRow(prices, { location_id: loc, service_code: code });
+      if (row && out.length < MAX_LINES) {
+        out.push({ key: newKey(), location_id: loc, service_code: code, quantity: defaultQuantity(lead, row), price: priceText(row.price_paise) });
+      }
+    }
+  }
+  return out.length ? out : [{ key: newKey(), location_id: "", service_code: "", quantity: "", price: "" }];
+}
+
+const snapshot = (ls: Ln[], deposit: string, notice: string, term: string, note: string) =>
+  JSON.stringify([ls.map((l) => [l.location_id, l.service_code, l.quantity, l.price]), deposit, notice, term, note]);
+
+function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef }: {
+  lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; prices: PriceListRow[]; locations: Location[];
+  guardRef: { current: (() => boolean) | null };
+}) {
+  const me = useMe();
+  const people = usePeople();
+  const settings = useSettings();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const base = useId();
+  const carried = version?.status === "approved" && !!version.carried_approval_id && !version.frozen_at;
+  const approvals = useLeadApprovals(carried ? lead.id : undefined);
+
+  const [ls, setLs] = useState<Ln[]>(() => initialLines(lead, version, savedLines, prices));
+  // null = follows the tariff (deposit: of the lines as they change; notice: the longest)
+  const [depositText, setDepositText] = useState<string | null>(() =>
+    version && Number(version.deposit_paise) !== Number(version.tariff_deposit_paise) ? priceText(Number(version.deposit_paise)) : null);
+  const [noticeText, setNoticeText] = useState<string | null>(() =>
+    version && Number(version.notice_months) !== Number(version.tariff_notice_months) ? String(Number(version.notice_months)) : null);
+  const [termText, setTermText] = useState<string | null>(() => (version ? (version.term_months == null ? "" : String(version.term_months)) : null));
+  const [note, setNote] = useState(version?.availability_note ?? "");
+  const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const pendingFocus = useRef<string | null>(null);
+
+  const create = useCreateProposal({});
+  const saveDraft = useSaveProposalDraft({});
+
+  const ctlId = (key: string, f: FieldName | "deposit" | "notice" | "term") => `${base}-${key}-${f}`;
+  const headId = (key: string) => `${base}-${key}-h`;
+
+  useEffect(() => {
+    const id = pendingFocus.current;
+    if (!id) return;
+    pendingFocus.current = null;
+    document.getElementById(id)?.focus();
+  });
+
+  // ── Derived preview (FR-2 exception: confirmed by the server on save) ──
+  const priced = ls.map((l) => {
+    const row = l.location_id && l.service_code ? findRow(prices, l) : undefined;
+    const qty = wholeIn(l.quantity, 1, 2000);
+    const price = toPaise(l.price);
+    return { l, row, qty, price };
+  });
+  const withRow = priced.filter((p) => p.row);
+  let monthly = 0, gst = 0, tdep = 0, tnotice = 0, minterm = 0;
+  let mintermService = "";
+  for (const p of withRow) {
+    const r = p.row!;
+    const amount = (p.price ?? 0) * (p.qty ?? 0);
+    monthly += amount;
+    gst += Math.round((amount * Number(r.gst_percent)) / 100);
+    tdep += r.deposit_kind === "months" ? Math.round(Number(r.deposit_months) * (p.price ?? 0) * (p.qty ?? 0))
+      : r.deposit_kind === "fixed" ? Number(r.deposit_paise) * (p.qty ?? 0) : 0;
+    tnotice = Math.max(tnotice, Number(r.notice_months ?? 0));
+    if (r.min_commitment_months > minterm) { minterm = r.min_commitment_months; mintermService = r.service_name; }
+  }
+  const rates = new Set(withRow.map((p) => Number(p.row!.gst_percent)));
+  const depMonths = new Set(withRow.map((p) => (p.row!.deposit_kind === "months" ? Number(p.row!.deposit_months) : null)));
+  const sameMonths = withRow.length > 0 && depMonths.size === 1 && !depMonths.has(null) ? [...depMonths][0] : null;
+
+  const defaultTerm = Math.max(lead.duration_months ?? 0, minterm, 1);
+  const depositShown = depositText ?? priceText(tdep);
+  const noticeShown = noticeText ?? String(tnotice);
+  const termShown = termText ?? String(defaultTerm);
+  const dep = depositPaise(depositShown);
+  const notice = noticeValue(noticeShown);
+  const busy = saving;
+  const dirty = snapshot(ls, depositShown, noticeShown, termShown, note);
+  const [baseline, setBaseline] = useState(dirty);
+  const unsaved = dirty !== baseline;
+
+  // ── Field errors ──
+  const errors: { id: string; text: string }[] = [];
+  const errorFor: Record<string, string> = {};
+  const always = new Set<string>();
+  const addError = (id: string, text: string) => { errors.push({ id, text }); errorFor[id] = text; };
+  priced.forEach(({ l, row, qty, price }, i) => {
+    if (!l.location_id || !l.service_code) {
+      addError(ctlId(l.key, l.location_id ? "service" : "location"), "Pick a location and a service.");
+      return;
+    }
+    if (!row) {
+      const locName = l.saved?.location_name ?? locations.find((x) => x.id === l.location_id)?.name ?? "";
+      addError(ctlId(l.key, "service"), `${l.saved?.service_name ?? l.service_code} at ${locName} isn't offered any more. Remove this line.`);
+      always.add(ctlId(l.key, "service"));
+      return;
+    }
+    const j = priced.findIndex((p) => p.l.location_id === l.location_id && p.l.service_code === l.service_code);
+    if (j < i) addError(ctlId(l.key, "service"), `${row.service_name} at ${row.location_name} is already on line ${j + 1}. Change the quantity there instead.`);
+    if (qty === null) addError(ctlId(l.key, "quantity"), "Enter a whole number from 1 to 2,000.");
+    else if (qty < row.min_quantity) {
+      addError(ctlId(l.key, "quantity"),
+        `The minimum for ${row.service_name} is ${plural(row.min_quantity, row.per)}. A super admin can change the minimum in Settings → Tariffs.`);
+    }
+    if (price === null) addError(ctlId(l.key, "price"), "Enter a price above ₹0.");
+  });
+  if (dep === null) addError(ctlId("x", "deposit"), "Enter the deposit as an amount of ₹0 or more.");
+  if (notice === null) addError(ctlId("x", "notice"), "Enter the notice in months, from 0 to 24 (halves allowed).");
+  const term = termShown.trim() === "" ? null : wholeIn(termShown, 1, 120);
+  if (termShown.trim() !== "" && term === null) addError(ctlId("x", "term"), "Enter the term as whole months, from 1 to 120.");
+  else if (minterm > 0 && (term ?? 0) < minterm) addError(ctlId("x", "term"), `The minimum term for ${mintermService} is ${monthsText(minterm)}.`);
+  // A line that isn't offered any more shows at once; every other error after a save attempt
+  const shown = (id: string) => (tried || always.has(id) ? errorFor[id] : undefined);
+
+  // ── Approval preview ──
+  const below = withRow.filter((p) => p.price !== null && p.price < p.row!.price_paise);
+  const reasons: string[] = [];
+  if (below.length === 1) reasons.push(`${below[0].row!.service_name} at ${below[0].row!.location_name} is below tariff`);
+  else if (below.length > 1) reasons.push(`${below.length} lines below tariff`);
+  if (dep !== null && dep < tdep) reasons.push("a lower deposit");
+  if (dep !== null && dep > tdep) reasons.push("a higher deposit");
+  if (notice !== null && notice < tnotice) reasons.push("a shorter notice period");
+  const decidersText = deciders(people.data, me.user_id);
+  const carriedReq = carried ? approvals.data?.find((r) => r.id === version!.carried_approval_id) : undefined;
+
+  // ── Actions ──
+  const update = (key: string, patch: Partial<Ln>) => setLs((xs) => xs.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const pickLocation = (l: Ln, location_id: string) => {
+    const row = l.service_code ? findRow(prices, { location_id, service_code: l.service_code }) : undefined;
+    update(l.key, row
+      ? { location_id, price: priceText(row.price_paise), quantity: l.quantity || defaultQuantity(lead, row), saved: undefined }
+      : { location_id, service_code: "", saved: undefined });
+  };
+  const pickService = (l: Ln, service_code: string) => {
+    const row = findRow(prices, { location_id: l.location_id, service_code });
+    update(l.key, { service_code, saved: undefined,
+      ...(row ? { price: priceText(row.price_paise), quantity: l.quantity || defaultQuantity(lead, row) } : {}) });
+  };
+  const addLine = () => {
+    const key = newKey();
+    pendingFocus.current = ctlId(key, "location");
+    setLs((xs) => [...xs, { key, location_id: "", service_code: "", quantity: "", price: "" }]);
+  };
+  const removeLine = (i: number) => {
+    const next = ls[i + 1] ?? ls[i - 1];
+    pendingFocus.current = next ? headId(next.key) : `${base}-add`;
+    setLs((xs) => xs.filter((_, k) => k !== i));
+    toast(`Line ${i + 1} removed`);
+  };
+
+  const draft = (): ProposalDraft => ({
+    lines: priced.map(({ l, row, qty, price }) => ({
+      service_code: l.service_code, location_id: l.location_id, quantity: qty!,
+      price_paise: price === row!.price_paise ? null : price, tariff_id: row!.tariff_id,
+    })),
+    deposit_paise: depositText === null || dep === tdep ? null : dep,
+    notice_months: noticeText === null || notice === tnotice ? null : notice,
+    term_months: term,
+    availability_note: note,
+  });
+
+  const reread = () => { setRefusal(null); void qc.invalidateQueries({ queryKey: ["proposals"] }); };
+
+  async function onSave() {
+    setTried(true);
+    if (errors.length) {
+      document.getElementById(errors[0].id)?.focus();
+      return;
+    }
+    const p = draft();
+    const snap = dirty;
+    setRefusal(null);
+    setSaveFailed(false);
+    setSaving(true);
+    try {
+      if (!version) {
+        const id = await create.mutateAsync({ p_lead: lead.id, p });
+        let ref: string | null = null;
+        try {
+          const rows = must(await supabase.from("proposals").select("id,ref").eq("id", id)) as { id: string; ref: string }[];
+          ref = rows[0]?.ref ?? null;
+        } catch { /* the toast falls back to "Draft saved" */ }
+        toast(ref ? `Draft saved as ${ref}` : "Draft saved");
+        navigate(`/proposals/${id}`, { state: { focus: "h1" } });
+        return;
+      }
+      await saveDraft.mutateAsync({ p_version: version.id, p, p_seen_at: version.updated_at });
+      setBaseline(snap);
+      if (!carried) { toast("Draft saved"); return; }
+      // S-ED-CARRY-LOST: compare the row before the save with the row read after it (no status maths)
+      const key = ["proposals", "versions", version.proposal_id];
+      await qc.refetchQueries({ queryKey: key });
+      const after = qc.getQueryData<ProposalVersionRow[]>(key)?.find((r) => r.id === version.id);
+      toast(after && after.status === "draft" && after.needs_approval
+        ? `Draft saved. Version ${carriedReq?.target_version ?? version.version_no - 1}'s approval no longer applies, so this version needs approval before it can be sent.`
+        : "Draft saved");
+    } catch (e) {
+      if (e instanceof RpcError && e.hint) {
+        setRefusal({ hint: e.hint, message: e.message });
+        // S-ED-NOT-CURRENT: the newer version's number comes from a reread, never from the message
+        if (e.hint === "version_not_current" && version) void qc.refetchQueries({ queryKey: ["proposals", "versions", version.proposal_id] });
+      } else setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  guardRef.current = () => {
+    if (!unsaved) return true;
+    setLeaving(true);
+    return false;
+  };
+
+  const terms = settings.data ? String(settings.data.proposal_terms ?? "") : null;
+  const newer = version && version.current_version_no > version.version_no ? version.current_version_no : null;
+
+  return (
+    <div className="space-y-4">
+
+      <Card className="p-4 space-y-3">
+        <h2 className="text-lg font-semibold">What you're offering</h2>
+        <p className="text-xs text-ink-3">Each line starts at today's tariff for that location. Prices are per month and exclude GST.</p>
+        {!version && <p className="text-sm text-ink-2">Lines are filled in from the lead's requirement. Change anything before saving.</p>}
+        {refusal && <RefusalNote refusal={refusal} newer={newer} onReread={reread}
+          onOpen={(m) => navigate(`/proposals/${version!.proposal_id}/versions/${m}`, { state: { focus: "h1" } })} />}
+        {ls.map((l, i) => {
+          const p = priced[i];
+          const row = p.row;
+          const per = row?.per ?? l.saved?.per ?? "";
+          const services = l.location_id ? prices.filter((r) => r.location_id === l.location_id) : [];
+          const locName = locations.find((x) => x.id === l.location_id)?.name ?? l.saved?.location_name ?? "";
+          const hasLocOption = !l.location_id || locations.some((x) => x.id === l.location_id);
+          const hasSvcOption = !l.service_code || services.some((r) => r.service_code === l.service_code);
+          return (
+            <div key={l.key} role="group" aria-labelledby={headId(l.key)} className="rounded-xl border border-line p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 id={headId(l.key)} tabIndex={-1} className="font-semibold focus:outline-none">Line {i + 1}</h3>
+                {ls.length > 1 && (
+                  <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => removeLine(i)} disabled={busy}
+                    className="inline-flex items-center justify-center size-11 rounded-full hover:bg-mist disabled:opacity-50">
+                    <Trash2 className="size-5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="grid gap-3 md:grid-cols-4">
+                <Labelled id={ctlId(l.key, "location")} caption="Location" error={shown(ctlId(l.key, "location"))}>
+                  {(a) => (
+                    <select {...a} className={selectCls} value={l.location_id} disabled={busy}
+                      onChange={(e) => pickLocation(l, e.target.value)}>
+                      <option value="" disabled>Pick a location</option>
+                      {locations.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      {!hasLocOption && <option value={l.location_id} disabled>{locName}</option>}
+                    </select>
+                  )}
+                </Labelled>
+                <Labelled id={ctlId(l.key, "service")} caption="Service" error={shown(ctlId(l.key, "service"))}
+                  hint={!l.location_id ? "Pick a location first."
+                    : !services.length ? `${locName} has no long-term prices yet. Ask a super admin to add them under Settings → Tariffs.` : undefined}>
+                  {(a) => (
+                    <select {...a} className={selectCls} value={l.service_code} disabled={busy || !l.location_id}
+                      onChange={(e) => pickService(l, e.target.value)}>
+                      <option value="" disabled>Pick a service</option>
+                      {services.map((r) => <option key={r.service_code} value={r.service_code}>{r.service_name}</option>)}
+                      {!hasSvcOption && <option value={l.service_code} disabled>{l.saved?.service_name ?? l.service_code}</option>}
+                    </select>
+                  )}
+                </Labelled>
+                <Labelled id={ctlId(l.key, "quantity")} caption="Quantity" error={shown(ctlId(l.key, "quantity"))} hint={unitsWord(per) || undefined}>
+                  {(a) => <input {...a} className={inputCls} inputMode="numeric" value={l.quantity} readOnly={busy}
+                    onChange={(e) => update(l.key, { quantity: e.target.value })} />}
+                </Labelled>
+                <Labelled id={ctlId(l.key, "price")} caption={`Price per ${per || "unit"} a month (₹)`} error={shown(ctlId(l.key, "price"))}>
+                  {(a) => <input {...a} className={inputCls} inputMode="decimal" value={l.price} readOnly={busy}
+                    onChange={(e) => update(l.key, { price: e.target.value })} />}
+                </Labelled>
+              </div>
+              {row && (
+                <p className="text-xs text-ink-3">
+                  Tariff: {rupees(row.price_paise)} per {row.per} a month, from <time dateTime={row.effective_from}>{fmtDate(row.effective_from)}</time>
+                  {row.min_quantity > 1 && ` · Minimum ${plural(row.min_quantity, row.per)}`}
+                  {row.min_commitment_months > 0 && ` · Minimum term ${monthsText(row.min_commitment_months)}`}
+                  {row.capacity_note && ` · ${row.capacity_note}`}
+                </p>
+              )}
+              {row && p.price !== null && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-ink-2">
+                    <LineResult tariff={row.price_paise} price={p.price} per={row.per} />
+                    {p.price < row.price_paise && <span>. Needs approval.</span>}
+                  </span>
+                  <span className="font-medium">{rupees(p.price * (p.qty ?? 0))} a month</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div className="space-y-1">
+          <Button id={`${base}-add`} variant="outline" onClick={addLine} disabled={busy || ls.length >= MAX_LINES}>
+            <Plus className="size-4" aria-hidden="true" /> Add a line
+          </Button>
+          {ls.length >= MAX_LINES && <p className="text-xs text-ink-3">A proposal can have up to 20 lines. Make a separate proposal for more.</p>}
+        </div>
+      </Card>
+
+      <Card className="p-4 space-y-3">
+        <h2 className="text-lg font-semibold">Deposit, notice and term</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="space-y-1">
+            <Labelled id={ctlId("x", "deposit")} caption="Security deposit (₹)" error={shown(ctlId("x", "deposit"))}
+              hint={tdep === 0 ? "Tariff deposit: none"
+                : `Tariff deposit: ${rupees(tdep)}${sameMonths !== null ? ` (${sameMonths === 1 ? "1 month's" : `${sameMonths} months'`} rent)` : ""}`}>
+              {(a) => <input {...a} className={inputCls} inputMode="decimal" value={depositShown} readOnly={busy}
+                onChange={(e) => setDepositText(e.target.value)} />}
+            </Labelled>
+            {dep !== null && dep !== tdep && (
+              <>
+                <p className="text-sm text-ink-2">{rupees(Math.abs(dep - tdep))} {dep < tdep ? "less" : "more"} than the tariff deposit. Needs approval.</p>
+                <Button variant="quiet" className="h-11" onClick={() => setDepositText(null)} disabled={busy}>Use the tariff deposit</Button>
+              </>
+            )}
+          </div>
+          <div className="space-y-1">
+            <Labelled id={ctlId("x", "notice")} caption="Notice period (months)" error={shown(ctlId("x", "notice"))} hint={`Tariff: ${monthsText(tnotice)}`}>
+              {(a) => <input {...a} className={inputCls} inputMode="decimal" value={noticeShown} readOnly={busy}
+                onChange={(e) => setNoticeText(e.target.value)} />}
+            </Labelled>
+            {notice !== null && notice < tnotice && <p className="text-sm text-ink-2">{monthsText(tnotice - notice)} shorter than the tariff. Needs approval.</p>}
+            {notice !== null && notice > tnotice && <p className="text-sm text-ink-2">{monthsText(notice - tnotice)} longer than the tariff.</p>}
+          </div>
+          <Labelled id={ctlId("x", "term")} caption="Minimum term (months)" error={shown(ctlId("x", "term"))}
+            hint={`The shortest commitment the client signs up for.${minterm > 0 ? ` The tariff minimum is ${monthsText(minterm)}.` : ""}`}>
+            {(a) => <input {...a} className={inputCls} inputMode="numeric" value={termShown} readOnly={busy}
+              onChange={(e) => setTermText(e.target.value)} />}
+          </Labelled>
+        </div>
+      </Card>
+
+      <Card className="p-4 space-y-3">
+        <h2 className="text-lg font-semibold">Availability note and terms</h2>
+        <Labelled id={`${base}-note`} caption="Availability note (optional)"
+          hint="Shown to the client exactly as written. Don't promise to hold space here: the line about availability and the security deposit is added for you.">
+          {(a) => <textarea {...a} rows={3} maxLength={NOTE_MAX} value={note} readOnly={busy}
+            placeholder="e.g. 6 seats free on the first floor from 1 February" onChange={(e) => setNote(e.target.value)}
+            className="w-full rounded-xl border border-line bg-white px-3 py-2.5 placeholder:text-ink-3 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20" />}
+        </Labelled>
+        <p className="text-xs text-ink-3">{note.length} of {NOTE_MAX}</p>
+        <div className="text-sm text-ink-2 space-y-1">
+          <p className="font-medium">What the client also sees</p>
+          <p>{spaceLine("the valid-until date you pick when sending")}</p>
+          {terms !== null && <p>Standard terms (from Settings): {terms}</p>}
+        </div>
+      </Card>
+
+      <Card className="p-4 space-y-2">
+        <h2 className="text-lg font-semibold">Summary</h2>
+        <p>Monthly total: {rupees(monthly)} + GST {rupees(gst)}{rates.size === 1 ? ` (${[...rates][0]}%)` : ""} = <strong>{rupees(monthly + gst)} a month</strong></p>
+        <p className="text-sm text-ink-2">
+          {dep !== null && <span>Security deposit: {dep === 0 ? "None" : rupees(dep)}</span>}
+          {notice !== null && <span> · Notice: {monthsText(notice)}</span>}
+          {term !== null && <span> · Minimum term: {monthsText(term)}</span>}
+        </p>
+        <div aria-live="polite" className="text-sm">
+          {carried ? (
+            <p className="flex gap-2"><CheckCircle2 className="size-4 mt-0.5 shrink-0" aria-hidden="true" />{carriedReq
+              ? `Approved: version ${carriedReq.target_version}'s approval by ${carriedReq.decider_name ?? ""} still applies, because the prices, deposit, notice and term are the same. Changing any of them means asking ${decidersText} again.`
+              : `Approved: an earlier version's approval still applies, because the prices, deposit, notice and term are the same. Changing any of them means asking ${decidersText} again.`}</p>
+          ) : reasons.length ? (
+            <div className="flex gap-2"><AlertTriangle className="size-4 mt-0.5 shrink-0" aria-hidden="true" />
+              <div>
+                <p>Needs approval from {decidersText} before it can be sent:</p>
+                <ul className="list-disc pl-5">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+              </div>
+            </div>
+          ) : (
+            <p className="flex gap-2"><CheckCircle2 className="size-4 mt-0.5 shrink-0" aria-hidden="true" />No approval needed. Everything is at tariff or above.</p>
+          )}
+        </div>
+      </Card>
+
+      {saveFailed && <ErrorNote error="Couldn't save the draft. Check your connection and try again." />}
+      {tried && errors.length > 0 && <p className="text-sm text-alert">Fix the {errors.length} highlighted {errors.length === 1 ? "field" : "fields"} to save.</p>}
+      <div role="group" aria-label="Draft actions" className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {!version && <Button variant="quiet" className="h-11" onClick={() => navigate(`/leads/${lead.id}`)} disabled={busy}>Cancel</Button>}
+        <Button variant={reasons.length && !carried ? "outline" : "primary"} busy={busy} onClick={() => { void onSave(); }}>Save draft</Button>
+      </div>
+
+      <Sheet open={leaving} onClose={() => setLeaving(false)} title="Leave without saving?"
+        footer={<>
+          <Button variant="outline" onClick={() => setLeaving(false)}>Stay</Button>
+          <Button variant="danger" onClick={() => { setLeaving(false); navigate(`/leads/${lead.id}`); }}>Leave</Button>
+        </>}>
+        <p className="text-sm text-ink-2">Your changes to this draft will be lost.</p>
+      </Sheet>
+    </div>
+  );
+}
+
+/** Coded save refusals (AC-U5): the database text in role="alert", with the way forward */
+function RefusalNote({ refusal, newer, onReread, onOpen }: {
+  refusal: Refusal; newer: number | null; onReread: () => void; onOpen: (m: number) => void;
+}) {
+  const { hint, message } = refusal;
+  const reread = ["draft_changed", "version_not_draft", "proposal_discarded", "tariff_changed"].includes(hint);
+  return (
+    <div role="alert" className="space-y-2">
+      <ErrorNote error={hint === "proposal_discarded" ? `${message} Your changes weren't saved.` : message} />
+      {reread && <Button variant="outline" onClick={onReread}>See the latest</Button>}
+      {hint === "version_not_current" && newer !== null && <Button variant="outline" onClick={() => onOpen(newer)}>Open version {newer}</Button>}
+    </div>
+  );
+}
+
+const inputCls = "w-full h-11 rounded-xl border border-line bg-white px-3 placeholder:text-ink-3 focus:border-pulse focus:outline-none focus:ring-2 focus:ring-pulse/20 aria-[invalid=true]:border-alert";
+const selectCls = cx(inputCls, "pr-8 disabled:bg-mist");
+
+type ControlProps = { id: string; "aria-labelledby": string; "aria-describedby"?: string; "aria-invalid"?: boolean };
+
+/**
+ * One control in its own <label> (AC-U1), with its hint and field error tied to it by id (AC-U5). shared/ui's
+ * Field can't give the error an id, so the builder renders its own.
+ */
+function Labelled({ id, caption, hint, error, children }: {
+  id: string; caption: string; hint?: string; error?: string; children: (a: ControlProps) => ReactNode;
+}) {
+  const described = [hint ? `${id}-hint` : "", error ? `${id}-err` : ""].filter(Boolean).join(" ");
+  return (
+    <label className="block">
+      <span id={`${id}-cap`} className="block text-sm font-medium text-ink-2 mb-1.5">{caption}</span>
+      {children({ id, "aria-labelledby": `${id}-cap`, "aria-describedby": described || undefined, "aria-invalid": error ? true : undefined })}
+      {hint && <span id={`${id}-hint`} className="block text-xs text-ink-3 mt-1">{hint}</span>}
+      {error && <span id={`${id}-err`} className="flex items-start gap-1 text-xs text-alert mt-1">
+        <AlertTriangle className="size-3 mt-0.5 shrink-0" aria-hidden="true" />{error}</span>}
+    </label>
+  );
+}
