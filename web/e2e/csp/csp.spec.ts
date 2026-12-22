@@ -11,10 +11,12 @@
 //     proves on every PR), installed before the page opens. After each page the test asserts the
 //     document recorded no securitypolicyviolation event, and at teardown no console message
 //     containing "Content Security Policy" was seen;
-//   - a read-only watcher on the Supabase origin: every request under /rest/v1 must be a GET (or
-//     HEAD, the approvals badge count), except POST /rest/v1/rpc/whoami (a `stable` read the app
-//     makes on every page; supabase-js sends RPCs as POST), and nothing under /functions/v1. It
-//     must also see at least one /rest/v1 request, so it can't pass by watching the wrong origin.
+//   - a read-only watcher on the whole Supabase origin (rule in csp/read-rule.ts, proven by
+//     guards/csp-read-rule.spec.ts): every request must be a GET or HEAD (HEAD: the approvals
+//     badge count), except exactly POST /rest/v1/rpc/whoami (a `stable` read the app makes on
+//     every page; supabase-js sends RPCs as POST) and POST /auth/v1/token?grant_type=refresh_token
+//     (the session refresh); anything under /functions/v1 is flagged whatever the method. It must
+//     also see at least one /rest/v1 request, so it can't pass by watching the wrong origin.
 //
 // The first test is the self-check (spec Risks, "Report-only header and the browser"): on `/`
 // under the deployed header it appends one inline <script> setting window.__cspProbe = 1 and
@@ -34,6 +36,7 @@ import { supabaseUrl } from "../helpers/env";
 import { rest, savedAccessToken } from "../helpers/rest";
 import { expectHome } from "../helpers/signin";
 import { installCspListener, readCspViolations, type CspViolation } from "../smoke/csp-listener";
+import { classifySupabaseRequest } from "./read-rule";
 
 const REPORT_ONLY = process.env.E2E_CSP_REPORT_ONLY === "1";
 const DISPOSITION = REPORT_ONLY ? "report" : "enforce";
@@ -52,25 +55,16 @@ const T = {
 /** SettingsPage.tsx TABS, in order. */
 const SETTINGS_TABS = ["tariffs", "locations", "billing", "lists", "follow-ups", "landlords"].map((s) => `/settings/${s}`);
 
-/** Read-only RPCs the app calls with POST on every page. */
-const READ_ONLY_RPC_PATHS = new Set(["/rest/v1/rpc/whoami"]);
-const READ_METHODS = new Set(["GET", "HEAD"]);
-
 type RestWatch = { seen: string[]; writes: string[] };
 
-/** Records the app's requests to the Supabase origin; `writes` holds anything that isn't a read. */
+/** Records the app's requests to the Supabase origin; `writes` holds what csp/read-rule.ts flags. */
 function watchRest(context: BrowserContext, origin: string): RestWatch {
   const watch: RestWatch = { seen: [], writes: [] };
   context.on("request", (req) => {
-    let u: URL;
-    try { u = new URL(req.url()); } catch { return; }
-    if (u.origin !== origin) return;
-    const line = `${req.method()} ${u.pathname}`;
-    if (u.pathname.startsWith("/functions/v1/")) watch.writes.push(line);
-    if (!u.pathname.startsWith("/rest/v1/")) return;
-    watch.seen.push(line);
-    const isRead = READ_METHODS.has(req.method()) || (req.method() === "POST" && READ_ONLY_RPC_PATHS.has(u.pathname));
-    if (!isRead) watch.writes.push(line);
+    const v = classifySupabaseRequest(req.method(), req.url(), origin);
+    if (!v.onOrigin) return;
+    if (v.rest) watch.seen.push(v.line);
+    if (v.flagged) watch.writes.push(v.line);
   });
   return watch;
 }
@@ -88,7 +82,7 @@ const test = base.extend<{ cspConsole: string[]; restWatch: RestWatch; cspListen
       const origin = new URL(supabaseUrl()).origin;
       const watch = watchRest(context, origin);
       await use(watch);
-      expect(watch.writes, `csp is read-only: only GET/HEAD under /rest/v1 (plus POST rpc/whoami) and nothing under /functions/v1 on ${origin}`).toEqual([]);
+      expect(watch.writes, `csp is read-only: only GET/HEAD (plus POST /rest/v1/rpc/whoami and POST /auth/v1/token?grant_type=refresh_token) and nothing under /functions/v1 on ${origin}`).toEqual([]);
       expect(watch.seen.length, `the read-only watcher saw the app's /rest/v1 requests on ${origin}`).toBeGreaterThan(0);
     },
     { auto: true },
