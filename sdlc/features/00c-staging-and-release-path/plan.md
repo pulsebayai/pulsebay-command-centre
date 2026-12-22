@@ -1237,3 +1237,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · step 4c dispatch N1a · 2026-12-22
 - Dispatched `regression.yml -f target=dev` on `proof/00c-n1-rename` (standing dev permission): run 51102474887, created 15:56:48 UTC. Sankar told to expect the failure email and report its arrival time. N1b and P1 follow one at a time after it ends.
+
+#### orchestrator · step 4c N1a result and email · 2026-12-22
+- Run 51102474887 (`proof/00c-n1-rename`): **failure**, 15:56:48 → 16:07:50 UTC; the only failed step is "Hosted-row gate" (as expected). Detail checks (Playwright green, "missing — counted as failed") are 4d's.
+- **N1a email (AC-5 N1):** Sankar reported the GitHub failure email arrived at **21:38 IST (16:08 UTC)**, under a minute after the run ended (21:37:50 IST).
+- N1b dispatched: run 51105052571, created 16:08:04 UTC; P1 follows when it ends.
