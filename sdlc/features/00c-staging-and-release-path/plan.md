@@ -1139,3 +1139,17 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Consequence for G6: the first checkpoint push (05a CP0 or 00c) is "spent" on the first deployment. Plan for one extra push before relying on a Preview of the branch head.
 - D7 done 2026-12-22: `npx vercel@latest logout` → "Success! Logged out!"; `vercel whoami` → "Logged out." The Vercel MCP plugin connection is separate; Sankar disconnects it through `/mcp`.
 - 2026-12-22: Sankar confirmed Branch Tracking = `vercel-production` (saved) and cleared the Vercel MCP plugin's login through `/mcp`. Step D is done except recording the first deployment's `dpl_…` id at the next push (D4 fallback). Claude holds no Vercel login.
+
+#### verifier · step 3d green check and Proof L1 · 2026-12-22 (logged by the orchestrator)
+- Produced: nothing in the repo (scratch stacks removed; redacted L1 log in the session scratchpad, no keys).
+  - Tool tests 37/37, 38/38, 19/19. Local loop: lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 830/830; build 0. Scope: 5c0ab5f only the three scripts (mode 755), one `web/package.json` line, plan.md; "Must not change" empty.
+  - **Proof L1** (`cd web && npm run test:e2e:local`, once, not retried): exit 0, 353 s; Playwright **356 passed (5.3 m), 0 failed, 0 flaky, 0 skipped** (`retries: 0`). `supabase/.temp` sha256 identical before and after in the main checkout (9 files) and the worktree. Stack stopped, no `supabase_*` container or volume left, scratch removed; `pb-pg17`/`pb-pg16` untouched. A second run while the stack was up refused with exit 1 and no scratch folder.
+  - **Row-counts positive control:** with the legacy JWT service key (what local-e2e and CI pass as `E2E_SERVICE_ROLE_KEY`): exit 1, "staff_users: status 401, expected 200 or 206", no file. Raw: REST with `apikey` only → treated as `anon` (401 / 42501); with `apikey` + Bearer → 200. Auth with `apikey` + Bearer → 200 `X-Total-Count`. With the local `sb_secret_` key, `apikey` alone works; snapshots, `compare` (staff_users 0 → 1, leads 0 → 1, audit_events 85 → 87, auth.users 0 → 1, exit 1) and self-compare (exit 0) all as specified; no key in any output or file.
+- State: **FAIL**
+  - **F1 (FR-7):** REST table calls must send `Authorization: Bearer <key>` as well as `apikey`; with a legacy JWT key the local gateway does not add it. The tests pin `apikey` only, so they missed it.
+  - **F2 (FR-8 step 7):** `supabase --workdir "$scratch" start` prints its status JSON (ANON_KEY, SERVICE_ROLE_KEY, SECRET_KEY, PUBLISHABLE_KEY, JWT_SECRET) to stdout, into L1's output. They are the CLI's fixed local demo keys, but the rule is "never printed". The stub `supabase` prints nothing, so the tests missed it.
+- Open:
+  - [Likely] `supabase --version` run from the repo root writes `supabase/.temp/cli-latest` before the "before" checksums (not from `web/`). Fix: run `--version` with `--workdir "$(mktemp -d)"` or from a neutral folder. Low risk (version cache, not a pin).
+  - [Uncertain] For 7c (architect note): whether staging's key is legacy JWT or `sb_secret_`, and whether hosted accepts `sb_secret_` as a Bearer (locally it does).
+  - Evidence `evidence/local-e2e-L1-2026-12-22.md` is committed after the fixes, from the green re-run.
+- Next: tester — red cases for F1 (Bearer on table calls) and F2 (a stub `start` printing a canary key must not reach stdout or stderr); builder — attempt 1 of 3; verifier — L1 and the positive control again with the legacy key.
