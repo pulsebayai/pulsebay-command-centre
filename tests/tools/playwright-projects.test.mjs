@@ -232,3 +232,57 @@ test('characterization: E2E_TARGET=local with E2E_BASE_URL=http://127.0.0.1:4173
   const { names } = await listReport('local', 'guards', { E2E_BASE_URL: 'http://127.0.0.1:4173' });
   assert.deepStrictEqual(names, BASE_PROJECTS);
 });
+
+// ── 00c step 7a (spec 00c FR-3.4, FR-6.7; Test strategy "Config (playwright-projects.test.mjs)") ──
+// The `csp` project (csp/csp.spec.ts, read-only, depends on `auth`) is defined only when
+// E2E_TARGET=staging and E2E_EXPECT_VERCEL_HEADERS=1. Red before 7a's config change: no `csp`
+// project exists. The never-listed case guards the change (green before and after).
+
+const FLAG = { E2E_EXPECT_VERCEL_HEADERS: '1' };
+const CSP_SELF_CHECK = 'self-check: the deployed CSP header fires one inline-script event in the listener';
+
+test('E2E_TARGET=staging with E2E_EXPECT_VERCEL_HEADERS=1 lists csp (once), after guards, fixtures, auth, e2e, smoke, speed-data, hosted', { timeout: 15_000 }, async () => {
+  const [plain, preview] = await Promise.all([listReport('staging', 'guards', FLAG), listReport('staging', 'guards', { ...FLAG, E2E_BASE_URL: PREVIEW })]);
+  const want = ['guards', 'fixtures', 'auth', 'e2e', 'smoke', 'speed-data', 'hosted', 'csp'];
+  assert.deepStrictEqual(plain.names, want, 'E2E_TARGET=staging E2E_EXPECT_VERCEL_HEADERS=1');
+  assert.deepStrictEqual(preview.names, want, `E2E_TARGET=staging E2E_EXPECT_VERCEL_HEADERS=1 E2E_BASE_URL=${PREVIEW}`);
+});
+
+test('the csp project loads csp/csp.spec.ts with no load error, depends on auth (and so fixtures) only, and its first test is the self-check', { timeout: 15_000 }, async () => {
+  const { report } = await listReport('staging', 'csp', { ...FLAG, E2E_BASE_URL: PREVIEW });
+  // The JSON report carries no `dependencies` field; `--project=csp` lists csp's dependencies' tests too.
+  const listed = ['guards', 'fixtures', 'auth', 'e2e', 'smoke', 'speed-data', 'hosted', 'csp'].filter((p) => titlesIn(report, p).length > 0);
+  assert.deepStrictEqual(listed, ['fixtures', 'auth', 'csp'], '--project=csp runs fixtures, auth and csp only');
+  const titles = titlesIn(report, 'csp');
+  assert.ok(titles.length > 1, `the csp project lists the self-check and the route tests (got ${JSON.stringify(titles)})`);
+  assert.equal(titles[0], CSP_SELF_CHECK, `first csp test (titles: ${JSON.stringify(titles)})`);
+  assert.equal(titles.filter((t) => t === CSP_SELF_CHECK).length, 1, 'the self-check is listed once');
+});
+
+test('guard: csp is never listed for dev (with the flag), local, unset or prod (with or without the flag), or staging without the flag', { timeout: 15_000 }, async () => {
+  const [dev, local, localFlag, unset, unsetFlag, staging, prod, prodFlag] = await Promise.all([
+    listReport('dev', 'guards', FLAG),
+    listReport('local'),
+    listReport('local', 'guards', FLAG),
+    listReport(undefined),
+    listReport(undefined, 'guards', FLAG),
+    listReport('staging'),
+    listProd(),
+    listProd({ ...PROD_LIST_ENV, ...FLAG }),
+  ]);
+  const rows = [
+    ['dev E2E_EXPECT_VERCEL_HEADERS=1', dev.names],
+    ['local', local.names],
+    ['local E2E_EXPECT_VERCEL_HEADERS=1', localFlag.names],
+    ['unset', unset.names],
+    ['unset E2E_EXPECT_VERCEL_HEADERS=1', unsetFlag.names],
+    ['staging (no flag)', staging.names],
+    ['prod', prod.names],
+    ['prod E2E_EXPECT_VERCEL_HEADERS=1', prodFlag.names],
+  ];
+  for (const [label, names] of rows) {
+    assert.ok(names.length > 0, `E2E_TARGET=${label}: some project is listed (no load failure)`);
+    assert.ok(!names.includes('csp'), `E2E_TARGET=${label} lists a csp project: ${names.join(', ')}`);
+  }
+  assert.deepStrictEqual(prodFlag.names, ['smoke'], 'prod with the flag: exactly [smoke]');
+});

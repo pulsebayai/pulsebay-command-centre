@@ -13,6 +13,9 @@
 //                              the staff fixture. Depends on `auth` (FR-5: the TOTP and RLS rows
 //                              read the saved sign-ins) and `speed-data` (FR-6), so a failed set-up
 //                              skips every hosted row, which FR-8 counts as failed
+//   auth -> csp                staging with E2E_EXPECT_VERCEL_HEADERS=1 only (00c FR-6.7, step 7a): csp/csp.spec.ts,
+//                              read-only; the listener self-check under the deployed header, then every
+//                              staff route as super and staff and `/` as landlord, failing on any CSP event
 //
 // E2E_TARGET (local | dev | staging | prod) is read by the fixtures and specs. Here it decides
 // (00c FR-3.4):
@@ -20,6 +23,8 @@
 //     required ("E2E_TARGET=prod needs E2E_BASE_URL"), so nothing that writes can be selected;
 //   - dev and staging: the `speed-data` and `hosted` projects exist, and globalTimeout is 25
 //     minutes (the first speed-data run); otherwise it is 12;
+//   - staging with E2E_EXPECT_VERCEL_HEADERS=1 (a deployed Preview with Vercel's headers): also
+//     the `csp` project; never on dev, local or prod;
 //   - a remote E2E_BASE_URL (any host but 127.0.0.1 or localhost) only with staging or prod.
 // Otherwise every project is always defined so `--project=<name>` works on any target; the guard
 // pairs each target with its own Supabase host.
@@ -63,6 +68,8 @@ const SETUP_TIMEOUT = 90_000;
 /** speed-data's first run creates 2,000 leads and 2,000 activities (FR-7: about 5–10 minutes). */
 const SPEED_DATA_TIMEOUT = 15 * 60_000;
 const isHosted = target === "dev" || target === "staging";
+/** 00c FR-6.7: the `csp` project needs Vercel's real headers, so only staging's deployed Preview. */
+const hasCsp = target === "staging" && process.env.E2E_EXPECT_VERCEL_HEADERS === "1";
 
 // Fix E2E_RUN_ID (<GITHUB_RUN_ID>-<attempt>, or local-<epoch>) once in the runner process, so
 // the workers inherit it and the run-scope teardown checks the same run tag.
@@ -142,6 +149,17 @@ export default defineConfig({
             name: "hosted",
             testMatch: /[\\/]e2e[\\/]hosted[\\/].+\.spec\.ts$/,
             dependencies: ["auth", "speed-data"],
+            use: chromium,
+          },
+        ]
+      : []),
+    // The CSP route checks run only on staging with E2E_EXPECT_VERCEL_HEADERS=1 (tests/tools/playwright-projects.test.mjs).
+    ...(hasCsp
+      ? [
+          {
+            name: "csp",
+            testMatch: /[\\/]e2e[\\/]csp[\\/].+\.spec\.ts$/,
+            dependencies: ["auth"],
             use: chromium,
           },
         ]
