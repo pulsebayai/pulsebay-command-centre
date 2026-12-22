@@ -21,6 +21,11 @@ Intent: ./intent.md (approved 2026-12-11, every recommendation accepted, Q5 amen
 > - **§4.7, §12:** S-ED-TARIFF-CHANGED now uses the database text. The re-pricing sentence moves to a new 05b state, S-ED-REPRICED (§7.5).
 > - **§4.3:** new deposit field error S-DEP-BAD: "Enter a deposit of ₹0 or more."
 > - **§4.7, §12:** S-ED-NOT-DRAFT and `version_not_draft` now use FR-1's word order for the sent form ("already marked this version as sent at").
+> - **Builder 4b questions (later the same day):**
+>   - **§4.3:** new field errors S-NOTICE-BAD "Enter a notice period of 0 to 24 months, in whole or half months." and S-TERM-BAD "Enter a minimum term of 1 to 120 whole months." They follow the "Enter a … " style of S-LN-NO-PRICE and S-DEP-BAD. S-DEP-BAD stays "Enter a deposit of ₹0 or more."; the builder's "Enter the deposit as an amount of ₹0 or more." must change to it.
+>   - **§4.2:** accepted. Database refusals about one line (`below_min_quantity`, `below_min_term`, `line_not_offered`) show as S-ED-LINE-REFUSED, in the single `role="alert"` note at the top of "What you're offering", with the database text only. They are not placed on a line.
+>   - **§4.1:** a carried draft's sub shows the existing badge, "Approved · Ready to send", the same as §0.1 and the lead card. It does not show a bare "Approved".
+>   - **§4.6, §4.7:** S-ED-LEAVE also asks on "Cancel" (new proposal) and on the version pills, but only when there are unsaved changes. The sidebar and other app links don't ask in 05a, because the app's router can't block navigation. A reload or tab close must still use the browser's own prompt. §13 item 18 asks the architect about guarding every link later.
 
 > **Ownership.** The designer owns every flow, state and piece of copy here, including the lead-history notes and database refusal texts in §12. Where text is built is the architect's call. The architect owns the data model, functions, refusal codes and RLS. §13 lists what the screens need from them. The tester turns each `S-…` state into a unit or e2e check.
 > **Patterns reused from 04** (04 spec, "UX flows & screens"): the §0 conventions, the status-badge table, the A3 ask sheet, the A4 withdraw sheet, the C1–C4 queue, decision sheet and commercial-effect block, and H2 "My requests". Nothing here restyles a screen outside 05's scope.
@@ -166,7 +171,7 @@ Used for a new proposal (`/leads/{id}/proposals/new`) and for any draft version 
 ### 4.1 Page header
 - Back link: "← {lead title}" to the lead page.
 - **`h1`:** "New proposal" (not saved yet), else "Proposal {ref}".
-- **Sub:** "For {contact name}[ · {company}] · {lead ref}". On a saved proposal, the version's status badge and "Version {n}" follow: "Draft", or "Approved" on a draft that carries an approval (D-B; the server's status word, §0.1).
+- **Sub:** "For {contact name}[ · {company}] · {lead ref}". On a saved proposal, the version's status badge and "Version {n}" follow: "Draft", or "Approved · Ready to send" on a draft that carries an approval (D-B; the server's status word with §0.1's sub-text, from the existing status badge). Designer, 2026-12-22: "Ready to send" stays, so this matches §0.1 and the lead card (§3). It describes the saved version. While there are unsaved changes, the summary's S-ED-APPROVAL-CARRIED line already says that changing the prices, deposit, notice or term means asking again.
 - **Version picker** (saved proposals with more than one version): `Field` "Version" with `Pills` (a labelled group): "Version 3 · Draft", "Version 2 · Sent", "Version 1 · Replaced". The default is the latest. Each pill navigates to that version's URL.
 
 ### 4.2 Section "Lines" (`h2` "What you're offering")
@@ -191,6 +196,7 @@ Then the **line result**, in words with an icon (never colour only), and the lin
 - **S-LN-NO-SERVICES** (hint under Service): "{location} has no long-term prices yet. Ask a super admin to add them under Settings → Tariffs."
 - **S-LN-NOT-OFFERED** (a saved draft line whose service or location was turned off): "{service} at {location} isn't offered any more. Remove this line." It blocks saving until the line is removed.
 - **S-LN-INCOMPLETE:** location or service not picked: "Pick a location and a service." It blocks saving.
+- **S-ED-LINE-REFUSED** (designer, 2026-12-22; the save was refused with `below_min_quantity`, `below_min_term` or `line_not_offered`): the same `role="alert"` note at the top of "What you're offering" that S-ED-TARIFF-CHANGED uses, showing only the database text (§12). For example: "The minimum for Dedicated desk is 5 seats.", "The minimum term for Private cabin is 12 months." or "Dedicated desk at HQ isn't offered any more. Remove this line." The text names the service and location, so it isn't repeated on a line, and the screen doesn't work out which line from the message. Nothing was saved, the entries stay as typed, and there is no "See the latest" button. This is a backstop: the editor's own line checks (S-LN-BELOW-MIN-QTY, the term error in §4.3, S-LN-NOT-OFFERED) normally stop the save first.
 
 **Remove** (per line): an icon button `Trash2`, accessible name "Remove line {i}", 44 × 44 px. It is hidden when there is only one line. It removes at once, with no confirmation (the draft isn't saved until "Save draft"), and a toast "Line {i} removed".
 
@@ -211,10 +217,12 @@ Each is one `Input` in its own `Field`:
   - Hint: "Tariff: {2 months}".
   - Shorter: "{1 month} shorter than the tariff. Needs approval."
   - Longer: "{1 month} longer than the tariff." (no approval).
+  - **S-NOTICE-BAD** (field error, blocks saving; designer, 2026-12-22): "Enter a notice period of 0 to 24 months, in whole or half months." It shows when the box is empty, isn't a number, is outside 0 to 24, or isn't a whole or half month (for example 1.3). It works like S-DEP-BAD.
 - **"Minimum term (months)"**, `inputMode="numeric"`.
   - Default: the larger of the lead's duration and the lines' longest minimum commitment, at least 1.
   - Hint: "The shortest commitment the client signs up for.[ The tariff minimum is {12 months}.]"
   - Below the minimum (field error, blocks saving): "The minimum term for {service} is {12 months}." (intent Q4: enforced).
+  - **S-TERM-BAD** (field error, blocks saving; designer, 2026-12-22): "Enter a minimum term of 1 to 120 whole months." It shows when something is typed that isn't a whole number from 1 to 120 (for example "abc", "0" or "6.5"). An empty box is allowed: the term is then left out of the client text (§10.1). It works like S-DEP-BAD. The minimum-term error above shows only for a valid whole number that is below the tariff minimum.
 - When the lines have no deposit in the tariff, the hint reads "Tariff deposit: none".
 
 ### 4.4 Section "Availability note and terms" (`h2`)
@@ -241,7 +249,7 @@ A `role="group"` labelled "Draft actions":
 - **"Save draft"** (outline when approval is needed, primary when not). Saves and stays. Toast "Draft saved" (first save: "Draft saved as {ref}"; the URL becomes the proposal's).
 - **"Save and ask for approval"** (primary), shown only in S-ED-NEEDS-APPROVAL (never in S-ED-APPROVAL-CARRIED, where "Save draft" is primary). It saves, then opens §5 "Ask for approval".
 - **"Discard"** (quiet, right-aligned), only on a saved draft. Opens §7.4.
-- "Cancel" (quiet), only on a new unsaved proposal; it returns to the lead.
+- "Cancel" (quiet), only on a new unsaved proposal; it returns to the lead. If the user has changed anything from the filled-in lines and fields, it asks first with S-ED-LEAVE (designer, 2026-12-22). With nothing changed, it leaves at once.
 - Disabled-state text (AC-U8): when a field error blocks saving, a line above the buttons reads "Fix the {n} highlighted fields to save." and focus moves to the first error on a save attempt. The buttons stay enabled, so the press can explain what is wrong.
 
 ### 4.7 Builder page states
@@ -266,6 +274,8 @@ A `role="group"` labelled "Draft actions":
 - **S-ED-TARIFF-CHANGED** (the save was refused because a tariff on the draft changed since it was priced; code `tariff_changed`): `role="alert"` note at the top of "Lines" with the database text: "The tariff for {service} at {location} changed on {date}. See the latest prices before saving." The entries stay as typed, and nothing was saved. The screen then re-reads today's tariff, so each line's tariff line and line result (§4.2) and the summary show the new price. The user checks the lines and presses "Save draft" again. No line price is changed for them.
   - Designer, 2026-12-22: the database text is kept. The earlier wording ("Lines that were at tariff now show today's price; check the others before saving.") said the screen had re-priced lines, but the save refusal carries no re-pricing data, and the builder doesn't change a typed price on its own. That wording now belongs only to S-ED-REPRICED (§7.5, 05b), where the server really does re-price the copy.
 - **S-ED-LEAVE** (leaving with unsaved changes, in-app navigation): a sheet "Leave without saving?" with the text "Your changes to this draft will be lost." and the footer "Stay" (outline) · "Leave" (danger). A browser reload or tab close uses the browser's own prompt.
+  - **Where it asks (designer, 2026-12-22):** only when there are unsaved changes, on the editor's own controls: the back link "← {lead title}", "Cancel" on a new proposal (§4.6), and the version pills (§4.1). "Leave" then goes where the user pressed: the lead, or the chosen version. The same text is used on a new proposal.
+  - **Where it doesn't ask in 05a:** the sidebar, the top bar and any other link outside the editor, because the app's router can't block navigation. The browser's own prompt on reload or tab close is still required (it needs no router change). [Uncertain] Guarding every in-app link needs a router change, which is the architect's call; it is listed in §13 for 05b or later.
 - **S-ED-NOPERM-LANDLORD:** as S-P-NOPERM-LANDLORD (§6.4).
 - **S-ED-PHONE** (390 × 844):
   - each line block is full width, with its fields stacked;
@@ -736,6 +746,7 @@ Every text above except the void reasons and the cancelled note already matches 
 15. **Staff can read `settings`** for `proposal_validity_days`, `followup_days_after_proposal` and `proposal_terms` (the builder previews the plan dates and terms).
 16. **Status `voided` reachability (spec gap A3).** My reading of FR-1: a current version's own live approval always applies to it, so `proposal_settle_approvals` never voids it, and the app doesn't produce `voided` today (only a direct call to 04's `void_approval` does). Please confirm in the spec. The screens still design it (S-P-VOIDED), so a future change never leaves a blank panel.
 17. **What S-P-VOIDED, S-P-NO-LONGER-NEEDED and S-P-REPLACED read:** the request's decider, decision time, void time and void reason, and `closed_because` with its time, from `approval_overview` by `request_id` (as spec FR-2 already plans); and, for "Its approval carried over to version {m}", whether a later version's `carried_approval_id` (or `approval_id`) equals this version's request. All are in the existing views; no new column is needed.
+18. **Leave-without-saving on every in-app link (designer, 2026-12-22, for 05b or later).** In 05a, S-ED-LEAVE asks only on the editor's own controls, because the app uses `BrowserRouter`, which can't block navigation (no `useBlocker`). Asking on the sidebar and other links too would need a router that supports blocking. That is an app-wide change, so it is the architect's call, and it is not needed for 05a.
 
 ---
 
