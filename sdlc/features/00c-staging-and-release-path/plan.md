@@ -1127,3 +1127,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `local-e2e.sh` reads `status -o json` with stderr dropped and parses it with `node` (on PATH wherever npm is). If the real CLI prints anything but JSON on stdout, the script stops with "has no API_URL" and the trap still stops the stack; L1 shows it.
   - [Uncertain] The scratch stack uses the copied `config.toml`'s `project_id`, so its containers share the `supabase_*_pulsebay-command-centre` names; that is why the running-stack refusal comes first, and why stop goes by `--workdir` only.
 - Next: verifier — 3d green check, Proof L1 (`cd web && npm run test:e2e:local`, two equal `.temp` checksum blocks, no stack and no scratch afterwards, `sha256sum supabase/.temp/*` by hand before and after) and the row-counts positive control on a local stack (snapshot, one lead through the fixtures, snapshot, compare → exit 1, "leads: n → n+1").
+
+#### orchestrator · Q-D answered · 2026-12-22
+- Sankar chose (a): `vercel-production` as Vercel's production branch (owner step D4), and Claude's workstation logs out of Vercel at the end of step D (D7). Proposed architecture change 5 takes the no-login wording; the alternative clause is dropped.
+- Sent Sankar D4 (create the branch at `origin/main`, Branch Tracking, read the Production · Canceled first deployment) and D7 (logout). Waiting on: the `ls-remote` commit and the first deployment's `dpl_…` id to record here. Also asked him to disconnect the Vercel MCP plugin, which is a Vercel login too.
+- The CP0 (05a) and G6 (00c) pushes wait for D4.
