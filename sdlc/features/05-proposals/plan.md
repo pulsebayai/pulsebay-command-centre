@@ -1122,3 +1122,17 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: **PASS**
 - Open: NFR-02 speed rows, hosted checks and dev parity come at 8d and 9a.
 - Next: reviewer 8c (Stage 5, with the FR-1 security pass).
+
+#### reviewer · Stage 5 · 2026-12-23 (logged by the orchestrator)
+- Read: CLAUDE.md, product.md, architecture.md, roadmap.md, REVIEW.md; intent, spec (FR-1, ACs, API, test strategy), plan, ux.md; `git diff origin/main...HEAD` (55 files, 68 commits); migrations 1, 3, 9 helpers; run 51170767264.
+- Produced: nothing (read-only) · 1 Important, 5 Nits.
+- Clean: FR-1 byte-identical (7876bd93…); one transaction, re-runnable; every definer function has `search_path = public` and `require(is_staff())` (aal2, no landlords); N8 holds; lead-first lock order holds (race script covers it); 6 policies in `(select …)` form; landlords get no prices; browsers SELECT only, internals revoked, no `service_role` grants; guards on all 3 tables, write-once groups; `leads`/`lead_overview`/04 functions untouched; refusal texts carry no contact details or KYC; paise and IST throughout; UI states and word+icon badges; only P1–P10 edits to existing tests; commit prefixes match; the dev push is additive only.
+- **I1 (Important):** D-5 "accepted is final" is enforced only in `start_proposal_version`. After v1 is sent and v2 drafted, `record_proposal_outcome(v1,'accepted')` succeeds and `mark_proposal_sent(v2)` then also succeeds (lead back to Proposal sent, new follow-up plan, v2 may still get a below-tariff approval). No test covers it. Owner: architect (FR-1 amendment), tester first.
+- Nits: N1 tariff notice/term above the proposal caps gives a raw check error (architect, later migration or known debt); N2 `proposal_line_guard` unqualified `proposal_versions` (architect, optional now); N3 ProposalsCard one `proposal_lines` read per proposal (builder, later); N4 approval reason not trimmed before storage (architect, optional now); N5 "Deviations from plan" still says none (orchestrator).
+- Observation: D-2 carry means an approval used to send a version carries to any later copy with the same commercial key, with no time limit (T2 as approved).
+- State: **FAIL** (I1).
+
+#### orchestrator · Stage 5 follow-up · 2026-12-23
+- I1 is an enforcement gap in Sankar's own decision D-5, so closing it is technical (pre-approved). The architect picks the enforcement and amends FR-1 before 8d, choosing the option that changes no user-visible flow beyond what D-5 already says; if every option needs a new product choice, `Blocked - needs Sankar`. Tester writes the DB check first. N2 and N4 go in the same amendment; N1 becomes a known-debt line (architect); N3 deferred to 05b (builder).
+- N5: deviations from plan, listed explicitly: Q-S1 = (c) moved the printable page into 05a (2f7ddd7, Sankar); P10 added (5aacb38); `CommercialEffect.tsx` added to the Files table (step 3, C4); step 7 needed two builder fixes (ask-on-arrival, ask-sheet focus).
+- D-2's carry with no time limit is reported to Sankar as a question; it doesn't block 8d unless he wants a change.
