@@ -1642,3 +1642,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - The csp read-rule tightening (0a43f65) is a low-risk test-only change: per the pace rule, no separate red check; the tester's mutation (5 `/auth/v1` cases red under the old rule) plus CP2 confirm it.
 - Pushed 0a43f65. CP2: CI run 51173683627 **success** (changes, db, e2e 7 m 43 s, web, all-green, summary), head 0a43f657.
 - D1 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=dev`, run 51175661911. S1 (staging) waits on owner steps C and E.
+
+#### verifier · step 7d D1 · 2026-12-23 (logged by the orchestrator)
+- Read: CLAUDE.md, product.md, architecture.md (evidence rules); plan 7c/7d; spec N3 and Test strategy; D1 run 51175661911 (attempt 1, head 0a43f657); comparison run 50952415309 (latest scheduled nightly on `main`, before 5d).
+- Produced: nothing (read-only). "regression (dev)" success, prod-smoke skipped; Playwright 568 expected, 1 skipped (smoke 5, FR-6.5), 0 unexpected, 0 flaky, no retries. The 11 hosted row names identical in name and order to run 50952415309; "Hosted-row gate: 11 of 11 rows passed"; parity read from `dev.txt` (identical to `reference.txt`; 9 of 9; 0 in 666; 0 in 107); speed medians 1,757 ms and 1,983 ms on 2,262 rows; artifact `regression-evidence-dev` only; N3: every secret `***`, no ref, JWT, pooler host or credential URL in the log. Summary (sha256 5af43384…) copied to `evidence/D1-51175661911-attempt-1-summary.md`.
+- State: **PASS (D1)**. S1 open (owner steps C and E pending).
+- Open issue: [Likely] the artifact (not the log) holds dev's full Supabase origin incl. the ref, from smoke's `supabase-origin` annotation (`smoke.spec.ts:284`); staging and prod-smoke artifacts will too. Not an N3 breach (public in the bundle; private artifact, 30 days).
+
+#### orchestrator · D1 closed · 2026-12-23
+- Decision (technical, pre-approved): the annotation question goes to the reviewer at 9c with the architect, alongside the reviewer note that the Playwright HTML report names the dev host; decide there whether to mask both or accept and log it in known debt. Not blocking S1.
