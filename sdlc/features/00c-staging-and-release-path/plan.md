@@ -198,7 +198,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 ### Step 4 · CP1 and the dev proofs (AC-5 N1, N8) · build day 4
 - [x] **4a · orchestrator · CP1.** Push the branch and `gh run watch` the PR run to the end. Every job green, `all-green` green, PR CI time recorded.
   - Tests first: none.
-- [ ] **4b · tester · proof branches** (never merged; each forked from the CP1 head):
+- [x] **4b · tester · proof branches** (never merged; each forked from the CP1 head):
   - `proof/00c-n1-rename`: the hosted title rename (Test strategy "Hosted proofs" N1a);
   - `proof/00c-n1-skip`: `test.skip()` on "Hosted: email code on" (N1b);
   - `proof/00c-n8-port`: the planted listener step on 54324 plus the `ss -ltn` print, before the reference start (P1). This is a workflow edit, allowed on a proof branch only.
@@ -1220,3 +1220,20 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Pushed `feat/00c-staging-and-release-path` (first push) at 43a2c23 and opened draft PR #19 (checkpoint runs only; not for review).
 - PR run 51100157249: **success**; jobs changes, db, e2e, web, summary, all-green all green. Wall time 15:46:35 → 15:54:31 UTC = **7 m 56 s**.
 - Next: 4b — tester commits N1a and N1b on their proof branches, builder commits the P1 plant (decided 2026-12-21), each branch forked from 43a2c23; then 4c dispatches, one at a time.
+
+#### tester · step 4b · 2026-12-22 (logged by the orchestrator)
+- Read: CLAUDE.md; plan.md step 4 (4b–4d); spec.md Test strategy "Hosted proofs" (N1a, N1b); `web/e2e/hosted/hosted.spec.ts` and `web/e2e/helpers/hosted-checks.ts` (`HOSTED_ROW_TITLES`) at 43a2c23; `scripts/hosted-gate.mjs` header.
+- Produced: `proof/00c-n1-rename` 95b5c1c (N1a: title "Hosted: email code on" → "Hosted: email code on (renamed)"), `proof/00c-n1-skip` ae9969f (N1b: `test.skip` on "Hosted: email code on"). Both from CP1 head 43a2c23, one `test:` commit each touching only `web/e2e/hosted/hosted.spec.ts`, pushed, never merged. oxlint on the file: 0 problems.
+- State: done
+- Assumptions / open issues: [Certain] `HOSTED_ROW_TITLES` unchanged, so the gate still expects "Hosted: email code on". [Likely] N1a: the "(renamed)" test may also appear in the summary as an extra row; the gate fails either way.
+- Next: 4c dispatches; 4d verifier.
+
+#### builder · step 4b (P1 plant) · 2026-12-22 (logged by the orchestrator)
+- Read: CLAUDE.md, plan.md step 4 and P1, spec Test strategy "Hosted proofs" (N8/P1), `.github/workflows/regression.yml`, `tests/hooks/repo-config.test.mjs` (N8 block).
+- Produced: `proof/00c-n8-port` from 43a2c23, commit 5b3a508 (`build:`), pushed: a "Proof P1: planted listener on 54324" step (`python3 -m http.server 54324 --bind 0.0.0.0 &`, then `ss -ltn`) right after checkout, before setup-cli and the reference start. YAML parses; `test:hooks` 836/836. No dispatch.
+- State: done · fix attempts used: 0
+- Assumptions / open issues: [Certain] Placed after checkout, not before it: a plant before checkout breaks repo-config's N8 negative control (it expects the reserve step as step 2); after checkout still meets P1's "before the reference start". [Likely] The background listener holds 54324 until the job ends.
+- Next: 4c dispatch on each branch, one lane; 4d verifier.
+
+#### orchestrator · step 4c dispatch N1a · 2026-12-22
+- Dispatched `regression.yml -f target=dev` on `proof/00c-n1-rename` (standing dev permission): run 51102474887, created 15:56:48 UTC. Sankar told to expect the failure email and report its arrival time. N1b and P1 follow one at a time after it ends.
