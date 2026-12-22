@@ -10,6 +10,7 @@
 # Refuses to start unless Docker answers, the Supabase CLI is 3.5.0, and no
 # supabase_*_pulsebay-command-centre container is running (Sankar's own stack is never touched).
 # Keys are read from `supabase status -o json` and never printed; only variable names are.
+# `supabase start` prints keys too, so its output goes to a scratch log, shown only (masked) if it fails.
 # It leaves a local-stack build in web/dist; `npm run build` restores a dev build.
 set -euo pipefail
 
@@ -50,6 +51,33 @@ json_field() {
   ' "$1"
 }
 
+# stdin to stdout with every key, secret, token or password value masked: JSON fields named
+# *KEY*, *SECRET*, *TOKEN* or *PASSWORD*, any line whose label names one (the rest of the line after
+# its first ":" or table bar), JWT-shaped and sb_ tokens, and passwords in URLs. Prints nothing if
+# it fails.
+mask_secrets() {
+  node -e '
+    let s = "";
+    process.stdin.on("data", (d) => { s += d; });
+    process.stdin.on("end", () => {
+      const M = "<masked>";
+      const label = /key|secret|token|password|jwt/i;
+      const out = s.split("\n").map((line) => {
+        let l = line.replace(/("[A-Za-z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|JWT)[A-Za-z0-9_]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, `$1"${M}"`);
+        l = l.replace(/eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*)?/g, M);
+        l = l.replace(/sb_[A-Za-z]+_[A-Za-z0-9_-]+/g, M);
+        l = l.replace(/(:\/\/[^:\/\s@"]+:)[^@\s"\/]+@/g, `$1${M}@`);
+        if (!l.includes("{") && label.test(l)) {
+          const m = l.match(/^(.*?(?:key|secret|token|password|jwt)[^:│|]*[:│|]\s*)\S.*$/i);
+          if (m) l = m[1] + M;
+        }
+        return l;
+      });
+      process.stdout.write(out.join("\n"));
+    });
+  '
+}
+
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM
@@ -75,7 +103,8 @@ cleanup() {
 
 # 1. Docker and the CLI version.
 docker info >/dev/null 2>&1 || refuse "Docker is not answering (docker info failed). Start Docker and try again."
-cli_version=$(supabase --version 2>/dev/null | head -n 1 | tr -d '[:space:]' || true)
+# From a neutral folder: run inside the repo, the CLI writes supabase/.temp/cli-latest.
+cli_version=$( (cd / && supabase --version 2>/dev/null) | head -n 1 | tr -d '[:space:]' || true)
 [ "$cli_version" = "3.5.0" ] || refuse "the Supabase CLI is ${cli_version:-missing}, expected 3.5.0."
 
 # 2. Never touch a stack that is already running under this project's name.
@@ -96,8 +125,19 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 tar -C "$root" --exclude=.temp -cf - supabase | tar -C "$scratch" -xf -
 
-# 6. Start the stack (CI's list; Mailpit kept) and reset the database.
-supabase --workdir "$scratch" start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta
+# 6. Start the stack (CI's list; Mailpit kept) and reset the database. start prints the stack's
+# status, keys included, so its output goes to a file in the scratch folder: nothing of it is
+# shown on success, and on failure it is shown with every key and secret value masked.
+start_log="$scratch/start.log"
+start_rc=0
+echo "local-e2e: starting the scratch stack"
+supabase --workdir "$scratch" start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta >"$start_log" 2>&1 || start_rc=$?
+if [ "$start_rc" != 0 ]; then
+  echo "local-e2e: supabase start failed (exit $start_rc). Its output, with key and secret values masked:" >&2
+  mask_secrets <"$start_log" >&2 || echo "local-e2e: (the output could not be masked, so it is not shown)" >&2
+  exit 1
+fi
+rm -f "$start_log"
 supabase --workdir "$scratch" db reset --local
 
 # 7. URL and keys from the stack's status (never printed).

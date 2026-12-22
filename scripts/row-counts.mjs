@@ -14,8 +14,9 @@
 // reads the total from Content-Range. For auth users it sends
 // GET /auth/v1/admin/users?page=1&per_page=1, checks for 200, and reads the total from the
 // X-Total-Count header only (no fallback to the body). It writes { <table>: <count> } (10 keys).
-// The service key goes as `apikey` on every request, and also as a Bearer token on the auth
-// admin call (GoTrue needs it there with the local stack's JWT keys). It is never printed.
+// The service key goes as `apikey` and as a Bearer token on every request (REST and auth): with a
+// legacy JWT key the local gateway does not add the Bearer, and PostgREST then treats the call as
+// `anon` (step 3d F1). It is never printed.
 //
 // compare exits 1 on any difference, printing "<table>: <before> → <after>"; otherwise it prints
 // "Row counts: 0 rows created or removed (<n> tables)".
@@ -76,7 +77,7 @@ async function snapshot(out, { env, fetch, stdout }) {
 
   const counts = {};
   for (const t of TABLES) {
-    const res = await call(`${origin}/rest/v1/${t}?select=*`, { method: "HEAD", headers: { apikey: key, Prefer: "count=exact" } }, t);
+    const res = await call(`${origin}/rest/v1/${t}?select=*`, { method: "HEAD", headers: { apikey: key, Authorization: `Bearer ${key}`, Prefer: "count=exact" } }, t);
     if (res.status !== 200 && res.status !== 206) throw new CountError(`${t}: status ${res.status}, expected 200 or 206`);
     const range = res.headers.get("content-range");
     const m = typeof range === "string" ? range.trim().match(/^(?:\d+-\d+|\*)\/(\d+)$/) : null;

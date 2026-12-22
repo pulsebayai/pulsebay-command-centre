@@ -1172,3 +1172,18 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] Real `start` output may differ from the stub's lines; the fix should not print start's stdout at all on success, and on failure mask every key field (or show only stderr). L1's re-run proves it on the real CLI.
   - [Uncertain] Whether hosted staging accepts an `sb_secret_` key as a Bearer on REST (architect note for 7c); the tests pin both headers for both formats.
 - Next: verifier — separate red check for F1–F2 (5 fail, messages above); then builder attempt 1 of 3.
+
+#### builder · step 3d F1–F2 fix · 2026-12-22
+- Read: CLAUDE.md, product.md, architecture.md; this plan ("verifier · step 3d green check and Proof L1", "tester · step 3d findings F1–F2 (red)" incl. its builder note); spec FR-7, FR-8; `tests/tools/{row-counts,local-e2e}.test.mjs` (read-only, e33730d); `scripts/{row-counts.mjs,local-e2e.sh}`. Finished an interrupted builder session's uncommitted edits to the two scripts after reviewing them; nothing discarded.
+- Produced: the `build:` commit that adds this entry (only `scripts/row-counts.mjs`, `scripts/local-e2e.sh` and this entry; no test path touched):
+  - **F1** `scripts/row-counts.mjs`: the 9 REST HEADs now send `Authorization: Bearer <key>` as well as `apikey` (the auth admin call already did); header comment updated. Key still never printed.
+  - **F2** `scripts/local-e2e.sh`: `supabase --workdir "$scratch" start -x … >"$scratch/start.log" 2>&1 || start_rc=$?` (the form the tester's static case needs). Prints only "starting the scratch stack"; on success the log is deleted unread; on failure it prints the exit code and the log through `mask_secrets` (a `node` filter masking JSON fields named *KEY*/*SECRET*/*TOKEN*/*PASSWORD*/*JWT*, the rest of any line whose label names one, JWT-shaped and `sb_…_` tokens, and URL passwords), or a "could not be masked" line if the filter fails; then `exit 1`, so the trap still stops the stack and removes the scratch folder.
+  - **Version check** ([Likely] item): `cli_version=$( (cd / && supabase --version …) …)`, so the CLI never runs inside the repo and cannot write `supabase/.temp/cli-latest`.
+- Proof (worktree, local): `node --test tests/tools/row-counts.test.mjs tests/tools/local-e2e.test.mjs` 63 tests, 63 pass, 0 fail (row-counts 41, local-e2e 22, incl. the 6 step-3d cases); `bash -n scripts/local-e2e.sh` clean; `cd web`: `npm run lint` exit 0; `npm run typecheck` exit 0; `npm test` 290/290 (13 files); `npm run test:hooks` 836 tests, 836 pass, 0 fail; `npm run build` exit 0. `test:e2e:local` (L1) not run, per the orchestrator (verifier runs it); `test:db` not run (no SQL change). No hosted call.
+- State: done · fix attempts used: 1
+- Assumptions / open issues:
+  - [Certain] Only the two scripts and plan.md changed; no test path, `web/package.json` unchanged.
+  - [Likely] The real CLI's start output may use a table layout different from the stub; on success none of it is shown, so only a failed start relies on the masking. L1's re-run proves the success path on the real CLI (no key in the output).
+  - [Likely] `db reset --local` and `stop` print no keys (L1's first run showed only start's status block); the L1 re-run confirms.
+  - [Uncertain] Hosted staging with an `sb_secret_` key as a Bearer on REST (architect note for 7c), unchanged from the tester's entry.
+- Next: verifier — green check + L1 re-run + row-counts positive control with the legacy JWT key.
