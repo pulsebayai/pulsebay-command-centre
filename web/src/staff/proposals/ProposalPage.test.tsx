@@ -34,7 +34,7 @@ import {
   priceList, tariffRows,
 } from "../../fixtures/proposal-editor";
 import {
-  LOST_REASONS, NOTE, PAGE_SETTINGS, RICH_LOCATIONS, RICH_PROPOSAL_LOCATIONS, STORED_TERMS, acceptedVersion, approvedFrozen,
+  LOST_REASONS, NOTE, PAGE_SETTINGS, RICH_LOCATIONS, RICH_PROPOSAL_LOCATIONS, STORED_TERMS, acceptedVersion, acceptedWithLaterDraft, approvedFrozen,
   approvedReq, belowLine, closedReq, closedVersion, day, declinedVersion, discardedVersion, draftAtTariff, draftNeedsApproval,
   expiredVersion, lostLead, rejectedReq, rejectedVersion, repricedList, repricedTariffs, replacedAfterSent, replacedPair, sentVersion, voidedReq,
   voidedVersion, waitingReq, waitingVersion, withdrawnReq, withdrawnVersion,
@@ -643,6 +643,19 @@ describe("accepted, declined and discarded versions in 05a (ux §15.1; P-D4)", (
     await panel("Accepted");
     expect(within(screen.getByRole("group", { name: "Version" })).getAllByRole("button").map(textOf))
       .toEqual(["Version 2 · Accepted", "Version 1 · Replaced"]);
+  });
+});
+
+// =============================================================================================
+// Spec 05 T13 ("FR-1 amendment I1", plan 05 step 8c-fix): once version 1 is accepted, the current draft version 2 has
+// send_blocker "accepted". Red by `npm run typecheck` (the fixture's "accepted" is not a SendBlocker) until data.ts
+// gains it; the page itself needs no change in 05a (SendArea shows nothing for a blocker outside the line blockers).
+describe("a later draft after an accepted version (T13)", () => {
+  it('send_blocker "accepted": the "Draft" panel, and no "Send this version", "Mark as sent" or "Ask for approval"', async () => {
+    open2({ versions: acceptedWithLaterDraft(), lines: [edLine(), edLine({ id: uid(6464), version_id: V2 })] });
+    await shows(await panel("Draft"), "No approval needed.");
+    noSendPanel();
+    noButton("Ask for approval");
   });
 });
 

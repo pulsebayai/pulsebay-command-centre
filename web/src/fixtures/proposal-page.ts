@@ -194,3 +194,13 @@ export function replacedAfterSent(v1: Partial<ProposalVersionRow> = {}, v2: Part
     valid_until: day(11), followup_days: [3, 7, 12, 25], latest_sent_version_no: 1, ...v1,
   }, { latest_sent_version_no: 1, ...v2 });
 }
+
+/** Version 1 sent on day(-10) and then accepted while version 2, a draft at tariff, is current (spec 05 T13, "FR-1
+ *  amendment I1"): the view gives version 1 `accepted/sent` and version 2 `draft/accepted`. Version 2 can't be saved,
+ *  asked for or sent; only discarded. Red by `npm run typecheck` until SendBlocker gains "accepted". */
+export function acceptedWithLaterDraft() {
+  return replacedAfterSent({
+    status: "accepted", send_blocker: "sent", outcome: "accepted", outcome_at: "2026-12-21T09:00:00+00:00", outcome_by: STAFF.user_id,
+    outcome_by_name: STAFF.full_name, outcome_note: "E2E note: they liked the window desks",
+  }, { send_blocker: "accepted" });
+}

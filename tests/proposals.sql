@@ -324,6 +324,7 @@ begin
     v_got := public._pp_try_send(r.id);
     v_want := case r.send_blocker when null then 'sent' when 'discarded' then 'proposal_discarded' when 'sent' then 'already_sent'
                                   when 'not_current' then 'version_not_current' when 'waiting' then 'approval_waiting_exists'
+                                  when 'accepted' then 'proposal_accepted'
                                   else r.send_blocker end;
     if r.send_blocker is null then v_want := 'sent'; end if;
     if v_got is distinct from v_want then
@@ -1276,6 +1277,111 @@ select _pp_start('ex');
 reset role;
 select _pp_is(_pp_sb('ex', 2), 'draft/-', 'AC-7: an expired version can be started again as a new draft');
 rollback;
+
+-- ── 9b. D-5 after accept: accepted is final for the whole proposal (T13; spec "FR-1 amendment I1"; N2, N4) ──
+-- Three made-up leads of their own (after the 41-lead count above). `ic` is left committed with version 1 accepted and
+-- version 2 a draft, so §13's pairing check meets an `accepted` blocker (P11).
+select set_config('pp.l_' || k, _pp_lead(i::int)::text, false) from (values ('ia', 42), ('ib', 43), ('ic', 44)) t(k, i);
+-- A refusal as one part of a check: 'refused' when the statement fails with exactly this message and hint and nothing
+-- changes, else what happened. Runs as the caller (security invoker); a mismatch fails the whole check, so the
+-- statement it ran is rolled back with it.
+create function public._pp_refusal(p_sql text, p_msg text, p_hint text) returns text language plpgsql as $$
+declare v_before text := public._pp_counts(); v_after text; v_msg text; v_hint text; v_refused boolean := false;
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    get stacked diagnostics v_msg = message_text, v_hint = pg_exception_hint;
+    v_refused := true;
+  end;
+  if not v_refused then return 'not refused'; end if;
+  v_after := public._pp_counts();
+  if v_msg is distinct from p_msg or nullif(v_hint, '') is distinct from p_hint or v_after <> v_before then
+    return format('message: %s; hint: %s; changed: %s', v_msg, coalesce(nullif(v_hint, ''), 'none'), v_after <> v_before);
+  end if;
+  return 'refused';
+end $$;
+grant execute on function public._pp_refusal(text, text, text) to authenticated;
+
+-- 1. ia: version 1 sent at tariff, version 2 a draft, then version 1 accepted
+select _as('pp-staff@example.test', 'aal2');
+set role authenticated;
+select _pp_new('ia', _pp_two());
+select _pp_send('ia', 1);
+select _pp_start('ia');
+select _pp_outcome('ia', 1, 'accepted', null, null, 'E2E accepted with a later draft');
+reset role;
+select _pp_is(_pp_vf('ia', 1, 'outcome') || '|' || _pp_lf('ia', 'stage') || '|'
+              || (_pp_vf('ia', 2, 'frozen_at') is null and _pp_vf('ia', 2, 'sent_at') is null and _pp_vf('ia', 2, 'discarded_at') is null)::text,
+              'accepted|in_discussion|true', 'T13: accepting version 1 works while version 2 is a draft');
+select _pp_is(_pp_sb('ia', 2) || '|' || _pp_sb('ia', 1), 'draft/accepted|accepted/sent',
+              'T13: after version 1 is accepted, version 2 shows send_blocker accepted');
+select _as('pp-staff@example.test', 'aal2');
+set role authenticated;
+select _pp_refused(_pp_q_send('ia', 2), 'Version 1 was accepted. Start a new proposal for a changed deal.', 'proposal_accepted',
+                   'T13: version 2 can''t be sent after version 1 was accepted (proposal_accepted)');
+select _pp_refused(_pp_q_save('ia', 2, _pp_two(350000)), 'Version 1 was accepted. Start a new proposal for a changed deal.', 'proposal_accepted',
+                   'T13: version 2 can''t be saved after version 1 was accepted (proposal_accepted)');
+select _pp_refused(_pp_q_ask('ia', 2), 'Version 1 was accepted. Start a new proposal for a changed deal.', 'proposal_accepted',
+                   'T13: version 2 can''t be asked for after version 1 was accepted (proposal_accepted)');
+select _pp_discard('ia', 2);
+select _pp_is(_pp_sb('ia', 2) || '|' || _pp_sb('ia', 1) || '|'
+              || _pp_has_note('ia', format('Proposal %s, version 2 discarded', _pp_ref('ia')))::text || '|'
+              || _pp_refusal(_pp_q_start('ia'), 'Version 1 was accepted. Start a new proposal for a changed deal.', 'proposal_accepted'),
+              'discarded/discarded|accepted/sent|1|refused', 'T13: version 2 can still be discarded after version 1 was accepted');
+reset role;
+
+-- 2. ib: version 2 below tariff, asked for with a padded reason, then version 1 accepted while it waits
+select _as('pp-staff@example.test', 'aal2');
+set role authenticated;
+select _pp_new('ib', _pp_two());
+select _pp_send('ib', 1);
+select _pp_start('ib');
+select _pp_save('ib', 2, _pp_two(350000));
+select _pp_ask('ib', 2, '   E2E Proposals: padded reason here   ');
+select _pp_outcome('ib', 1, 'accepted', null, null, 'E2E accepted while version 2 waits');
+reset role;
+select _pp_is((select reason from public.approval_requests where id = _pp_req('ib', 2)) || '|'
+              || _pp_has_note('ib', format('Proposal %s, version 2: asked %s for approval: E2E Proposals: padded reason here', _pp_ref('ib'),
+                                           _pp_deciders('pp-staff@example.test')))::text,
+              'E2E Proposals: padded reason here|1', 'N4: the approval reason is stored trimmed');
+select _pp_is(_pp_sb('ib', 2), 'waiting/accepted', 'T13: a version waiting when its proposal was accepted shows waiting with send_blocker accepted');
+select _as('pp-super-b@example.test', 'fresh');
+set role authenticated;
+select _pp_decide('ib', 2, 'approved');
+reset role;
+select _as('pp-staff@example.test', 'aal2');
+set role authenticated;
+select _pp_is(_pp_sb('ib', 2) || '|'
+              || _pp_refusal(_pp_q_send('ib', 2), 'Version 1 was accepted. Start a new proposal for a changed deal.', 'proposal_accepted'),
+              'approved/accepted|refused', 'T13: approving it doesn''t make it sendable');
+select _pp_discard('ib', 2);
+reset role;
+select _pp_is((select format('%s|%s', void_reason, voided_at is not null) from public.approval_requests where id = _pp_req('ib', 2)) || '|'
+              || _pp_has_note('ib', format('Approval for proposal %s, version 2 cancelled: Version 2 was discarded', _pp_ref('ib')))::text,
+              'Version 2 was discarded|t|1', 'T13: discarding it cancels its unused approval');
+
+-- 3. ic: version 1 accepted, version 2 a draft (committed); a closed lead answers first
+select _as('pp-staff@example.test', 'aal2');
+set role authenticated;
+select _pp_new('ic', _pp_two());
+select _pp_send('ic', 1);
+select _pp_start('ic');
+select _pp_outcome('ic', 1, 'accepted', null, null, 'E2E accepted, version 2 left as a draft');
+reset role;
+begin;
+select _as('pp-staff@example.test', 'aal2');
+set role authenticated;
+select mark_lead_won(_pp_k('l_ic'), 'E2E Proposals: signed');
+select _pp_is(_pp_sb('ic', 2) || '|'
+              || _pp_refusal(_pp_q_send('ic', 2), 'This lead was closed, so the proposal can''t be sent. Reopen the lead first.', 'lead_closed'),
+              'draft/lead_closed|refused', 'T13: a closed lead answers lead_closed before proposal_accepted');
+reset role;
+rollback;
+
+-- 4. N2: the line guard reads a table, so it pins search_path like every other 05 function that does
+select _pp_is((select proconfig::text from pg_proc where oid = 'public.proposal_line_guard()'::regprocedure), '{search_path=public}',
+              'N2: proposal_line_guard pins search_path');
 
 -- ── 10. Discard (AC-10) ───────────────────────────────────────────────────────────────
 select _as('pp-staff@example.test', 'aal2');
