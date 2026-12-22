@@ -302,7 +302,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `web/vercel.json`: add `Content-Security-Policy-Report-Only` with exactly FR-6.1's text, and the top-level `"git": { "deploymentEnabled": { "vercel-production": false } }` (T10 guard 2). The rewrite and the five headers stay byte-identical. No `ignoreCommand`.
   - `regression.yml`'s staging E2E env gains `E2E_CSP_REPORT_ONLY: "1"`.
   - Tests first: 6a.
-- [ ] **6e · verifier · green check.**
+- [x] **6e · verifier · green check.**
   - The local loop, including `test:smoke`: the self-test records exactly one event per disposition, and the runner build (no CSP) records none.
   - `npm run test:e2e:local`.
   - The 6a assertions are unchanged by 6c.
@@ -1472,3 +1472,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · step 6b follow-up · 2026-12-22
 - Decision (technical): the tester adds the three unplanted FR-6.4 cases (wrong `style-src`, `http:` source, `'unsafe-inline'` outside `script-src`) as characterization before CP2 (7c), so the reviewer sees them pinned. Not a blocker for 6e.
+
+#### verifier · step 6e green check · 2026-12-22 (logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md; plan.md step 6 and its entries; spec FR-5, FR-6.1–6.7, FR-8; e6ea6f6, 35f27cf, 41fe2fa, d5605a0.
+- Produced: nothing (read-only). lint 0; typecheck 0; `npm test` 290/290; `test:hooks` **872/872**; build 0; guards **460/460**; `test:smoke` 8 pass, 1 skip (CSP self-test passes; the listener records nothing elsewhere). Negative control `E2E_EXPECT_VERCEL_HEADERS=1 npm run test:smoke`: only test 5 fails, on /, /leads and /build-target.json, five missing-header lines then `Content-Security-Policy: missing`. `npm run test:e2e:local` once: **534 passed, 1 skipped** (smoke 5), 5.4 min; run scope ok; protected rows unchanged; no key in the log; `.temp` checksums identical (main 9 files, worktree 2); `docker ps -a` identical.
+- `vercel.json`: rewrite and five headers byte-identical (comma only); exactly one `Content-Security-Policy-Report-Only` equal to FR-6.1 with the staging host; one `connect-src`; `git` = `{ "deploymentEnabled": { "vercel-production": false } }`; no `ignoreCommand`. `regression.yml` E2E step uses the per-target expression. e6ea6f6 no test path. "Must not change" prints nothing. 6c changes no 6a assertion.
+- State: **PASS**
+- Assumptions / open issues:
+  - [Certain] **FR-8 isolation gap:** the run deleted another stack's kept volumes (`supabase_db_pulsebay-command-centre`, `supabase_edge_runtime_pulsebay-command-centre`, left stopped by the 05a tester's scratch stack). The scratch copy keeps `project_id = "pulsebay-command-centre"`, so `start` reuses the named volumes and the trap's `stop --no-backup` removes them. FR-8 step 2 refuses only while such a stack is running. Made-up data only, rebuilt from migrations; nothing lost of value.
+  - [Likely, carried] The three FR-6.4 characterization cases (orchestrator 6b follow-up), before CP2.
+
+#### orchestrator · step 6 closed; FR-8 volume gap · 2026-12-22
+- Decision (technical, pre-approved): fix the FR-8 gap with option (b), a scratch-only `project_id` (`pulsebay-cc-local-e2e`) so the script never shares names or volumes with any other stack (also removes the running-stack clash); keep FR-8 step 2's refusal. Order: architect amends FR-8 → tester adds the case red (with the three FR-6.4 characterization cases) → builder → verifier green, all before CP2. Until then, agents run one local stack at a time and never leave a stopped stack with kept volumes.
+- The loss affected only the 05a tester's scratch data (made-up, rebuilt from migrations); the 05a 7c verifier starts its own fresh stack.
