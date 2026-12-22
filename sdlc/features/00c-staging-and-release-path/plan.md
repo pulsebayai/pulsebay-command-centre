@@ -1587,3 +1587,9 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Produced: nothing (read-only). `local-e2e.test.mjs` 42 / 39 / **3 fail**: exactly the trap-window cases (tar extract, tar create, `sed -i`), each `the trap ran supabase stop on a scratch copy that 4a had not renamed` (line 795) after "the stubbed failure point was reached" passed (line 794). `test:hooks` 892 / 889 / 3. Green: both 4a refusal cases and stub transparency. Diff additive (+111/−0); stubs call `/usr/bin/tar` and `/usr/bin/sed` by absolute path and touch only the per-test temp folder.
 - State: **PASS**
 - Next: verifier 7.0g green check of 39de0cc.
+
+#### verifier · step 7.0g green check · 2026-12-23 (logged by the orchestrator)
+- Read: CLAUDE.md; spec FR-8 4a; plan from "orchestrator · step 7.0 closed; trap window"; `git show 39de0cc`; `scripts/local-e2e.sh`; the relevant cases in `local-e2e.test.mjs`.
+- Produced: nothing (read-only). `bash -n` OK; `local-e2e.test.mjs` 42/42; lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 892/892; build 0. Diff: `renamed=1` set right after the 4a check, before `start`; the stop runs only when `renamed=1`; `rm -rf "$scratch"` and the `.temp` comparison run on every exit; a failure after start still stops the stack (cases `STUB_NPM_FAIL`, SIGINT, `STUB_START_FAIL`, all green). Mutations (scratch copies): `renamed=1` before the copy → exactly the 3 trap-window cases red; stop removed → 11 red incl. stub transparency. Scope: `scripts/local-e2e.sh` + plan.md only.
+- State: **PASS**
+- Trap window closed. 7.0e–g done.
