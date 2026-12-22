@@ -1279,3 +1279,108 @@ describe('S-ED-LEAVE on "Cancel", the version pills and reload (ux §4.6, §4.7;
     expect(unload()).toBe(false);
   });
 });
+
+/**
+ * S-ED-LEAVE after the tariff re-read (ux §4.7 S-ED-LEAVE "What counts as an unsaved change", designer 2026-12-22,
+ * verifier 4c point a; plan step 5 group). Red until the 5b build: today the re-read that moves an at-tariff line to
+ * today's price counts as an unsaved change. The re-read alone is not one (a fresh open would show the same price),
+ * so with nothing typed neither the sheet nor the beforeunload prompt appears; anything typed, before or after the
+ * refused save, still asks (the re-read never clears it).
+ */
+describe("S-ED-LEAVE after the tariff re-read (ux §4.7, designer 2026-12-22 point a)", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const MSG = "The tariff for E2E Hot Desk at E2E Harbour Centre changed on 22 Dec 2026. See the latest prices before saving.";
+  /** Version 2 (draft, current, one Hot Desk line at tariff) and version 1 (replaced); the first save is refused with
+   *  tariff_changed after the Hot Desk tariff at Harbour moved to ₹4,200 from 22 Dec 2026 */
+  function refusedOnce(): Opts {
+    const v1 = edDraft({ status: "replaced", frozen_at: "2026-12-19T05:00:00+00:00", current_version_no: 2, is_current: false });
+    const v2 = edDraft({ id: V2, version_no: 2, current_version_no: 2, created_at: "2026-12-20T06:00:00+00:00" });
+    let refused = false;
+    return {
+      versions: [v1, v2], lines: [edLine(), edLine({ id: uid(6463), version_id: V2 })],
+      rpc: (fn, a, t) => {
+        if (fn !== "save_proposal_draft" || refused) return ok(fn, a, t);
+        refused = true;
+        t.proposal_price_list.splice(0, 1, { ...t.proposal_price_list[0], tariff_id: uid(6418), price_paise: 420000, effective_from: "2026-12-22" });
+        return refuse(MSG, "tariff_changed");
+      },
+    };
+  }
+  /** Saves once, sees the refusal, and waits until the re-read moved the at-tariff line to ₹4,200 */
+  async function saveAndReread() {
+    await save();
+    expect(textOf(await screen.findByRole("alert"))).toContain(MSG);
+    await waitFor(() => expect(textOf(line(1))).toContain("Tariff: ₹4,200 per seat a month, from 22 Dec 2026"));
+    await settle();
+  }
+  const pill = (name: string) => within(screen.getByRole("group", { name: "Version" })).getByRole("button", { name });
+  const back = () => act(async () => { fireEvent.click(screen.getByRole("link", { name: /E2E Proposals Contact$/ })); });
+  function watchUnload() {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const live = () => {
+      const added = add.mock.calls.filter((c) => c[0] === "beforeunload").map((c) => c[1]);
+      const removed = remove.mock.calls.filter((c) => c[0] === "beforeunload").map((c) => c[1]);
+      return added.filter((l) => added.filter((x) => x === l).length - removed.filter((x) => x === l).length > 0).length;
+    };
+    const unload = () => {
+      const ev = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    return { live, unload };
+  }
+
+  it("nothing typed: after the re-read the at-tariff line shows today's price, no beforeunload handler is registered, and a version pill opens the version with no sheet", async () => {
+    const { live, unload } = watchUnload();
+    renderSaved(refusedOnce());
+    await priced();
+    await saveAndReread();
+    expect(textOf(line(1))).toContain("At tariff");
+    expect(textOf(document.body)).toMatch(/Monthly total: ₹25,200\b/);
+    expect(live()).toBe(0);
+    expect(unload()).toBe(false);
+    await act(async () => { fireEvent.click(pill("Version 1 · Replaced")); });
+    await waitFor(() => expect(where()).toBe(`/proposals/${P}/versions/1`));
+    expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).toBeNull();
+  });
+
+  it("nothing typed: after the re-read the back link goes straight to the lead, with no sheet", async () => {
+    renderSaved(refusedOnce());
+    await priced();
+    await saveAndReread();
+    await back();
+    await waitFor(() => expect(where()).toBe(`/leads/${ED_LEAD}`));
+    expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).toBeNull();
+  });
+
+  it("a change typed before the refused save still asks after the re-read (the re-read never clears it)", async () => {
+    const { live, unload } = watchUnload();
+    renderSaved(refusedOnce());
+    await priced();
+    await type(quantity(1), "7");
+    await saveAndReread();
+    expect(quantity(1).value).toBe("7");
+    expect(live()).toBeGreaterThan(0);
+    expect(unload()).toBe(true);
+    await back();
+    const sheet = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    expect(textOf(sheet)).toContain("Your changes to this draft will be lost.");
+    expect(where()).toBe(`/proposals/${P}`);
+  });
+
+  it("a change typed after the re-read asks", async () => {
+    const { live, unload } = watchUnload();
+    renderSaved(refusedOnce());
+    await priced();
+    await saveAndReread();
+    await type(quantity(1), "7");
+    await waitFor(() => expect(live()).toBeGreaterThan(0));
+    expect(unload()).toBe(true);
+    await act(async () => { fireEvent.click(pill("Version 1 · Replaced")); });
+    const sheet = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    expect(textOf(sheet)).toContain("Your changes to this draft will be lost.");
+    expect(where()).toBe(`/proposals/${P}`);
+  });
+});
