@@ -1264,3 +1264,63 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · step 4 closed · 2026-12-22
 - Evidence committed; proof branches `proof/00c-n1-rename`, `proof/00c-n1-skip`, `proof/00c-n8-port` deleted locally and on origin. The HTML-report host note goes to the reviewer at 9c.
 - Next: step 5 (G4 targets and prod smoke; owner step A done).
+
+#### tester · step 5a (red) · 2026-12-22
+- Read: CLAUDE.md, product.md, architecture.md (test paths, Release & regression policy, fixture rules); plan.md step 5 and the 4b–4d entries; spec.md FR-1, FR-3, FR-7, FR-10, AC-1, AC-4 and Test strategy; `web/e2e` (helpers/env.ts, fixtures/guard.ts, reset.ts, fixtures.setup.ts, run-scope.teardown.ts, playwright.config.ts, smoke/smoke.spec.ts, helpers/parity.ts, hosted/*.spec.ts, helpers/hosted-checks.ts, helpers/service.ts, speed/speed-data.setup.ts); `.github/workflows/regression.yml`; `tests/hooks/repo-config.test.mjs`, `tests/tools/{playwright-projects,fixture-hygiene}.test.mjs`.
+- Produced (commit `test: 00c step 5a targets, prod smoke and guards (red)`):
+  - `web/e2e/fixtures/guard.spec.ts`: a 5a section (its header holds the test-only interfaces for 5c) covering e2eTarget/isHostedTarget, the guard pairing table (6 targets × 9 hosts × 4 CI values), reset passing `target`, guardDeployed against a local server, isDeployedHostAllowed (19 rows), fixtures.setup.ts / hosted.spec.ts / speed-data static reads, run scope and teardown on staging and prod, prod child runs (`--list`: only smoke; key, host and app-env refusals), smoke reading its origin from `<base>/build-target.json`. FR-10 item 12 (run-scope skip text "not local, dev or staging)").
+  - `web/e2e/guards/parity-target.spec.ts` (new): readParityInputs/compareParity with a target (FR-3.6).
+  - `tests/tools/playwright-projects.test.mjs`: FR-10 item 14 (hosted and speed-data on dev and staging; globalTimeout 25 min dev/staging, 12 min otherwise); staging list, prod list `[smoke]`, the two config throws.
+  - `tests/hooks/repo-config.test.mjs`: FR-10 items 1–8 (7: summary on every run, none of the hosted rows on smoke_only; 8: artifact names with `-smoke-only`); a new FR-1 section (checks render each kind of run as GitHub would: two nightlies, dev and staging dispatches, staging smoke_only, a dev dispatch with smoke_only, prod; on the success and failure paths), 60 negative controls in 11 groups, a fixture self-check, and the staging-constant check (guard.ts ⇔ scripts/row-counts.mjs).
+  - `tests/hooks/fixtures/regression-fr1.yml` (new): an FR-1-shaped workflow, test input only, so every check and control is green on a correct file before 5d.
+  - spec.md Test strategy: "Test-only interfaces (tester, step 5a)" and "FR-1 fixture" bullets.
+- Red (exact):
+  - Local loop: lint 0, typecheck 0, `npm test` 290/290, `test:hooks` 865 tests, 842 pass, **23 fail** (all new or FR-10 cases; every 00a/00b/1a–4 case still green).
+  - guards project (local, no stack): 424 tests, 324 passed, **100 failed**. The reasons:
+    - `TypeError: guardModule.isDeployedHostAllowed is not a function` (19);
+    - `guardModule.guardDeployed is not a function` (12, plus 2 static reads);
+    - `TypeError: envModule.isHostedTarget is not a function` (7);
+    - pairing: `E2E guard refused: host texcenwknwziuqgunmzr.supabase.co is not the local stack or dev` where staging + the staging host must pass;
+    - prod child runs: `Error: Project(s) "hosted" not found. Available projects: "guards", "fixtures", "auth", "e2e", "smoke"` (expected `Available projects: "smoke"`), and no "E2E guard refused: E2E_TARGET=prod must not carry a service key" in the output;
+    - smoke with E2E_BASE_URL: `Smoke needs the Supabase URL the app was built with … set E2E_SUPABASE_URL` instead of "E2E guard refused";
+    - run scope: the skip text still ends "not local or dev)";
+    - parity-target: labels still say dev; readParityInputs reads dev.txt for staging.
+  - playwright-projects (7):
+    - "exactly one hosted project on staging (got guards, fixtures, auth, e2e, smoke)";
+    - "E2E_TARGET=staging lists exactly one speed-data project" (0);
+    - "E2E_TARGET=staging globalTimeout (ms)" 720000 vs 1500000;
+    - staging list = the 5 base projects;
+    - prod list = the 5 vs `['smoke']`;
+    - prod without base: no "E2E_TARGET=prod needs E2E_BASE_URL";
+    - remote base with local: "the listing fails" (exit 0).
+  - repo-config (16):
+    - crons `["30 20 * * *"]`;
+    - `target options ["dev"]`, `no smoke_only input`;
+    - `concurrency.group is "regression-${{ inputs.target || 'dev' }}"`, `staging nightly: group regression-dev`;
+    - `staging nightly: env.TARGET is "dev", expected staging`;
+    - `a secret outside the selection rule in step "Check dev is up": DEV_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}` (and 7 more);
+    - summary `--target is "dev"` on staging, `--base-url is "http://127.0.0.1:4173"`, `the summary passes 11 --hosted-row on smoke_only`, no `--job "db=not run (SQL checks never run against hosted projects)"`;
+    - `staging nightly, attempt 1: artifact "regression-evidence-dev", expected regression-evidence-staging`, `…expected regression-evidence-staging-smoke-only`;
+    - the parity step has 0 selection-rule lines; the staging twins write dev.txt;
+    - `no prod-smoke job`, `prod dispatch: the regression job runs`;
+    - Find the Preview, Smoke under prod rules and the row counts missing;
+    - staging host: `scripts/row-counts.mjs` and `guard.ts` hold no staging ref.
+- Satisfiability: in a scratch copy (deleted), with the FR-1 fixture as regression.yml and the staging constant in guard.ts and row-counts.mjs, repo-config went 108/109. The one failure, the production-gate.sh file mode, only happened because the copy isn't a git repo. Every FR-1 control also ran on that "real" file. The playwright-projects and guards cases are proven by 5c's harness (they need no workflow).
+- **Needs the verifier's separate red check (5b), security-relevant:**
+  - guard pairing (staging host only with `target: "staging"`; dev and local refuse it; CI rules);
+  - reset target;
+  - guardDeployed and isDeployedHostAllowed;
+  - the prod child runs (only smoke; the service-key, host and app-env refusals; no "dummy-service-key" in output);
+  - smoke's origin from build-target.json;
+  - playwright-projects prod `[smoke]` and the two throws;
+  - repo-config secrets (FR-1.4), prod-smoke (FR-1.5) and the smoke_only block (FR-1.3.10–13), with the staging-constant check.
+  - Low-risk and covered by the exact messages above: e2eTarget, labels, globalTimeout, the summary and upload names, crons and inputs.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Pass-today cases are labelled "characterization" (dev e2eTarget rows, target dev + staging host refused, dev parity labels and files, the dev list without csp, the local 127.0.0.1 base, FR-1.4's "no PROD_").
+  - [Certain] **Change to an existing test, for Sankar's approval (not in FR-10):** this feature's own 1a N1 gate negative-control test assumed the phase-1 file (no smoke_only input, regression the last job). Unchanged, it would go red at 5d on a correct file. Its base now removes the smoke_only input, and the gate is inserted after the regression job's last step instead of at the end of the file. Every assertion is unchanged and equally strict; two self-checks were added.
+  - [Likely] The FR-1 checks compare rendered values, so the builder's YAML need not copy the fixture's layout. An empty rendered env value counts as unset (the harness reads those variables with `||`).
+  - [Likely] The prod child runs use `--list`, so they need 5c's rule that smoke reads `build-target.json` per worker, not at config load.
+  - [Uncertain] The staging check (`guard.ts` ⇔ `row-counts.mjs`) expects exactly one non-dev 20-letter ref in each file's code; 6a adds `vercel.json`.
+  - Owner steps C/E (staging secrets, Vercel): nothing in 5a or 5c is blocked; the S1/R1 staging proofs need them.
+- Next: verifier — 5b red check (the security cases above); then tester 5c (harness).
