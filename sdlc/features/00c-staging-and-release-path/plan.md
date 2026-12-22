@@ -318,7 +318,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - **7.0b · verifier · separate red check** (the script stops and deletes Docker volumes, so it counts as risky). Exact red messages; the existing cases still green.
   - **7.0c · builder · `build:`.** `scripts/local-e2e.sh` only: step 2(b) and step 4a, plus the script's header comment. `supabase/config.toml` is not touched.
   - **7.0d · verifier · green check.** The local loop, then `npm run test:e2e:local` once, with `docker ps -a` and `docker volume ls` filtered to `pulsebay-command-centre` recorded before and after (identical), and no `pulsebay-cc-local-e2e` name left afterwards. Until 7.0d passes, agents run one local stack at a time and never leave a stopped stack with kept volumes.
-- [ ] **7a · tester · `test:`.**
+- [x] **7a · tester · `test:`.**
   - New `web/e2e/csp/csp.spec.ts` (FR-6.7): the real-header self-check first, then the read-only route tests with the write listener, and the landlord `/` check. It is wired as the `csp` project in `playwright.config.ts` (depends on `auth`; only staging with `E2E_EXPECT_VERCEL_HEADERS=1`).
   - The `playwright-projects` case for `csp`.
   - **AC check gap 2:** when `E2E_EXPECT_VERCEL_HEADERS=1`, the `auth` setup also records `securitypolicyviolation` events during the authenticator enrol screen and fails on any. That screen is where the QR `data:` image appears, so `img-src data:` is proven by CI, not only by C1. The assertion is new; existing `auth.setup.ts` assertions stay unchanged.
@@ -331,7 +331,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
       - `img[alt="QR code for your authenticator app"]` must have `naturalWidth > 0` on every target (the second condition). It passes locally today, so it's a guard, not red proof; a CSP-blocked QR fails it on S2;
       - every existing `auth.setup.ts` assertion stays byte-identical (the verifier diffs it).
     - No separate verifier red check: the CSP checker's red check was 6b. 7b plus S1 confirm.
-- [ ] **7b · verifier · local green.** The local loop and `npm run test:e2e:local`. Locally `csp` isn't defined, so the only proof of the self-check is S1.
+- [x] **7b · verifier · local green.** The local loop and `npm run test:e2e:local`. Locally `csp` isn't defined, so the only proof of the self-check is S1.
   - Tests first: none (the green check of 7a; the `--list` case red in 7a's body is now green).
 - [ ] **7c · orchestrator · CP2 and S1.**
   - Push. The push also triggers Vercel's Preview of the branch head.
@@ -1616,3 +1616,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `signInWithEmailCode`'s note "install nothing else on the page before calling this" is about routes; the flagged `addInitScript` adds no route, and runs only on staging.
   - [Uncertain] If staging has no lead visible to a role, the lead-page test notes it and opens `/leads` (the speed leads make that unlikely).
 - Next: verifier 7b — local green (the local loop and `npm run test:e2e:local`; locally `csp` isn't defined, and the QR `naturalWidth` guard runs in `auth`).
+
+#### verifier · step 7b local green · 2026-12-23 (logged by the orchestrator)
+- Read: CLAUDE.md, product.md, architecture.md; spec FR-6 and Test strategy (incl. the tester's "Read rule as built" sentence); plan step 7; entry tester 7a; 3e7eb40; `smoke/csp-listener.ts`, smoke write listener, app RPC callers, `whoami`.
+- Produced: nothing (read-only). lint 0; typecheck 0; `npm test` 290/290; `test:hooks` **895/895**; build 0; guards 463/463; `test:smoke` 8 pass, 1 skip; `npm run test:e2e:local` once **537 passed, 1 skipped**, 5.4 min, run scope ok, `.temp` unchanged. QR guard passed for super, staff and landlord. `--list`: `csp` only for staging + flag (16 tests); prod refuses it. `auth.setup.ts` +23/−0; `playwright.config.ts` −0; `csp.spec.ts` imports the listener and writes nothing. Scope: test paths + one spec Test strategy line + plan. "Must not change" prints nothing.
+- State: **PASS**
+- Open issues: [Certain] the read rule (GET, HEAD, `POST /rest/v1/rpc/whoami`; anything else under `/rest/v1` and `/functions/v1` flagged; ≥ 1 `/rest/v1` request per test) is sound. [Likely] optional tightening: flag every non-GET/HEAD request on the Supabase origin (so `/auth/v1` writes are caught, as smoke does), allowing only `POST /rest/v1/rpc/whoami` and `POST /auth/v1/token?grant_type=refresh_token`.
+
+#### orchestrator · tightening accepted · 2026-12-23
+- Decision (technical, pre-approved): take the verifier's tightening before CP2 so `csp` is at least as strict as smoke on the same origin. Tester changes `watchRest` (and the spec's Test strategy sentence); verifier re-runs `test:hooks`, guards and smoke (csp itself runs first in S1). Then 7c: push (CP2) and D1. S1 waits on owner steps C and E.
