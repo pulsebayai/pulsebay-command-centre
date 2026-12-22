@@ -310,7 +310,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (the green check of 6a). One negative control, run once: `cd web && E2E_EXPECT_VERCEL_HEADERS=1 npm run test:smoke` against `vite preview`. It must fail test 5 with the five missing-header lines and the CSP line (preview sends none), which proves test 5 isn't vacuous. The normal loop runs without the flag.
 
 ### Step 7 · G6 staging runs (AC-1, AC-3 staging part, AC-4 rehearsal) · build days 9–10 · **needs owner steps B, D, C, E**
-- [ ] **7.0 · FR-8 scratch `project_id` (spec FR-8 steps 2 and 4a; added by the architect 2026-12-22). Tester, then builder, then verifier, all before CP2 (7c).** It can run alongside 7a.
+- [x] **7.0 · FR-8 scratch `project_id` (spec FR-8 steps 2 and 4a; added by the architect 2026-12-22). Tester, then builder, then verifier, all before CP2 (7c).** It can run alongside 7a.
   - **7.0a · tester · `test:`.** The Test strategy's "Scratch `project_id`" cases in `tests/tools/local-e2e.test.mjs`, plus the three FR-6.4 characterization cases (orchestrator 6b follow-up). Red reasons:
     - the scratch-config case is red because `start` sees `project_id = "pulsebay-command-centre"`;
     - the three refusal (b) cases are red because the script starts anyway;
@@ -1548,3 +1548,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Produced: nothing (read-only). `node --test tests/tools/local-e2e.test.mjs` 36 / 29 / **7 fail**, each the tester's exact message (two static, happy-path scratch config `start saw: ["project_id = \"pulsebay-command-centre\""]`, ordering, refusal (b) ×3 `the script started anyway`). `test:hooks` 886 / 879 / 7 (the same). Guards project (local, dummy build) **463/463** incl. the three FR-6.4 cases. Guards green: root config unchanged, repo `project_id` unchanged, write detector, both "not refused" cases (no `docker rm`/`volume rm`), refusal (a) message, all 22 older cases. The 3 removed fixture lines only add stub behaviour; no older assertion changed. The docker stub never runs real `docker`.
 - State: **PASS**
 - Next: verifier 7.0d green check of 4241899 (builder 7.0c).
+
+#### verifier · step 7.0d green check · 2026-12-23 (logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md; spec FR-8 (c3acd0f) and its Test strategy; plan step 7.0 and its entries; `git show 4241899` (`scripts/local-e2e.sh` +33/−2, plan.md).
+- Produced: nothing (read-only). lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 886/886; `local-e2e.test.mjs` 36/36; build 0. `npm run test:e2e:local`, one valid run 02:16–02:23 IST: **537 passed, 1 skipped** (smoke 5, Vercel-only), 0 failed, no flaky.
+  - Isolation: `docker ps -a` / `docker volume ls` filtered to `pulsebay-command-centre|pulsebay-cc-local-e2e` identical before and after (the 05a agent's two kept `pulsebay-command-centre` volumes survived the trap's `stop --no-backup`). Mid-run, every container and volume of the scratch stack was named `…_pulsebay-cc-local-e2e`; none left after. `.temp` sha256 (main 9, worktree 2) and both `config.toml` identical. No key in the log.
+  - An earlier attempt (~02:13) ended rc 1 before any test ran: a 05a agent started a `pulsebay-command-centre` stack seconds after the pre-check, and the shared scratchpad log was overwritten. No leftovers, `.temp` unchanged.
+- State: **PASS**
+- Open issues: [Certain] the builder's 4a-refusal cleanup is correct. [Likely] a tester case for a config with no or two `project_id` lines. [Likely] trap window (predates 7.0c): the trap is armed before the tar copy and 4a, so a failed copy or a hard `sed -i` failure would run `stop --no-backup` on a copy still named `pulsebay-command-centre`.
+
+#### orchestrator · step 7.0 closed; trap window · 2026-12-23
+- The cut-short attempt counts as an environment collision, not a retry (no test ran, no result was produced or discarded); 7.0d's one valid run stands. 7.0 ticked.
+- Decision (technical, pre-approved): close the trap window before CP2, as **7.0e–g**: tester (red) adds the no/two-`project_id` refusal case and a case where the copy or `sed` fails (stub), expecting no `stop` call while the copy may still carry `pulsebay-command-centre`; builder makes the trap's `stop` run only after 4a passes (a flag); verifier green on the stubbed suite (no real stack needed). Reason: FR-8 4a says every `stop` the trap runs carries the scratch name.
+- Process: each agent now uses its own log prefix in the scratchpad; the 05a agents are told not to leave a stopped stack with kept volumes.
