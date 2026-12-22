@@ -1219,3 +1219,8 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] The "≥ 885" text in CLAUDE.md / plan header needs updating to 897 per P-D8: orchestrator's job, not done here.
   - [Uncertain] none.
 - Next: verifier — 8c-fix step 4 (green, full local loop).
+
+#### verifier · 8c-fix step 2 separate red check · 2026-12-23 (run in parallel with builder step 3; logged by the orchestrator)
+- Read: CLAUDE.md, product.md, architecture.md; spec T13, "FR-1 amendment I1", P11; plan 8c-fix and entries architect I1, tester step 1; 0366272 (detached scratch worktree, removed); migration sha 7876bd93… (unamended).
+- Produced: nothing (read-only). `test:db` (pb-cctest-05a-red, 5436, stopped): exit 3, 720 passed, 1 failed, at `T13: after version 1 is accepted, version 2 shows send_blocker accepted (got: draft/-|accepted/sent …)`. proposals.sql with ON_ERROR_STOP=0: 306 ok and exactly the tester's 7 failures (306 = 301 + 12 − 7); the ask check is refused by `approval_not_needed` instead of `proposal_accepted` (tester's reading correct; the spec's expected-red wording for ask is a minor doc error). The 5 intended greens, N4 (characterization) and AC-13 pairing green. Race scripts, parity twice (1303 lines) and migrations-twice clean. typecheck exactly one TS2322 on `proposal-page.ts(205,8)`. Diff: test paths + spec P11 row + plan only; the only changed existing check is P11's added key in `_pp_pairing` (equally strict); `_pp_refusal` fails the statement on mismatch.
+- State: **PASS**
