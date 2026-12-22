@@ -1057,3 +1057,17 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Likely] The replace gives the entry a new `location.key` with `focus: "h1"` still in its state, so `ProposalHeader`'s focus-once effect runs again in the same commit that mounts the sheet. The header sits before the sheet in the tree, so the sheet's own focus effect runs after it and keeps focus; the unit case for the sheet is green. 7c's journey B should confirm focus lands in the sheet on a real browser. If it doesn't, the fallback is to drop `focus` from the replaced state too (the arrival's focus has already happened).
   - [Certain] No test path touched; no files outside steps 2–6's list.
 - Next: verifier — 7c red and green
+
+#### verifier · step 7c red and green · 2026-12-22/23 (logged by the orchestrator; paused by the usage limit, resumed)
+- Read: CLAUDE.md, architecture.md; plan.md step 7, "Files that change", "Must not change", entries "verifier · step 6c" to "builder · step 7b"; spec "Detail: e2e", T7; ccd615f, ef40e9c.
+- Produced: nothing (read-only).
+  - Red (scratch 637c043 + 7a's e2e files): 5 failed, 12 not run, 9 passed, as 7a stated (journeys fail at step 2 `toHaveURL`; three landlord routes h1 not found; REST [], `create_proposal` refused, "Lead not found" green by design).
+  - Green, HEAD ef40e9c: whole local e2e **378 passed, 1 failed**, 0 flaky, no retries, 379 s; run scope ok. proposals 16/16 (incl. journey B ask once / Back / reload), access 6/6, smoke 3c. TOTP waits 6, 98.4 s.
+  - **Failure:** `approvals-access.spec.ts:97` (staff refusal): `staffRefusedBody` (line 26) still holds the pre-D-6(b) sentence; step 3b changed `ApprovalsPage.tsx:65` and P9 updated only the unit test. Deterministic, not a flake.
+  - **Focus (real Chrome, scratch logging):** after "Save and ask for approval", focus is on the h1, not in the ask sheet (`inDialog:false`); same before 7b, so pre-existing.
+  - `test:smoke` 8/8; lint 0; typecheck 0; `npm test` 738/738; `test:hooks` 424/424; build 0; `test:db` 885 passed with the migrations-twice line. Scope as stated; migration byte-identical; `.temp` unchanged.
+- State: **FAIL**
+
+#### orchestrator · step 7c follow-up · 2026-12-23
+- Decision (technical, pre-approved; not a Sankar gate): **P10**: `web/e2e/specs/approvals-access.spec.ts` line 26 `staffRefusedBody` becomes the D-6(b) sentence (`ApprovalsPage.tsx:65`), same exact `getByText`, equally strict. Reason: the copy was approved by Sankar on 2026-12-21 (D-6); this is the e2e twin of P9 that the plan missed; CLAUDE.md's pre-approval counts an equally strict rewrite as technical. The "Must not change" exceptions gain P10; the Files table gains `CommercialEffect.tsx` (authorised at step 3).
+- Focus into the ask sheet: tester adds an e2e focus assertion in journey B (red today), builder fixes (step 7 fix attempt 2 of 3), then verifier re-runs 7c.
