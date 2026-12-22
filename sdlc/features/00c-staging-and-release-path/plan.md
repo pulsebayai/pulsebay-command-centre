@@ -1352,3 +1352,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `fixtures.setup.ts` calls `guardDeployed` with `expectAppEnv` set to the target, so the staging Preview must be built with `VITE_APP_ENV=staging` (FR-7, owner step C/E).
   - [Uncertain] The SMTP row on staging needs a staging regression account (owner step). The staging proofs S1 and R1 need owner steps C and E.
 - Next: verifier — 5b red check on 0b54761 (then 5e checks this commit's diff); builder 5d after 5b.
+
+#### orchestrator · tester 5a/5c decisions · 2026-12-22
+- Decision (technical, pre-approved; not a Sankar gate): accept the tester's equally strict rewrite of 1a's hosted-row-gate negative-control base (drops the smoke_only input, inserts the gate after the regression job's last step; every assertion unchanged, two self-checks added). Reason: unchanged, it would fail at 5d on a correct workflow; CLAUDE.md counts an equally strict rewrite as technical.
+- Decision (technical): accept 5c's four extra harness files (`fixtures/reset.ts`, `helpers/service.ts`, `hosted/parity.spec.ts`, `helpers/hosted-checks.ts`), all test paths the 5a tests need.
+- Next: verifier 5b separate red check on 0b54761 (scratch worktree) in parallel with builder 5d on HEAD. To check before S1: the staging Preview is built with `VITE_APP_ENV=staging`.
