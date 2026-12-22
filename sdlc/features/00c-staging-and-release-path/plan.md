@@ -1542,3 +1542,9 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The 4a refusal skipping the trap's `stop` is safe: nothing has been started at that point. Not covered by a stubbed case (no fixture makes the rewrite fail); a tester could add a config with no `project_id` line if wanted.
   - [Uncertain] none.
 - Next: verifier — 7.0d green check incl. `test:e2e:local` with `docker ps -a` / `docker volume ls` before and after
+
+#### verifier · step 7.0b separate red check · 2026-12-23 (run in parallel with builder 7.0c; logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md; spec FR-8 (amended c3acd0f) and its Test strategy; plan step 7.0, architect FR-8 and tester 7.0a entries; 261d8d7 (detached scratch worktree, removed).
+- Produced: nothing (read-only). `node --test tests/tools/local-e2e.test.mjs` 36 / 29 / **7 fail**, each the tester's exact message (two static, happy-path scratch config `start saw: ["project_id = \"pulsebay-command-centre\""]`, ordering, refusal (b) ×3 `the script started anyway`). `test:hooks` 886 / 879 / 7 (the same). Guards project (local, dummy build) **463/463** incl. the three FR-6.4 cases. Guards green: root config unchanged, repo `project_id` unchanged, write detector, both "not refused" cases (no `docker rm`/`volume rm`), refusal (a) message, all 22 older cases. The 3 removed fixture lines only add stub behaviour; no older assertion changed. The docker stub never runs real `docker`.
+- State: **PASS**
+- Next: verifier 7.0d green check of 4241899 (builder 7.0c).
