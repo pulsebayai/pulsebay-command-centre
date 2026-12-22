@@ -1187,3 +1187,16 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] `db reset --local` and `stop` print no keys (L1's first run showed only start's status block); the L1 re-run confirms.
   - [Uncertain] Hosted staging with an `sb_secret_` key as a Bearer on REST (architect note for 7c), unchanged from the tester's entry.
 - Next: verifier — green check + L1 re-run + row-counts positive control with the legacy JWT key.
+
+#### verifier · step 3d F1–F2 separate red check · 2026-12-22 (run in parallel with the builder; logged by the orchestrator after d43cd23)
+- Read: CLAUDE.md, architecture.md; this plan ("verifier · step 3d green check and Proof L1", "tester · step 3d findings F1–F2 (red)"); commit e33730d (test files and diff). Run in a detached scratch worktree at e33730d (removed afterwards); the 00c worktree untouched.
+- Produced: nothing (read-only) · commands and counts:
+  - `node --test --test-name-pattern="step 3d F1|^F2: " tests/tools/row-counts.test.mjs tests/tools/local-e2e.test.mjs` → 5 tests, 0 pass, 5 fail: F1 ×2 `Authorization on HEAD http://127.0.0.1:54321/rest/v1/staff_users?select=*` (actual null); F1 401 case `the first REST call has no Bearer`; F2 ×2 `key values printed on stdout` (all five key names).
+  - Full files: row-counts 41 / 38 pass / 3 fail (the F1 cases); local-e2e 22 / 19 pass / 3 fail (two F2 cases plus the version check: `supabase --version ran from <tmp>/repo/web, inside the repo, with no --workdir`). 38 and 19 match the earlier green counts.
+  - `node --test "../tests/{hooks,tools}/*.test.mjs"` from web/ → 836 / 830 pass / 6 fail, exactly the 6 new cases (needs `web/node_modules`; the first run without it failed the vite and playwright cases, which is the set-up, not the tests).
+  - Diff: `git show --numstat e33730d` → +83 local-e2e test, +65 row-counts test, +19 plan.md, 0 deletions; existing cases unchanged; the stub's new modes only switch on with STUB_START_KEYS or STUB_START_FAIL. Test paths and plan only.
+- State: PASS
+- Assumptions / open issues:
+  - [Certain] Each new case fails for the reason the tester gave, not a syntax or set-up error; no new case passes before the fix.
+  - [Certain] The F2 failure messages show key names only. The F1 failure diffs print the expected `Bearer <canary>` value (made-up canaries built in the test). This shows only while red, is not a real key and not a fail reason. Orchestrator decision (technical, pre-approved): left as is; a made-up canary in a red diff is harmless and changing it now would churn green tests.
+- Next: verifier — green check of d43cd23 (full local loop, scope check), then L1 again and the row-counts positive control with the legacy JWT key.
