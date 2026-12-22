@@ -203,9 +203,9 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `proof/00c-n1-skip`: `test.skip()` on "Hosted: email code on" (N1b);
   - `proof/00c-n8-port`: the planted listener step on 54324 plus the `ss -ltn` print, before the reference start (P1). This is a workflow edit, allowed on a proof branch only.
   - Tests first: none new. These are hosted plants of 1a's tests. N1a and N1b edit only `web/e2e/hosted/hosted.spec.ts` (tester, `test:`). **P1's planted step edits `.github/workflows/regression.yml`, which the tester may not edit** (tester role: no config outside the test paths, not even on a proof branch). **Decided (orchestrator, 2026-12-21): the builder commits the P1 plant (`build:` on `proof/00c-n8-port`).**
-- [ ] **4c · orchestrator · dispatch** `regression.yml -f target=dev` on each proof branch, one at a time (one lane). This uses the standing dev pre-approval. Tell Sankar to expect a failure email from N1a and N1b.
+- [x] **4c · orchestrator · dispatch** `regression.yml -f target=dev` on each proof branch, one at a time (one lane). This uses the standing dev pre-approval. Tell Sankar to expect a failure email from N1a and N1b.
   - Tests first: none.
-- [ ] **4d · verifier · proof check.**
+- [x] **4d · verifier · proof check.**
   - N1a: Playwright green, the row shows "missing — counted as failed", and the run is red at "Hosted-row gate".
   - N1b: 1 skipped, and the gate is red naming that row.
   - P1: the reserved-ports value is printed, the reference starts, and all 3 parity rows pass.
@@ -1247,3 +1247,20 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Run 51105052571 (`proof/00c-n1-skip`): **failure**, 16:08:04 → 16:19:52 UTC; the only failed step is "Hosted-row gate" (as expected). Detail checks are 4d's.
 - N1b failure email: Sankar reported it arrived at **21:50 IST (16:20 UTC)**, under a minute after the run ended (21:49:52 IST).
 - P1 dispatched on `proof/00c-n8-port`: run 51107876993, created 16:20:14 UTC.
+
+#### verifier · step 4d proof check · 2026-12-22 (logged by the orchestrator)
+- Read: CLAUDE.md; architecture.md (Release & regression policy, evidence rules); plan.md step 4 (4b–4d) and the tester 4b, builder 4b P1 and orchestrator 4c entries; spec.md "Hosted proofs" N1a/N1b/P1, N1–N3. Runs (regression.yml, target dev, attempt 1 each): 51102474887 (`proof/00c-n1-rename` 95b5c1c, failure), 51105052571 (`proof/00c-n1-skip` ae9969f, failure), 51107876993 (`proof/00c-n8-port` 5b3a508, success).
+- Produced (committed by the orchestrator, byte-identical to each artifact's `summary.md`, sha256 checked): `evidence/N1a-51102474887-attempt-1-summary.md`, `evidence/N1b-51105052571-attempt-1-summary.md`, `evidence/P1-51107876993-attempt-1-summary.md`.
+  - Diff scope: each proof branch is one commit from 43a2c23 (N1a, N1b `test:` on `web/e2e/hosted/hosted.spec.ts` only; P1 `build:` on `.github/workflows/regression.yml` only).
+  - **N1a: PASS.** Playwright 368 passed, 0 failed, 0 skipped. Summary row "Hosted: email code on | missing — counted as failed"; "Failed tests (1)" lists it once. Only "Hosted-row gate" red: "- Hosted: email code on: missing — counted as failed", exit 1. Failure email 21:38 IST (run ended 21:37:50 IST).
+  - **N1b: PASS.** Playwright 367 passed, exactly 1 skipped ("Hosted: email code on"). The row reads "fail". Only the gate red, naming the row. Failure email 21:50 IST (run ended 21:49:52 IST).
+  - **P1: PASS.** "net.ipv4.ip_local_reserved_ports = 54320-54329" printed; `ss -ltn` shows "0.0.0.0:54324 LISTEN" from the planted listener (started 9 s before the reference; held to job end). "Supabase is up after about 63s of waiting"; no "port was taken" / "address already in use". Parity 9 of 9 migrations, 0 of 666, 0 of 107; "Hosted-row gate: 11 of 11 rows passed"; 368 passed.
+  - Masking: no dev ref, supabase host, JWT, `sb_secret_` key, DB credentials or non-loopback IP in any job log or summary; no `dev.error.txt` produced.
+- State: PASS (N1a, N1b, P1)
+- Assumptions / open issues:
+  - [Likely] P1's reference started on the first try: inferred from timing and the absent retry text (the retry message is printed only on failure).
+  - [Uncertain, for the reviewer at 9c] The Playwright HTML report in each artifact names the dev host 10 times (smoke step titles, guard messages). Pre-existing, outside N3, no keys or credentials. Whether staging/prod artifacts should mask hosts too.
+
+#### orchestrator · step 4 closed · 2026-12-22
+- Evidence committed; proof branches `proof/00c-n1-rename`, `proof/00c-n1-skip`, `proof/00c-n8-port` deleted locally and on origin. The HTML-report host note goes to the reviewer at 9c.
+- Next: step 5 (G4 targets and prod smoke; owner step A done).
