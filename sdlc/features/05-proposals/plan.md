@@ -170,7 +170,7 @@ Migration, RLS, grants, definer functions and money: the separate red check stay
   - Tests first: none new.
 
 ### Step 3 · Existing screens: lead page, approvals queue, Home (ux §3, §7.6, §9.1–§9.4, §9.6, §9.7; P7–P9) · build days 5–6
-- [ ] **3a · tester · `test:` (two commits).**
+- [x] **3a · tester · `test:` (two commits).**
   1. **Characterization (green today):** `web/src/staff/approvals/WithdrawSheet.test.tsx` (the extension copy: title, text, label, placeholder, footer), unless `LeadFlag.test.tsx` already asserts all of it (then nothing new; say so in the commit body). `web/src/staff/leads/LeadDetail.test.tsx`: the StageSheet's offered stages exactly (no "Proposal sent").
   2. **New behaviour (red):** `ProposalsCard.test.tsx` (renders `LeadDetail` on the fake: S-LP-LOADING, -ERROR with "Try again", -EMPTY-OPEN with `{deciders}`, -EMPTY-CLOSED, -LIST's 13 line-3 variants and the "Client has version {m}" line, -CLOSED-LEAD; the Won and Lost sheets' proposal line per waiting proposal request beside 04's extension line; the Extensions card and banner list no proposal request); `LeadDetail.test.tsx` gains the new StageSheet helper sentence; `WithdrawSheet.test.tsx` N7 text and placeholder for the three commercial types; `ApprovalsPage.test.tsx` new `describe("proposal requests (05)")` (one `proposals?id=in.(…)` read per page, the line and link under the heading, in the decision summary and in Decided rows; C4 order; §9.3 copy; §9.4 Voided row); **P9**, **P7** and **P8** as listed in the Test strategy.
   - Tests first: screens: the tester's red messages suffice (no separate red check); the characterization's non-vacuity is checked at 3c. Exact red, by file:
@@ -181,7 +181,7 @@ Migration, RLS, grants, definer functions and money: the separate red check stay
     - **P9** fails with `expected '…' to contain 'You can ask for more time on a flagged lead, or for approval of a proposal, from the lead's page. Follow your requests under My requests on Home.'`.
     - **P7** (title "five" → "four", `COMING` without "Proposals", plus the added `expect(ps("Proposals")).toHaveLength(0)`; Test strategy P7) fails with `expected [ HTMLParagraphElement{…} ] to have a length of +0 but got 1`. Without the added line the case would pass before the `Home.tsx` change, so the line is required.
     - **P8** (local e2e, `leads-flag.spec.ts`) fails with `expect(locator).toHaveCount(expected)` `Expected: 4` `Received: 5` on the Coming grid's sections. — seen by `npm test` and local e2e (`leads-flag.spec.ts`).
-- [ ] **3b · builder · `build:`.**
+- [x] **3b · builder · `build:`.**
   - **`ProposalsCard.tsx`:** `export function ProposalsCard({ lead }: { lead: Lead })`; reads `useLeadProposals(lead.id)`, picks each proposal's `is_current` row and its `latest_sent_version_no` row (selection, no status maths); ux §3 copy and states. "New proposal" links to `/leads/{id}/proposals/new` (the route lands in step 4; until then the link falls through to Home, which no test in this step follows).
   - **`LeadDetail.tsx`:** mount `<ProposalsCard lead={l} />` in the main column between the action buttons and History; StageSheet helper per ux §3; `WonSheet` and `LostSheet` add one line per waiting proposal request (`approval_overview` with `lead_id`, `target_type = proposal_version`, `status = waiting`; refs from `useProposalRefs`); `REFRESH` gains `"proposals"`. With the proposal relations missing (as in `LeadFlag.test.tsx`'s fake), the card shows S-LP-ERROR and nothing else on the page changes.
   - **`ApprovalsPage.tsx`:** one `useProposalRefs` for the page's `proposal_version` targets; the "Proposal {ref}, version {n}" line linked to `/proposals/{id}/versions/{n}`; §9.3 placeholders, hint and toasts; §9.4 Voided row; §9.6 staff refusal sentence. The card still renders C4 when the refs read fails (the existing card test's fake has no `proposals` table).
@@ -189,7 +189,7 @@ Migration, RLS, grants, definer functions and money: the separate red check stay
   - **`Home.tsx`:** `COMING` drops "Proposals". Nothing else in Home (Home's "Your leads" error debt stays with 06, P-D10).
   - Out of scope: any proposal page, the editor, Home "My requests" rows (05b), `approval_overview`, `CommercialEffect.tsx`.
   - Tests first: 3a's red tests turn green; characterization, `LeadFlag.test.tsx`, `Extensions.test.tsx` and the existing `ApprovalsPage.test.tsx` cases (except P9) stay green unedited — seen by `npm test` and local e2e.
-- [ ] **3c · verifier · green check.** Local loop; local e2e (`leads-flag.spec.ts` with P8, `leads.spec.ts`, `landlord.spec.ts`, `approvals.spec.ts`, `approvals-access.spec.ts` unedited and green). Non-vacuity of the WithdrawSheet and StageSheet characterization in a scratch worktree. Scope checks.
+- [x] **3c · verifier · green check.** Local loop; local e2e (`leads-flag.spec.ts` with P8, `leads.spec.ts`, `landlord.spec.ts`, `approvals.spec.ts`, `approvals-access.spec.ts` unedited and green). Non-vacuity of the WithdrawSheet and StageSheet characterization in a scratch worktree. Scope checks.
   - Tests first: none new.
 
 ### Step 4 · The builder page and routes (ux §4, §6.4 page states; AC-U1, U3, U4, U5, U8, U11, U12 hint) · build days 6–8
@@ -668,3 +668,21 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Certain] **Setup-only change: no assertion, expected string or test name changed**, and each case's per-case overrides (rejected's decision reason, withdrawn's STAFF decider, closed's null decider and `closed_because: "lost"`) are passed exactly as before. The four blocked cases were never green (new red in 3a), so no passing test was altered to pass.
   - [Certain] Three other cases use the same `{ ...proposalRequest(), … }` spread inside `decidedRow` (voided at line ~255, and the two version-2 cases at ~327 and ~334). Left untouched as instructed: they pass because their expected lines rely only on fields they set explicitly (`voided_at`, `void_reason`, status). A later tidy-up could move them to `decidedProposal` too; that would be a proposal for Sankar, not needed now.
 - Next: verifier — 3c green check (P8's e2e when local e2e or CI at CP1 runs).
+
+#### verifier · step 3c green check · 2026-12-22 (logged by the orchestrator)
+- Produced: nothing (read-only; throwaway worktree removed). HEAD d82ed4b (builder 0545f69, merge of main fc5b195 touching roadmap.md only, tester d82ed4b).
+  - Local loop: lint 0; typecheck 0; `npm test` 403/403 (19 files); `test:hooks` 424/424; build 0; `test:smoke` 7/7. `test:db` not run: `git diff 7121f0f HEAD -- supabase tests` is empty, floor 885 stands.
+  - The 48 reds: with 7121f0f's five builder files put back and ProposalsCard.tsx removed, exactly 48 fail / 355 pass in the same 5 files, with the tester's 3a messages. With the code back, the eight affected files pass 192/192; `CommercialEffect.test.tsx`, `LeadFlag.test.tsx`, `Extensions.test.tsx` unedited and green.
+  - Characterization non-vacuity: changing WithdrawSheet's extension copy fails its case; adding "proposal_sent" or dropping "new" in StageSheet fails the offered-stage cases.
+  - d82ed4b is setup only: a `decidedProposal` helper and five call sites; no title, `expect` or expected string changed.
+  - Scope: 0545f69 only the 3b files and plan.md; CommercialEffect only moves the Overall line; Home only removes the COMING Proposals entry. "Must not change" prints nothing.
+  - Not run: P8 and the other e2e specs (need 00c's one-command stack). Pending CI at CP1.
+- State: PASS
+- Open (non-blocking, for the reviewer at 8c):
+  - [Likely] Won and Lost sheets leave out the "will close as no longer needed" line if the refs or approvals read fails (ux §3 says one line per waiting request). Consider a fallback such as WithdrawSheet's "version {n} of this proposal".
+  - [Likely] WithdrawSheet's fallback while the ref is unknown ("The request to approve version {n} of this proposal closes …") is the builder's wording, not ux §7.6: designer to confirm.
+  - [Uncertain] A null `decider_name` would print "Approved by  on …"; ux §0 says full name, else email. The DB always sets a decider on approve and reject.
+
+#### orchestrator · step 3 closed · 2026-12-22
+- Step 3 done (3a–3c ticked). Builder fix attempts: 1 (the blocker was test setup, fixed by the tester in d82ed4b, setup only). Main (PR #18, the 05a/05b roadmap split) merged into the branch as fc5b195.
+- Next: tester — step 4a. CP0/CP1 push still held for 00c Q-D.
