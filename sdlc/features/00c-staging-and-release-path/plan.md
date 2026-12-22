@@ -1132,3 +1132,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Sankar chose (a): `vercel-production` as Vercel's production branch (owner step D4), and Claude's workstation logs out of Vercel at the end of step D (D7). Proposed architecture change 5 takes the no-login wording; the alternative clause is dropped.
 - Sent Sankar D4 (create the branch at `origin/main`, Branch Tracking, read the Production · Canceled first deployment) and D7 (logout). Waiting on: the `ls-remote` commit and the first deployment's `dpl_…` id to record here. Also asked him to disconnect the Vercel MCP plugin, which is a Vercel login too.
 - The CP0 (05a) and G6 (00c) pushes wait for D4.
+
+#### orchestrator · owner step D4 · 2026-12-22
+- `git ls-remote origin vercel-production` → `3739eddecc674193c30ec83c4fa267a9b388b9d2` (= `main`, the PR #18 merge). This is the commit recorded for T10 and AC-7; the branch must never move.
+- Sankar reports Deployments has **0 entries** after creating the branch, so the branch creation did not trigger a deployment. Per spec D4's fallback, the project's first deployment will be the next push (Claude's next feature-branch push): Production, cancelled by guard 3, and that push gets no Preview. The orchestrator records that deployment's `dpl_…` id here when it appears, and the push after it must be a Preview.
+- Consequence for G6: the first checkpoint push (05a CP0 or 00c) is "spent" on the first deployment. Plan for one extra push before relying on a Preview of the branch head.
