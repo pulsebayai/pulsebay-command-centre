@@ -703,3 +703,114 @@ describe("local-e2e: 7.0a scratch project_id (stubbed runs)", () => {
     assert.equal(r.err.trim(), REFUSAL_A);
   });
 });
+
+// ---------- step 7.0e: 4a refusal and the trap window (tester, 2026-12-23; spec FR-8 steps 4 and 4a) ----------
+// 7.0d's verifier found that the EXIT trap is armed (with $scratch set) before the tar copy and the
+// 4a project_id rewrite. If the copy or the `sed -i` fails, `set -e` ends the script and the trap
+// runs `supabase --workdir "$scratch" stop --no-backup` on a copy whose config.toml may still say
+// project_id = "pulsebay-command-centre": the stop would then remove this repo's own stack's
+// containers (and, with --no-backup, its volumes). FR-8 4a: every stop the trap runs carries the
+// scratch name. From 7.0f the trap's stop runs only once 4a has passed; the scratch folder is still
+// removed.
+// Stub mechanisms, matching how the script calls them (bare names, so the first on PATH wins):
+//   - `tar`: the script pipes `tar -C "$root" --exclude=.temp -cf - supabase | tar -C "$scratch" -xf -`
+//     under pipefail. STUB_TAR_FAIL=extract makes the extracting tar run the real tar (the copy is
+//     made in full, config.toml still naming pulsebay-command-centre) and then exit 2;
+//     STUB_TAR_FAIL=create makes the creating tar write a real archive and then exit 2.
+//   - `sed`: the script calls `sed -i "s/^project_id…/" "$scratch_config"` as a plain command.
+//     STUB_SED_FAIL=1 makes any `sed -i` print an error and exit 4 without touching the file; any
+//     other sed call goes to the real sed.
+// Both stubs log `tar|…` / `sed|…` rows, so each case also proves its failure point was reached.
+// Red before 7.0f: the three trap-window cases (the log shows `stop --no-backup` with the scratch
+// --workdir). Pass today (characterization, not red proof): the two 4a refusal cases (no project_id
+// line, two project_id lines), since 7.0c's refusal already forgets $scratch before refusing.
+
+const REFUSAL_4A = "local-e2e: could not set project_id in the scratch config.toml.";
+const which = (name) => spawnSync("bash", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
+const REAL_TAR = which("tar");
+const REAL_SED = which("sed");
+
+const STUB_TAR = `#!/usr/bin/env bash
+mode=other
+for a in "$@"; do case "$a" in -cf|-c|--create) mode=create;; -xf|-x|--extract) mode=extract;; esac; done
+printf 'tar|%s|%s\\n' "$mode" "$*" >> "$STUB_LOG"
+"${REAL_TAR}" "$@"
+rc=$?
+if [ "\${STUB_TAR_FAIL:-}" = "$mode" ]; then echo "tar: write error (stub)" >&2; exit 2; fi
+exit $rc
+`;
+
+const STUB_SED = `#!/usr/bin/env bash
+inplace=no
+for a in "$@"; do case "$a" in -i|-i*|--in-place*) inplace=yes;; esac; done
+printf 'sed|%s|%s\\n' "$inplace" "$*" >> "$STUB_LOG"
+if [ "$inplace" = yes ] && [ "\${STUB_SED_FAIL:-}" = 1 ]; then echo "sed: couldn't open temporary file (stub)" >&2; exit 4; fi
+exec "${REAL_SED}" "$@"
+`;
+
+// tree() plus the tar and sed stubs (pass-through unless a STUB_*_FAIL is set).
+function trapTree() {
+  const t = tree();
+  for (const [name, body] of [["tar", STUB_TAR], ["sed", STUB_SED]]) {
+    writeFileSync(join(t.bin, name), body);
+    chmodSync(join(t.bin, name), 0o755);
+  }
+  return t;
+}
+
+describe("local-e2e: 7.0e 4a refusal (stubbed runs)", () => {
+  for (const [name, config] of [
+    ["no project_id line", '[api]\nport = 54321\n\n[db]\nmajor_version = 17\n'],
+    ["two project_id lines", 'project_id = "pulsebay-command-centre"\n\n[db]\nmajor_version = 17\nproject_id = "pulsebay-command-centre"\n'],
+  ]) {
+    test(`characterization (passes today): config.toml with ${name}: exit 1 with the exact 4a refusal, no start, no stop, no npm, no scratch folder left, .temp and the repo config.toml untouched`, T, () => {
+      const t = tree();
+      const cfg = join(t.root, "supabase", "config.toml");
+      writeFileSync(cfg, config);
+      const r = runSync(t);
+      const log = parseLog(t);
+      assert.equal(r.status, 1, r.all);
+      assert.ok(r.err.split("\n").includes(REFUSAL_4A), `stderr lacks the exact line:\n${REFUSAL_4A}\ngot:\n${r.err}`);
+      assert.deepEqual(log.supabase.filter((c) => /\bstart\b/.test(c.args)).map((c) => c.args), [], "supabase start was called");
+      assert.deepEqual(log.supabase.filter((c) => /\bstop\b/.test(c.args)).map((c) => c.args), [], "supabase stop was called");
+      assert.deepEqual(log.npm, [], "npm was called");
+      assert.deepEqual(readdirSync(t.tmp), [], "a scratch folder was left in TMPDIR");
+      assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+      assert.equal(readFileSync(cfg, "utf8"), config, "the repo's config.toml changed");
+    });
+  }
+});
+
+describe("local-e2e: 7.0e trap window (stubbed runs)", () => {
+  for (const [name, extra, reached] of [
+    ["the extracting tar fails after writing the whole copy (STUB_TAR_FAIL=extract)", { STUB_TAR_FAIL: "extract" }, (rows) => rows.some((x) => x[0] === "tar" && x[1] === "extract")],
+    ["the creating tar fails after writing its archive (STUB_TAR_FAIL=create)", { STUB_TAR_FAIL: "create" }, (rows) => rows.some((x) => x[0] === "tar" && x[1] === "create")],
+    ["the 4a `sed -i` fails (STUB_SED_FAIL=1)", { STUB_SED_FAIL: "1" }, (rows) => rows.some((x) => x[0] === "sed" && x[1] === "yes")],
+  ]) {
+    test(`${name}: non-zero exit, no supabase stop (the copy may still be named pulsebay-command-centre), no start, no npm, no scratch folder left, .temp untouched (separate red check)`, T, () => {
+      const t = trapTree();
+      const r = runSync(t, extra);
+      const log = parseLog(t);
+      assert.ok(reached(log.rows), `the stubbed failure point was not reached; log:\n${readFileSync(t.log, "utf8")}`);
+      assert.deepEqual(log.supabase.filter((c) => /\bstop\b/.test(c.args)).map((c) => `${c.wd} ${c.args}`), [], "the trap ran supabase stop on a scratch copy that 4a had not renamed");
+      assert.notEqual(r.status, 0, r.all);
+      assert.deepEqual(log.supabase.filter((c) => /\bstart\b/.test(c.args)).map((c) => c.args), [], "supabase start was called");
+      assert.deepEqual(log.npm, [], "npm was called");
+      assert.deepEqual(readdirSync(t.tmp), [], "a scratch folder was left in TMPDIR");
+      assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+    });
+  }
+
+  test("characterization (passes today): with the tar and sed stubs on PATH and no failure set, the happy path still exits 0 with one stop carrying the scratch --workdir (the stubs are transparent)", T, () => {
+    const t = trapTree();
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    const log = parseLog(t);
+    const wd = scratchOf(log);
+    const stops = log.supabase.filter((c) => /\bstop\b/.test(c.args));
+    assert.equal(stops.length, 1, JSON.stringify(stops));
+    assert.equal(stops[0].wd, wd);
+    assert.ok(log.rows.some((x) => x[0] === "tar") && log.rows.some((x) => x[0] === "sed" && x[1] === "yes"), "the tar and sed stubs were not used");
+    assert.deepEqual(readdirSync(t.tmp), [], "a scratch folder was left in TMPDIR");
+  });
+});
