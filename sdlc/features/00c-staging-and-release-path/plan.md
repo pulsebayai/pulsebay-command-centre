@@ -273,7 +273,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (the green check of 5a).
 
 ### Step 6 · G5 headers and CSP, report-only (FR-5, FR-6.1–6.6; AC-3 PR part) · build day 8 · **needs owner step A**
-- [ ] **6a · tester · `test:` (red).**
+- [x] **6a · tester · `test:` (red).**
   - `guards/headers.spec.ts`: the passing set and every planted set.
   - The `smoke.spec.ts` cases: test 5 (Node `fetch`, `content-type` check) and the permanent listener self-test (routed page, report-only and enforced).
   - The `repo-config.test.mjs` `vercel.json` block: the rewrite and five headers byte-equal to today's (copied as literals **now**, before the builder edits the file), the CSP exactly FR-6.1 with the staging ref, and exactly one CSP key, `Content-Security-Policy-Report-Only` for now.
@@ -290,15 +290,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - The listener goes in one module, `web/e2e/smoke/csp-listener.ts` (smoke still imports nothing from `helpers/` or `fixtures/`). 7a reuses it, so this self-test proves the code `csp` and `auth.setup.ts` use.
 
     Separate verifier red check: **kept** (6b).
-- [ ] **6b · verifier · red check.** `smoke/headers.ts` is missing; `vercel.json` has no CSP; smoke has no listener. Every planted set is red for that reason only.
+- [x] **6b · verifier · red check.** `smoke/headers.ts` is missing; `vercel.json` has no CSP; smoke has no listener. Every planted set is red for that reason only.
   - Tests first: none (the red check of 6a).
-- [ ] **6c · tester · `test:` (harness, a separate commit).**
+- [x] **6c · tester · `test:` (harness, a separate commit).**
   - `web/e2e/smoke/headers.ts` (`checkSecurityHeaders`; imports nothing from `helpers/` or `fixtures/`);
   - the violation listener as an init script on every smoke test;
   - smoke test 5 (only with `E2E_EXPECT_VERCEL_HEADERS=1`);
   - the self-test.
   - Tests first: 6a. A harness commit: no 6a assertion changes.
-- [ ] **6d · builder · `build:`.**
+- [x] **6d · builder · `build:`.**
   - `web/vercel.json`: add `Content-Security-Policy-Report-Only` with exactly FR-6.1's text, and the top-level `"git": { "deploymentEnabled": { "vercel-production": false } }` (T10 guard 2). The rewrite and the five headers stay byte-identical. No `ignoreCommand`.
   - `regression.yml`'s staging E2E env gains `E2E_CSP_REPORT_ONLY: "1"`.
   - Tests first: 6a.
@@ -1460,3 +1460,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The first guards run failed to start the preview web server (exit 143, before any test); an immediate rerun with no change passed 460/460. Transient, not caused by this step.
   - [Certain, carried] R1 (7e) runs after 8c (orchestrator decision), since "Smoke under prod rules" expects the enforced header.
 - Next: verifier — 6e green check
+
+#### verifier · step 6b separate red check · 2026-12-22 (run in parallel with builder 6d; logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md; plan.md step 6 and its tester/orchestrator entries; spec FR-5, FR-6.1–6.7, Test strategy; e46e63f and 41fe2fa (detached scratch worktree at 41fe2fa, removed); diffs 753068c..41fe2fa and 41fe2fa..35f27cf.
+- Produced: nothing (read-only). On 41fe2fa: lint 0; typecheck 0; `npm test` 290/290; build 0. `test:hooks` 872 / 868 / **4 fail** (the four `vercel.json` lines exactly as stated). guards 460 / 425 / **35 fail** (33 × missing `smoke/headers.ts`, 2 × ENOENT). `test:smoke` 7 pass, 1 skip, **1 fail** (CSP self-test: no listener). Test 5 with `E2E_EXPECT_VERCEL_HEADERS=1`: `checkSecurityHeaders is not a function`. Reason-only probe (temporary 6d-shaped `vercel.json` and env, restored): `test:hooks` 872/872, guards only the 35 missing-module errors, so no planted set is red for another reason. Scope: test paths + plan + tester-owned Test strategy only; "Must not change" prints nothing; 6c changes no 6a assertion.
+- State: **PASS**
+- Assumptions / open issues:
+  - [Certain] 41fe2fa equally strict (detection widened; 2 self-checks and 2 flagged controls added).
+  - [Certain] Control count wording only: 20 flagged mutations and 10 clean-copy self-checks, all green.
+  - [Likely, optional] Not planted: a wrong `style-src`, an `http:` scheme source, `'unsafe-inline'` outside `script-src` (FR-6.4 requires the checker to catch them; it does, but no case pins them).
+
+#### orchestrator · step 6b follow-up · 2026-12-22
+- Decision (technical): the tester adds the three unplanted FR-6.4 cases (wrong `style-src`, `http:` source, `'unsafe-inline'` outside `script-src`) as characterization before CP2 (7c), so the reviewer sees them pinned. Not a blocker for 6e.
