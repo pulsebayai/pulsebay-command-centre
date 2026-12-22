@@ -1,0 +1,417 @@
+// 00c AC-6 / FR-8: scripts/local-e2e.sh and `npm run test:e2e:local`, the whole e2e suite on the
+// workstation in one command, against a throwaway local Supabase stack started from a scratch
+// copy of supabase/ (never touching supabase/.temp, which pins dev's service versions).
+//
+// Two kinds of case:
+//   - static: read the script text (comments left out) and web/package.json;
+//   - stubbed runs (hermetic): copy the script into a temp tree with scripts/,
+//     supabase/config.toml, supabase/.temp/project-ref (made-up ref) and web/, put stub docker,
+//     supabase and npm first on PATH, set TMPDIR to a temp folder, and run
+//     `bash <tree>/scripts/local-e2e.sh` from an unrelated folder. This needs the script to find
+//     the root from its own path (gap 5). The stubs log every call to $STUB_LOG.
+// The real proof is Proof L1 on the workstation (verifier, step 3d).
+//
+// Red before step 3c: scripts/local-e2e.sh does not exist (each static and stubbed case reads or
+// copies it inside the case: ENOENT), and web/package.json has no test:e2e:local.
+// Made-up values only: the ref abcdefghijklmnopqrst, canary key strings.
+import { describe, test, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = join(HERE, "..", "..");
+const SCRIPT = join(REPO, "scripts", "local-e2e.sh");
+const T = { timeout: 15_000 };
+
+const REF = "abcdefghijklmnopqrst";
+const API_URL = "http://127.0.0.1:54321";
+const ANON = "anon-canary-0000000000";
+const SERVICE = "service-canary-0000000000";
+const CI_X = "studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta";
+
+const temps = [];
+const groups = [];
+after(() => {
+  for (const pid of groups) { try { process.kill(-pid, "SIGKILL"); } catch { /* gone */ } }
+  for (const t of temps) rmSync(t, { recursive: true, force: true });
+});
+const scratch = (p = "local-e2e-") => {
+  const d = mkdtempSync(join(tmpdir(), p));
+  temps.push(d);
+  return d;
+};
+
+// ---------- static ----------
+
+// The script's lines with comments left out (whole-line comments and trailing " # …" comments
+// outside quotes; the shebang is kept as line 1's text but never matched as a command).
+function code() {
+  const text = readFileSync(SCRIPT, "utf8");
+  return text.split("\n").map((line, i) => {
+    if (i === 0 && line.startsWith("#!")) return "";
+    if (line.trim().startsWith("#")) return "";
+    let out = "";
+    let q = null;
+    for (let j = 0; j < line.length; j++) {
+      const c = line[j];
+      if (q) { if (c === q) q = null; out += c; continue; }
+      if (c === "'" || c === '"') { q = c; out += c; continue; }
+      if (c === "#" && (j === 0 || /\s/.test(line[j - 1]))) break;
+      out += c;
+    }
+    return out;
+  });
+}
+
+// `supabase` in command position: start of a line, or after ; & | ( $( or a shell keyword, with
+// optional VAR=value prefixes. Not `.../supabase`, `supabase/`, `supabase_…` or an argument.
+const SUPABASE_CALL = /(?:^|[;&|(]|\$\(|\b(?:then|do|else|if|while|until|!|exec|time)\s)\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*supabase(?=\s|$)/;
+const supabaseCalls = () => code().filter((l) => SUPABASE_CALL.test(l));
+
+// Lines that name supabase/.temp (directly, or through a variable assigned from it) for anything
+// other than a read-only use: the checksum reads, file tests, find or ls, a message, or the copy
+// exclusion.
+function tempNamer(lines) {
+  const vars = new Set();
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:local\s+|readonly\s+|declare\s+\S*\s*)?([A-Za-z_][A-Za-z0-9_]*)=.*\.temp\b/);
+    if (m) vars.add(m[1]);
+  }
+  return (l) => /\.temp\b/.test(l) || [...vars].some((v) => new RegExp(`\\$\\{?${v}\\b`).test(l));
+}
+function tempViolations(lines) {
+  const names = tempNamer(lines);
+  const WRITE = /(?:^|[\s;&|(])(?:rm|mv|cp|touch|mkdir|ln|chmod|chown|truncate|tee|install|dd)\s|>\s*\S|sed\s+-i|--workdir/;
+  const ok = (l) => {
+    if (/^\s*(?:local\s+|readonly\s+|declare\s+\S*\s*)?[A-Za-z_][A-Za-z0-9_]*=/.test(l) && !WRITE.test(l.replace(/^[^=]*=/, ""))) return true;
+    if (/--exclude/.test(l)) return true;
+    if (WRITE.test(l.replace(/>\s*\/dev\/null|2>&1|>&2/g, ""))) return false;
+    return /sha256sum|\[\[?\s+-[defrs]\s|\btest\s+-[defrs]\s|\bfind\s|\bls\s|^\s*(?:echo|printf)\s/.test(l);
+  };
+  return lines.filter((l) => names(l) && !ok(l));
+}
+
+describe("local-e2e: static", () => {
+  test("runs under set -euo pipefail", T, () => {
+    assert.ok(code().some((l) => /^\s*set\s+-euo\s+pipefail\s*$/.test(l)), "no `set -euo pipefail` line");
+  });
+
+  test("never turns on xtrace (set -x would print the keys)", T, () => {
+    const bad = code().filter((l) => /\bset\s+-[a-z]*x|\bset\s+-o\s+xtrace|bash\s+-x/.test(l));
+    assert.deepEqual(bad, []);
+  });
+
+  test("finds the repo root from its own path, never from git or the current folder", T, () => {
+    const lines = code();
+    assert.ok(lines.some((l) => /dirname\s+"?\$(?:0|\{BASH_SOURCE\[0\]\})"?/.test(l)), "no root from dirname \"$0\" (or ${BASH_SOURCE[0]})");
+    assert.deepEqual(lines.filter((l) => /git\s+rev-parse|\$PWD|\$\(pwd\)\/supabase/.test(l)), []);
+  });
+
+  test("the trap covers EXIT, INT and TERM, and the stop is `supabase --workdir \"$scratch\" stop --no-backup`", T, () => {
+    const lines = code();
+    const signals = new Set();
+    for (const l of lines) {
+      const m = l.match(/^\s*trap\s+(?:'[^']*'|"[^"]*"|\S+)\s+(.+)$/);
+      if (m) for (const s of m[1].trim().split(/\s+/)) signals.add(s.replace(/^SIG/, ""));
+    }
+    for (const s of ["EXIT", "INT", "TERM"]) assert.ok(signals.has(s), `no trap on ${s} (found: ${[...signals].join(", ") || "none"})`);
+    assert.ok(lines.some((l) => l.includes('supabase --workdir "$scratch" stop --no-backup')), 'no `supabase --workdir "$scratch" stop --no-backup`');
+  });
+
+  test("every supabase call except the version check carries --workdir \"$scratch\" (start, db reset, status and stop among them)", T, () => {
+    const calls = supabaseCalls();
+    const bad = calls.filter((l) => !/supabase\s+--version\b/.test(l) && !/supabase\s+--workdir\s+"\$scratch"\s/.test(l));
+    assert.deepEqual(bad, [], "supabase calls without --workdir \"$scratch\"");
+    for (const sub of [/\sstart\s/, /\sdb\s+reset\s+--local\b/, /\sstatus\s+-o\s+json\b/, /\sstop\s+--no-backup\b/]) {
+      assert.ok(calls.some((l) => sub.test(l + " ")), `no supabase call matching ${sub}`);
+    }
+  });
+
+  test("the start's -x list equals ci.yml's", T, () => {
+    const ci = readFileSync(join(REPO, ".github", "workflows", "ci.yml"), "utf8");
+    const ciLists = [...new Set([...ci.matchAll(/supabase start -x (\S+)/g)].map((m) => m[1]))];
+    assert.deepEqual(ciLists, [CI_X], "ci.yml's start list changed: update CI_X with it");
+    const starts = supabaseCalls().filter((l) => /\sstart\s/.test(l));
+    assert.ok(starts.length > 0, "no supabase start");
+    for (const l of starts) {
+      const m = l.match(/\s-x\s+(\S+)/);
+      assert.ok(m, `start without -x: ${l}`);
+      assert.deepEqual(m[1].replace(/["']/g, "").split(",").sort(), CI_X.split(",").sort(), l);
+    }
+  });
+
+  // A message line (echo or printf with no redirect into a file) may name supabase/.temp, so the
+  // checksum blocks can be labelled; any write redirect on it still fails.
+  test("supabase/.temp is named only in the checksum reads, read-only tests, messages and the copy exclusion", T, () => {
+    const lines = code();
+    assert.deepEqual(tempViolations(lines), []);
+    const names = tempNamer(lines);
+    assert.ok(lines.some((l) => names(l) && /sha256sum/.test(l)), "no sha256sum of supabase/.temp");
+    assert.ok(lines.some((l) => /--exclude/.test(l) && /\.temp\b/.test(l)), "no copy exclusion of .temp");
+  });
+
+  test("self-check (passes today, not red proof): the .temp detector flags planted writes and allows reads and messages", T, () => {
+    for (const planted of [
+      'echo leaked > "$root/supabase/.temp/project-ref"',
+      'rm -rf "$root/supabase/.temp"',
+      'cp a.txt supabase/.temp/b.txt',
+      'supabase --workdir "$root/supabase/.temp" start',
+      'printf "x" >> "$temp_dir/project-ref"',
+      'touch "$temp_dir/x"',
+    ]) {
+      assert.deepEqual(tempViolations(['temp_dir="$root/supabase/.temp"', planted]), [planted], planted);
+    }
+    const allowed = [
+      'temp_dir="$root/supabase/.temp"',
+      'find "$temp_dir" -type f -print0 | sort -z | xargs -0 -r sha256sum',
+      'if [ -d "$temp_dir" ]; then',
+      'echo "supabase/.temp checksums before:"',
+      'echo "local-e2e: supabase/.temp checksums differ" >&2',
+      'rsync -a --exclude .temp "$root/supabase" "$scratch/"',
+    ];
+    assert.deepEqual(tempViolations(allowed), []);
+  });
+
+  test("no key value is echoed (no echo or printf of a *_KEY variable)", T, () => {
+    const bad = code().filter((l) => /\b(?:echo|printf)\b/.test(l) && /\$\{?[A-Z_]*KEY\b/.test(l));
+    assert.deepEqual(bad, []);
+  });
+
+  test("web/package.json has test:e2e:local, and it runs scripts/local-e2e.sh", T, () => {
+    const pkg = JSON.parse(readFileSync(join(REPO, "web", "package.json"), "utf8"));
+    const s = pkg.scripts?.["test:e2e:local"];
+    assert.equal(typeof s, "string", "web/package.json has no test:e2e:local script");
+    assert.match(s, /(?:^|\s|\/)\.\.\/scripts\/local-e2e\.sh\b/);
+  });
+});
+
+// ---------- stubbed runs ----------
+
+const STUB_DOCKER = `#!/usr/bin/env bash
+printf 'docker|%s\\n' "$*" >> "$STUB_LOG"
+case "$1" in
+  info) if [ "\${STUB_DOCKER_INFO:-ok}" != ok ]; then echo "Cannot connect to the Docker daemon (stub)" >&2; exit 1; fi; echo "Server Version: 27.0.0 (stub)";;
+  ps) if [ -n "\${STUB_DOCKER_PS:-}" ]; then echo "$STUB_DOCKER_PS"; fi;;
+esac
+exit 0
+`;
+
+const STUB_SUPABASE = `#!/usr/bin/env bash
+wd=""; prev=""
+for a in "$@"; do
+  if [ "$prev" = "--workdir" ]; then wd="$a"; fi
+  case "$a" in --workdir=*) wd="\${a#--workdir=}";; esac
+  prev="$a"
+done
+printf 'supabase|%s|%s\\n' "$wd" "$*" >> "$STUB_LOG"
+case " $* " in
+  *" --version "*) echo "\${STUB_SUPABASE_VERSION:-3.5.0}"; exit 0;;
+  *" start "*)
+    if [ -f "$wd/supabase/config.toml" ]; then echo "start-config|yes" >> "$STUB_LOG"; else echo "start-config|no" >> "$STUB_LOG"; fi
+    if [ -e "$wd/supabase/.temp" ]; then echo "start-temp|yes" >> "$STUB_LOG"; else echo "start-temp|no" >> "$STUB_LOG"; fi
+    if [ "\${STUB_LEAK:-}" = 1 ]; then echo "leakedrefleakedrefxx" > "$STUB_ROOT/supabase/.temp/project-ref"; fi
+    echo "Started supabase local development setup. (stub)"; exit 0;;
+  *" status "*)
+    echo '{"API_URL":"${API_URL}","ANON_KEY":"${ANON}","SERVICE_ROLE_KEY":"${SERVICE}","DB_URL":"postgresql://postgres:postgres@127.0.0.1:54322/postgres"}'
+    exit 0;;
+esac
+exit 0
+`;
+
+const STUB_NPM = `#!/usr/bin/env bash
+anon=no; svc=no
+if [ "\${VITE_SUPABASE_ANON_KEY:-}" = "${ANON}" ] || [ "\${E2E_ANON_KEY:-}" = "${ANON}" ]; then anon=yes; fi
+if [ "\${E2E_SERVICE_ROLE_KEY:-}" = "${SERVICE}" ]; then svc=yes; fi
+printf 'npm|%s|%s|E2E_TARGET=%s|VITE_APP_ENV=%s|VITE_SUPABASE_URL=%s|E2E_SUPABASE_URL=%s|anon=%s|svc=%s\\n' \\
+  "$PWD" "$*" "\${E2E_TARGET:-}" "\${VITE_APP_ENV:-}" "\${VITE_SUPABASE_URL:-}" "\${E2E_SUPABASE_URL:-}" "$anon" "$svc" >> "$STUB_LOG"
+case " $* " in
+  *" test:e2e "*)
+    if [ "\${STUB_NPM_FAIL:-}" = 1 ]; then echo "1 failed (stub)" >&2; exit 1; fi
+    if [ "\${STUB_NPM_HANG:-}" = 1 ]; then echo "STUB-NPM-STARTED"; exec sleep 30; fi
+    echo "42 passed (stub)";;
+esac
+exit 0
+`;
+
+// A temp tree with the script, a stub bin folder, a TMPDIR and an unrelated working folder.
+function tree() {
+  const base = scratch();
+  const root = join(base, "repo");
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  mkdirSync(join(root, "supabase", ".temp"), { recursive: true });
+  mkdirSync(join(root, "supabase", "migrations"), { recursive: true });
+  mkdirSync(join(root, "web"), { recursive: true });
+  copyFileSync(SCRIPT, join(root, "scripts", "local-e2e.sh"));
+  writeFileSync(join(root, "supabase", "config.toml"), 'project_id = "pulsebay-command-centre"\n');
+  writeFileSync(join(root, "supabase", "migrations", "20260101000000_example.sql"), "select 1;\n");
+  writeFileSync(join(root, "supabase", ".temp", "project-ref"), `${REF}\n`);
+  writeFileSync(join(root, "web", "package.json"), '{ "name": "stub-web", "private": true }\n');
+  const bin = join(base, "bin");
+  mkdirSync(bin);
+  for (const [name, body] of [["docker", STUB_DOCKER], ["supabase", STUB_SUPABASE], ["npm", STUB_NPM]]) {
+    writeFileSync(join(bin, name), body);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const tmp = join(base, "tmp");
+  mkdirSync(tmp);
+  const elsewhere = join(base, "elsewhere");
+  mkdirSync(elsewhere);
+  const log = join(base, "stub.log");
+  writeFileSync(log, "");
+  return { base, root, bin, tmp, elsewhere, log };
+}
+
+function envFor(t, extra = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/^(E2E_|VITE_|SUPABASE_|STUB_|GITHUB_|CI$)/.test(k)) continue;
+    env[k] = v;
+  }
+  return { ...env, PATH: `${t.bin}:${process.env.PATH}`, TMPDIR: t.tmp, STUB_LOG: t.log, STUB_ROOT: t.root, ...extra };
+}
+
+function parseLog(t) {
+  const rows = readFileSync(t.log, "utf8").split("\n").filter(Boolean).map((l) => l.split("|"));
+  const supabase = rows.filter((r) => r[0] === "supabase").map(([, wd, args]) => ({ wd, args }));
+  const npm = rows.filter((r) => r[0] === "npm").map(([, cwd, args, ...kv]) => ({ cwd, args, ...Object.fromEntries(kv.map((x) => x.split(/=(.*)/s).slice(0, 2))) }));
+  const flags = Object.fromEntries(rows.filter((r) => r[0].startsWith("start-")).map((r) => [r[0], r[1]]));
+  return { rows, supabase, npm, flags };
+}
+
+function runSync(t, extra = {}, args = []) {
+  const r = spawnSync("bash", [join(t.root, "scripts", "local-e2e.sh"), ...args], { cwd: t.elsewhere, env: envFor(t, extra), encoding: "utf8", timeout: 12_000 });
+  return { status: r.status, signal: r.signal, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr, error: r.error };
+}
+
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const REF_SHA = sha(`${REF}\n`);
+const count = (hay, needle) => hay.split(needle).length - 1;
+
+function scratchOf(log) {
+  const wds = [...new Set(log.supabase.filter((c) => !/--version/.test(c.args)).map((c) => c.wd))];
+  assert.equal(wds.length, 1, `expected one scratch --workdir, got: ${JSON.stringify(wds)}`);
+  return wds[0];
+}
+
+function assertCleanedUp(t, log) {
+  const wd = scratchOf(log);
+  assert.ok(log.supabase.some((c) => /\bstop\b/.test(c.args) && /--no-backup/.test(c.args)), "no supabase stop --no-backup");
+  assert.equal(existsSync(wd), false, `the scratch folder ${wd} is still there`);
+}
+
+describe("local-e2e: stubbed runs", () => {
+  test("happy path from an unrelated folder: exit 0; every supabase call's --workdir is the scratch folder; the scratch copy has config.toml and no .temp; checksums printed twice and equal; scratch gone", T, () => {
+    const t = tree();
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    const log = parseLog(t);
+    const wd = scratchOf(log);
+    assert.ok(wd.startsWith(t.tmp + "/"), `--workdir ${wd} is not a mktemp folder under TMPDIR`);
+    assert.ok(!wd.startsWith(t.root), `--workdir ${wd} is inside the repo`);
+    for (const c of log.supabase) {
+      if (/--version/.test(c.args)) continue;
+      assert.equal(c.wd, wd, `supabase ${c.args}`);
+    }
+    for (const sub of [/\bstart\b/, /\bdb reset\b.*--local/, /\bstatus\b/, /\bstop\b.*--no-backup/]) {
+      assert.ok(log.supabase.some((c) => sub.test(c.args)), `no supabase call matching ${sub}`);
+    }
+    assert.equal(log.flags["start-config"], "yes", "the scratch folder has no supabase/config.toml at start");
+    assert.equal(log.flags["start-temp"], "no", "the scratch copy has supabase/.temp");
+    assert.ok(count(r.all, REF_SHA) >= 2, `the .temp checksum ${REF_SHA} is not printed before and after:\n${r.all}`);
+    assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+    assertCleanedUp(t, log);
+  });
+
+  test("happy path: builds with the local stack's URL and VITE_APP_ENV=dev, then runs test:e2e as local with the extra arguments; keys never printed", T, () => {
+    const t = tree();
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    const { npm } = parseLog(t);
+    const build = npm.find((c) => /\brun build\b/.test(c.args));
+    const e2e = npm.find((c) => /\brun test:e2e\b/.test(c.args));
+    assert.ok(build, `no npm run build:\n${JSON.stringify(npm)}`);
+    assert.ok(e2e, `no npm run test:e2e:\n${JSON.stringify(npm)}`);
+    assert.ok(npm.indexOf(build) < npm.indexOf(e2e), "build ran after test:e2e");
+    assert.equal(build.cwd, join(t.root, "web"));
+    assert.equal(build.VITE_SUPABASE_URL, API_URL);
+    assert.equal(build.VITE_APP_ENV, "dev");
+    assert.equal(build.anon, "yes", "VITE_SUPABASE_ANON_KEY is not the stack's anon key");
+    assert.equal(e2e.cwd, join(t.root, "web"));
+    assert.equal(e2e.E2E_TARGET, "local");
+    assert.equal(e2e.E2E_SUPABASE_URL, API_URL);
+    assert.equal(e2e.svc, "yes", "E2E_SERVICE_ROLE_KEY is not the stack's service key");
+    assert.equal(e2e.anon, "yes", "E2E_ANON_KEY is not the stack's anon key");
+    assert.match(e2e.args, /test:e2e -- --project=guards$/);
+    assert.ok(!r.all.includes(SERVICE), "the service key was printed");
+    assert.ok(!r.all.includes(ANON), "the anon key was printed");
+    for (const name of ["E2E_SUPABASE_URL", "E2E_SERVICE_ROLE_KEY"]) assert.ok(r.all.includes(name), `the env var name ${name} is not printed`);
+  });
+
+  test("happy path: says at the end that web/dist now holds a local-stack build (after the e2e run's output)", T, () => {
+    const t = tree();
+    const r = runSync(t, {}, ["--project=guards"]);
+    assert.equal(r.status, 0, r.all);
+    const ran = r.out.indexOf("42 passed (stub)");
+    assert.ok(ran >= 0, `the stub e2e output is missing:\n${r.out}`);
+    assert.match(r.out.slice(ran), /web\/dist/, `no web/dist note after the e2e run:\n${r.out}`);
+  });
+
+  test("stub npm test:e2e fails: non-zero exit; stop --no-backup still called; scratch gone", T, () => {
+    const t = tree();
+    const r = runSync(t, { STUB_NPM_FAIL: "1" });
+    assert.notEqual(r.status, 0, r.all);
+    assertCleanedUp(t, parseLog(t));
+  });
+
+  test("SIGINT to the process group during the stub npm: non-zero exit; stop --no-backup still called; scratch gone", T, async () => {
+    const t = tree();
+    const child = spawn("bash", [join(t.root, "scripts", "local-e2e.sh")], { cwd: t.elsewhere, env: envFor(t, { STUB_NPM_HANG: "1" }), detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    groups.push(child.pid);
+    let all = "";
+    let sent = false;
+    const done = new Promise((resolve) => child.on("close", (status, signal) => resolve({ status, signal })));
+    const onData = (d) => {
+      all += String(d);
+      if (!sent && all.includes("STUB-NPM-STARTED")) { sent = true; process.kill(-child.pid, "SIGINT"); }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    const { status, signal } = await done;
+    assert.ok(sent, `the stub npm never started:\n${all}`);
+    assert.ok(status !== 0 || signal !== null, `exit ${status}, signal ${signal}:\n${all}`);
+    assertCleanedUp(t, parseLog(t));
+  });
+
+  test("a stub supabase start that writes into <root>/supabase/.temp (the planted leak): non-zero exit naming the checksum difference; stop called; scratch gone", T, () => {
+    const t = tree();
+    const r = runSync(t, { STUB_LEAK: "1" });
+    assert.notEqual(r.status, 0, r.all);
+    assert.match(r.all, /checksum/i);
+    assert.match(r.all, /differ|changed|mismatch/i);
+    assert.ok(r.all.includes(sha("leakedrefleakedrefxx\n")), `the changed checksum is not printed:\n${r.all}`);
+    assertCleanedUp(t, parseLog(t));
+  });
+
+  for (const [name, extra] of [
+    ["supabase --version prints 3.4.0", { STUB_SUPABASE_VERSION: "3.4.0" }],
+    ["docker info fails", { STUB_DOCKER_INFO: "fail" }],
+    ["docker ps lists supabase_db_pulsebay-command-centre", { STUB_DOCKER_PS: "supabase_db_pulsebay-command-centre" }],
+  ]) {
+    test(`${name}: refuses before any start (non-zero exit, no start, .temp untouched)`, T, () => {
+      const t = tree();
+      const r = runSync(t, extra);
+      assert.notEqual(r.status, 0, r.all);
+      const log = parseLog(t);
+      assert.ok(log.rows.length > 0, "no stub was called at all");
+      assert.deepEqual(log.supabase.filter((c) => /\bstart\b/.test(c.args)), [], "supabase start was called");
+      assert.deepEqual(log.npm, [], "npm was called");
+      assert.equal(readFileSync(join(t.root, "supabase", ".temp", "project-ref"), "utf8"), `${REF}\n`);
+      assert.ok(r.err.length + r.out.length > 0, "no message");
+    });
+  }
+});
