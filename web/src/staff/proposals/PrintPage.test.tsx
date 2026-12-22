@@ -27,7 +27,7 @@ import { LANDLORD, PEOPLE, STAFF, renderSignedIn, textOf } from "../../fixtures/
 import { ED_LEAD, P, SERVICE_ROWS, carriedPair, edLead, edLine, priceList, tariffRows } from "../../fixtures/proposal-editor";
 import {
   NOTE, PAGE_SETTINGS, RICH_LOCATIONS, STORED_TERMS, acceptedVersion, approvedFrozen, belowLine, closedVersion, day,
-  declinedVersion, discardedVersion, draftAtTariff, draftNeedsApproval, expiredVersion, lostLead, rejectedVersion, replacedPair,
+  declinedVersion, discardedVersion, draftAtTariff, draftNeedsApproval, expiredVersion, lostLead, rejectedVersion, replacedAfterSent, replacedPair,
   sentVersion, voidedVersion, waitingVersion, withdrawnVersion,
 } from "../../fixtures/proposal-page";
 
@@ -343,5 +343,27 @@ describe("on a closed lead (ux §10.2, designer 2026-12-22): sent, accepted, dec
     expect(textOf(note)).toBe(`This version expired on ${fmtDate(v.valid_until)}.`);
     expect(screenOnly(note)).toBe(true);
     expect(body()).not.toContain("To send it again, make changes and send a new version.");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// S-PR-REPLACED-NOTE (ux §10.2, designer 2026-12-22 point 3, commit e1652be; extra scope after step 6a). Red until the
+// builder adds it: a version replaced after it was sent prints its stored date with a screen-only note.
+describe("S-PR-REPLACED-NOTE: a version replaced after it was sent", () => {
+  const NOTE_TEXT = "This is an earlier version. Version 2 replaced it.";
+  const LOST_V = { lead_stage: "lost", send_blocker: "lead_closed" } as const;
+  it.each([
+    ["on an open lead", () => ({ versions: replacedAfterSent() })],
+    ["on a lost lead", () => ({ lead: lostLead(), versions: replacedAfterSent(LOST_V, LOST_V) })],
+  ] as [string, () => Opts][])('%s: S-PR-READY with the stored date (the query ignored) and "This is an earlier version. Version 2 replaced it." on screen only', async (_, opts) => {
+    const o = opts();
+    print({ ...o, lines: [edLine()] }, `?valid_until=${day(30)}`);
+    const box = await ready();
+    expect(textOf(box)).toBe(spaceLine(fmtDate(o.versions![0].valid_until)));
+    const note = await screen.findByText(NOTE_TEXT);
+    expect(textOf(note)).toBe(NOTE_TEXT);
+    expect(screenOnly(note)).toBe(true);
+    expect(body()).not.toContain("This version expired on");
+    expect(body()).not.toContain("Only a version that's ready to send");
   });
 });

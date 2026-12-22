@@ -36,7 +36,7 @@ import {
 import {
   LOST_REASONS, NOTE, PAGE_SETTINGS, RICH_LOCATIONS, RICH_PROPOSAL_LOCATIONS, STORED_TERMS, acceptedVersion, approvedFrozen,
   approvedReq, belowLine, closedReq, closedVersion, day, declinedVersion, discardedVersion, draftAtTariff, draftNeedsApproval,
-  expiredVersion, lostLead, rejectedReq, rejectedVersion, repricedList, repricedTariffs, replacedPair, sentVersion, voidedReq,
+  expiredVersion, lostLead, rejectedReq, rejectedVersion, repricedList, repricedTariffs, replacedAfterSent, replacedPair, sentVersion, voidedReq,
   voidedVersion, waitingReq, waitingVersion, withdrawnReq, withdrawnVersion,
 } from "../../fixtures/proposal-page";
 
@@ -917,13 +917,181 @@ describe('on a closed lead (ux §6.2, designer 2026-12-22): "Copy or print again
     expect(rpcs(fake)).toEqual([]);
   });
 
-  it("an approved version, never sent, on a lost lead: the closed-lead line; no send panel, no copy panel and no print link", async () => {
+  // Changed 2026-12-22 (tester, extra scope after 6a) to the designer's S-P-UNSENT-LEAD-CLOSED (ux §6.2, e1652be): the
+  // version's own "Approved: ready to send" panel and the closed-lead line gave way to the "This lead is closed" panel
+  // with its exact body; the absences below are unchanged.
+  it("an approved version, never sent, on a lost lead: the \"This lead is closed\" panel (S-P-UNSENT-LEAD-CLOSED); no send panel, no copy panel and no print link", async () => {
     open2({ lead: lostLead(), versions: [approvedFrozen(LOST)], lines: [belowLine()], requests: [approvedReq()] });
-    await panel("Approved: ready to send");
-    await waitFor(() => expect(textOf(document.body)).toContain(CLOSED_LINE));
+    await shows(await panel("This lead is closed"), "Version 1 was never sent, so it can't be sent or changed while the lead is closed. Reopen the lead to work on this proposal.");
+    expect(screen.queryByRole("heading", { name: "Approved: ready to send" })).toBeNull();
     await settle();
     noSendPanel();
     expect(screen.queryByRole("link", { name: "Print or save as PDF" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Print" })).toBeNull();
+  });
+});
+
+// =============================================================================================
+// The designer's builder-5b and verifier-5c decisions (ux "Changes 2026-12-22", "Builder 5b and verifier 5c points",
+// commit e1652be; extra scope after step 6a). Red until the builder follows them.
+// =============================================================================================
+const UNSENT_CLOSED = (n: number) => `Version ${n} was never sent, so it can't be sent or changed while the lead is closed. Reopen the lead to work on this proposal.`;
+const LOST_V = { lead_stage: "lost", send_blocker: "lead_closed" } as const;
+
+describe("S-P-UNSENT-LEAD-CLOSED (ux §6.2, designer 2026-12-22 point 1): a never-sent version on a closed lead", () => {
+  const cases: [string, () => Opts2, number, string][] = [
+    ["a draft at tariff", () => ({ lead: lostLead(), versions: [draftAtTariff(LOST_V)] }), 1, "Draft"],
+    ["a draft that needs approval", () => ({ lead: lostLead(), versions: [draftNeedsApproval(LOST_V)], lines: [belowLine()] }), 1, "Draft: needs approval"],
+    ["a carried draft", () => {
+      const { v1, v2, lines } = carriedPair();
+      return { lead: lostLead(), versions: [{ ...v1, lead_stage: "lost" as const, send_blocker: "lead_closed" as const }, { ...v2, ...LOST_V }], lines, requests: [approvedReq()] };
+    }, 2, "Draft: approved"],
+    ["a frozen approved version", () => ({ lead: lostLead(), versions: [approvedFrozen(LOST_V)], lines: [belowLine()], requests: [approvedReq()] }), 1, "Approved: ready to send"],
+  ];
+
+  it.each(cases)('%s: the read-only view with the "This lead is closed" panel and its exact body; no actions, no send or copy panel, no builder', async (_, opts, n, own) => {
+    open2(opts());
+    const p = await panel("This lead is closed");
+    await shows(p, UNSENT_CLOSED(n));
+    expect(await screen.findByRole("heading", { level: 2, name: "What you're offering" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 1 }).map(textOf)).toEqual(["Proposal PR-00041"]);
+    await settle();
+    expect(within(p).queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("group", { name: "This lead is closed" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: own })).toBeNull();
+    noSendPanel();
+    expect(screen.queryByRole("link", { name: "Print or save as PDF" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Print" })).toBeNull();
+    // Not the builder, and not the builder's empty S-ED-LEAD-CLOSED page
+    expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Line 1" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Draft actions" })).toBeNull();
+    expect(textOf(document.body)).not.toContain("Reopen the lead to make or change a proposal.");
+    expect(document.querySelectorAll("input, select, textarea").length).toBe(0);
+    for (const b of ["Ask for approval", "Ask again", "Make changes", "Mark as sent", "Withdraw request"]) noButton(b);
+  });
+
+  it('the back link goes to the lead, and the version picker still opens another version (a carried draft, version 2)', async () => {
+    const { v1, v2, lines } = carriedPair();
+    open2({ lead: lostLead(), versions: [{ ...v1, lead_stage: "lost" }, { ...v2, ...LOST_V }], lines, requests: [approvedReq()] });
+    await panel("This lead is closed");
+    expect(screen.getByRole("link", { name: /E2E Proposals Contact$/ }).getAttribute("href")).toBe(`/leads/${ED_LEAD}`);
+    const pills = within(screen.getByRole("group", { name: "Version" })).getAllByRole("button");
+    expect(pills.map(textOf)).toEqual(["Version 2 · Approved", "Version 1 · Replaced"]);
+    await click(pills[1]);
+    await waitFor(() => expect(where()).toBe(`/proposals/${P}/versions/1`));
+    expect(await screen.findByRole("heading", { level: 2, name: "Replaced by version 2" })).toBeTruthy();
+  });
+});
+
+describe('"Availability note and terms" wording (ux §6.1, designer 2026-12-22 point 2)', () => {
+  const section = () => panel("Availability note and terms");
+  const SENT_TERMS = `Standard terms (as sent to the client): ${STORED_TERMS}`;
+  const SAVED_TERMS = `Standard terms (saved with this version): ${STORED_TERMS}`;
+
+  const never: [string, () => Opts2][] = [
+    ["approved", () => ({ versions: [approvedFrozen()], lines: [belowLine()], requests: [approvedReq()] })],
+    ["waiting", () => ({ versions: [waitingVersion()], lines: [belowLine()], requests: [waitingReq()] })],
+    ["rejected", () => ({ versions: [rejectedVersion()], lines: [belowLine()], requests: [rejectedReq()] })],
+    ["withdrawn", () => ({ versions: [withdrawnVersion()], lines: [belowLine()], requests: [withdrawnReq()] })],
+    ["request closed", () => ({ versions: [closedVersion(true)], lines: [belowLine()], requests: [closedReq("lost")] })],
+    ["voided", () => ({ versions: [voidedVersion()], lines: [belowLine()], requests: [voidedReq()] })],
+    ["discarded", () => ({ versions: [discardedVersion()] })],
+    ["replaced before sending", () => ({ versions: replacedPair() })],
+    ["a draft on a closed lead (S-P-UNSENT-LEAD-CLOSED)", () => ({ lead: lostLead(), versions: [draftAtTariff(LOST_V)] })],
+  ];
+  it.each(never)('never sent, %s: "Availability note: {note}" and "Standard terms (saved with this version): {terms}"', async (_, opts) => {
+    open2(opts(), `/proposals/${P}/versions/1`);
+    const s = await section();
+    await shows(s, SAVED_TERMS);
+    expect(textOf(s)).toContain(`Availability note: ${NOTE}`);
+    expect(textOf(s)).not.toContain("as sent to the client");
+  });
+
+  // Characterization: the "as sent" label is today's wording for every version, so these pass before the change; they
+  // lock it for the sent family while the never-sent label changes
+  const sentFamily: [string, () => Opts2][] = [
+    ["sent", () => ({ versions: [sentVersion(day(-3), day(18))] })],
+    ["accepted", () => ({ versions: [acceptedVersion()] })],
+    ["declined", () => ({ versions: [declinedVersion()] })],
+    ["expired", () => ({ versions: [expiredVersion()] })],
+    ["replaced after sending", () => ({ versions: replacedAfterSent(), lines: [edLine(), edLine({ id: uid(6457), version_id: V2 })] })],
+  ];
+  it.each(sentFamily)('sent, %s: "Standard terms (as sent to the client): {terms}" (characterization)', async (_, opts) => {
+    open2(opts(), `/proposals/${P}/versions/1`);
+    const s = await section();
+    await shows(s, SENT_TERMS);
+    expect(textOf(s)).toContain(`Availability note: ${NOTE}`);
+    expect(textOf(s)).not.toContain("saved with this version");
+  });
+
+  it('empty or only spaces: "No availability note." and "No standard terms." (sent and never sent), with no labels left over (characterization: today\'s wording)', async () => {
+    open2({ versions: [approvedFrozen({ availability_note: "   ", terms_text: " " })], lines: [belowLine()], requests: [approvedReq()] });
+    let s = await section();
+    await shows(s, "No standard terms.");
+    expect(textOf(s)).toContain("No availability note.");
+    expect(textOf(s)).not.toMatch(/Availability note:|Standard terms \(/);
+    cleanup();
+    open2({ versions: [sentVersion(day(-3), day(18), { availability_note: "", terms_text: "" })] });
+    s = await section();
+    await shows(s, "No standard terms.");
+    expect(textOf(s)).toContain("No availability note.");
+    expect(textOf(s)).not.toMatch(/Availability note:|Standard terms \(/);
+  });
+
+  it("line breaks in the note and the terms are kept (a <br>, or the text with its newline in a whitespace-pre element)", async () => {
+    const note = "E2E line one\nE2E line two";
+    const terms = "E2E terms one\nE2E terms two";
+    open2({ versions: [sentVersion(day(-3), day(18), { availability_note: note, terms_text: terms })] });
+    const s = await section();
+    await shows(s, "E2E terms two");
+    const kept = (text: string) => {
+      const [a, b] = text.split("\n");
+      if (new RegExp(`${a}\\s*<br\\s*/?>\\s*${b}`).test(s.innerHTML)) return true;
+      const holders = Array.from(s.querySelectorAll("*")).filter((el) => (el.textContent ?? "").includes(text));
+      return holders.some((el) => { for (let e: Element | null = el; e && e !== s.parentElement; e = e.parentElement) if (/(^|\s)whitespace-pre(-line|-wrap)?(\s|$)/.test(e.getAttribute("class") ?? "")) return true; return false; });
+    };
+    expect(kept(note)).toBe(true);
+    expect(kept(terms)).toBe(true);
+  });
+});
+
+describe('a version replaced after it was sent (ux §6.3, designer 2026-12-22 point 3): "Copy or print again" with the earlier-version line', () => {
+  const LINE = "This is an earlier version. Version 2 replaced it, so check this is the one the client needs.";
+  const lines = () => [edLine(), edLine({ id: uid(6457), version_id: V2 })];
+
+  it.each([
+    ["on an open lead", () => ({ versions: replacedAfterSent(), lines: lines() })],
+    ["on a lost lead", () => ({ lead: lostLead(), versions: replacedAfterSent(LOST_V, LOST_V), lines: lines() })],
+  ] as [string, () => Opts2][])('%s: the panel with the line under its heading, "Copy text" with the stored date and "Print"; no date field and no "Send this version"', async (_, opts) => {
+    const writeText = vi.fn(async (_t: string) => {});
+    stubClipboard(writeText);
+    const o = opts();
+    const { fake } = open2(o, `/proposals/${P}/versions/1`);
+    const p = await panel("Copy or print again");
+    await shows(p, LINE);
+    expect(await screen.findByRole("heading", { level: 2, name: "Replaced by version 2" })).toBeTruthy();
+    expect(p.querySelector("input")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Send this version" })).toBeNull();
+    noButton("Mark as sent"); noButton("Make changes");
+    expect(within(p).getByRole("link", { name: "Print" }).getAttribute("href")).toMatch(new RegExp(`^/proposals/${P}/versions/1/print`));
+    const v1 = o.versions[0];
+    await click(within(p).getByRole("button", { name: "Copy text" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText).toHaveBeenCalledWith(clientText(v1, [edLine()], v1.valid_until!));
+    await settle();
+    expect(rpcs(fake)).toEqual([]);
+  });
+
+  it("a version replaced before it was sent still gets no panel and no line", async () => {
+    // Paired with a presence that is red before the change: the replaced-after-sent panel on the same page type
+    open2({ versions: replacedAfterSent(), lines: lines() }, `/proposals/${P}/versions/1`);
+    await panel("Copy or print again");
+    cleanup();
+    open2({ versions: replacedPair(), lines: lines() }, `/proposals/${P}/versions/1`);
+    await panel("Replaced by version 2");
+    await settle();
+    noSendPanel();
+    expect(textOf(document.body)).not.toContain("This is an earlier version. Version 2 replaced it");
   });
 });

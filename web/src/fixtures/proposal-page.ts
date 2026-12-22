@@ -185,3 +185,12 @@ export const repricedTariffs = () => [
   ...tariffRows(),
   { ...tariffRows()[0], id: T_HD_H_NEW, price_paise: 420000, effective_from: "2026-12-15" },
 ];
+
+/** Version 1 sent on day(-10) (valid until day(11)), then replaced by version 2, a draft, current (S-P-REPLACED after
+ *  sending; designer 2026-12-22 point 3). `v1` and `v2` override each version. */
+export function replacedAfterSent(v1: Partial<ProposalVersionRow> = {}, v2: Partial<ProposalVersionRow> = {}) {
+  return replacedPair({
+    sent_at: `${day(-10)}T05:00:00+00:00`, sent_by: STAFF.user_id, sent_by_name: STAFF.full_name, sent_on: day(-10),
+    valid_until: day(11), followup_days: [3, 7, 12, 25], latest_sent_version_no: 1, ...v1,
+  }, { latest_sent_version_no: 1, ...v2 });
+}
