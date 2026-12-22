@@ -160,8 +160,8 @@ export default function LeadDetail() {
       {panel === "followup" && <FollowupSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "owner" && <OwnerSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "stage" && <StageSheet lead={l} onClose={() => setPanel(null)} />}
-      {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} />}
-      {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} />}
+      {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} approvalsFailed={reqs.isError} />}
+      {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} approvalsFailed={reqs.isError} />}
       {panel === "reopen" && <ReopenSheet lead={l} onClose={() => setPanel(null)} />}
     </>
   );
@@ -335,17 +335,26 @@ function StageSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
 
 const WAITING_LINE = "The waiting request for more time will close as no longer needed.";
 
-/** One line per waiting proposal approval request, beside 04's WAITING_LINE (05 ux §3); a line waits for its ref */
-function ProposalWaitingLines({ requests }: { requests: ApprovalRow[] }) {
+/**
+ * One line per waiting proposal approval request, beside 04's WAITING_LINE (05 ux §3); a line waits for its ref.
+ * Never dropped silently: version-only wording if the refs read fails (S-WON-LOST-NOREF), a general line if the
+ * approvals read fails (S-WON-LOST-NOAPPROVALS).
+ */
+function ProposalWaitingLines({ requests, approvalsFailed }: { requests: ApprovalRow[]; approvalsFailed: boolean }) {
   const refs = useProposalRefs([...new Set(requests.map((r) => r.target_id))].sort());
+  const line = (text: string) => <p className="text-sm text-ink-3">{text}</p>;
+  if (approvalsFailed) return line("Any waiting approval request for a proposal on this lead will close as no longer needed.");
+  if (refs.isError && requests.length) return line(requests.length === 1
+    ? `The waiting approval request for version ${requests[0].target_version} of a proposal on this lead will close as no longer needed.`
+    : `The ${requests.length} waiting approval requests for proposals on this lead will close as no longer needed.`);
   return <>{requests.map((r) => {
     const ref = refs.data?.find((x) => x.id === r.target_id)?.ref;
     return ref ? <p key={r.id} className="text-sm text-ink-3">The waiting approval request for proposal {ref}, version {r.target_version} will close as no longer needed.</p> : null;
   })}</>;
 }
 
-export function LostSheet({ lead, onClose, requestWaiting, proposalRequests = [] }: {
-  lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[];
+export function LostSheet({ lead, onClose, requestWaiting, proposalRequests = [], approvalsFailed = false }: {
+  lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[]; approvalsFailed?: boolean;
 }) {
   const items = useRefItems();
   const reasons = (items.data ?? []).filter((i) => i.list === "lost_reason" && i.active);
@@ -361,7 +370,7 @@ export function LostSheet({ lead, onClose, requestWaiting, proposalRequests = []
         <Button variant="danger" busy={save.isPending} disabled={!r || (r.needs_detail && detail.trim().length < 2)} onClick={() => save.mutate(undefined)}>Close as lost</Button></>}>
       <div className="space-y-4">
         {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
-        <ProposalWaitingLines requests={proposalRequests} />
+        <ProposalWaitingLines requests={proposalRequests} approvalsFailed={approvalsFailed} />
         <Field label="Why"><Select value={reason} onChange={(e) => setReason(e.target.value)}>
           <option value="" disabled>Pick a reason</option>
           {reasons.map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}
@@ -376,8 +385,8 @@ export function LostSheet({ lead, onClose, requestWaiting, proposalRequests = []
   );
 }
 
-export function WonSheet({ lead, onClose, requestWaiting, proposalRequests = [] }: {
-  lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[];
+export function WonSheet({ lead, onClose, requestWaiting, proposalRequests = [], approvalsFailed = false }: {
+  lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[]; approvalsFailed?: boolean;
 }) {
   const [note, setNote] = useState("");
   const save = useAction(() => rpc("mark_lead_won", { p_lead: lead.id, p_note: note }), { refresh: REFRESH, done: "Lead won", onDone: onClose });
@@ -386,7 +395,7 @@ export function WonSheet({ lead, onClose, requestWaiting, proposalRequests = [] 
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="go" busy={save.isPending} disabled={note.trim().length < 3} onClick={() => save.mutate(undefined)}>Mark won</Button></>}>
       <div className="space-y-4">
         {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
-        <ProposalWaitingLines requests={proposalRequests} />
+        <ProposalWaitingLines requests={proposalRequests} approvalsFailed={approvalsFailed} />
         <Field label="What did they sign up for?" hint="Until customer records arrive in release 1b, this note is the record."><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 4-seater cabin at ECR from 1 Jan, 11 months" /></Field>
         <ErrorNote error={save.error} />
       </div>

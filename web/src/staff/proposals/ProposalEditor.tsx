@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-react";
@@ -32,15 +32,25 @@ export function NoProposalAccess() {
   );
 }
 
+/**
+ * S-ED-LEAVE (ux §4.6, §4.7): links that leave the builder ask this first. It returns true when it is fine to go now;
+ * with unsaved changes it opens "Leave without saving?" for that destination and returns false. Outside the builder
+ * nothing is unsaved, so it always says yes.
+ */
+type LeaveGuard = (to: string, state?: unknown) => boolean;
+const LeaveGuardContext = createContext<LeaveGuard>(() => true);
+export const useLeaveGuard = () => useContext(LeaveGuardContext);
+
 // A route change that asks for it ({ focus: "h1" } in the navigation state) moves focus to the page h1 once (AC-U3).
 let focusedKey: string | null = null;
 
 /** The page header (ux §4.1): back link, h1, sub, then the version picker */
-export function ProposalHeader({ leadId, backText, title, contact, company, leadRef, version, picker, onBack }: {
+export function ProposalHeader({ leadId, backText, title, contact, company, leadRef, version, picker }: {
   leadId: string; backText: string; title: string; contact: string | null; company: string | null; leadRef: string;
-  version?: ProposalVersionRow; picker?: ReactNode; onBack?: () => boolean;
+  version?: ProposalVersionRow; picker?: ReactNode;
 }) {
   const loc = useLocation();
+  const guard = useLeaveGuard();
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const st = loc.state as { focus?: string } | null;
@@ -52,7 +62,7 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
   const who = [contact || backText, company].filter(Boolean).join(" · ");
   return (
     <div className="mb-4 space-y-2">
-      <Link to={`/leads/${leadId}`} onClick={(e) => { if (onBack && !onBack()) e.preventDefault(); }}
+      <Link to={`/leads/${leadId}`} onClick={(e) => { if (!guard(`/leads/${leadId}`)) e.preventDefault(); }}
         className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden="true" />{backText}
       </Link>
@@ -77,8 +87,10 @@ export function ProposalEditor({ lead, version, lines, picker }: {
 }) {
   const prices = usePriceList(lead.is_open);
   const locations = useLocations();
-  // The form sets the guard for the back link (S-ED-LEAVE); the header stays mounted through every state below
-  const guardRef = useRef<(() => boolean) | null>(null);
+  // The form sets the guard for the back link, "Cancel" and the version pills (S-ED-LEAVE); the header stays mounted
+  // through every state below
+  const guardRef = useRef<LeaveGuard | null>(null);
+  const guard: LeaveGuard = (to, state) => (guardRef.current ? guardRef.current(to, state) : true);
   const retry = () => { void prices.refetch(); void locations.refetch(); };
 
   let body: ReactNode;
@@ -96,12 +108,13 @@ export function ProposalEditor({ lead, version, lines, picker }: {
     locations={locations.data.filter((l) => l.active)} guardRef={guardRef} />;
 
   return (
-    <div className="space-y-4">
-      <ProposalHeader leadId={lead.id} backText={leadTitle(lead)} title={version ? `Proposal ${version.ref}` : "New proposal"}
-        contact={lead.contact_name} company={lead.company} leadRef={lead.ref} version={version} picker={picker}
-        onBack={() => (guardRef.current ? guardRef.current() : true)} />
-      {body}
-    </div>
+    <LeaveGuardContext.Provider value={guard}>
+      <div className="space-y-4">
+        <ProposalHeader leadId={lead.id} backText={leadTitle(lead)} title={version ? `Proposal ${version.ref}` : "New proposal"}
+          contact={lead.contact_name} company={lead.company} leadRef={lead.ref} version={version} picker={picker} />
+        {body}
+      </div>
+    </LeaveGuardContext.Provider>
   );
 }
 
@@ -115,7 +128,8 @@ function TariffError({ retry }: { retry: () => void }) {
 }
 
 // ── Form state ──────────────────────────────────────────────────────────────
-type Ln = { key: string; location_id: string; service_code: string; quantity: string; price: string;
+// atTariff: the price follows today's tariff for the line (filled from it, or saved at it) until the price box is typed in
+type Ln = { key: string; location_id: string; service_code: string; quantity: string; price: string; atTariff: boolean;
   saved?: { service_name: string; location_name: string; per: string } };
 type FieldName = "location" | "service" | "quantity" | "price";
 type Refusal = { hint: string; message: string };
@@ -149,11 +163,10 @@ function defaultQuantity(lead: Lead, row: PriceListRow) {
 function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved: ProposalLineRow[], prices: PriceListRow[]): Ln[] {
   if (version) {
     const out = [...saved].sort((a, b) => a.position - b.position).map((l) => {
-      const row = findRow(prices, l);
-      // A line saved at tariff follows today's price when the tariff changed (ux §4.7)
-      const price = row && l.price_paise === l.tariff_paise ? row.price_paise : l.price_paise;
+      // A line saved at tariff follows today's price when the tariff changed (ux §4.7); a typed price never moves
+      const atTariff = !!findRow(prices, l) && Number(l.price_paise) === Number(l.tariff_paise);
       return { key: newKey(), location_id: l.location_id, service_code: l.service_code, quantity: String(l.quantity),
-        price: priceText(price), saved: { service_name: l.service_name, location_name: l.location_name, per: l.per } };
+        price: priceText(Number(l.price_paise)), atTariff, saved: { service_name: l.service_name, location_name: l.location_name, per: l.per } };
     });
     if (out.length) return out;
   }
@@ -162,19 +175,19 @@ function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved
     for (const code of lead.service_codes) {
       const row = findRow(prices, { location_id: loc, service_code: code });
       if (row && out.length < MAX_LINES) {
-        out.push({ key: newKey(), location_id: loc, service_code: code, quantity: defaultQuantity(lead, row), price: priceText(row.price_paise) });
+        out.push({ key: newKey(), location_id: loc, service_code: code, quantity: defaultQuantity(lead, row), price: priceText(row.price_paise), atTariff: true });
       }
     }
   }
-  return out.length ? out : [{ key: newKey(), location_id: "", service_code: "", quantity: "", price: "" }];
+  return out.length ? out : [{ key: newKey(), location_id: "", service_code: "", quantity: "", price: "", atTariff: false }];
 }
 
-const snapshot = (ls: Ln[], deposit: string, notice: string, term: string, note: string) =>
-  JSON.stringify([ls.map((l) => [l.location_id, l.service_code, l.quantity, l.price]), deposit, notice, term, note]);
+const snapshot = (ls: { l: Ln; text: string }[], deposit: string, notice: string, term: string, note: string) =>
+  JSON.stringify([ls.map(({ l, text }) => [l.location_id, l.service_code, l.quantity, text]), deposit, notice, term, note]);
 
 function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef }: {
   lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; prices: PriceListRow[]; locations: Location[];
-  guardRef: { current: (() => boolean) | null };
+  guardRef: { current: LeaveGuard | null };
 }) {
   const me = useMe();
   const people = usePeople();
@@ -198,7 +211,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<{ to: string; state?: unknown } | null>(null);
   const pendingFocus = useRef<string | null>(null);
 
   const create = useCreateProposal({});
@@ -218,8 +231,9 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const priced = ls.map((l) => {
     const row = l.location_id && l.service_code ? findRow(prices, l) : undefined;
     const qty = wholeIn(l.quantity, 1, 2000);
-    const price = toPaise(l.price);
-    return { l, row, qty, price };
+    const text = l.atTariff && row ? priceText(row.price_paise) : l.price;
+    const price = toPaise(text);
+    return { l, row, qty, price, text };
   });
   const withRow = priced.filter((p) => p.row);
   let monthly = 0, gst = 0, tdep = 0, tnotice = 0, minterm = 0;
@@ -245,7 +259,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const dep = depositPaise(depositShown);
   const notice = noticeValue(noticeShown);
   const busy = saving;
-  const dirty = snapshot(ls, depositShown, noticeShown, termShown, note);
+  const dirty = snapshot(priced, depositShown, noticeShown, termShown, note);
   const [baseline, setBaseline] = useState(dirty);
   const unsaved = dirty !== baseline;
 
@@ -274,11 +288,12 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
     }
     if (price === null) addError(ctlId(l.key, "price"), "Enter a price above ₹0.");
   });
-  if (dep === null) addError(ctlId("x", "deposit"), "Enter the deposit as an amount of ₹0 or more.");
-  if (notice === null) addError(ctlId("x", "notice"), "Enter the notice in months, from 0 to 24 (halves allowed).");
+  if (dep === null) addError(ctlId("x", "deposit"), "Enter a deposit of ₹0 or more.");
+  if (notice === null) addError(ctlId("x", "notice"), "Enter a notice period of 0 to 24 months, in whole or half months.");
   const term = termShown.trim() === "" ? null : wholeIn(termShown, 1, 120);
-  if (termShown.trim() !== "" && term === null) addError(ctlId("x", "term"), "Enter the term as whole months, from 1 to 120.");
-  else if (minterm > 0 && (term ?? 0) < minterm) addError(ctlId("x", "term"), `The minimum term for ${mintermService} is ${monthsText(minterm)}.`);
+  // An empty term is allowed (term_months null)
+  if (termShown.trim() !== "" && term === null) addError(ctlId("x", "term"), "Enter a minimum term of 1 to 120 whole months.");
+  else if (minterm > 0 && term !== null && term < minterm) addError(ctlId("x", "term"), `The minimum term for ${mintermService} is ${monthsText(minterm)}.`);
   // A line that isn't offered any more shows at once; every other error after a save attempt
   const shown = (id: string) => (tried || always.has(id) ? errorFor[id] : undefined);
 
@@ -298,18 +313,18 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
   const pickLocation = (l: Ln, location_id: string) => {
     const row = l.service_code ? findRow(prices, { location_id, service_code: l.service_code }) : undefined;
     update(l.key, row
-      ? { location_id, price: priceText(row.price_paise), quantity: l.quantity || defaultQuantity(lead, row), saved: undefined }
+      ? { location_id, price: priceText(row.price_paise), atTariff: true, quantity: l.quantity || defaultQuantity(lead, row), saved: undefined }
       : { location_id, service_code: "", saved: undefined });
   };
   const pickService = (l: Ln, service_code: string) => {
     const row = findRow(prices, { location_id: l.location_id, service_code });
     update(l.key, { service_code, saved: undefined,
-      ...(row ? { price: priceText(row.price_paise), quantity: l.quantity || defaultQuantity(lead, row) } : {}) });
+      ...(row ? { price: priceText(row.price_paise), atTariff: true, quantity: l.quantity || defaultQuantity(lead, row) } : {}) });
   };
   const addLine = () => {
     const key = newKey();
     pendingFocus.current = ctlId(key, "location");
-    setLs((xs) => [...xs, { key, location_id: "", service_code: "", quantity: "", price: "" }]);
+    setLs((xs) => [...xs, { key, location_id: "", service_code: "", quantity: "", price: "", atTariff: false }]);
   };
   const removeLine = (i: number) => {
     const next = ls[i + 1] ?? ls[i - 1];
@@ -367,6 +382,8 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
     } catch (e) {
       if (e instanceof RpcError && e.hint) {
         setRefusal({ hint: e.hint, message: e.message });
+        // S-ED-TARIFF-CHANGED: read today's tariff again at once; at-tariff lines follow it, typed prices stay (ux §4.7)
+        if (e.hint === "tariff_changed") void qc.refetchQueries({ queryKey: ["proposals", "price-list"] });
         // S-ED-NOT-CURRENT: the newer version's number comes from a reread, never from the message
         if (e.hint === "version_not_current" && version) void qc.refetchQueries({ queryKey: ["proposals", "versions", version.proposal_id] });
       } else setSaveFailed(true);
@@ -375,11 +392,20 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
     }
   }
 
-  guardRef.current = () => {
+  guardRef.current = (to, state) => {
     if (!unsaved) return true;
-    setLeaving(true);
+    setLeaving({ to, state });
     return false;
   };
+  const leave = (to: string) => { if (guardRef.current?.(to) ?? true) navigate(to); };
+
+  // A reload or tab close with unsaved changes gets the browser's own prompt
+  useEffect(() => {
+    if (!unsaved) return;
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, [unsaved]);
 
   const terms = settings.data ? String(settings.data.proposal_terms ?? "") : null;
   const newer = version && version.current_version_no > version.version_no ? version.current_version_no : null;
@@ -440,8 +466,8 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
                     onChange={(e) => update(l.key, { quantity: e.target.value })} />}
                 </Labelled>
                 <Labelled id={ctlId(l.key, "price")} caption={`Price per ${per || "unit"} a month (₹)`} error={shown(ctlId(l.key, "price"))}>
-                  {(a) => <input {...a} className={inputCls} inputMode="decimal" value={l.price} readOnly={busy}
-                    onChange={(e) => update(l.key, { price: e.target.value })} />}
+                  {(a) => <input {...a} className={inputCls} inputMode="decimal" value={p.text} readOnly={busy}
+                    onChange={(e) => update(l.key, { price: e.target.value, atTariff: false })} />}
                 </Labelled>
               </div>
               {row && (
@@ -550,14 +576,14 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
       {saveFailed && <ErrorNote error="Couldn't save the draft. Check your connection and try again." />}
       {tried && errors.length > 0 && <p className="text-sm text-alert">Fix the {errors.length} highlighted {errors.length === 1 ? "field" : "fields"} to save.</p>}
       <div role="group" aria-label="Draft actions" className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        {!version && <Button variant="quiet" className="h-11" onClick={() => navigate(`/leads/${lead.id}`)} disabled={busy}>Cancel</Button>}
+        {!version && <Button variant="quiet" className="h-11" onClick={() => leave(`/leads/${lead.id}`)} disabled={busy}>Cancel</Button>}
         <Button variant={reasons.length && !carried ? "outline" : "primary"} busy={busy} onClick={() => { void onSave(); }}>Save draft</Button>
       </div>
 
-      <Sheet open={leaving} onClose={() => setLeaving(false)} title="Leave without saving?"
+      <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="Leave without saving?"
         footer={<>
-          <Button variant="outline" onClick={() => setLeaving(false)}>Stay</Button>
-          <Button variant="danger" onClick={() => { setLeaving(false); navigate(`/leads/${lead.id}`); }}>Leave</Button>
+          <Button variant="outline" onClick={() => setLeaving(null)}>Stay</Button>
+          <Button variant="danger" onClick={() => { const to = leaving; setLeaving(null); if (to) navigate(to.to, { state: to.state }); }}>Leave</Button>
         </>}>
         <p className="text-sm text-ink-2">Your changes to this draft will be lost.</p>
       </Sheet>

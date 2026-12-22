@@ -780,3 +780,19 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - [Uncertain] The `beforeunload` case counts `window.addEventListener`/`removeEventListener` calls. A builder using `window.onbeforeunload =` would fail it. The listener form is the standard one, so I kept it.
   - [Certain] Not pinned here: §7.6's withdraw fallback (step 6 sheets) and §10.1/§10.2's omissions (step 5 print and text; already in `text.test.ts`).
 - Next: builder — 4d
+
+#### builder · step 4d · 2026-12-22
+- Read: CLAUDE.md; this plan's step 4 and the builder 4b, designer (wording and 4b questions), orchestrator 4d and tester 4d entries; ux "Changes 2026-12-22"; `ProposalEditor.tsx`, `ProposalPage.tsx`, `leads/LeadDetail.tsx`, `proposals/data.ts`, `shared/format.ts` (`toPaise`); the 4d test diff in 775b5ad (read-only).
+- Produced: `web/src/staff/proposals/ProposalEditor.tsx`, `ProposalPage.tsx`, `web/src/staff/leads/LeadDetail.tsx`. Commit "build: 05a step 4d designer wording".
+  - Wording: S-DEP-BAD, S-NOTICE-BAD, S-TERM-BAD as the designer gave them. An empty term is allowed (`term_months` null) and skips the tariff-minimum check.
+  - Tariff re-read: each line has an "at tariff" flag (filled from the tariff, picked, or saved with `price_paise = tariff_paise`), cleared when the price box is typed in. An at-tariff line shows and sends today's price (`price_paise` null, today's `tariff_id`); a typed price never changes. A `tariff_changed` refusal refetches `proposal_price_list` at once; the alert and "See the latest" stay.
+  - S-ED-LEAVE: one leave sheet with a destination, used by the back link, "Cancel" (new proposal) and the version pills. The pills reach the editor's guard through a small context (`useLeaveGuard`, exported from `ProposalEditor.tsx`; outside the builder it always allows). `beforeunload`: `window.addEventListener`/`removeEventListener` in an effect keyed on unsaved changes; the handler calls `preventDefault()` and sets `returnValue = ""`.
+  - Won/Lost sheets: `approvalsFailed` (from `useLeadApprovals().isError`) gives S-WON-LOST-NOAPPROVALS; a failed refs read gives S-WON-LOST-NOREF (version-only for one request, the count for several).
+  - S-ED-LINE-REFUSED and the carried sub ("Approved · Ready to send") were already as built; unchanged.
+- Proof: `npx vitest run src/staff/proposals` 208/208; `npm test` 518/518 (21 files), three runs in a row; lint 0; typecheck 0; `test:hooks` 424/424; build exit 0. No test path touched; `web/src/shared` unchanged.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] The dirty check compares the effective prices, so after a `tariff_changed` re-read an at-tariff line whose price moved counts as an unsaved change (it is one: the saved price differs).
+  - [Likely] `ProposalHeader` lost its `onBack` prop; the back link asks the guard from context instead. Same behaviour.
+  - [Uncertain] `npm run test:e2e:local` does not exist on this branch (00c adds it), so local e2e can't run here; e2e runs in CI at the next checkpoint.
+- Next: verifier — 4c green check covering 4b and 4d: the local loop; local e2e not available on this branch (no `test:e2e:local`), so e2e is left to the next CI checkpoint. Reviewer at 8c: confirm no typed price changes after a `tariff_changed` refusal.

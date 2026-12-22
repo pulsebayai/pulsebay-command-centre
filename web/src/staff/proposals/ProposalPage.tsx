@@ -4,7 +4,7 @@ import { Button, Card, Empty, ErrorNote, PageTitle, Pills, Spinner } from "../..
 import { useMe } from "../auth/AuthContext";
 import { useLead } from "../leads/data";
 import { useProposal, useProposalLines, type ProposalStatus, type ProposalVersionRow } from "./data";
-import { NoProposalAccess, ProposalEditor, ProposalHeader } from "./ProposalEditor";
+import { NoProposalAccess, ProposalEditor, ProposalHeader, useLeaveGuard } from "./ProposalEditor";
 
 /** The status words of ux §0.1, for the version pills */
 const WORD: Record<ProposalStatus, string> = {
@@ -71,14 +71,18 @@ function ProposalView() {
   );
 }
 
+/** The pills ask first when the builder has unsaved changes (S-ED-LEAVE); the picker renders inside the builder's header */
 function VersionPicker({ rows, chosen, onPick }: { rows: ProposalVersionRow[]; chosen: number; onPick: (n: number) => void }) {
   const id = useId();
+  const guard = useLeaveGuard();
+  const proposalId = rows[0].proposal_id;
   const options = [...rows].sort((a, b) => b.version_no - a.version_no)
     .map((v) => ({ value: String(v.version_no), label: `Version ${v.version_no} · ${WORD[v.status]}` }));
   return (
     <div role="group" aria-labelledby={id}>
       <span id={id} className="block text-sm font-medium text-ink-2 mb-1.5">Version</span>
-      <Pills options={options} value={String(chosen)} onChange={(v) => onPick(Number(v))} />
+      <Pills options={options} value={String(chosen)}
+        onChange={(v) => { if (guard(`/proposals/${proposalId}/versions/${v}`, { focus: "h1" })) onPick(Number(v)); }} />
     </div>
   );
 }
