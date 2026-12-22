@@ -265,7 +265,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - In `scripts/row-counts.mjs`, the staging host if 3c left it out.
   - Builder files only.
   - Tests first: 5a.
-- [ ] **5e · verifier · green check.**
+- [x] **5e · verifier · green check.**
   - The local loop, and `npm run test:e2e:local` (local target unchanged; `guards` includes the new cases).
   - `git diff <5a>..<5c> -- <5a's files>` shows no change to any 5a assertion.
   - Secret placement read by eye as well as by repo-config: `grep -n 'secrets\.' .github/workflows/regression.yml`, with every hit in an allowed step and none in `prod-smoke`. `grep -rn 'PROD_' .github/workflows/` prints nothing.
@@ -1387,3 +1387,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] No assertion loosened (00b secret controls all in `FR1_CONTROLS.secrets` plus 7 more; the 1a N1 base rewrite equally strict); 956d3e4 touches no 5a file.
   - [Likely] Wording nit: on staging a missing/foreign run record prints "Run scope: skipped on dev (…)" (FR-3.3 "staging behaves exactly like dev"). Not a fail; a target-named message may come later as an approved test change.
 - Next: verifier 5e green check of fcfbd05.
+
+#### verifier · step 5e green check · 2026-12-22 (logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md, plan.md step 5 and its entries; commits 0b54761, 956d3e4, fcfbd05, 20e60f8; `regression.yml`.
+- Produced: nothing (read-only). lint 0; typecheck 0; `npm test` 290/290; `test:hooks` **865/865**; build 0; guards project (local, dummy build) **424/424**; `npm run test:smoke` **7/7**; `npm run test:e2e:local` once: exit 0, **497 passed** (5.3 min), run scope ok, protected rows unchanged; no `eyJ`/`sb_secret_`/`sb_publishable_`/`dummy-service-key` in the log; `.temp` checksums identical (main checkout 9 files, worktree); stack and scratch gone; other containers untouched.
+- 5a files unchanged through HEAD; 956d3e4 only `web/e2e/**` harness (5c list + the 4 accepted extras); fcfbd05 only `regression.yml` and plan.md.
+- Secrets by eye: 13 reads, all the FR-1.4 form, all in step `env:` (Check up, Parity, Build (dev), Row counts ×2, E2E tests); none at workflow/job level; "Smoke under prod rules", "Find the Preview" (`github.token` only) and the `prod-smoke` job read none; no `PROD_` in the workflows. YAML parses. "Must not change" prints nothing.
+- State: **PASS**
+- Assumptions / open issues:
+  - [Certain] Only the `local` target ran live; dev, staging, prod and smoke_only paths are proven at D1, S1, R1 (7c–7e).
+  - [Likely, reviewer 9c] Both Summary steps put `${{ steps.preview.outputs.url }}` inline in `run` (only `find-preview.mjs` sets it, `https:` `.vercel.app` only); a step env variable would be safer if repo-config allows.
+  - [Likely] Before S1: the Preview built with `VITE_APP_ENV=staging` plus staging's URL and anon key; staging dispatches need owner steps C and E.
+- Next: step 6 (tester 6a, G5 headers and CSP).
