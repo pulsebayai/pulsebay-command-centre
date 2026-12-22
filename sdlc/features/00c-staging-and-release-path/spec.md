@@ -360,9 +360,17 @@ Stories:
 - **Repo root:** the script finds the root from its own path (`root=$(cd "$(dirname "$0")/.." && pwd)`), never from `git rev-parse` or the current directory, and runs every step relative to it. It works from any folder and in the tester's hermetic copy (tester gap 5).
 - The steps, `set -euo pipefail`:
   1. Refuse unless `docker info` works and `supabase --version` is 3.5.0.
-  2. Refuse if any container named `supabase_*_pulsebay-command-centre` is running, so Sankar's own stack is never touched.
+  2. Refuse, before anything is copied or started, in either of these cases (checked in this order):
+     - (a) a container named `supabase_*_pulsebay-command-centre` is **running** (`docker ps`). Sankar's own stack, or another worktree's, is never touched, and it holds the ports in `config.toml` that the scratch stack needs. Message (unchanged): `local-e2e: a local Supabase stack for this project is already running (<first name>). Stop it first; this script will not touch it.`
+     - (b) any **container, running or stopped** (`docker ps -a --format '{{.Names}}'`), or any **volume** (`docker volume ls --format '{{.Name}}'`), is named `supabase_*_pulsebay-cc-local-e2e`. That is either another `local-e2e` run in progress (a second worktree or agent) or the leftovers of a crashed run. The script never removes them itself, because it can't tell the two apart and removing a live run's stack is exactly the 6e bug. Message, exactly (the first matching name, containers before volumes):
+
+       `local-e2e: a scratch stack named pulsebay-cc-local-e2e already exists (<first name>). Another local-e2e run may be in progress; if none is, remove the leftovers with: docker ps -a --format '{{.Names}}' | grep -E '^supabase_.*_pulsebay-cc-local-e2e$' | xargs -r docker rm -f; docker volume ls --format '{{.Name}}' | grep -E '^supabase_.*_pulsebay-cc-local-e2e$' | xargs -r docker volume rm`
+
+     Stacks of other projects (other names, other ports) are not checked. If one holds a port the scratch stack needs, `start` fails and the trap stops only the scratch project, which is safe.
   3. Record `sha256sum` of every file under `supabase/.temp` (or "absent").
   4. `scratch=$(mktemp -d)`, then copy `supabase/` there with `.temp` left out (`rsync -a --exclude .temp`, or `tar --exclude`).
+  4a. **Scratch project name (added 2026-12-22, after the 6e volume loss).** In the scratch copy only, replace the `project_id` line of `"$scratch/supabase/config.toml"` with `project_id = "pulsebay-cc-local-e2e"` (one constant in the script, `scratch_project=pulsebay-cc-local-e2e`), then check that the file now holds exactly one `project_id` line and that it equals `project_id = "pulsebay-cc-local-e2e"`; otherwise refuse with `local-e2e: could not set project_id in the scratch config.toml.` before any `start`. Every container and volume the script creates, and every one the trap's `stop --no-backup` removes, is then named `supabase_*_pulsebay-cc-local-e2e`. They never share names with `pulsebay-command-centre`, so a stack left stopped with kept volumes (as the 05a tester's was) can't be reused or deleted. All other `config.toml` lines (ports included) stay byte-identical in the copy.
+     - The repo's `supabase/config.toml` is **not changed**: it keeps `project_id = "pulsebay-command-centre"`, which CI's e2e job and Sankar's own checkout use. The script never writes to any file under `<root>/supabase/`.
   5. `trap` on EXIT, INT and TERM: `supabase --workdir "$scratch" stop --no-backup || true`, `rm -rf "$scratch"`, then recompute the `.temp` checksums and fail loudly if they differ.
   6. `supabase --workdir "$scratch" start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta` (the CI list; Mailpit kept), then `supabase --workdir "$scratch" db reset --local`.
   7. Read `API_URL`, `ANON_KEY` and `SERVICE_ROLE_KEY` from `supabase --workdir "$scratch" status -o json`. The keys are never printed.
@@ -375,8 +383,9 @@ Stories:
   - no command in the script names `supabase/.temp` except the checksum reads;
   - every `supabase` call carries `--workdir "$scratch"`;
   - `--no-backup` is there;
-  - the npm script exists.
-- The real proof is the AC-6 run on the workstation (verifier).
+  - the npm script exists;
+  - the scratch `project_id` rewrite targets `"$scratch/supabase/config.toml"` only, and comes before the `start`.
+- The real proof is the AC-6 run on the workstation (verifier). From 2026-12-22 that run also shows `docker ps -a` and `docker volume ls` filtered to `pulsebay-command-centre` identical before and after, with no `pulsebay-cc-local-e2e` name left afterwards.
 
 ### FR-9 Production-gate hook (builder; `.claude/hooks/production-gate.mjs`)
 - **R1, R3 and R4:** a destination of `vercel-production`, `heads/vercel-production` or `refs/heads/vercel-production` counts exactly like `main`, including `gh api` ref creation (`POST …/git/refs` with that ref) and contents writes with `branch: vercel-production`.
@@ -839,6 +848,17 @@ Owner: sdlc-tester · Date: 2026-12-11 · Updated: 2026-12-21 (Stage 3b, step 1a
   - SIGINT during the stub `npm` → the same;
   - a stub `supabase start` that writes into `<root>/supabase/.temp/project-ref` (the planted leak) → non-zero exit and a message naming the checksum difference;
   - `supabase --version` printing 3.4.0, `docker info` failing, or `docker ps` listing `supabase_db_pulsebay-command-centre` → refuses before any `start`.
+- **Scratch `project_id` (added 2026-12-22, FR-8 step 4a; red until the builder's fix).** The stub `docker` gains `ps -a --format …` (from `STUB_DOCKER_PS_ALL`, default empty) and `volume ls --format …` (from `STUB_DOCKER_VOLUMES`, default empty), each a comma-separated list printed one name per line. `ps` without `-a` keeps printing `STUB_DOCKER_PS` only, so the running and all-containers answers stay separate. The hermetic tree's `supabase/config.toml` gets a second line after `project_id` (for example `[db]` then `major_version = 17`), so "only the `project_id` line changes" is checkable.
+  - Happy path: when the stub `supabase` receives `start`, it copies `<workdir>/supabase/config.toml` into the stub log. The test asserts that copy has exactly one line matching `^project_id`, equal to `project_id = "pulsebay-cc-local-e2e"`, and every other line byte-identical to the tree's config. The `--workdir` is the scratch folder (as today).
+  - Happy path: after the run, `<root>/supabase/config.toml` is byte-identical to before (same sha256) and still holds `project_id = "pulsebay-command-centre"`.
+  - Ordering: the stub log shows the config copy taken at `start`, and no `start` call ever saw `pulsebay-command-centre`.
+  - Refusal (b), three cases, each with no `start`, no `stop`, `.temp` untouched and no scratch folder left in the test's `TMPDIR`. Each exits non-zero with stderr containing `a scratch stack named pulsebay-cc-local-e2e already exists (<name>)` and the literal cleanup text `xargs -r docker rm -f` and `xargs -r docker volume rm`:
+    - `STUB_DOCKER_PS_ALL=supabase_db_pulsebay-cc-local-e2e` (a stopped container), name `supabase_db_pulsebay-cc-local-e2e`;
+    - `STUB_DOCKER_VOLUMES=supabase_db_pulsebay-cc-local-e2e` (a kept volume), name `supabase_db_pulsebay-cc-local-e2e`;
+    - `STUB_DOCKER_PS_ALL=supabase_kong_pulsebay-cc-local-e2e` with `STUB_DOCKER_VOLUMES=supabase_db_pulsebay-cc-local-e2e` → names the container (containers first).
+  - Not refused (guards against over-matching): `STUB_DOCKER_PS_ALL=supabase_db_pulsebay-command-centre` (stopped, not running) and `STUB_DOCKER_VOLUMES=supabase_db_pulsebay-command-centre,supabase_edge_runtime_pulsebay-command-centre` (the 6e situation) → exit 0, with `stop --no-backup` called once, with the scratch `--workdir`. No `docker volume rm` or `docker rm` call appears in the stub log.
+  - The existing refusal case (`docker ps` running `supabase_db_pulsebay-command-centre`) keeps its message unchanged.
+  - Static: the script contains `pulsebay-cc-local-e2e`, and no line of it writes to `$root/supabase/config.toml` (no `sed -i`, `>` or `tee` naming it).
 - Proof L1: the real run on the workstation (AC-6).
 
 **FR-9 Hook (`production-gate.test.mjs`, new tables in the existing block/allow structure)**

@@ -310,6 +310,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (the green check of 6a). One negative control, run once: `cd web && E2E_EXPECT_VERCEL_HEADERS=1 npm run test:smoke` against `vite preview`. It must fail test 5 with the five missing-header lines and the CSP line (preview sends none), which proves test 5 isn't vacuous. The normal loop runs without the flag.
 
 ### Step 7 · G6 staging runs (AC-1, AC-3 staging part, AC-4 rehearsal) · build days 9–10 · **needs owner steps B, D, C, E**
+- [ ] **7.0 · FR-8 scratch `project_id` (spec FR-8 steps 2 and 4a; added by the architect 2026-12-22). Tester, then builder, then verifier, all before CP2 (7c).** It can run alongside 7a.
+  - **7.0a · tester · `test:`.** The Test strategy's "Scratch `project_id`" cases in `tests/tools/local-e2e.test.mjs`, plus the three FR-6.4 characterization cases (orchestrator 6b follow-up). Red reasons:
+    - the scratch-config case is red because `start` sees `project_id = "pulsebay-command-centre"`;
+    - the three refusal (b) cases are red because the script starts anyway;
+    - the "not refused" cases and the repo-config-unchanged case pass today. They guard the change.
+  - **7.0b · verifier · separate red check** (the script stops and deletes Docker volumes, so it counts as risky). Exact red messages; the existing cases still green.
+  - **7.0c · builder · `build:`.** `scripts/local-e2e.sh` only: step 2(b) and step 4a, plus the script's header comment. `supabase/config.toml` is not touched.
+  - **7.0d · verifier · green check.** The local loop, then `npm run test:e2e:local` once, with `docker ps -a` and `docker volume ls` filtered to `pulsebay-command-centre` recorded before and after (identical), and no `pulsebay-cc-local-e2e` name left afterwards. Until 7.0d passes, agents run one local stack at a time and never leave a stopped stack with kept volumes.
 - [ ] **7a · tester · `test:`.**
   - New `web/e2e/csp/csp.spec.ts` (FR-6.7): the real-header self-check first, then the read-only route tests with the write listener, and the landlord `/` check. It is wired as the `csp` project in `playwright.config.ts` (depends on `auth`; only staging with `E2E_EXPECT_VERCEL_HEADERS=1`).
   - The `playwright-projects` case for `csp`.
@@ -1485,3 +1493,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · step 6 closed; FR-8 volume gap · 2026-12-22
 - Decision (technical, pre-approved): fix the FR-8 gap with option (b), a scratch-only `project_id` (`pulsebay-cc-local-e2e`) so the script never shares names or volumes with any other stack (also removes the running-stack clash); keep FR-8 step 2's refusal. Order: architect amends FR-8 → tester adds the case red (with the three FR-6.4 characterization cases) → builder → verifier green, all before CP2. Until then, agents run one local stack at a time and never leave a stopped stack with kept volumes.
 - The loss affected only the 05a tester's scratch data (made-up, rebuilt from migrations); the 05a 7c verifier starts its own fresh stack.
+
+#### architect · FR-8 scratch project_id · 2026-12-22
+- Read: CLAUDE.md, architecture.md; spec FR-8 and its Test strategy detail; plan.md "verifier · step 6e" and "orchestrator · step 6 closed; FR-8 volume gap"; `scripts/local-e2e.sh`, `tests/tools/local-e2e.test.mjs`, `supabase/config.toml`.
+- Produced: spec FR-8 step 2 split into (a) running `pulsebay-command-centre` containers (message unchanged) and (b) any container or volume named `supabase_*_pulsebay-cc-local-e2e` (new refusal with the cleanup command); new step 4a (scratch-only `project_id = "pulsebay-cc-local-e2e"`, checked before `start`; the repo's `config.toml` is unchanged); new static hook; Test strategy "Scratch `project_id`" cases; plan sub-step 7.0 (tester, red check, builder, verifier, before CP2).
+- State: done
+- Assumptions / open issues:
+  - [Certain] The CLI names containers and volumes `supabase_<service>_<project_id>` from the workdir's `config.toml`, so the rename isolates both `start` and the trap's `stop --no-backup` (seen in 6e: the shared name is what reused and deleted the volumes).
+  - [Certain] Leftovers are refused, not removed: the script can't tell a crashed run's stack from a concurrent run's in another worktree, and removing a live one repeats the 6e loss.
+  - [Likely] Ports are not renamed: two stacks of this repo can't run at once anyway, which step 2(a) covers for `pulsebay-command-centre` and 2(b) covers for a concurrent `local-e2e` run. A clash with some other project's stack makes `start` fail safely.
+  - [Uncertain] Whether `supabase stop --project-id … --no-backup` from a neutral folder would be a shorter cleanup command; the refusal uses plain `docker` commands, which are certain.
+  - Treated as a security-relevant step (it deletes Docker volumes), so 7.0 keeps the separate red check.
+- Next: tester — 7.0a (with the three FR-6.4 characterization cases); then verifier 7.0b, builder 7.0c, verifier 7.0d, all before 7c.
