@@ -24,6 +24,7 @@ Spec: ./spec.md (Stage 2 gate approved by Sankar 2026-12-21; FR-1 sha256 `7876bd
 | `web/src/staff/leads/LeadDetail.tsx` | mod | mount `ProposalsCard`; StageSheet helper text; the Won and Lost sheets' line per waiting proposal request; `REFRESH` gains `"proposals"` | builder | 3 |
 | `web/src/staff/approvals/ApprovalsPage.tsx` | mod | ux §9.1 proposal line (one `useProposalRefs` read), §9.3 decision-sheet copy, §9.4 Voided row, §9.6 staff refusal (D-6 (b)) | builder | 3 |
 | `web/src/staff/approvals/WithdrawSheet.tsx` | mod | N7 text and placeholder for the three commercial types (ux §7.6) | builder | 3 |
+| `web/src/staff/approvals/CommercialEffect.tsx` | mod (Overall line moves after the price rows; no wording change) | C4 order (authorised at step 3; row added in the step 7 fix round) | builder | 3 |
 | `web/src/staff/pages/Home.tsx` | mod (`COMING` only) | D-6 (a): drop the "Proposals" card | builder | 3 |
 | `web/src/staff/proposals/ProposalEditor.tsx` | new | ux §4 builder (lines, deposit, notice, term, note, summary, "Save draft", S-LN-*, S-ED-*) | builder | 4 |
 | `web/src/staff/proposals/ProposalPage.tsx` | new (default export) | step 4: route shell, version picker, page states (S-P-LOADING, -ERROR, -NOT-FOUND, -NOPERM-LANDLORD), a draft renders the editor; step 5: read-only view, status panel, send panel, copy | builder | 4, 5 |
@@ -44,6 +45,7 @@ Spec: ./spec.md (Stage 2 gate approved by Sankar 2026-12-21; FR-1 sha256 `7876bd
 | `web/src/staff/approvals/ApprovalsPage.test.tsx` | mod (new `describe("proposal requests (05)")` + P9) | §9.1–§9.4; D-6 (b) | tester | 3 |
 | `web/src/staff/pages/Home.test.tsx` | mod (P7 only) | D-6 (a) | tester | 3 |
 | `web/e2e/specs/leads-flag.spec.ts` | mod (P8 only, lines 38 and 159) | D-6 (a): "five" → "four" cards | tester | 3 |
+| `web/e2e/specs/approvals-access.spec.ts` | mod (P10 only, line 26) | D-6 (b): `staffRefusedBody` becomes the §9.6 sentence, the e2e twin of P9 | tester | 7 (fix round) |
 | `web/src/staff/proposals/ProposalEditor.test.tsx` | new | ux §4, AC-U1/U3/U4/U5/U8/U11/U12 (hint) on the editor | tester | 4 |
 | `web/src/staff/proposals/ProposalPage.test.tsx` | new | ux §6, S-SEND-BLOCKED, S-CT-*, AC-U9, AC-U13 | tester | 4, 5 |
 | `web/src/staff/proposals/sheets.test.tsx` | new | ux §5, §7.1, §7.5 states, coded errors | tester | 6 |
@@ -65,12 +67,14 @@ git diff --name-only origin/main...HEAD -- tests/foundation.sql tests/settings.s
   web/src/staff/leads/Extensions.test.tsx web/src/staff/approvals/status.test.tsx web/src/staff/approvals/data.test.ts \
   web/src/staff/approvals/CommercialEffect.test.tsx web/src/shared web/package.json web/package-lock.json \
   .github supabase/config.toml supabase/seed.sql supabase/functions .claude/hooks
-# prints nothing
+# prints only web/e2e/specs/approvals-access.spec.ts (P10, from the step 7 fix round); nothing else
 git diff --name-only origin/main...HEAD -- supabase/migrations
 # prints only supabase/migrations/20261211000010_proposals.sql (from step 1c)
 git diff origin/main...HEAD -- web/src/staff/approvals/effect.test.ts web/src/staff/approvals/ApprovalsPage.test.tsx \
-  web/src/staff/pages/Home.test.tsx web/e2e/specs/leads-flag.spec.ts web/e2e/smoke/smoke.spec.ts | grep -E '^-[^-]'
-# prints only the P7, P8 and P9 lines (the old COMING list, comingCards list, "five" title, the old S-Q-NOPERM-STAFF sentence)
+  web/src/staff/pages/Home.test.tsx web/e2e/specs/leads-flag.spec.ts web/e2e/smoke/smoke.spec.ts \
+  web/e2e/specs/approvals-access.spec.ts | grep -E '^-[^-]'
+# prints only the P7, P8, P9 and P10 lines (the old COMING list, comingCards list, "five" title, the old S-Q-NOPERM-STAFF
+# sentence in ApprovalsPage.test.tsx and, P10, the old staffRefusedBody line in approvals-access.spec.ts)
 git diff --name-only origin/main...HEAD -- web/src | grep -vE '\.test\.tsx?$|/fixtures/'
 # prints only the builder files in the table above, each from its own step onwards
 ```
@@ -241,7 +245,7 @@ The largest single builder session. If 4b can't finish in one session, the orche
 
 ### Step 8 · Checkpoints, review, dev push, merge (orchestrator, reviewer, Sankar; not builder work)
 - [ ] **8a · CP1 (orchestrator).** Push; watch the PR run to the end; every job and `all-green` green. If the e2e job pushes the run past 10 minutes, apply 04's 6d fallbacks (F1 TOTP ordering, then F2 sharding with its repo-config test change, tester first) before the reviewer; still over → `Blocked - needs architect`. F2 edits `.github/workflows/ci.yml`, which is on the "Must not change" list and is 00c's area (00c holds the architecture lock and is changing CI): before F2, `Blocked - needs architect` so it is sequenced with 00c (on `main` after 00c merges, or agreed with 00c's owner), and the "Must not change" `.github` line is relaxed for exactly that change (A-R4).
-- [ ] **8b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done) with run URL and job ids; the "Must not change" commands; `git diff origin/main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except P1–P9's lines. Summaries of any run cited as evidence copied to `sdlc/features/05-proposals/evidence/` before any re-run.
+- [ ] **8b · verifier · evidence.** From CP1: the AC → test → result table (Proof of done) with run URL and job ids; the "Must not change" commands; `git diff origin/main...HEAD` shows no removed `expect`, `ok` check, `_t(` or `test(` in any existing test file except P1–P10's lines. Summaries of any run cited as evidence copied to `sdlc/features/05-proposals/evidence/` before any re-run.
 - [ ] **8c · Stage 4 and 5.** The orchestrator reports the AC table to Sankar. The reviewer (read-only) runs Stage 5, **including a security pass over FR-1 before the dev push** (definer functions, `require()`, RLS, grants, refusal texts against the no-contact-details rule, N8). Fixes: builder for code, tester for test gaps, architect amendment for FR-1 (re-proved, re-copied, byte check), each with the verifier's local loop. **CP2**: a full green PR run on the last commit.
 - [ ] **8d · dev push and dev proof (orchestrator, under the standing dev permission; announce first).** Only after 8c and CP2, and only once Sankar has said he will merge the same day, before 00:00 IST (P-D7). If he can't, use 04's order instead: Sankar merges first, then this push straight after, then the dispatch on `main`. The read-only lines are the orchestrator's; the apply line may be blocked for an agent by Claude Code's auto-mode check (it was in 04, 8a), in which case Sankar runs the whole block in his Terminal:
   ```bash
@@ -358,7 +362,7 @@ The largest single builder session. If 4b can't finish in one session, the orche
 | D-6 (a), (b) | P7 `Home.test.tsx`, P8 `leads-flag.spec.ts`, P9 `ApprovalsPage.test.tsx` | 3 |
 | Smoke | `smoke.spec.ts` 3c (P6) | 7 |
 
-**Full suite green:** CP1 and CP2 (lint, typecheck, unit, hooks ≥ 300, DB at `<N>` ending with the migrations-twice line, e2e, smoke, build), every job green, and the 8d dev run green. **Existing behaviour unchanged:** every existing test file unedited except P1–P9 (P1–P6 under the technical pre-approval, P7–P9 approved by Sankar 2026-12-21); `effect.test.ts`, `ApprovalsPage.test.tsx` and `smoke.spec.ts` additions only (apart from P9); the "Must not change" commands print nothing; characterization green before and after.
+**Full suite green:** CP1 and CP2 (lint, typecheck, unit, hooks ≥ 300, DB at `<N>` ending with the migrations-twice line, e2e, smoke, build), every job green, and the 8d dev run green. **Existing behaviour unchanged:** every existing test file unedited except P1–P10 (P1–P6 under the technical pre-approval, P7–P9 approved by Sankar 2026-12-21, P10 the e2e twin of P9 under the technical pre-approval, orchestrator 2026-12-23); `effect.test.ts`, `ApprovalsPage.test.tsx` and `smoke.spec.ts` additions only (apart from P9); the "Must not change" commands print nothing; characterization green before and after.
 
 **Orchestrator only:** every push (CP0, CP1, CP2), ticking this plan, the floor text (P-D8), the 8d dev push (announced) and dispatch, evidence copies, the 9b docs PR. **Sankar only:** the plan gate (incl. Q-S1), the merge, the 9b docs PR and the roadmap split PR, anything on staging or prod.
 
@@ -1071,3 +1075,17 @@ The largest single builder session. If 4b can't finish in one session, the orche
 #### orchestrator · step 7c follow-up · 2026-12-23
 - Decision (technical, pre-approved; not a Sankar gate): **P10**: `web/e2e/specs/approvals-access.spec.ts` line 26 `staffRefusedBody` becomes the D-6(b) sentence (`ApprovalsPage.tsx:65`), same exact `getByText`, equally strict. Reason: the copy was approved by Sankar on 2026-12-21 (D-6); this is the e2e twin of P9 that the plan missed; CLAUDE.md's pre-approval counts an equally strict rewrite as technical. The "Must not change" exceptions gain P10; the Files table gains `CommercialEffect.tsx` (authorised at step 3).
 - Focus into the ask sheet: tester adds an e2e focus assertion in journey B (red today), builder fixes (step 7 fix attempt 2 of 3), then verifier re-runs 7c.
+
+#### tester · step 7 fix round: P10 and ask-sheet focus (red) · 2026-12-23
+- Read: CLAUDE.md, architecture.md; plan.md "Files that change", "Must not change all feature long", entries "verifier · step 7c red and green" and "orchestrator · step 7c follow-up"; `ApprovalsPage.tsx:65`, `shared/ui.tsx` (the sheet is a `div role="dialog"`); `approvals-access.spec.ts`, `proposals.spec.ts` journey B step 2; 04 plan's local e2e method.
+- Produced (this commit):
+  - **P10:** `web/e2e/specs/approvals-access.spec.ts` line 26 `staffRefusedBody` is now exactly the D-6 (b) sentence from `ApprovalsPage.tsx:65`; same exact `getByText`, nothing else in the file changed.
+  - `web/e2e/specs/proposals.spec.ts` journey B step 2: after the ask sheet opens (and before Cancel), `expect.poll` that `document.activeElement` is inside `[role="dialog"]`, message "focus is inside the ask sheet after it opens". Additions only.
+  - plan.md: the Files table gains `CommercialEffect.tsx` (step 3, C4, already authorised) and `approvals-access.spec.ts` (P10); "Must not change" now says the first command prints only `approvals-access.spec.ts` (P10), and the removed-lines command includes that file and allows the P10 line; 8b and "Existing behaviour unchanged" say P1–P10.
+- Red evidence (scratch worktree of HEAD 5aacb38 + the two edited specs; no other Supabase stack running; supabase 3.5.0, `db reset --local`; stack stopped, worktree removed; the main checkout's `supabase/.temp` untouched): the two specs ran **20 passed, 1 failed, 6 not run**, run scope ok.
+  - `approvals-access.spec.ts` 11/11 green, including `:92` the staff refusal (the 7c failure).
+  - The only failure is `proposals.spec.ts:197` journey phone-staff step 2: `Error: focus is inside the ask sheet after it opens … Expected: true, Received: false … Timeout 10000ms exceeded while waiting on the predicate` at the new poll (line 255). Journey B steps 3–8 did not run (serial describe), as expected. Journey A 8/8 green.
+  - lint 0; typecheck 0.
+- State: done
+- Assumptions / open issues: [Certain] P10 is equally strict (one exact string for another, approved copy). [Likely] the fix moves focus into the sheet on open (e.g. the sheet's first field or the dialog itself with `tabIndex=-1`); the assertion accepts any element inside the dialog. [Uncertain] whether other sheets that open without a click (none known) need the same; not tested here.
+- Next: builder — focus fix, attempt 2 of 3

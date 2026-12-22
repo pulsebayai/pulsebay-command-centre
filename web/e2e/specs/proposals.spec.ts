@@ -248,6 +248,11 @@ function journey(j: Journey): void {
         const sheet = dialog(page, T.askSheet);
         await expect(sheet).toBeVisible();
         await expect(page.getByRole("dialog")).toHaveCount(1);
+        // Step 7 fix round: keyboard focus moves into the sheet when it opens (today it stays on the page's h1)
+        await expect.poll(
+          () => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')),
+          { message: "focus is inside the ask sheet after it opens" },
+        ).toBe(true);
         expect((await versionRow(proposalId, 1)).status, "nothing is asked until the user sends").toBe("draft");
         await sheet.getByRole("button", { name: T.cancel, exact: true }).click();
         await expect(page.getByRole("dialog")).toHaveCount(0);
