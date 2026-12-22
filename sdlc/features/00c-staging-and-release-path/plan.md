@@ -1324,3 +1324,31 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Uncertain] The staging check (`guard.ts` ⇔ `row-counts.mjs`) expects exactly one non-dev 20-letter ref in each file's code; 6a adds `vercel.json`.
   - Owner steps C/E (staging secrets, Vercel): nothing in 5a or 5c is blocked; the S1/R1 staging proofs need them.
 - Next: verifier — 5b red check (the security cases above); then tester 5c (harness).
+
+#### tester · step 5c (harness) · 2026-12-22
+- Read: plan.md step 5; spec.md FR-3.1–3.8; the 5a interface header in `web/e2e/fixtures/guard.spec.ts` and `guards/parity-target.spec.ts`; the harness files below.
+- Produced (commit `test: 00c step 5c harness for targets, prod smoke and guards`), harness files only:
+  - `helpers/env.ts`: `staging` target and `isHostedTarget`;
+  - `fixtures/guard.ts`: target pairing (`STAGING_HOST` texcenwknwziuqgunmzr.supabase.co), `isDeployedHostAllowed` and `guardDeployed` (GET `<base>/build-target.json` only, redirects refused);
+  - `fixtures/reset.ts` and `helpers/service.ts`: pass `target`;
+  - `fixtures.setup.ts`: guard with target, then `guardDeployed` if `E2E_BASE_URL` is set, else `guardBuild`; the hosted-account check on dev or staging;
+  - `fixtures/run-scope.teardown.ts`: staging works as dev does; skip text "not local, dev or staging";
+  - `playwright.config.ts`: prod has only smoke and no webServer, and throws "E2E_TARGET=prod needs E2E_BASE_URL"; a remote base only with staging or prod; hosted and speed-data on dev and staging; 25 or 12 minutes;
+  - `smoke/smoke.spec.ts`: prod load-time rules (key, host, app env) with no request; with a base, the origin comes from `<base>/build-target.json` through a per-worker fixture; the `supabase-origin` annotation;
+  - `helpers/parity.ts` and `hosted/parity.spec.ts`: target files and wording (dev byte-identical);
+  - `helpers/hosted-checks.ts` `assertSmtpTarget`, and `hosted/hosted.spec.ts` calls it first;
+  - `speed/speed-data.setup.ts`: FR-10 item 16 line.
+- Results:
+  - Local loop: lint 0, typecheck 0, `npm test` 290/290.
+  - guards project 424/424 (was 324/424 at 5a).
+  - `npm run test:smoke` against vite preview with dummy `VITE_*`: 7 passed.
+  - `tests/tools/playwright-projects.test.mjs` 11/11.
+  - `test:hooks` 865 tests, 850 pass, **15 fail**, all `regression.yml` cases waiting for builder 5d (crons, inputs, target expression, secrets, parity selection and staging twins, jobs, step matrix, target steps, smoke_only, summary, upload, prod-smoke). The staging-constant check is green now.
+  - `git diff 0b54761 -- web/e2e/fixtures/guard.spec.ts web/e2e/guards/parity-target.spec.ts tests/` is empty: no 5a assertion changed.
+- State: done
+- Assumptions / open issues:
+  - [Certain] Four of the changed files aren't in plan 5c's list: `fixtures/reset.ts`, `helpers/service.ts`, `hosted/parity.spec.ts` and `helpers/hosted-checks.ts`. They're all harness (test paths), and 5a's interfaces need them: the guard callers pass `target`, the parity spec reads the target, and `assertSmtpTarget` lives there.
+  - [Certain] `guard()` with no target keeps 00a's rule, so every older guard case is unchanged. All harness callers now pass E2E_TARGET, so `E2E_TARGET=dev` with a local URL is refused (it used to be allowed). CI's local job uses `local`, so nothing changes there.
+  - [Likely] `fixtures.setup.ts` calls `guardDeployed` with `expectAppEnv` set to the target, so the staging Preview must be built with `VITE_APP_ENV=staging` (FR-7, owner step C/E).
+  - [Uncertain] The SMTP row on staging needs a staging regression account (owner step). The staging proofs S1 and R1 need owner steps C and E.
+- Next: verifier — 5b red check on 0b54761 (then 5e checks this commit's diff); builder 5d after 5b.

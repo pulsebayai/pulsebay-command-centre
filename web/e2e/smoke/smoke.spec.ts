@@ -16,10 +16,19 @@
 //     The folder is web/dist; the test-only E2E_DIST_DIR is honoured only when
 //     E2E_TARGET=local and CI and GITHUB_ACTIONS are unset (guard.spec's child run),
 //     the same rule as fixtures/guard.ts buildDistDir().
-//   - E2E_BASE_URL set: today's fallback, origin of E2E_SUPABASE_URL, else of
-//     VITE_SUPABASE_URL (00c replaces it with a GET of <base>/build-target.json).
+//   - E2E_BASE_URL set (00c FR-3.5): a GET of <base>/build-target.json (Node fetch, the app
+//     host only, redirects refused), once per worker and before any page opens: a worker
+//     fixture, so `--list` makes no request. E2E_SUPABASE_URL and VITE_SUPABASE_URL are not
+//     read. If E2E_EXPECT_APP_ENV is set, the file's appEnv must equal it.
 // Origin includes the port, so the local stack (127.0.0.1:54321) is told apart from
-// vite preview (127.0.0.1:4173).
+// vite preview (127.0.0.1:4173). The self-test records the origin it watches as the
+// annotation "supabase-origin".
+//
+// Under E2E_TARGET=prod (00c FR-3.5, AC-4), at load and with no request (smoke doesn't import
+// fixtures/guard.ts, so it holds its own copy of the rule): a non-empty E2E_SERVICE_ROLE_KEY is
+// refused; E2E_BASE_URL must be https: with host exactly cc.pulsebay.in or ending .vercel.app
+// (the rehearsal runs prod rules against a Preview), no user info and no port; and
+// E2E_EXPECT_APP_ENV must be production or staging.
 //
 // Headers: none checked. FR-8 has no header item and spec "Risks" says "No CSP, so
 // smoke checks no headers in 00a"; the vercel.json header check is 00b
@@ -40,6 +49,10 @@ const TEXT = {
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const BUILD_REFUSED = "E2E guard refused: the built app points at ";
+const DEPLOYED_REFUSED = "E2E guard refused: the deployed app points at ";
+const PROD_KEY_REFUSED = "E2E guard refused: E2E_TARGET=prod must not carry a service key";
+const PROD_HOST_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*.vercel.app Preview";
+const PROD_APP_ENV_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke needs E2E_EXPECT_APP_ENV=production or staging";
 const WEB_DIST = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
 
 /** web/dist, or E2E_DIST_DIR on a local, non-CI run only (mirrors fixtures/guard.ts buildDistDir). */
@@ -89,24 +102,69 @@ function builtOrigin(): string {
   return origin;
 }
 
-function supabaseOrigin(): string {
-  if (!process.env.E2E_BASE_URL) return builtOrigin();
-  const raw = process.env.E2E_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  if (!raw) {
-    throw new Error("Smoke needs the Supabase URL the app was built with, to watch it for writes: set E2E_SUPABASE_URL (or VITE_SUPABASE_URL)");
+/** Under E2E_TARGET=prod: the load-time rules. Pure; no request. */
+function checkProdRules(): void {
+  if (process.env.E2E_TARGET !== "prod") return;
+  if (process.env.E2E_SERVICE_ROLE_KEY) throw new Error(PROD_KEY_REFUSED);
+  const raw = process.env.E2E_BASE_URL ?? "";
+  let ok = false;
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    ok = u.protocol === "https:" && u.username === "" && u.password === "" && u.port === "" && (host === "cc.pulsebay.in" || host.endsWith(".vercel.app"));
+  } catch {
+    ok = false;
   }
-  return new URL(raw).origin;
+  if (!ok) throw new Error(`${PROD_HOST_REFUSED} (E2E_BASE_URL is ${raw ? JSON.stringify(raw) : "unset"})`);
+  const appEnv = process.env.E2E_EXPECT_APP_ENV;
+  if (appEnv !== "production" && appEnv !== "staging") {
+    throw new Error(`${PROD_APP_ENV_REFUSED} (it is ${appEnv === undefined ? "unset" : JSON.stringify(appEnv)})`);
+  }
 }
 
-const SUPABASE_ORIGIN = supabaseOrigin();
+checkProdRules();
+
+/** With E2E_BASE_URL unset: the built app's origin, read at load (00b). */
+const BUILT_ORIGIN = process.env.E2E_BASE_URL ? null : builtOrigin();
+
+/** With E2E_BASE_URL set: the origin in <base>/build-target.json; refuses on any doubt. */
+async function deployedOrigin(baseUrl: string): Promise<string> {
+  const file = new URL("/build-target.json", baseUrl).href;
+  let res: Response;
+  try {
+    res = await fetch(file, { redirect: "error", cache: "no-store" });
+  } catch (e) {
+    throw new Error(`${DEPLOYED_REFUSED}an unknown Supabase URL: GET ${file} failed (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (res.status !== 200) throw new Error(`${DEPLOYED_REFUSED}an unknown Supabase URL: GET ${file} returned ${res.status}`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await res.text());
+  } catch {
+    throw new Error(`${DEPLOYED_REFUSED}an unknown Supabase URL: ${file} is not JSON`);
+  }
+  const fields = parsed !== null && typeof parsed === "object" ? (parsed as { supabaseUrl?: unknown; appEnv?: unknown }) : {};
+  if (typeof fields.supabaseUrl !== "string" || fields.supabaseUrl === "") {
+    throw new Error(`${DEPLOYED_REFUSED}no Supabase URL: ${file} has no supabaseUrl`);
+  }
+  const origin = originOrNull(fields.supabaseUrl);
+  if (!origin) throw new Error(`${DEPLOYED_REFUSED}${JSON.stringify(fields.supabaseUrl)}, which is not a URL (${file})`);
+  const expectAppEnv = process.env.E2E_EXPECT_APP_ENV;
+  if (expectAppEnv && fields.appEnv !== expectAppEnv) {
+    throw new Error(
+      `${DEPLOYED_REFUSED}${origin} as appEnv ${fields.appEnv === undefined ? "(none)" : JSON.stringify(fields.appEnv)}, not E2E_EXPECT_APP_ENV=${JSON.stringify(expectAppEnv)} (${file})`,
+    );
+  }
+  return origin;
+}
 
 /** Records every write-method request from any page in the context to the Supabase host. */
-function watchWrites(context: BrowserContext): string[] {
+function watchWrites(context: BrowserContext, supabaseOrigin: string): string[] {
   const writes: string[] = [];
   context.on("request", (req) => {
     let origin: string;
     try { origin = new URL(req.url()).origin; } catch { return; }
-    if (origin === SUPABASE_ORIGIN && WRITE_METHODS.has(req.method())) {
+    if (origin === supabaseOrigin && WRITE_METHODS.has(req.method())) {
       writes.push(`${req.method()} ${req.url()}`);
     }
   });
@@ -121,14 +179,23 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-// `supabaseWrites` is automatic: every test in this file gets the listener, and
-// the test fails at teardown if anything was recorded.
-const test = base.extend<{ supabaseWrites: string[] }>({
+// `supabaseOrigin` is per worker: the built origin, or the deployed app's, read before any
+// test's page opens. `supabaseWrites` is automatic: every test in this file gets the listener,
+// and the test fails at teardown if anything was recorded.
+const test = base.extend<{ supabaseWrites: string[] }, { supabaseOrigin: string }>({
+  supabaseOrigin: [
+    // Playwright needs the first argument destructured, even when no fixture is used.
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await use(BUILT_ORIGIN ?? (await deployedOrigin(process.env.E2E_BASE_URL as string)));
+    },
+    { scope: "worker" },
+  ],
   supabaseWrites: [
-    async ({ context }, use) => {
-      const writes = watchWrites(context);
+    async ({ context, supabaseOrigin }, use) => {
+      const writes = watchWrites(context, supabaseOrigin);
       await use(writes);
-      expect(writes, `smoke is read-only: no POST/PUT/PATCH/DELETE to ${SUPABASE_ORIGIN}`).toEqual([]);
+      expect(writes, `smoke is read-only: no POST/PUT/PATCH/DELETE to ${supabaseOrigin}`).toEqual([]);
     },
     { auto: true },
   ],
@@ -167,10 +234,11 @@ test("4. /portal shows \"Welcome to Pulsebay\"", async ({ page }) => {
   await expect(page.getByRole("heading", { name: TEXT.portalHeading, exact: true })).toBeVisible();
 });
 
-test("self-test: the write listener flags a routed POST to the Supabase host", async ({ page, supabaseWrites }) => {
+test("self-test: the write listener flags a routed POST to the Supabase host", async ({ page, supabaseWrites, supabaseOrigin }) => {
   // Permanent (Test strategy row 7). The POST is answered inside the browser by
   // page.route, so nothing reaches the Supabase host; the path names no real function.
-  const target = `${SUPABASE_ORIGIN}/rest/v1/rpc/smoke_write_listener_self_test`;
+  test.info().annotations.push({ type: "supabase-origin", description: supabaseOrigin });
+  const target = `${supabaseOrigin}/rest/v1/rpc/smoke_write_listener_self_test`;
   await page.route(target, (route) =>
     route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }));
   await page.goto("/");

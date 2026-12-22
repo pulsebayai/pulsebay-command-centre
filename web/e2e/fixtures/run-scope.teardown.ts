@@ -22,13 +22,13 @@
 // Anything else fails the run, naming each row (table, id, identifying field).
 //
 // It does nothing, and makes no network call, when it must not run:
-//   - E2E_TARGET is not local or dev (smoke, prod, unset);
+//   - E2E_TARGET is not local, dev or staging (smoke, prod, unset);
 //   - on local only: this run recorded no run start (the fixtures project didn't run or
 //     was refused by a guard, e.g. `--project=guards`, `--project=smoke`, or guard.spec's
 //     child `--project=fixtures` runs), or the recorded run start belongs to another run
 //     id or another Supabase URL.
-// On dev (spec 00b FR-3 "Run scope on dev", AC-3) a missing or foreign record is an
-// error, not a skip: it throws "Run scope: skipped on dev (…)", still with no network call.
+// On dev and staging (spec 00b FR-3 "Run scope on dev", AC-3; 00c FR-3.3, the same rule) a
+// missing or foreign record is an error, not a skip: it throws "Run scope: skipped on dev (…)", still with no network call.
 // runScopeDecision() is that decision as a pure function.
 // Otherwise guard() runs before any network call, and the service key stays in Node.
 //
@@ -45,6 +45,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { guard } from "./guard";
+import { isHostedTarget } from "../helpers/env";
 import { createHash } from "node:crypto";
 import { assertProtectedDigestUnchanged, makeServiceClient, protectedDigest, type ProtectedDigest, type ProtectedState } from "./reset";
 import { fixtureEmails, fixtureUsers } from "./users";
@@ -214,15 +215,15 @@ export const NO_RECORD_SKIP_MESSAGE = "Run scope: skipped (the fixtures project 
 export type RunScopeDecision = { run: true } | { run: false; message: string };
 
 /**
- * Pure: whether the teardown checks rows. Throws DEV_SKIP_MESSAGE on dev when the record
+ * Pure: whether the teardown checks rows. Throws DEV_SKIP_MESSAGE on dev or staging when the record
  * is missing or belongs to another run id or Supabase URL; elsewhere returns today's skip line.
  */
 export function runScopeDecision(target: string | undefined, start: RunStart | null, id: string, supabaseUrl: string): RunScopeDecision {
-  if (target !== "local" && target !== "dev") {
-    return { run: false, message: `Run scope: skipped (E2E_TARGET is ${target === undefined ? "unset" : JSON.stringify(target)}, not local or dev)` };
+  if (target !== "local" && !isHostedTarget(target)) {
+    return { run: false, message: `Run scope: skipped (E2E_TARGET is ${target === undefined ? "unset" : JSON.stringify(target)}, not local, dev or staging)` };
   }
   if (!start || start.runId !== id || start.supabaseUrl !== supabaseUrl) {
-    if (target === "dev") throw new Error(DEV_SKIP_MESSAGE);
+    if (isHostedTarget(target)) throw new Error(DEV_SKIP_MESSAGE);
     return { run: false, message: NO_RECORD_SKIP_MESSAGE };
   }
   return { run: true };
@@ -233,7 +234,7 @@ export default async function runScopeTeardown(opts?: { recordPath?: string }): 
   const target = process.env.E2E_TARGET;
   const url = (process.env.E2E_SUPABASE_URL ?? "").replace(/\/+$/, "");
   const id = runId();
-  const start = target === "local" || target === "dev" ? readRunStart(opts?.recordPath ?? RUN_SCOPE_FILE) : null;
+  const start = target === "local" || isHostedTarget(target) ? readRunStart(opts?.recordPath ?? RUN_SCOPE_FILE) : null;
   const decision = runScopeDecision(target, start, id, url);
   if (!decision.run) {
     console.log(decision.message);
@@ -242,7 +243,7 @@ export default async function runScopeTeardown(opts?: { recordPath?: string }): 
   if (!start) throw new Error("Run scope: unreachable (no run-start record after the decision)");
 
   // Guard first: no client, no fetch before this line.
-  guard({ supabaseUrl: url, emails: fixtureEmails() });
+  guard({ supabaseUrl: url, emails: fixtureEmails(), target });
   const key = process.env.E2E_SERVICE_ROLE_KEY;
   if (!key) throw new Error("Run scope: missing E2E_SERVICE_ROLE_KEY");
   const db = makeServiceClient(url, key);
