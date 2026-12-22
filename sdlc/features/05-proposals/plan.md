@@ -987,3 +987,11 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: done
 - Assumptions / open issues: [Likely] Whether the closed-lead line ("This lead is closed. Reopen it to work on this proposal.") also shows under the new panel isn't pinned, because ux puts the panel "in place of the version's own" without saying. [Likely] "Sent" for the label is `sent_at` set; the fixtures agree with the status family. [Certain] Only one existing assertion changed, and it is stricter.
 - Next: builder — 6b with these; verifier — 6c green check.
+
+#### designer · step 5 open items (1, 3, 4) · 2026-12-22 (logged by the orchestrator; ux.md in e1652be)
+- Produced: ux.md §4.7, §6.1, §6.2, §6.3, §10.2, §15.1 and the "Changes 2026-12-22" block.
+  - (1) S-P-UNSENT-LEAD-CLOSED (changed from the build): a never-sent version on a closed lead shows the read-only view with a "This lead is closed" panel, no actions, no send or copy panel. S-ED-LEAD-CLOSED stays for a new proposal on a closed lead and a save refused because the lead closed.
+  - (3) Terms label: "(as sent to the client)" for sent versions only; never-sent versions "(saved with this version)".
+  - (4) A version replaced after it was sent gets the reduced "Copy or print again" panel with "This is an earlier version. Version {m} replaced it, so check this is the one the client needs."; printable page S-PR-REPLACED-NOTE.
+- State: done. None is a business rule; (1) and (4) are screen rules Sankar may overrule.
+- Next: tester pins them in step 6 (done in ba5ae03); builder with 6b.
