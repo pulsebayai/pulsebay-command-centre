@@ -52,6 +52,8 @@ import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { installCspListener, readCspViolations } from "./csp-listener";
+import { checkSecurityHeaders } from "./headers";
 
 const TEXT = {
   rootDiv: '<div id="root"></div>',
@@ -196,16 +198,14 @@ function watchErrors(page: Page): string[] {
 // `supabaseOrigin` is per worker: the built origin, or the deployed app's, read before any
 // test's page opens. `supabaseWrites` is automatic: every test in this file gets the listener,
 // and the test fails at teardown if anything was recorded.
-// 00c FR-6.4: smoke/headers.ts, loaded through this function so that before step 6c the file
-// still loads and only test 5 fails ("checkSecurityHeaders is not a function").
+// 00c FR-6.4: smoke/headers.ts (step 6a reached it through this function before it existed).
 type CspPhase = "enforced" | "report-only";
 type CheckSecurityHeaders = (headers: Headers | Record<string, string>, opts: { supabaseOrigin: string; csp: CspPhase }) => string[];
-const HEADERS_MODULE = "./headers.ts";
 async function securityHeadersChecker(): Promise<{ checkSecurityHeaders: CheckSecurityHeaders }> {
-  return (await import(HEADERS_MODULE).catch(() => ({}))) as { checkSecurityHeaders: CheckSecurityHeaders };
+  return { checkSecurityHeaders };
 }
 
-const test = base.extend<{ supabaseWrites: string[]; cspConsole: string[] }, { supabaseOrigin: string }>({
+const test = base.extend<{ supabaseWrites: string[]; cspConsole: string[]; cspListener: void }, { supabaseOrigin: string }>({
   supabaseOrigin: [
     // Playwright needs the first argument destructured, even when no fixture is used.
     // oxlint-disable-next-line no-empty-pattern
@@ -229,6 +229,19 @@ const test = base.extend<{ supabaseWrites: string[]; cspConsole: string[] }, { s
       await use([]);
     },
     { scope: "test" },
+  ],
+  // 00c FR-6.6: the violation listener on every smoke test, installed before the test's page
+  // opens; the test fails at teardown on any recorded event or CSP console line. The self-test
+  // clears both records after asserting them.
+  cspListener: [
+    async ({ page, cspConsole }, use) => {
+      await installCspListener(page, cspConsole);
+      await use();
+      const events = await readCspViolations(page);
+      expect(events, "no securitypolicyviolation events (window.__cspViolations)").toEqual([]);
+      expect(cspConsole, 'no console message containing "Content Security Policy"').toEqual([]);
+    },
+    { auto: true },
   ],
 });
 

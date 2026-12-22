@@ -1420,3 +1420,24 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely, architect/orchestrator before 7e] **R1 would fail in phase 1:** "Smoke under prod rules" (and `prod-smoke`) set `E2E_EXPECT_VERCEL_HEADERS: "1"` without `E2E_CSP_REPORT_ONLY`, so test 5 expects the enforced header while `vercel.json` is report-only (steps 6d–8c). Options: (a) run R1 after 8c; (b) add `E2E_CSP_REPORT_ONLY: "1"` to "Smoke under prod rules" until 8c, which needs an approved change to the FR-1.3.10 repo-config check (it compares that step's env keys with `prod-smoke`'s); (c) leave test 5 out of the rehearsal. Recommend (a): R1's purpose (row counts, no secret) doesn't need the CSP phase, and 8c comes soon after.
   - [Certain] `prod-smoke` against cc.pulsebay.in can't run before R1a, by which time the CSP is enforced, so it is unaffected.
 - Next: verifier — 6b red check; tester 6c (harness) follows in a separate commit.
+
+#### tester · step 6a fix (pairing) · 2026-12-22
+- Produced: commit `test: 00c step 6a pairing reads the per-target expression (fix before 6b)`, `tests/hooks/repo-config.test.mjs` only.
+- Why: the satisfiability check (scratch copy, `vercel.json` as 6d writes it) found the 6a pairing accepted only a literal `E2E_CSP_REPORT_ONLY: "1"`. The E2E step is shared by dev and staging, so the builder can only set it per target, `${{ env.TARGET == 'staging' && '1' || '' }}` (a literal would also set it on dev, which 5a's FR-1 control "E2E_CSP_REPORT_ONLY on dev" flags, and FR-1 drops empty rendered values). The pairing now counts any value that renders "1" for dev, staging or prod. Equally strict: four more controls. Same red: "web/vercel.json has 0 CSP header(s), expected exactly one". The verifier's 6b checks this commit together with e46e63f.
+
+#### tester · step 6c (harness) · 2026-12-22
+- Read: plan.md step 6; spec.md FR-6.4–6.6; the 6a interface in `web/e2e/guards/headers.spec.ts` and `smoke.spec.ts`.
+- Produced (commit `test: 00c step 6c headers checker and CSP listener harness`), harness files only:
+  - new `web/e2e/smoke/headers.ts`: `checkSecurityHeaders` (pure, imports nothing, five values hard-coded);
+  - new `web/e2e/smoke/csp-listener.ts`: `recordCspViolations` (init script), `isCspConsoleText`, `installCspListener(page, lines)`, `readCspViolations(page)`; imports only the Playwright `Page` type. 7a reuses it;
+  - `smoke/smoke.spec.ts`: static imports of both; `securityHeadersChecker()` now returns the static import; a new auto fixture `cspListener` installs the listener before the page opens and fails at teardown on any event or CSP console line. The `cspConsole` placeholder, test 5 and the self-test are unchanged (`git diff 41fe2fa` shows only the imports, the loader body and the new fixture).
+- Results (local, dummy `VITE_*` build): lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 872, 868 pass, 4 fail (the 4 `vercel.json` cases waiting for 6d); guards project 460, **459 passed, 1 failed**: the passing set copied from `vercel.json` (no CSP until 6d); `npm run test:smoke` **8 passed, 1 skipped** (test 5).
+  - 6e's negative control, run once: `E2E_EXPECT_VERCEL_HEADERS=1 npm run test:smoke` fails test 5 only, with the five `… missing, expected …` lines and `Content-Security-Policy: missing` on each of /, /leads and /build-target.json.
+  - Teardown proof, run once in a temporary edit (restored): the self-test without its clearing fails with "no securitypolicyviolation events (window.__cspViolations)".
+- Satisfiability (scratch copy outside the repo, deleted): with `vercel.json` given the FR-6.1 `Content-Security-Policy-Report-Only` entry after the five and the `git` key, and the staging E2E env given `E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}`, `test:hooks` was 871/872 (the one failure is the hook file-mode case, because the copy isn't a git repo) and the guards project 460/460. A probe (scratch, not a test) served that dist with the enforced FR-6.1 header: /, /leads and /portal signed out recorded 0 violations and 0 CSP console lines.
+- State: done
+- Assumptions / open issues:
+  - [Certain] For 6d: the env must be the per-target expression above, not a literal "1".
+  - [Likely] `readCspViolations` returns [] if the page is closed or mid-navigation; the console fallback (Node side, kept across navigations) still catches those. Events from an earlier document in the same test are caught only by the console fallback.
+  - [Likely, carried from 6a] R1 (7e) runs "Smoke under prod rules" with `E2E_EXPECT_VERCEL_HEADERS: "1"` and no `E2E_CSP_REPORT_ONLY`, so test 5 fails while the CSP is report-only. Recommend R1 after 8c.
+- Next: verifier — 6b red check on e46e63f + 41fe2fa; then builder 6d; 6e diffs this commit against 41fe2fa.
