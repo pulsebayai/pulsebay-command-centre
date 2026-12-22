@@ -232,15 +232,15 @@ The largest single builder session. If 4b can't finish in one session, the orche
   - Tests first: none new.
 
 ### Step 7 · e2e and smoke (AC-18, AC-12 and AC-U9 in a browser, AC-U4, AC-U6; P6) · build day 11
-- [ ] **7a · tester · `test:`.** `web/e2e/helpers/proposals.ts`, `web/e2e/specs/proposals.spec.ts` (the AC-18 journey `test.describe.serial`, run twice: staff 1280 × 800 with the super admin at 390 × 844, then the reverse, each on its own run lead; step 8 expects the carried draft, D-2) and `proposals-access.spec.ts`, exactly as "Detail: e2e" describes, incl. the spec-local proposal scope watermark (T7 decision 1) and every `afterAll` closing its lead as lost. **P6:** append smoke test "3c". TOTP: one `nextTotp()` per approval, budgeted as 04's F1.
+- [x] **7a · tester · `test:`.** `web/e2e/helpers/proposals.ts`, `web/e2e/specs/proposals.spec.ts` (the AC-18 journey `test.describe.serial`, run twice: staff 1280 × 800 with the super admin at 390 × 844, then the reverse, each on its own run lead; step 8 expects the carried draft, D-2) and `proposals-access.spec.ts`, exactly as "Detail: e2e" describes, incl. the spec-local proposal scope watermark (T7 decision 1) and every `afterAll` closing its lead as lost. **P6:** append smoke test "3c". TOTP: one `nextTotp()` per approval, budgeted as 04's F1.
   - Tests first: the three e2e files and smoke 3c — red on a scratch worktree of the **step-3 head** (data layer, card, approvals line and D-6 present; no proposal routes): no separate red check (P-D5); the verifier's 7c red run confirms. Exact red:
     - `proposals.spec.ts`, both journeys: step 1 passes (S-LP-EMPTY-OPEN shows on the step-3 head), then "New proposal" fails with `expect(page).toHaveURL(expected)` `Expected pattern: /\/leads\/[0-9a-f-]+\/proposals\/new$/` (the unknown route falls through to Home) or, if the URL changes first, `expect(locator).toBeVisible()` on the `h1` "New proposal" `Received: <element(s) not found>`; `describe.serial` skips the remaining steps of that journey, and the run reports them as not run, never as passed.
     - `proposals-access.spec.ts`: the three landlord route cases fail on `getByRole("heading", { level: 1, name: "Proposal", exact: true })` `Received: <element(s) not found>` (Home renders instead). Its security cases are expected **green** on the step-3 head (landlord REST HTTP 200 `[]` from the five relations, `rpc/create_proposal` refused with "Only the Pulsebay team can prepare proposals.", the staff read non-vacuous): their red was proven in step 1 (`proposals.sql` §12), and the spec header says so.
     - Smoke 3c ("no console errors or page errors on /proposals/{zero uuid}") passes on the step-3 head by design (signed out, every path renders the sign-in form); it is a regression guard, not a red test.
     - Then green on `HEAD` (desktop and phone `describe`s), with `afterAll` closing each lead as lost and the spec-local proposal scope check passing (T7 decision 1). Under Q-S1 (c) only, journey step 6 also opens the printable page in a new tab and checks the {SPACE LINE} box (red on the step-3 head: no print link). — seen by local e2e on that worktree, then green on `HEAD`.
-- [ ] **7b · builder · `build:` (only if 7c finds a defect).** Fix app code within steps 2–6's files only. No planned work.
+- [x] **7b · builder · `build:` (only if 7c finds a defect).** Fix app code within steps 2–6's files only. No planned work.
   - Tests first: 7a's files — seen green by local e2e.
-- [ ] **7c · verifier · red and green.** Red: 7a's specs on the step-3 worktree with the stated reasons. Green: the whole local e2e suite on `HEAD` (desktop and phone `describe`s), `npm run test:smoke`, and the full local loop with `test:db`. Record the local e2e duration and the number and seconds of TOTP waits. Any flake is reported, never retried into green.
+- [x] **7c · verifier · red and green.** Red: 7a's specs on the step-3 worktree with the stated reasons. Green: the whole local e2e suite on `HEAD` (desktop and phone `describe`s), `npm run test:smoke`, and the full local loop with `test:db`. Record the local e2e duration and the number and seconds of TOTP waits. Any flake is reported, never retried into green.
   - Tests first: none new.
 
 ### Step 8 · Checkpoints, review, dev push, merge (orchestrator, reviewer, Sankar; not builder work)
@@ -1098,3 +1098,16 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - State: done · fix attempts used: 2
 - Assumptions / open issues: [Certain] No test path touched. [Likely] The cause was the h1 focus running after the sheet's own focus (the replace re-arms the header's once-per-key effect); dropping `focus` once the sheet opens removes that path regardless of timing. [Uncertain] Only proposals.spec.ts was run locally; the full suite is 7c's re-run.
 - Next: verifier — re-run 7c green
+
+#### verifier · step 7c re-run · 2026-12-23 (logged by the orchestrator)
+- Read: CLAUDE.md, architecture.md; plan step 7, Files table, "Must not change" (with P10); entries from "verifier · step 7c red and green"; a89506a, 5fd56e8.
+- Produced: nothing (read-only).
+  - Red (a89506a; proposals + approvals-access): 20 passed, 1 failed, 6 not run: only journey phone-staff step 2 "focus is inside the ask sheet after it opens" (`Received: false`). approvals-access 7/7 incl. P10. a89506a differs from 5fd56e8 only in `ProposalPage.tsx`, so this is also the mutation run.
+  - Green (5fd56e8, whole `npm run test:e2e`, once): **379 passed, 0 failed, 0 flaky**, 366 s; run scope ok; protected rows unchanged. TOTP waits 12, 222.2 s across the suite (counted by a preload; 7c's 6 / 98.4 s likely counted differently).
+  - lint 0; typecheck 0; `npm test` 738/738; `test:hooks` 424/424; build 0; `test:smoke` 8/8; `test:db` **885 passed** with the migrations-twice line.
+  - Scope: a89506a only two specs + plan (P10 line 26 equally strict; +5 lines in proposals.spec.ts); 5fd56e8 only `ProposalPage.tsx` + plan. "Must not change" as amended. `.temp` unchanged; no stack or volume left.
+- State: **PASS**
+- Open issue: [Uncertain] the focus defect was timing-dependent (showed at 390 × 844 only); CP1's CI e2e is the confirming run.
+
+#### orchestrator · step 7 closed; CP1 · 2026-12-23
+- 7a, 7b (two fixes: ask-on-arrival, ask-sheet focus; 2 of 3 attempts) and 7c ticked. Next: 8a CP1: first push of the branch and a draft PR; watch the run including e2e time against the 10-minute target.
