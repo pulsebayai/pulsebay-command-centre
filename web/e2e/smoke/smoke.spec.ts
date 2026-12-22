@@ -30,10 +30,24 @@
 // (the rehearsal runs prod rules against a Preview), no user info and no port; and
 // E2E_EXPECT_APP_ENV must be production or staging.
 //
-// Headers: none checked. FR-8 has no header item and spec "Risks" says "No CSP, so
-// smoke checks no headers in 00a"; the vercel.json header check is 00b
-// (E2E_EXPECT_VERCEL_HEADERS). Strings are copied from web/index.html,
-// web/src/staff/auth/SignIn.tsx and web/src/portal/Portal.tsx.
+// Headers and CSP (00c FR-6.4-6.6, AC-3; plan step 6a):
+//   - test 5 runs only with E2E_EXPECT_VERCEL_HEADERS=1 (the skip the spec names): Node fetch
+//     (not Playwright `request`) of /, /leads and /build-target.json on the base URL, status 200
+//     first, then checkSecurityHeaders (smoke/headers.ts) returns [] for each, with the phase
+//     "report-only" when E2E_CSP_REPORT_ONLY=1, else "enforced"; /build-target.json's
+//     content-type contains application/json (FR-5: a real file is served before the rewrite).
+//   - the CSP violation listener (smoke/csp-listener.ts, installed by the harness on every smoke
+//     test before the page opens) records each securitypolicyviolation event as
+//     { violatedDirective, blockedURI, disposition } in window.__cspViolations, and every console
+//     message containing "Content Security Policy" in the `cspConsole` fixture. Each test fails
+//     at teardown if either holds anything. With no CSP (runner builds) both stay empty.
+//   - the permanent self-test routes two pages on the base origin (fulfilled by page.route, no
+//     network), FR-6.1's policy once as Content-Security-Policy-Report-Only and once as
+//     Content-Security-Policy, each with one inline <script>, and expects exactly one script-src
+//     (or script-src-elem) event with blockedURI "inline" and disposition report / enforce, plus
+//     one console line; then clears both records.
+// Strings are copied from web/index.html, web/src/staff/auth/SignIn.tsx and
+// web/src/portal/Portal.tsx.
 import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,7 +196,16 @@ function watchErrors(page: Page): string[] {
 // `supabaseOrigin` is per worker: the built origin, or the deployed app's, read before any
 // test's page opens. `supabaseWrites` is automatic: every test in this file gets the listener,
 // and the test fails at teardown if anything was recorded.
-const test = base.extend<{ supabaseWrites: string[] }, { supabaseOrigin: string }>({
+// 00c FR-6.4: smoke/headers.ts, loaded through this function so that before step 6c the file
+// still loads and only test 5 fails ("checkSecurityHeaders is not a function").
+type CspPhase = "enforced" | "report-only";
+type CheckSecurityHeaders = (headers: Headers | Record<string, string>, opts: { supabaseOrigin: string; csp: CspPhase }) => string[];
+const HEADERS_MODULE = "./headers.ts";
+async function securityHeadersChecker(): Promise<{ checkSecurityHeaders: CheckSecurityHeaders }> {
+  return (await import(HEADERS_MODULE).catch(() => ({}))) as { checkSecurityHeaders: CheckSecurityHeaders };
+}
+
+const test = base.extend<{ supabaseWrites: string[]; cspConsole: string[] }, { supabaseOrigin: string }>({
   supabaseOrigin: [
     // Playwright needs the first argument destructured, even when no fixture is used.
     // oxlint-disable-next-line no-empty-pattern
@@ -198,6 +221,14 @@ const test = base.extend<{ supabaseWrites: string[] }, { supabaseOrigin: string 
       expect(writes, `smoke is read-only: no POST/PUT/PATCH/DELETE to ${supabaseOrigin}`).toEqual([]);
     },
     { auto: true },
+  ],
+  // 00c FR-6.6: console lines containing "Content Security Policy" (filled by the listener, 6c).
+  cspConsole: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await use([]);
+    },
+    { scope: "test" },
   ],
 });
 
@@ -266,4 +297,68 @@ test("3b. no console errors or page errors on /approvals", async ({ page }) => {
   await expect(page).toHaveURL(new URL("/approvals", page.url()).href);
   await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+// 00c FR-6.5 (AC-3): only with E2E_EXPECT_VERCEL_HEADERS=1, the skip the spec names. Node fetch,
+// not Playwright's `request` fixture.
+test("5. security headers on /, /leads and /build-target.json", async ({ baseURL, supabaseOrigin }) => {
+  test.skip(process.env.E2E_EXPECT_VERCEL_HEADERS !== "1", "FR-6.5: header checks run only with E2E_EXPECT_VERCEL_HEADERS=1");
+  const csp: CspPhase = process.env.E2E_CSP_REPORT_ONLY === "1" ? "report-only" : "enforced";
+  const { checkSecurityHeaders } = await securityHeadersChecker();
+  for (const path of ["/", "/leads", "/build-target.json"]) {
+    const res = await fetch(new URL(path, baseURL).href, { redirect: "error", cache: "no-store" });
+    expect(res.status, `GET ${path}`).toBe(200);
+    expect.soft(checkSecurityHeaders(res.headers, { supabaseOrigin, csp }), `security headers on ${path} (CSP ${csp})`).toEqual([]);
+    if (path === "/build-target.json") {
+      expect(res.headers.get("content-type") ?? "", "/build-target.json content-type").toContain("application/json");
+    }
+  }
+});
+
+// 00c FR-6.1 with the staging ref: the policy the self-test serves on its routed pages.
+const SELF_TEST_POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+
+test("self-test: the CSP listener records an inline-script violation (report-only and enforced)", async ({ page, baseURL, cspConsole }) => {
+  // Permanent (00c FR-6.6, Test strategy "Smoke listener"). Each page is answered inside the
+  // browser by page.route; nothing reaches the app host for it.
+  const cases = [
+    { key: "Content-Security-Policy-Report-Only", disposition: "report" },
+    { key: "Content-Security-Policy", disposition: "enforce" },
+  ] as const;
+  for (const { key, disposition } of cases) {
+    const url = new URL(`/__smoke_csp_self_test/${disposition}`, baseURL).href;
+    await page.route(url, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        headers: { [key]: SELF_TEST_POLICY },
+        body: "<!doctype html><title>CSP self-test</title><script>window.__smokeInline = 1;</script>",
+      }));
+    await page.goto(url);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const w = window as unknown as { __cspViolations?: Array<{ violatedDirective: string; blockedURI: string; disposition: string }> };
+            if (w.__cspViolations === undefined) return "window.__cspViolations is undefined (no listener)";
+            return w.__cspViolations.map((v) => ({
+              directive: v.violatedDirective.replace(/^script-src-elem$/, "script-src"),
+              blockedURI: v.blockedURI,
+              disposition: v.disposition,
+            }));
+          }),
+        { message: `${key}: exactly one inline-script event with disposition ${disposition}` },
+      )
+      .toEqual([{ directive: "script-src", blockedURI: "inline", disposition }]);
+    await expect
+      .poll(() => cspConsole.filter((t) => t.includes("Content Security Policy")).length, { message: `${key}: exactly one console line` })
+      .toBe(1);
+    expect(cspConsole.length, `${key}: nothing else in the console record`).toBe(1);
+    // Clear both records so the listener's teardown check stays the guard for the rest.
+    await page.evaluate(() => {
+      (window as unknown as { __cspViolations?: unknown[] }).__cspViolations?.splice(0);
+    });
+    cspConsole.splice(0);
+  }
 });

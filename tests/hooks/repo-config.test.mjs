@@ -2617,3 +2617,180 @@ describe('00c FR-7 / FR-3.2: one staging host constant (guard.ts ⇔ row-counts.
     assert.deepStrictEqual(guardRefs, [STAGING_REF], 'web/e2e/fixtures/guard.ts');
   });
 });
+
+// ---------------------------------------------------------------------------
+// 00c step 6a: web/vercel.json (FR-5, FR-6.1, FR-6.2; T10 guard 2; AC-3 PR part).
+// The rewrite and the five headers are copied here as literals now, before step 6d edits the
+// file, and must stay byte for byte. The CSP is exactly FR-6.1's text with the staging ref, under
+// exactly one CSP key, and the key follows the phase: Content-Security-Policy-Report-Only if and
+// only if a workflow sets E2E_CSP_REPORT_ONLY: "1" (so step 8b adds cases and never rewrites
+// this one). Every check is a pure function with negative controls planted in an in-memory copy.
+// ---------------------------------------------------------------------------
+const VERCEL_JSON = join('web', 'vercel.json');
+const VERCEL_REWRITE_LITERAL = '"rewrites": [{ "source": "/((?!assets/|icons/).*)", "destination": "/index.html" }]';
+const VERCEL_HEADER_LITERALS = [
+  '{ "key": "X-Content-Type-Options", "value": "nosniff" }',
+  '{ "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }',
+  '{ "key": "X-Frame-Options", "value": "DENY" }',
+  '{ "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains" }',
+  '{ "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }',
+];
+const VERCEL_FIVE = [
+  ['X-Content-Type-Options', 'nosniff'],
+  ['Referrer-Policy', 'strict-origin-when-cross-origin'],
+  ['X-Frame-Options', 'DENY'],
+  ['Strict-Transport-Security', 'max-age=63072000; includeSubDomains'],
+  ['Permissions-Policy', 'camera=(), microphone=(), geolocation=()'],
+];
+const CSP_KEYS = ['Content-Security-Policy', 'Content-Security-Policy-Report-Only'];
+const FR61_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+const VERCEL_GIT = { deploymentEnabled: { 'vercel-production': false } };
+
+/** Every { key, value } header entry in vercel.json, with its block's source. */
+function vercelHeaderEntries(config) {
+  return (Array.isArray(config.headers) ? config.headers : []).flatMap((b) => (Array.isArray(b?.headers) ? b.headers : []).map((h) => ({ source: b.source, key: h?.key, value: h?.value })));
+}
+const isCspKey = (k) => typeof k === 'string' && CSP_KEYS.some((c) => c.toLowerCase() === k.toLowerCase());
+
+/** FR-5/FR-6: the rewrite and five headers byte-identical to 00b's, nothing else but one CSP. */
+function vercelKeptProblems(text) {
+  const problems = [];
+  let config;
+  try { config = JSON.parse(text); } catch { return ['web/vercel.json is not JSON']; }
+  if (!text.includes(VERCEL_REWRITE_LITERAL)) problems.push(`the rewrite line is not byte-identical to ${VERCEL_REWRITE_LITERAL}`);
+  if (JSON.stringify(config.rewrites) !== JSON.stringify([{ source: '/((?!assets/|icons/).*)', destination: '/index.html' }])) problems.push(`rewrites is ${JSON.stringify(config.rewrites)}`);
+  for (const lit of VERCEL_HEADER_LITERALS) if (!text.includes(lit)) problems.push(`the header entry ${lit} is not byte-identical`);
+  const blocks = Array.isArray(config.headers) ? config.headers : [];
+  if (blocks.length !== 1 || blocks[0]?.source !== '/(.*)') problems.push(`headers has ${blocks.length} block(s) (sources ${JSON.stringify(blocks.map((b) => b?.source))}), expected exactly one for "/(.*)"`);
+  const nonCsp = vercelHeaderEntries(config).filter((h) => !isCspKey(h.key)).map((h) => [h.key, h.value]);
+  if (JSON.stringify(nonCsp) !== JSON.stringify(VERCEL_FIVE)) problems.push(`the non-CSP headers are ${JSON.stringify(nonCsp)}, expected exactly the five, in order`);
+  return problems;
+}
+
+/** FR-6.1: exactly one CSP key (either spelling), on "/(.*)", value exactly FR-6.1's text. */
+function vercelCspProblems(text) {
+  let config;
+  try { config = JSON.parse(text); } catch { return ['web/vercel.json is not JSON']; }
+  const csp = vercelHeaderEntries(config).filter((h) => isCspKey(h.key));
+  if (csp.length !== 1) return [`web/vercel.json has ${csp.length} CSP header(s) (${JSON.stringify(csp.map((h) => h.key))}), expected exactly one`];
+  const problems = [];
+  if (!CSP_KEYS.includes(csp[0].key)) problems.push(`the CSP key is spelled ${JSON.stringify(csp[0].key)}`);
+  if (csp[0].source !== '/(.*)') problems.push(`the CSP is on ${JSON.stringify(csp[0].source)}, not "/(.*)"`);
+  if (csp[0].value !== FR61_CSP) problems.push(`the CSP value is ${JSON.stringify(csp[0].value)}, expected exactly FR-6.1's ${JSON.stringify(FR61_CSP)}`);
+  return problems;
+}
+
+/** True if any workflow's code (comments removed) sets E2E_CSP_REPORT_ONLY: "1". */
+const setsReportOnly = (texts) => Object.values(texts).some((t) => /^\s*E2E_CSP_REPORT_ONLY:\s*(["']?)1\1\s*$/m.test(codeOnly(t)));
+
+/** FR-6.2/6.3: the key is Content-Security-Policy-Report-Only iff a workflow sets E2E_CSP_REPORT_ONLY "1". */
+function cspPhaseProblems(text, texts) {
+  let config;
+  try { config = JSON.parse(text); } catch { return ['web/vercel.json is not JSON']; }
+  const keys = vercelHeaderEntries(config).filter((h) => isCspKey(h.key)).map((h) => h.key);
+  if (keys.length !== 1) return [`web/vercel.json has ${keys.length} CSP header(s), expected exactly one`];
+  const reportOnly = setsReportOnly(texts);
+  const want = reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
+  return keys[0] === want ? [] : [`the CSP key is ${keys[0]}, but ${reportOnly ? 'a workflow sets E2E_CSP_REPORT_ONLY "1"' : 'no workflow sets E2E_CSP_REPORT_ONLY "1"'}, so it must be ${want}`];
+}
+
+/** FR-5 / T10 guard 2: git is exactly { deploymentEnabled: { "vercel-production": false } }; no ignoreCommand. */
+function vercelGitProblems(text) {
+  let config;
+  try { config = JSON.parse(text); } catch { return ['web/vercel.json is not JSON']; }
+  const problems = [];
+  if (!('git' in config)) problems.push('web/vercel.json has no git key');
+  else if (JSON.stringify(config.git) !== JSON.stringify(VERCEL_GIT)) problems.push(`git is ${JSON.stringify(config.git)}, expected exactly ${JSON.stringify(VERCEL_GIT)}`);
+  problems.push(...vercelIgnoreProblems(config));
+  return problems;
+}
+const vercelIgnoreProblems = (config) => ('ignoreCommand' in config ? [`web/vercel.json has an ignoreCommand key (${JSON.stringify(config.ignoreCommand)})`] : []);
+
+/** An in-memory copy of today's file made correct for 6d (CSP after the five, the git key), for the controls. */
+function correctVercelCopy(key = 'Content-Security-Policy-Report-Only') {
+  const config = JSON.parse(readRepoFile(VERCEL_JSON));
+  const block = config.headers.find((b) => b.source === '/(.*)');
+  block.headers = block.headers.filter((h) => !isCspKey(h.key));
+  block.headers.push({ key, value: FR61_CSP });
+  config.git = structuredClone(VERCEL_GIT);
+  delete config.ignoreCommand;
+  // Re-serialise in the file's own one-line-per-entry layout, so the byte literals still hold.
+  const entries = block.headers.map((h) => `      { "key": ${JSON.stringify(h.key)}, "value": ${JSON.stringify(h.value)} }`).join(',\n');
+  const extra = Object.keys(config).filter((k) => !['rewrites', 'headers'].includes(k)).map((k) => `,\n  ${JSON.stringify(k)}: ${JSON.stringify(config[k])}`).join('');
+  return `{\n  ${VERCEL_REWRITE_LITERAL},\n  "headers": [\n    { "source": "/(.*)", "headers": [\n${entries}\n    ] }\n  ]${extra}\n}\n`;
+}
+const plantJson = (text, fn) => { const c = JSON.parse(text); fn(c); return JSON.stringify(c, null, 2); };
+
+describe('00c FR-5 / FR-6 web/vercel.json (step 6a; AC-3, T10 guard 2)', () => {
+  test('characterization (passes today, guards 6d): the rewrite and the five headers are byte-identical to 00b\'s, in one "/(.*)" block, and nothing but one CSP is added to it', () => {
+    assert.deepStrictEqual(vercelKeptProblems(readRepoFile(VERCEL_JSON)), []);
+  });
+
+  test('FR-6.1: exactly one CSP key, on "/(.*)", value exactly FR-6.1\'s text with the staging ref', () => {
+    assert.deepStrictEqual(vercelCspProblems(readRepoFile(VERCEL_JSON)), []);
+  });
+
+  test('FR-6.2/6.3 phase pairing: the CSP key is Content-Security-Policy-Report-Only if and only if a workflow sets E2E_CSP_REPORT_ONLY: "1"', () => {
+    assert.deepStrictEqual(cspPhaseProblems(readRepoFile(VERCEL_JSON), workflowTexts()), []);
+  });
+
+  test('FR-5 / T10 guard 2: git is exactly { "deploymentEnabled": { "vercel-production": false } }', () => {
+    assert.deepStrictEqual(vercelGitProblems(readRepoFile(VERCEL_JSON)), []);
+  });
+
+  test('characterization (passes today, a guard): web/vercel.json has no ignoreCommand key', () => {
+    assert.deepStrictEqual(vercelIgnoreProblems(JSON.parse(readRepoFile(VERCEL_JSON))), []);
+  });
+
+  test('negative controls: each mutation of a correct copy is flagged (and the correct copy is clean)', () => {
+    const ro = correctVercelCopy('Content-Security-Policy-Report-Only');
+    const en = correctVercelCopy('Content-Security-Policy');
+    const withRO = { 'regression.yml': 'jobs:\n  r:\n    steps:\n      - env:\n          E2E_CSP_REPORT_ONLY: "1"\n' };
+    const withoutRO = { 'regression.yml': 'jobs:\n  r:\n    steps:\n      - env:\n          # E2E_CSP_REPORT_ONLY: "1"\n          CI: "true"\n' };
+    // Self-checks: the correct copies pass every check.
+    for (const t of [ro, en]) {
+      assert.deepStrictEqual(vercelKeptProblems(t), [], 'kept: correct copy');
+      assert.deepStrictEqual(vercelCspProblems(t), [], 'csp: correct copy');
+      assert.deepStrictEqual(vercelGitProblems(t), [], 'git: correct copy');
+    }
+    assert.deepStrictEqual(cspPhaseProblems(ro, withRO), [], 'phase: report-only with the env');
+    assert.deepStrictEqual(cspPhaseProblems(en, withoutRO), [], 'phase: enforced without the env (a commented line does not count)');
+    const flagged = (problems, what) => assert.ok(problems.length > 0, `not flagged: ${what}`);
+    // T10 guard 2 (spec FR-5 test hooks).
+    flagged(vercelGitProblems(plantJson(ro, (c) => { c.git.deploymentEnabled.main = false; })), '"main": false added to git.deploymentEnabled');
+    flagged(vercelGitProblems(plantJson(ro, (c) => { c.ignoreCommand = 'exit 0'; })), 'an ignoreCommand added');
+    flagged(vercelGitProblems(plantJson(ro, (c) => { delete c.git; })), 'git removed');
+    flagged(vercelGitProblems(plantJson(ro, (c) => { c.git.deploymentEnabled['vercel-production'] = true; })), 'vercel-production: true');
+    flagged(vercelGitProblems(plantJson(ro, (c) => { c.git.deploymentEnabled = { 'vercel-*': false }; })), 'a branch pattern instead of vercel-production');
+    // CSP.
+    flagged(vercelCspProblems(plantJson(ro, (c) => { c.headers[0].headers.push({ key: 'Content-Security-Policy', value: FR61_CSP }); })), 'both CSP keys');
+    flagged(vercelCspProblems(ro.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")), "'unsafe-inline' added");
+    flagged(vercelCspProblems(ro.replace('texcenwknwziuqgunmzr', 'abcdefghijklmnopqrst')), 'another Supabase ref');
+    flagged(vercelCspProblems(ro.replace("; object-src 'none'", '')), 'object-src dropped');
+    flagged(vercelCspProblems(plantJson(ro, (c) => { c.headers[0].headers = c.headers[0].headers.filter((h) => !isCspKey(h.key)); })), 'no CSP');
+    flagged(vercelCspProblems(ro.replace('"Content-Security-Policy-Report-Only"', '"content-security-policy-report-only"')), 'the key in lower case');
+    // Phase pairing.
+    flagged(cspPhaseProblems(ro, withoutRO), 'report-only key with no workflow setting E2E_CSP_REPORT_ONLY');
+    flagged(cspPhaseProblems(en, withRO), 'enforced key while a workflow sets E2E_CSP_REPORT_ONLY');
+    // Kept bytes.
+    flagged(vercelKeptProblems(ro.replace('"DENY"', '"SAMEORIGIN"')), 'X-Frame-Options changed');
+    flagged(vercelKeptProblems(ro.replace('{ "key": "X-Frame-Options", "value": "DENY" }', '{"key": "X-Frame-Options", "value": "DENY"}')), 'an entry reformatted');
+    flagged(vercelKeptProblems(plantJson(ro, (c) => { c.headers[0].headers = c.headers[0].headers.filter((h) => h.key !== 'Permissions-Policy'); })), 'Permissions-Policy removed');
+    flagged(vercelKeptProblems(plantJson(ro, (c) => { c.headers[0].headers.push({ key: 'X-Extra', value: '1' }); })), 'an extra header');
+    flagged(vercelKeptProblems(ro.replace('/index.html', '/app.html')), 'the rewrite changed');
+  });
+});
+
+describe('00c FR-6.1 / FR-3.2: the staging host constant, vercel.json leg (step 6a)', () => {
+  test('web/vercel.json\'s connect-src holds exactly one staging host, the one in guard.ts and row-counts.mjs: texcenwknwziuqgunmzr.supabase.co', () => {
+    const config = JSON.parse(readRepoFile(VERCEL_JSON));
+    const csp = vercelHeaderEntries(config).filter((h) => isCspKey(h.key));
+    const connect = csp.flatMap((h) => String(h.value).split(';').map((d) => d.trim()).filter((d) => /^connect-src(\s|$)/.test(d)));
+    assert.equal(connect.length, 1, `web/vercel.json has ${connect.length} connect-src directive(s), expected exactly one`);
+    const refs = [...new Set([...connect[0].matchAll(/\bhttps:\/\/([a-z]{20})\.supabase\.co\b/g)].map((m) => m[1]).filter((r) => r !== DEV_REF))];
+    assert.deepStrictEqual(refs, [STAGING_REF], 'web/vercel.json connect-src');
+    const guardText = readRepoFile(join('web', 'e2e', 'fixtures', 'guard.ts'));
+    const rowText = readRepoFile(join('scripts', 'row-counts.mjs'));
+    assert.ok(guardText.includes(`${STAGING_REF}.supabase.co`) && rowText.includes(`${STAGING_REF}.supabase.co`), 'guard.ts and row-counts.mjs hold the same host');
+  });
+});
