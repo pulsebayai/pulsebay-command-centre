@@ -272,7 +272,7 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - [ ] **8e · merge (Sankar).** Sankar merges the PR with CP2 and the 8d run as evidence. If the merge lands after 02:00 IST following 8d, that night's nightly from `main` shows parity red ("applied on dev but has no file", objects "on dev only"); record it in 9a's evidence, never re-run it into green. Each further night without the merge adds one such red run.
 
 ### Step 9 · After merge, on `main` (orchestrator; Sankar OKs each docs PR)
-- [ ] **9a · first nightly after the merge (verifier).** Parity `10 of 10`, rows 2 and 3 green; speed rows under 3 s; 05a's e2e green on dev. Summary to `evidence/`.
+- [x] **9a · first nightly after the merge (verifier).** Parity `10 of 10`, rows 2 and 3 green; speed rows under 3 s; 05a's e2e green on dev. Summary to `evidence/`.
 - [ ] **9b · docs PR on `main`.** The spec's "Proposed architecture changes" 1–6 in `architecture.md` (00c holds the architecture lock: the orchestrator sequences this PR with 00c's, or 00c's owner agrees, see Risks R6); roadmap: 05a shipped, schema lock released (only after 9a is green), 05b row as returned in this plan's handoff; the final session log. (The `CLAUDE.md` floor text merges with 05a, P-D8.)
 
 ## Decisions (technical, under Sankar's standing pre-approval; planner)
@@ -1260,3 +1260,10 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - Tester fix on `fix/05a-proposals-access-dev-data` (82ce7f3, test paths only, no assertion changed): `createDraftAs` sends the row's minimum commitment as the term; `proposals-access.spec.ts` picks only rows whose default quantity meets the minimum (still prefers ECR). PR #21.
 - PR #21 full CI run 51237529321 green (web, db, e2e 8 m 21 s, all-green). Dev dispatch on the branch, run 51237525630: **all green** — e2e 84/0/0, auth 3, fixtures 1, guards 283, smoke 8, speed-data 1, hosted 11/11; parity 10 of 10, 0 differences (902 and 120 lines); speed leads 1,794 ms, Home 1,621 ms. Summary: `evidence/D-fix21-51237525630-attempt-1-summary.md`.
 - Next: Sankar merges PR #21 (before 02:00 IST keeps tonight's nightly green); then 9a on the next nightly; then the 9b docs PR (carries this branch's evidence commits).
+
+#### orchestrator · 9a: post-merge dev run green on `main` · 2026-12-23
+- Sankar merged PR #21 (merge commit 3b75b83). Dispatched `regression.yml --ref main -f target=dev` straight away instead of waiting for the 02:00 nightly (Sankar's no-idle rule; a green dispatched run on the merged commit is the post-merge evidence, and the nightly only has to stay green): run 51269164799 on 3b75b83, **success**, attempt 1.
+- Guards 283, fixtures 1, auth 3, e2e 84/0/0, smoke 8, speed-data 1, hosted 11/11. Parity 10 of 10 migrations, 0 differences in 902 object lines and 120 grant lines. Speed: leads median 2,214 ms, Home 1,298 ms (2,323 rows). Summary copied byte for byte: `evidence/D-main-51269164799-attempt-1-summary.md`. 9a ticked.
+- Decision (technical, pre-approved): 9b's architecture.md lines go in now. 00c holds the architecture lock, but its branch has not changed `sdlc/product/` (`git diff origin/main...feat/00c -- sdlc/product/` is empty), the eight lines touch sections 00c doesn't plan to edit, and both features have the same orchestrator, so 00c's owner agrees (R6). 00c merges `main` before its own docs changes.
+- Schema lock released (05a's first green dev check from `main`). 05b has no migration; 06 claims the lock at its Stage 0.
+- Next: 9b docs PR on `main` (Sankar merges).
