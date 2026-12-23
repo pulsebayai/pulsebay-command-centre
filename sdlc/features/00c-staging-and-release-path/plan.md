@@ -1859,3 +1859,13 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Summary byte-identical to the artifact (sha256 995641b8…ad814f6dd). Against attempt 1 (51305158485) only test 5 changed, red → green.
 - Open for the reviewer at 9c: [Likely] "Parity manifests" also runs on smoke_only (read-only, extra work); [Likely] smoke's `supabase-origin` annotation names staging's origin.
 - State: **PASS**. 7e ticked. Next: 8f (architecture.md, architect), then step 9.
+
+#### orchestrator · 00c 8f merge of main · 2026-12-23
+- Merged `origin/main` (1f7b52e: 05a proposals incl. `20261211000010`, 05a close-out, the 06 split) as a16c71f. A merge, not the rebase the step names: the branch is pushed and a rebase would need a force push (technical decision, pre-approved). One conflict, `web/e2e/smoke/smoke.spec.ts`, both sides adding tests at the same place; resolved as a pure union (both blocks verbatim), checked by the verifier below.
+
+#### verifier · 00c 8f merge of main · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- Merge resolution: `diff a16c71f^1 a16c71f` on `smoke.spec.ts` adds only main's 12-line "3c … /proposals/0000…" block, byte-identical to base→main; 00c's "5. security headers…" and CSP self-test unchanged; no assertion changed. No other file conflicted.
+- Local loop on a16c71f: lint 0; typecheck 0; `npm test` 739/739 (23 files); `test:hooks` 905/905; `test:db` 897 passed (MIN_CHECKS 897 from main), parity manifest 1,303 lines identical twice, ending "every migration ran a second time without error" (container stopped); build 0; `test:e2e:local` 579 passed, 1 skipped (smoke 5, by design without `E2E_EXPECT_VERCEL_HEADERS`), 10 migrations applied, run scope and protected rows ok, `supabase/.temp` checksums unchanged, stack removed, build re-run.
+- No hook test counts smoke tests or migrations by number.
+- Open: [Likely] CI hasn't run a16c71f; the full green PR run comes at CP3 (9a).
+- State: **PASS**. Next: architect applies spec "Proposed architecture changes" 1–6 to architecture.md (`arch:`).
