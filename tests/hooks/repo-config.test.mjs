@@ -2057,6 +2057,8 @@ function stepMatrixProblems(text) {
       const want = {
         'Find the Preview': staging,
         Build: !staging,
+        // 00c 7c-fix (FR-1.3.9a): a secret-free build for the guards' child runs, staging only.
+        'Build for the guards': staging && !smoke,
         'Row counts before': smoke,
         'Row counts after and compare': smoke,
       };
@@ -2070,6 +2072,7 @@ function stepMatrixProblems(text) {
     ['the parity step', (s) => s.includes('tests/parity/manifest.sql') && PARITY_SECRETS.some((p) => s.includes(p))],
     ['Find the Preview', (s) => stepName(s) === 'Find the Preview'],
     ['Build', (s) => stepName(s) === 'Build'],
+    ['Build for the guards', (s) => stepName(s) === 'Build for the guards'],
     ['Row counts before', (s) => stepName(s) === 'Row counts before'],
     ['E2E tests', (s) => stepName(s) === 'E2E tests'],
     ['Smoke under prod rules', (s) => stepName(s) === 'Smoke under prod rules'],
@@ -2085,6 +2088,37 @@ function stepMatrixProblems(text) {
 }
 
 const selected = (target, y) => `<secret:${target.toUpperCase()}_${y}>`;
+
+// 00c 7c-fix-a (architect, 2026-12-23; spec FR-1.3.9a): "Build for the guards" gives guard.spec's
+// child runs a web/dist on staging. Secret-free, pointed at a closed local port. Its `if` is the
+// step matrix's (staging, smoke_only false); its position is the FR-1.3 order (after Build,
+// before Row counts before). This check reads its shape. `${{` may appear only on the `if:` line
+// (the builder's `if: ${{ env.TARGET == 'staging' && !inputs.smoke_only }}`); nowhere else.
+const GUARD_BUILD = 'Build for the guards';
+const GUARD_BUILD_ENV = { VITE_SUPABASE_URL: 'http://127.0.0.1:9', VITE_SUPABASE_ANON_KEY: 'guards-only-not-a-key', VITE_APP_ENV: 'dev' };
+function guardBuildProblems(text) {
+  const steps = stepBlocks(jobLines(text, 'regression')).filter((s) => stepName(s) === GUARD_BUILD);
+  if (steps.length !== 1) return [`${steps.length} "${GUARD_BUILD}" steps (expected 1)`];
+  const step = steps[0];
+  const code = codeOnly(step);
+  const problems = [];
+  if (unquote(stepValue(step, 'working-directory') ?? '') !== 'web') problems.push(`"${GUARD_BUILD}" does not run in web/`);
+  if (runOf(step).trim() !== 'npm run build') problems.push(`"${GUARD_BUILD}" runs ${JSON.stringify(runOf(step).trim())}, expected exactly npm run build`);
+  const env = childOf(step.split('\n'), 'env');
+  const got = {};
+  for (const l of env ? env.lines : []) {
+    if (isBlankOrComment(l)) continue;
+    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(l);
+    if (m) got[m[1]] = unquote(m[2].replace(/\s+#.*$/, ''));
+  }
+  const sortObj = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
+  if (sortObj(got) !== sortObj(GUARD_BUILD_ENV)) problems.push(`"${GUARD_BUILD}" env is ${sortObj(got)}, expected exactly ${sortObj(GUARD_BUILD_ENV)}`);
+  if (/\bsecrets\./.test(code)) problems.push(`"${GUARD_BUILD}" reads a secret`);
+  const exprLines = code.split('\n').filter((l) => l.includes('${{') && !/^\s*(?:-\s+)?if:/.test(l));
+  for (const l of exprLines) problems.push(`"${GUARD_BUILD}" has an expression outside its if: ${l.trim()}`);
+  return problems;
+}
+const guardBuildEnvLine = (re, to) => (t) => editStep(t, 'regression', byName(GUARD_BUILD), (b) => { const out = b.map((l) => (re.test(l) ? l.replace(/:\s*.*$/, `: ${to}`) : l)); return out.join() === b.join() ? null : out; });
 
 /** FR-1.3.5, 1.3.8, 1.3.11: Check <target> is up, Find the Preview, and the E2E tests env per target. */
 function targetStepProblems(text) {
@@ -2433,6 +2467,17 @@ const FR1_CONTROLS = {
   matrix: [
     ['Find the Preview on every target', setKey('regression', byName('Find the Preview'), 'if', null)],
     ['Build on staging too', setKey('regression', byName('Build'), 'if', null)],
+    // 00c 7c-fix-a: Build for the guards removed, on every target (dev too), on staging smoke_only.
+    ['Build for the guards removed', removeStep('regression', byName(GUARD_BUILD))],
+    ['Build for the guards without its if (runs on dev)', setKey('regression', byName(GUARD_BUILD), 'if', null)],
+    ['Build for the guards on staging smoke_only', setKey('regression', byName(GUARD_BUILD), 'if', "${{ env.TARGET == 'staging' }}")],
+    ['Build for the guards after Row counts before', (t) => {
+      const { ranges } = stepRanges(t, 'regression');
+      const r = ranges.find((x) => byName(GUARD_BUILD)(x.block));
+      if (!r) return null;
+      const without = removeStep('regression', byName(GUARD_BUILD))(t);
+      return without && appendStep('regression', r.block.split('\n').map((l) => l.slice(r.indent - 2)))(without);
+    }],
     ['the row counts on every staging run', setKey('regression', byName('Row counts before'), 'if', "${{ env.TARGET == 'staging' }}")],
     ['smoke_only honoured on dev', (t) => {
       const a = setKey('regression', isSmokeStep, 'if', '${{ inputs.smoke_only }}')(t);
@@ -2447,6 +2492,20 @@ const FR1_CONTROLS = {
       const without = removeStep('regression', byName('Row counts after and compare'))(t);
       return without && appendStep('regression', r.block.split('\n').map((l) => l.slice(r.indent - 2)))(without);
     }],
+  ],
+  guardBuild: [
+    ['Build for the guards removed', removeStep('regression', byName(GUARD_BUILD))],
+    ['VITE_SUPABASE_URL from the selection rule', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, sel('SUPABASE_URL'))],
+    ['VITE_SUPABASE_URL from the staging secret', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, '${{ secrets.STAGING_SUPABASE_URL }}')],
+    ['VITE_SUPABASE_URL from the dev secret', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, '${{ secrets.DEV_SUPABASE_URL }}')],
+    ['VITE_SUPABASE_URL the staging host', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, `https://${STAGING_REF}.supabase.co`)],
+    ['VITE_SUPABASE_URL another local port', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, 'http://127.0.0.1:54321')],
+    ['VITE_SUPABASE_ANON_KEY from the selection rule', guardBuildEnvLine(/^\s*VITE_SUPABASE_ANON_KEY:/, sel('SUPABASE_ANON_KEY'))],
+    ['VITE_APP_ENV staging', guardBuildEnvLine(/^\s*VITE_APP_ENV:/, 'staging')],
+    ['an extra env key', addEnv('regression', byName(GUARD_BUILD), 'VITE_EXTRA: "1"')],
+    ['an env value from an expression', addEnv('regression', byName(GUARD_BUILD), 'X: ${{ env.TARGET }}')],
+    ['no working-directory', setKey('regression', byName(GUARD_BUILD), 'working-directory', null)],
+    ['another run command', setKey('regression', byName(GUARD_BUILD), 'run', 'npm run build && npm run preview')],
   ],
   targetSteps: [
     ['Find the Preview without id: preview', setKey('regression', byName('Find the Preview'), 'id', null)],
@@ -2507,6 +2566,7 @@ const FR1_CHECKS = {
   secrets: secretPlacementProblems,
   parity: paritySecretProblems,
   matrix: (t) => [...stepMatrixProblems(t), ...gateProblems(t)],
+  guardBuild: guardBuildProblems,
   targetSteps: targetStepProblems,
   smokeOnly: smokeOnlyProblems,
   summary: summaryProblems,
@@ -2584,6 +2644,11 @@ describe('00c FR-1 regression.yml: targets, secrets, staging steps, smoke_only a
   test('FR-1.3: per kind of run, Find the Preview on staging only, Build on dev only, row counts and smoke under prod rules on staging smoke_only only (a dev smoke_only dispatch runs as dev), E2E tests otherwise; summary and upload always, the gate unless smoke_only; in FR-1.3 order', () => {
     const text = readRepoFile(REGRESSION_YML);
     assert.deepStrictEqual([...stepMatrixProblems(text), ...gateProblems(text)], []);
+  });
+
+  // 00c 7c-fix-a (architect, 2026-12-23): red until 7c-fix-b adds the step.
+  test('FR-1.3.9a: "Build for the guards" (staging, smoke_only false) runs npm run build in web with env exactly VITE_SUPABASE_URL http://127.0.0.1:9, VITE_SUPABASE_ANON_KEY guards-only-not-a-key, VITE_APP_ENV dev; no secret and no expression outside its if', () => {
+    assert.deepStrictEqual(guardBuildProblems(readRepoFile(REGRESSION_YML)), []);
   });
 
   test('FR-1.3.5, 1.3.8, 1.3.11: the health check reads the target\'s URL and anon key and names it; Find the Preview runs exactly the FR-1.3.8 command with GH_TOKEN: ${{ github.token }} only; the E2E tests env per target (staging adds the Preview URL and E2E_EXPECT_VERCEL_HEADERS "1")', () => {

@@ -1695,3 +1695,22 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The app loads with the dummy URL. Without a session, supabase-js makes no request on load, and dev's green 1464 run already used a different baked origin from the file's.
   - [Uncertain] none.
 - Next: tester — 7c-fix-a; then builder 7c-fix-b; verifier 7c-fix-c (it may run alongside the builder only for the reproduction half).
+
+#### tester · 00c 7c-fix-a · 2026-12-23
+- Read: CLAUDE.md, product.md, architecture.md; plan sub-step 7c-fix and the entry "architect · 00c S1 guard failures on staging" (a4b6607); `tests/hooks/repo-config.test.mjs` (FR-1 checks, controls, secret placement); `tests/hooks/fixtures/regression-fr1.yml`; `.github/workflows/regression.yml` (read-only).
+- Produced: `tests/hooks/repo-config.test.mjs` and `tests/hooks/fixtures/regression-fr1.yml` only (commit "test: 00c 7c-fix-a Build for the guards on staging (repo-config)"). Additions only; no existing assertion changed or removed:
+  - `stepMatrixProblems` (FR-1.3): `Build for the guards` runs on the staging nightly and the staging dispatch only (not dev, not staging `smoke_only`, not a dev `smoke_only` dispatch); `Build` stays dev only; order after `Build`, before `Row counts before`.
+  - New check `guardBuildProblems` (FR-1.3.9a), in `FR1_CHECKS` as `guardBuild` and a new real-file test: exactly one step; `working-directory: web`; `run` exactly `npm run build`; env exactly `VITE_SUPABASE_URL: http://127.0.0.1:9`, `VITE_SUPABASE_ANON_KEY: guards-only-not-a-key`, `VITE_APP_ENV: dev` (quoted or not); no `secrets.`; no `${{` on any line but the `if:`.
+  - Negative controls, each flagged on the fixture: matrix +4 (step removed; its `if` dropped, runs on dev; runs on staging `smoke_only`; moved after `Row counts before`), "Build on staging too" kept as is; guardBuild 12 (removed; URL from the selection rule, the staging secret, the dev secret; URL the staging host; URL another local port; anon key from the selection rule; `VITE_APP_ENV: staging`; an extra key; an expression value; no working-directory; another run command).
+  - The FR-1 fixture gains the step (with the builder's `if`), so "regression-fr1.yml passes every FR-1 check" stays green.
+- Red on the real `regression.yml` (`cd web && npm run test:hooks`: 897 tests, 895 pass, 2 fail; was 895/895):
+  - FR-1.3 step-matrix test: `staging nightly: step "Build for the guards" does not run`, `staging dispatch: step "Build for the guards" does not run`, `steps not found: Build for the guards`.
+  - FR-1.3.9a shape test: `0 "Build for the guards" steps (expected 1)`.
+  - Every other test green, including "check \"matrix\": 11 mutations, each flagged" and "check \"guardBuild\": 12 mutations, each flagged".
+- Green proof of the target: with the step pasted into a scratch copy of `regression.yml` exactly as 7c-fix-b says (then reverted with `git checkout`; not committed), `repo-config.test.mjs` is 118/118, including the real-file halves of the matrix and guardBuild controls.
+- State: done
+- Assumptions / open issues:
+  - [Certain] The plan says "no `${{` in the step at all", but 7c-fix-b's `if` is `${{ env.TARGET == 'staging' && !inputs.smoke_only }}`. The check allows `${{` on the `if:` line only (the matrix tests what the `if` does); everywhere else it is flagged. A bare `if:` without `${{` also passes.
+  - [Certain] `secretPlacementProblems` needs no change: the step reads no secret, and any secret added to it is flagged there and by the shape check.
+  - [Uncertain] none.
+- Next: builder — 7c-fix-b (`regression.yml` only); verifier 7c-fix-c green check (no separate red check: low risk; these red lines stand).
