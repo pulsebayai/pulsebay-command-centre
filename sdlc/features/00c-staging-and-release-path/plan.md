@@ -2011,3 +2011,10 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
   - [Likely] `--out` keeps today's format, the origin plus a newline (pinned).
   - [Uncertain] none.
 - Next: verifier — 9c-fix-c separate red check on 20aa746 (each new case fails for the reason above; the `${{`-in-run case names exactly the two Summary steps); then builder 9c-fix-d.
+
+#### verifier · 00c 9c-fix-c separate red check · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- On 20aa746 (scratch worktree, removed): `test:hooks` 936 / 908 pass / 28 fail (24 find-preview, 4 repo-config), each an assertion failure with the commit body's reason; the `${{`-in-run case names exactly "Summary" and "Summary (smoke only)" in `regression.yml`; guards (local) 479 passed / 11 failed as stated. `guard.spec.ts`'s fetch intercept answers non-local URLs in-process (599), so no real request.
+- Non-vacuous: a minimal intended fix turned all reds green (936/936) with every negative control still biting; removing each fix piece in turn re-reds find-preview cases (status creator filter 7, deployment creator 1, raw URL emitted 1, state list 1, raw environment 2).
+- Changed existing assertions map only to FR-10 items 17, 18, 20 (and `regression-fr1.yml` per FR-1.3 steps 3, 14, 17); each equally strict or stricter.
+- dfab37f: guards 490/490; `test:smoke` 9 passed, 1 skipped; lint 0; typecheck 0; touches only `guard.ts` and `smoke.spec.ts`. No commit touches `scripts/`, `.github/`, `web/src/`, `supabase/` or `package.json`; "Must not change" prints nothing.
+- State: **PASS**. Next: builder 9c-fix-d (`scripts/find-preview.mjs`, `regression.yml` only); then verifier 9c-fix-e.
