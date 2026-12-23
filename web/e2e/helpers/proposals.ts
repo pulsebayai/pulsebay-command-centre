@@ -119,13 +119,21 @@ export async function proposalRef(proposalId: string): Promise<string> {
   return rows[0].ref;
 }
 
-/** A draft at tariff (one line) on a run lead, created with the staff token (set-up only; journeys use the UI). */
+/** True when createDraftAs can quote the row on any environment: its default quantity meets the row's minimum. */
+export const draftableRow = (r: PriceRow) => defaultQuantity(r) >= r.min_quantity;
+
+/**
+ * A draft at tariff (one line) on a run lead, created with the staff token (set-up only; journeys use the UI). The
+ * term is the row's minimum commitment (none when it has no minimum), so create_proposal's below_min_term rule
+ * (FR-1) is met whatever the environment's tariffs say.
+ */
 export async function createDraftAs(lead: RunLead, row: PriceRow): Promise<string> {
+  const minTerm = Number(row.min_commitment_months) || 0;
   return rpcAs<string>(savedAccessToken("staff"), "create_proposal", {
     p_lead: lead.id,
     p: {
       lines: [{ service_code: row.service_code, location_id: row.location_id, quantity: defaultQuantity(row), price_paise: null, tariff_id: row.tariff_id }],
-      deposit_paise: null, notice_months: null, term_months: null, availability_note: "",
+      deposit_paise: null, notice_months: null, term_months: minTerm > 0 ? minTerm : null, availability_note: "",
     },
   });
 }
