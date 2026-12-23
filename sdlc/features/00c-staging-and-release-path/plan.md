@@ -380,7 +380,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - `test:hooks` green (the new count recorded); lint, typecheck, `npm test`, build.
     - `git diff` 7c-fix-b touches only `regression.yml`; the three guard tests and `playwright.config.ts` are byte-identical.
   - Then S1 attempt 2 (7c), after Sankar's set-up fix for `regression@pulsebay.in`. Live proof: in the staging run the 3 guards pass, `fixtures.setup.ts` reads `<Preview>/build-target.json` (guardDeployed), and the summary's Base URL is the Preview.
-- [ ] **7e · orchestrator, then verifier · R1 rehearsal.**
+- [x] **7e · orchestrator, then verifier · R1 rehearsal.**
   - **Runs after 8e (S2 green, CSP enforced on the branch head's Preview)**, per the orchestrator's 2026-12-22 decision (option a) and 7e-fix below. Attempt 1 (run 51305158485) ran in phase 1 and failed only on that; its summary stays as committed evidence. Attempt 2 is a new dispatch, not a re-run.
   - Tell Sankar the time first: he must not use staging for about 6 minutes (spec Risks).
   - Dispatch `-f target=staging -f smoke_only=true` on the branch.
@@ -1850,3 +1850,12 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - Summary byte-identical to the artifact (sha256 5007ee1b…a4508a57).
 - Open: [Likely] `main` now has a 10th migration (05a proposals); before S3 (10b) Sankar pushes it to staging, or parity row 1 fails as designed. [Likely] smoke's `supabase-origin` annotation carries staging's origin; for the reviewer at 9c.
 - State: **PASS**. 8e ticked. Next: orchestrator — 7e R1 attempt 2 (smoke_only) after warning Sankar.
+
+#### verifier · 00c 7e R1 attempt 2 · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- Sankar OK'd the 6-minute window. Run 51368783181 (`regression.yml -f target=staging -f smoke_only=true`), new dispatch on 79c569c (code = S2's 64bbf64), attempt 1, success, 2 min 28 s.
+- Smoke only: E2E, builds, Summary and hosted-row gate skipped; row counts before/after, "Smoke under prod rules", "Summary (smoke only)" ran. 9 tests: 8 passed, 1 skipped (`smoke.spec.ts:273` /portal, "FR-8: /portal is not served on prod (E2E_TARGET=prod)"), retry 0.
+- Enforced CSP: test 5 (`smoke.spec.ts:317`) passed; `curl -sI` on /, /leads, /build-target.json shows one `content-security-policy` header, value byte-identical to `web/vercel.json`. Step env has no secret and no `E2E_CSP_REPORT_ONLY`.
+- No writes: 10-table row counts identical before and after ("0 rows created or removed").
+- Summary byte-identical to the artifact (sha256 995641b8…ad814f6dd). Against attempt 1 (51305158485) only test 5 changed, red → green.
+- Open for the reviewer at 9c: [Likely] "Parity manifests" also runs on smoke_only (read-only, extra work); [Likely] smoke's `supabase-origin` annotation names staging's origin.
+- State: **PASS**. 7e ticked. Next: 8f (architecture.md, architect), then step 9.
