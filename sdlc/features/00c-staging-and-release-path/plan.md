@@ -399,7 +399,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - Ticks 7e-fix. R1 attempt 2 then runs at 7e's new place, after 8e.
 
 ### Step 8 · G7 phase 2 (enforced CSP) and docs (AC-3 enforced, AC-7) · build days 10–11 · **needs Sankar's C1 click-through**
-- [ ] **8a · Sankar · C1 click-through.** On the staging alias, with the browser console open, follow FR-6.3's route list (sign in; set up an authenticator on a fresh invite; Home; Leads; one lead; Enquiries; Approvals; Team; each Settings tab). He reports "no CSP message", or pastes the console lines (they hold no secrets). The orchestrator writes `evidence/csp-click-through-<date>.md`. Any CSP line goes to the architect before 8b.
+- [x] **8a · Sankar · C1 click-through.** On the staging alias, with the browser console open, follow FR-6.3's route list (sign in; set up an authenticator on a fresh invite; Home; Leads; one lead; Enquiries; Approvals; Team; each Settings tab). He reports "no CSP message", or pastes the console lines (they hold no secrets). The orchestrator writes `evidence/csp-click-through-<date>.md`. Any CSP line goes to the architect before 8b.
   - Tests first: none (an owner step).
 - [ ] **8b · tester · `test:` (red).** In `repo-config.test.mjs`:
   - no workflow sets `E2E_CSP_REPORT_ONLY`;
@@ -1838,3 +1838,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - f10bb18: lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 905/905 (8b's 7 red now green); `test:db` 569 passed (this branch's MIN_CHECKS 569), parity manifest 820 lines identical twice, ending "every migration ran a second time without error" (container stopped); build 0; `test:e2e:local` 556 passed, 1 skipped (smoke 5, no Vercel headers locally), run scope ok, protected rows unchanged, stack stopped, `supabase/.temp` checksums unchanged. "Must not change" commands print nothing. Diff: `regression.yml` (−1 line), `README.md`, `sdlc/releases/README.md`, `web/vercel.json` (value byte-identical apart from the key), plan.md; `E2E_CSP_REPORT_ONLY` gone from `.github/`.
 - Open: enforced CSP on a real Preview is S2's proof (csp self-check `enforce`, `__cspProbe` undefined, 0 violations, enrol QR loads). README `~/Documents/...` paths in two sections → closing docs step.
 - State: **PASS**. Push and 8e S2 wait for Sankar's 8a click-through.
+
+#### orchestrator · 00c 8a · 2026-12-23
+- Sankar ran the C1 click-through (FR-6.3 route list, fresh invitee's enrol screen included) on the Preview of e3930bc (report-only header confirmed by `curl -sI`) and reported "no CSP message". Recorded: `evidence/csp-click-through-2026-12-23.md`. 8a ticked; no CSP line, so nothing goes to the architect.
+- Next: push c4600f0…this commit; dispatch 8e S2 (`regression.yml --ref feat/00c-staging-and-release-path -f target=staging`); verifier checks csp `enforce`, `__cspProbe` undefined, 0 violations, enrol QR; then 7e (R1 attempt 2, smoke_only) after warning Sankar.
