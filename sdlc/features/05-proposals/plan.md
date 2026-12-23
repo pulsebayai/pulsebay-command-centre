@@ -273,7 +273,7 @@ The largest single builder session. If 4b can't finish in one session, the orche
 
 ### Step 9 · After merge, on `main` (orchestrator; Sankar OKs each docs PR)
 - [x] **9a · first nightly after the merge (verifier).** Parity `10 of 10`, rows 2 and 3 green; speed rows under 3 s; 05a's e2e green on dev. Summary to `evidence/`.
-- [ ] **9b · docs PR on `main`.** The spec's "Proposed architecture changes" 1–6 in `architecture.md` (00c holds the architecture lock: the orchestrator sequences this PR with 00c's, or 00c's owner agrees, see Risks R6); roadmap: 05a shipped, schema lock released (only after 9a is green), 05b row as returned in this plan's handoff; the final session log. (The `CLAUDE.md` floor text merges with 05a, P-D8.)
+- [x] **9b · docs PR on `main`.** The spec's "Proposed architecture changes" 1–6 in `architecture.md` (00c holds the architecture lock: the orchestrator sequences this PR with 00c's, or 00c's owner agrees, see Risks R6); roadmap: 05a shipped, schema lock released (only after 9a is green), 05b row as returned in this plan's handoff; the final session log. (The `CLAUDE.md` floor text merges with 05a, P-D8.)
 
 ## Decisions (technical, under Sankar's standing pre-approval; planner)
 - **P-D1 Module names.** `web/src/staff/proposals/{data.ts, text.ts, status.tsx, ProposalsCard.tsx, ProposalEditor.tsx, ProposalPage.tsx, NewProposalPage.tsx, sheets.tsx}`, with the exports in steps 2–6, are fixed now so the tester's red tests import the right paths (the Test strategy's file names are kept; `LeadDetail.test.tsx` is added for the StageSheet characterization).
@@ -1267,3 +1267,6 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - Decision (technical, pre-approved): 9b's architecture.md lines go in now. 00c holds the architecture lock, but its branch has not changed `sdlc/product/` (`git diff origin/main...feat/00c -- sdlc/product/` is empty), the eight lines touch sections 00c doesn't plan to edit, and both features have the same orchestrator, so 00c's owner agrees (R6). 00c merges `main` before its own docs changes.
 - Schema lock released (05a's first green dev check from `main`). 05b has no migration; 06 claims the lock at its Stage 0.
 - Next: 9b docs PR on `main` (Sankar merges).
+
+#### orchestrator · 9b docs PR · 2026-12-23
+- architecture.md: the spec's "Proposed architecture changes" 1–8 (core entities line; generalised view rule on the `lead_overview` row; proposal guards on the guard-trigger row; three new low rows: no FK into `approval_requests`, audit rows per draft save, N1 tariff ranges; decision-log rows 2026-12-11 and 2026-12-23). roadmap.md: 05a shipped, schema lock free, 05b in progress (Stage 1 intent with Sankar), R1a status. Plus this branch's evidence and session-log commits since 2ad6b81. Docs only, so CI runs the "what changed" job and skips the suites. 05a is closed once Sankar merges.
