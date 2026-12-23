@@ -3,15 +3,17 @@
 # target, plus a smoke-only job for prod. Targets:
 #   - dev: nightly at 20:30 UTC (02:00 IST the next day), against a preview built on the runner;
 #   - staging: Tuesday and Saturday 21:30 UTC (Wednesday and Sunday 03:00 IST), against the
-#     Vercel Preview of the commit (Find the Preview). smoke_only (staging only) runs smoke under
-#     prod rules with row counts before and after, and nothing else;
+#     Vercel Preview of the commit (Find the Preview). A secret-free build pointed at a closed
+#     local port (Build for the guards) exists only so the guards' child runs have a web/dist;
+#     the suites still test the Preview. smoke_only (staging only) runs smoke under prod rules
+#     with row counts before and after, and nothing else;
 #   - prod: dispatch only, the prod-smoke job, which reads no secret at all.
 # One expression decides the target (00c FR-1.1); scheduled runs have no inputs, so it falls
 # back on the cron, then 'dev'. No other spelling of the target is allowed.
 # This is the only workflow that reads secrets. Every read uses one selection rule (00c FR-1.4:
 # the DEV_ secret on dev, the STAGING_ secret on staging, else empty)
 # in a step's env, never at workflow or job level, in the build or in any VITE_* variable except
-# the dev build's URL and anon key. The service key is only in the E2E tests and row-count steps;
+# the dev build's URL and anon key (the staging guards build has fixed dummy values, no secret). The service key is only in the E2E tests and row-count steps;
 # the parity URL only in the parity step. No prod secret exists in any workflow.
 # The SQL checks never run against hosted projects; the summary says so.
 # Scheduled-run failure emails go to whoever last changed the cron lines below.
@@ -220,6 +222,18 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
           VITE_SUPABASE_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
+          VITE_APP_ENV: dev
+        run: npm run build
+
+      # Staging: a secret-free build pointed at a closed local port, only so the guards' child
+      # runs have a web/dist to serve. The suites test the Preview: with E2E_BASE_URL set there
+      # is no webServer and guardBuild refuses (00c 7c-fix, FR-1.3.9a).
+      - name: Build for the guards
+        if: ${{ env.TARGET == 'staging' && !inputs.smoke_only }}
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:9
+          VITE_SUPABASE_ANON_KEY: guards-only-not-a-key
           VITE_APP_ENV: dev
         run: npm run build
 

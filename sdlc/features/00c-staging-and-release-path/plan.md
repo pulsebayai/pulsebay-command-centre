@@ -1714,3 +1714,17 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Certain] `secretPlacementProblems` needs no change: the step reads no secret, and any secret added to it is flagged there and by the shape check.
   - [Uncertain] none.
 - Next: builder — 7c-fix-b (`regression.yml` only); verifier 7c-fix-c green check (no separate red check: low risk; these red lines stand).
+
+#### builder · 00c 7c-fix-b · 2026-12-23
+- Read: CLAUDE.md, product.md, architecture.md; plan sub-step 7c-fix; the entries "architect · 00c S1 guard failures on staging" (a4b6607) and "tester · 00c 7c-fix-a" (ccab236); `tests/hooks/repo-config.test.mjs` and `tests/hooks/fixtures/regression-fr1.yml` (read-only); `.github/workflows/regression.yml`.
+- Produced: `.github/workflows/regression.yml` only (plus this entry); commit "ci: 00c 7c-fix-b build for the guards on staging".
+  - New step `Build for the guards` after `Build`, before `Row counts before`: `if: ${{ env.TARGET == 'staging' && !inputs.smoke_only }}`, `working-directory: web`, env exactly `VITE_SUPABASE_URL: http://127.0.0.1:9`, `VITE_SUPABASE_ANON_KEY: guards-only-not-a-key`, `VITE_APP_ENV: dev`, `run: npm run build`; the architect's comment above it (with the FR-1.3.9a reference). No secret, and no `${{` except on the `if:` line.
+  - Header comment: the staging line now says a secret-free build pointed at a closed local port exists only for the guards' child runs and the suites still test the Preview; the VITE_* rule line notes the staging guards build has fixed dummy values, no secret. Nothing else changed.
+- Orchestrator decision (technical, pre-approved, 2026-12-23): the tester's reading is accepted. `${{ }}` is allowed on the step's `if:` line only, so the planned `if: ${{ env.TARGET == 'staging' && !inputs.smoke_only }}` stands; no `${{` or `secrets.` anywhere else in the step. This resolves the plan's "no `${{` in the step at all" wording against 7c-fix-b's own `if`.
+- Checks: `npm run test:hooks` 897/897 (was 895 pass, 2 fail); `npm run lint` 0 errors; `npm run typecheck` 0 errors. No Supabase stack started; nothing pushed.
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] Only `regression.yml` changed among source files; guard tests, `playwright.config.ts` and the fixture are untouched.
+  - [Likely] The app loads with the dummy origin (architect's note); the verifier's 7c-fix-c reproduction confirms it locally.
+  - [Uncertain] none.
+- Next: verifier — 7c-fix-c green check (local reproduction, full loop, diff scope).
