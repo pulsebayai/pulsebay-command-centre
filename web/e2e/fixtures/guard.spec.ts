@@ -886,15 +886,16 @@ test.describe("bootstrap reset checks print no real address on failure (00b S4a,
 //       Every caller in web/e2e passes `target` (static case below).
 //     resetFixtures({ supabaseUrl, serviceRoleKey, ci, users, target }) passes `target` on to guard().
 //     isDeployedHostAllowed(baseUrl, target: "staging" | "prod"): boolean, pure: staging needs
-//       https:, no user info, no port and a host ending ".vercel.app"; prod needs exactly
-//       https://cc.pulsebay.in (no user info, no port).
+//       https:, no user info, no port and a host matching ^[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app$
+//       (Stage 5 N2, 9c-fix); prod needs exactly https://cc.pulsebay.in (no user info, no port).
 //     guardDeployed({ baseUrl, supabaseUrl, expectAppEnv, target = "staging", allowHost }):
 //       Promise<void>. Checks the host first (allowHost(baseUrl), default
 //       isDeployedHostAllowed(baseUrl, target); test-only injection so 127.0.0.1 stands in for a
-//       *.vercel.app Preview), then GETs <base>/build-target.json with globalThis.fetch (the only
+//       *-pulsebay-ai.vercel.app Preview), then GETs <base>/build-target.json with globalThis.fetch (the only
 //       request it makes), and refuses unless the status is 200, the body is JSON, supabaseUrl's
 //       origin equals the target's origin and appEnv === expectAppEnv. Every refusal starts
-//       exactly "E2E guard refused: the deployed app points at ".
+//       exactly "E2E guard refused: the deployed app points at "; the staging host refusal names
+//       "an https://*-pulsebay-ai.vercel.app Preview".
 //   fixtures.setup.ts: guard() first; then `await guardDeployed(…)` when process.env.E2E_BASE_URL
 //     is set, else guardBuild(…); both before recordRunStart(). The hosted-checks sign-in account
 //     snapshot check runs when isHostedTarget(target).
@@ -908,8 +909,9 @@ test.describe("bootstrap reset checks print no real address on failure (00b S4a,
 //   smoke/smoke.spec.ts (stays self-contained):
 //     at load, under E2E_TARGET=prod: a non-empty E2E_SERVICE_ROLE_KEY throws exactly
 //       "E2E guard refused: E2E_TARGET=prod must not carry a service key"; E2E_BASE_URL must be
-//       https: with host exactly cc.pulsebay.in or ending .vercel.app, else a message starting
-//       "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*.vercel.app Preview";
+//       https: with host exactly cc.pulsebay.in or matching the FR-3.2 Preview rule (*-pulsebay-ai.vercel.app),
+//       else a message starting
+//       "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*-pulsebay-ai.vercel.app Preview";
 //       E2E_EXPECT_APP_ENV must be production or staging, else a message starting
 //       "E2E guard refused: under E2E_TARGET=prod, smoke needs E2E_EXPECT_APP_ENV=production or staging".
 //       None of these makes a request, so `--list` under prod touches no network.
@@ -923,9 +925,12 @@ test.describe("bootstrap reset checks print no real address on failure (00b S4a,
 const STAGING_URL = "https://texcenwknwziuqgunmzr.supabase.co";
 const DEPLOYED_REFUSED = "E2E guard refused: the deployed app points at ";
 const PROD_KEY_REFUSED = "E2E guard refused: E2E_TARGET=prod must not carry a service key";
-const PROD_HOST_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*.vercel.app Preview";
+// 00c 9c-fix-a (spec FR-10 item 18; Stage 5 N2): the team suffix in the refusal and the example.
+const PROD_HOST_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*-pulsebay-ai.vercel.app Preview";
+const STAGING_HOST_REFUSED = "is not an https://*-pulsebay-ai.vercel.app Preview";
 const PROD_APP_ENV_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke needs E2E_EXPECT_APP_ENV=production or staging";
-const PREVIEW_URL_EXAMPLE = "https://pulsebay-cc-abc-team.vercel.app";
+const PREVIEW_URL_EXAMPLE = "https://pulsebay-abc123def-pulsebay-ai.vercel.app";
+const MAIN_ALIAS = "https://pulsebay-cc-git-main-pulsebay-ai.vercel.app";
 
 type GuardWithTarget = (opts: { supabaseUrl: string; emails: string[]; ci?: string; target?: string }) => void;
 type ResetWithTarget = (opts: { supabaseUrl: string; serviceRoleKey: string; ci?: string; target?: string }) => Promise<void>;
@@ -1163,13 +1168,30 @@ test.describe("guardDeployed: the deployed app's build-target.json (FR-3.2, AC-1
       expect(calls, "requests of any kind").toEqual([]);
     });
   }
+
+  // 00c 9c-fix-a (Stage 5 N2): another team's Preview is refused, and the refusal names the rule.
+  for (const other of ["https://pulsebay-cc-abc-team.vercel.app", "https://pulsebay-cc-git-feat-00c-team.vercel.app"]) {
+    test(`with the real host rule, another team's Preview ${other} is refused before any request, naming https://*-pulsebay-ai.vercel.app`, async () => {
+      serve(200, JSON.stringify({ supabaseUrl: STAGING_URL, appEnv: "staging" }));
+      const message = await rejectionMessage(() => guardDeployed({ baseUrl: other, supabaseUrl: STAGING_URL, expectAppEnv: "staging" }));
+      expect(message).toBe(`${DEPLOYED_REFUSED}an unchecked Supabase URL: E2E_BASE_URL ${JSON.stringify(other)} ${STAGING_HOST_REFUSED}`);
+      expect(hits, "server hits").toEqual([]);
+      expect(calls, "requests of any kind").toEqual([]);
+    });
+  }
 });
 
 test.describe("isDeployedHostAllowed: the host rule (FR-3.2)", () => {
   const cases: Array<[string, "staging" | "prod", boolean]> = [
     [PREVIEW_URL_EXAMPLE, "staging", true],
     [`${PREVIEW_URL_EXAMPLE}/`, "staging", true],
-    ["https://pulsebay-cc-git-feat-00c-team.vercel.app", "staging", true],
+    // 00c 9c-fix-a (Stage 5 N2): only this team's Previews; the main alias is one.
+    ["https://pulsebay-cc-git-feat-00c-team.vercel.app", "staging", false],
+    ["https://pulsebay-cc-abc-team.vercel.app", "staging", false],
+    [MAIN_ALIAS, "staging", true],
+    ["https://pulsebay-ai.vercel.app", "staging", false],
+    ["https://evil.vercel.app", "staging", false],
+    ["https://x-pulsebay-ai.vercel.app.example.test", "staging", false],
     ["http://pulsebay-cc-abc-team.vercel.app", "staging", false],
     ["https://vercel.app", "staging", false],
     ["https://vercel.app.example.test", "staging", false],
@@ -1355,7 +1377,7 @@ test.describe("prod: only smoke, and smoke's load-time rules (AC-4, FR-3.4, FR-3
     listOk(PROD_ENV);
   });
 
-  test("positive control (the rehearsal): a *.vercel.app Preview with E2E_EXPECT_APP_ENV=staging lists smoke", () => {
+  test("positive control (the rehearsal): a *-pulsebay-ai.vercel.app Preview with E2E_EXPECT_APP_ENV=staging lists smoke", () => {
     listOk({ E2E_TARGET: "prod", E2E_BASE_URL: PREVIEW_URL_EXAMPLE, E2E_EXPECT_APP_ENV: "staging" });
   });
 
@@ -1365,6 +1387,8 @@ test.describe("prod: only smoke, and smoke's load-time rules (AC-4, FR-3.4, FR-3
     { name: "host example.test", vars: { ...PROD_ENV, E2E_BASE_URL: "https://example.test" }, message: PROD_HOST_REFUSED },
     { name: "host pulsebay-cc-abc-team.vercel.app.example.test", vars: { ...PROD_ENV, E2E_BASE_URL: "https://pulsebay-cc-abc-team.vercel.app.example.test" }, message: PROD_HOST_REFUSED },
     { name: "host onboard.pulsebay.in", vars: { ...PROD_ENV, E2E_BASE_URL: "https://onboard.pulsebay.in" }, message: PROD_HOST_REFUSED },
+    // 00c 9c-fix-a (Stage 5 N2): another team's Preview.
+    { name: "another team's Preview pulsebay-cc-abc-team.vercel.app", vars: { ...PROD_ENV, E2E_BASE_URL: "https://pulsebay-cc-abc-team.vercel.app" }, message: PROD_HOST_REFUSED },
     { name: "no E2E_EXPECT_APP_ENV", vars: { E2E_TARGET: "prod", E2E_BASE_URL: "https://cc.pulsebay.in" }, message: PROD_APP_ENV_REFUSED },
     { name: "E2E_EXPECT_APP_ENV=dev", vars: { ...PROD_ENV, E2E_EXPECT_APP_ENV: "dev" }, message: PROD_APP_ENV_REFUSED },
   ];

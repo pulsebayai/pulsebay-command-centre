@@ -40,7 +40,9 @@ const OWNER_REPO = "example-owner/example-repo";
 const SHA = "abc1234" + "0".repeat(33);
 const SHA7 = "abc1234";
 const API = "https://api.github.com";
-const PREVIEW_URL = "https://pulsebay-cc-git-feat-example-branch-example-team.vercel.app";
+// 00c 9c-fix-a (spec FR-10 item 17): the real per-commit shape, pulsebay-<hash>-pulsebay-ai. The
+// old "…-example-team.vercel.app" value is in the Stage 5 refused list below.
+const PREVIEW_URL = "https://pulsebay-abc123def-pulsebay-ai.vercel.app";
 const FAILED = (state) => `Vercel's Preview build for ${SHA7} failed (state ${state}): see the deployment on Vercel`;
 const TIMED_OUT = `No Preview deployment for ${SHA7} after 15 minutes. Is Vercel connected (owner step D)?`;
 const START = Date.parse("2026-12-21T10:00:00Z");
@@ -320,6 +322,169 @@ describe("find-preview: URL refused", () => {
       assert.equal(readFileSync(ghOut, "utf8"), "");
     });
   }
+});
+
+// ── 00c step 9c-fix-a (Stage 5 I1 and N2; spec T2 amendment, FR-2) ──
+// Only records created by vercel[bot] count, chosen before "newest"; only the raw environment_url
+// ^https://[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app/?$ is a success, and the script emits
+// new URL(raw).origin; environments print through JSON.stringify and states only from GitHub's
+// list (else "unknown"), so no API value can start a "::" workflow-command line.
+// Red before 9c-fix-d: today's script accepts any https *.vercel.app host, trusts every creator,
+// emits the raw value and prints environment and state as they come.
+const STAGE5_ORIGIN = "https://pulsebay-abc123def-pulsebay-ai.vercel.app";
+const MAIN_ALIAS = "https://pulsebay-cc-git-main-pulsebay-ai.vercel.app";
+const IGNORED = (id) => `Deployment ${id}: its URL is not an https://*-pulsebay-ai.vercel.app address; ignored.`;
+const OCTOCAT = { login: "octocat", id: 583231, type: "User" };
+const lastLine = (text) => text.trimEnd().split(/\r?\n/).at(-1);
+
+/** No output line (split on CR or LF, leading spaces ignored) is a workflow command. */
+function assertNoWorkflowCommand(r) {
+  for (const [name, text] of [["stdout", r.out], ["stderr", r.err]]) {
+    const bad = text.split(/[\r\n]/).filter((l) => l.trimStart().startsWith("::"));
+    assert.deepEqual(bad, [], `${name} has a line starting with "::":\n${text}`);
+  }
+}
+
+/** A refused run: never success, keeps polling, times out; --out not written; $GITHUB_OUTPUT unchanged. */
+async function assertRefused(snap) {
+  const dir = scratch();
+  const outFile = join(dir, "preview-url.txt");
+  const ghOut = join(dir, "github-output");
+  writeFileSync(ghOut, "earlier=1\n");
+  const r = await findPreview([...BASE, "--out", outFile], { polls: [snap], env: { GITHUB_OUTPUT: ghOut }, files: [outFile, ghOut] });
+  assert.equal(r.code, 1, r.all);
+  assert.ok(r.lists > 1, `stopped polling after ${r.lists} list call(s)`);
+  assert.ok(lines(r.all).includes(TIMED_OUT), `expected the line "${TIMED_OUT}" in:\n${r.all}`);
+  assert.equal(existsSync(outFile), false, "--out was written");
+  assert.equal(readFileSync(ghOut, "utf8"), "earlier=1\n", "$GITHUB_OUTPUT changed");
+  assertNoWorkflowCommand(r);
+  for (const [name, text] of [["stdout", r.out], ["stderr", r.err], ["$GITHUB_OUTPUT", readFileSync(ghOut, "utf8")]]) {
+    for (const bad of ["$(", "`", "evil"]) assert.ok(!text.includes(bad), `${name} contains ${JSON.stringify(bad)}:\n${text}`);
+  }
+  return r;
+}
+
+/** An accepted run: exit 0; stdout's last line, --out and $GITHUB_OUTPUT hold exactly `origin`. */
+async function assertAccepted(snap, origin) {
+  const dir = scratch();
+  const outFile = join(dir, "preview-url.txt");
+  const ghOut = join(dir, "github-output");
+  writeFileSync(ghOut, "earlier=1\n");
+  const r = await findPreview([...BASE, "--out", outFile], { polls: [snap], env: { GITHUB_OUTPUT: ghOut }, files: [outFile, ghOut] });
+  assert.equal(r.code, 0, r.all);
+  assert.equal(lastLine(r.out), origin, `stdout's last line:\n${r.out}`);
+  assert.equal(readFileSync(outFile, "utf8"), `${origin}\n`, "--out");
+  assert.equal(readFileSync(ghOut, "utf8"), `earlier=1\nurl=${origin}\n`, "$GITHUB_OUTPUT");
+  assertNoWorkflowCommand(r);
+  return r;
+}
+
+const oneSuccess = (environmentUrl, statusExtra = {}, deploymentExtra = {}) => ({
+  deployments: [deployment(1001, "Preview", deploymentExtra)],
+  statuses: { 1001: [status(3020, "success", environmentUrl, "2026-12-21T10:02:00Z", statusExtra)] },
+});
+
+describe("find-preview: Stage 5 URL shape, creator and output", () => {
+  const refusedUrls = [
+    `${STAGE5_ORIGIN}/"$(id)"`,
+    `${STAGE5_ORIGIN}/$(id)`,
+    `${STAGE5_ORIGIN}/` + "`id`",
+    `${STAGE5_ORIGIN}/\nurl=https://evil.example.test`,
+    `${STAGE5_ORIGIN}\n`,
+    `${STAGE5_ORIGIN}/path`,
+    `${STAGE5_ORIGIN}/?x=1`,
+    `${STAGE5_ORIGIN}/#x`,
+    "https://PULSEBAY-ABC123DEF-PULSEBAY-AI.vercel.app",
+    "https://pulsebay-cc-git-feat-example-branch-example-team.vercel.app",
+    "https://pulsebay-ai.vercel.app",
+    "https://-pulsebay-ai.vercel.app",
+    `${STAGE5_ORIGIN}.example.test`,
+  ];
+  for (const bad of refusedUrls) {
+    test(`refused: a vercel[bot] success with environment_url ${JSON.stringify(bad)}: the "ignored" line, keeps polling, times out; nothing written; no "::" line`, T, async () => {
+      const r = await assertRefused(oneSuccess(bad));
+      assert.ok(lines(r.out).includes(IGNORED(1001)), `expected the line "${IGNORED(1001)}" in:\n${r.out}`);
+    });
+  }
+
+  test(`accepted: ${STAGE5_ORIGIN}/ → exactly the origin without the slash on stdout's last line, in --out and as url= in $GITHUB_OUTPUT`, T, async () => {
+    await assertAccepted(oneSuccess(`${STAGE5_ORIGIN}/`), STAGE5_ORIGIN);
+  });
+
+  test(`accepted: the main alias ${MAIN_ALIAS} as is`, T, async () => {
+    await assertAccepted(oneSuccess(MAIN_ALIAS), MAIN_ALIAS);
+  });
+
+  test("creator: a newer success by octocat (User) with https://evil-pulsebay-ai.vercel.app over an older vercel[bot] success → the older URL is written", T, async () => {
+    const snap = {
+      deployments: [deployment(1001, "Preview")],
+      statuses: {
+        1001: [
+          status(3021, "success", "https://evil-pulsebay-ai.vercel.app", "2026-12-21T10:05:00Z", { creator: OCTOCAT }),
+          status(3020, "success", STAGE5_ORIGIN, "2026-12-21T10:02:00Z"),
+        ],
+      },
+    };
+    const r = await assertAccepted(snap, STAGE5_ORIGIN);
+    assert.ok(!r.all.includes("evil"), `the forged URL was printed:\n${r.all}`);
+  });
+
+  test("creator: only a success by github-actions[bot] → never picked; times out", T, async () => {
+    await assertRefused(oneSuccess(STAGE5_ORIGIN, { creator: { login: "github-actions[bot]", id: 41898282, type: "Bot" } }));
+  });
+
+  for (const login of ["Vercel[bot]", "vercel", "vercel[bot]-example"]) {
+    test(`creator: only a success by ${JSON.stringify(login)} (not exactly vercel[bot]) → never picked; times out`, T, async () => {
+      await assertRefused(oneSuccess(STAGE5_ORIGIN, { creator: { login, id: 1, type: "Bot" } }));
+    });
+  }
+
+  test("creator: a newer failure by octocat over an older vercel[bot] success → exit 0 with the success", T, async () => {
+    const snap = {
+      deployments: [deployment(1001, "Preview")],
+      statuses: {
+        1001: [
+          status(3022, "failure", "", "2026-12-21T10:05:00Z", { creator: OCTOCAT }),
+          status(3020, "success", STAGE5_ORIGIN, "2026-12-21T10:02:00Z"),
+        ],
+      },
+    };
+    const r = await assertAccepted(snap, STAGE5_ORIGIN);
+    assert.ok(!lines(r.all).includes(FAILED("failure")), `the forged failure was reported:\n${r.all}`);
+  });
+
+  test("creator: a status with no creator → ignored; times out", T, async () => {
+    const snap = oneSuccess(STAGE5_ORIGIN);
+    delete snap.statuses[1001][0].creator;
+    assert.equal("creator" in snap.statuses[1001][0], false);
+    await assertRefused(snap);
+  });
+
+  test("creator: a Preview deployment created by octocat with a vercel[bot] success → not picked; times out", T, async () => {
+    await assertRefused(oneSuccess(STAGE5_ORIGIN, {}, { creator: OCTOCAT }));
+  });
+
+  test('printing: environment "Preview\\n::error::forged" (pending, then nothing) → printed JSON-quoted; no "::" line', T, async () => {
+    const env = "Preview\n::error::forged";
+    const pending = { deployments: [deployment(1001, env)], statuses: { 1001: [status(3023, "pending", "", "2026-12-21T10:01:00Z")] } };
+    const r = await findPreview(BASE, { polls: [pending, { deployments: [], statuses: {} }] });
+    assert.equal(r.code, 1, r.all);
+    assert.ok(lines(r.all).includes(TIMED_OUT), r.all);
+    assertNoWorkflowCommand(r);
+    const want = `Deployment 1001 (${JSON.stringify(env)}): pending`;
+    assert.ok(lines(r.out).includes(want), `expected the line ${JSON.stringify(want)} in:\n${r.out}`);
+  });
+
+  test('printing: state "pending\\n::warning::forged" → printed as unknown; no "::" line', T, async () => {
+    const snap = { deployments: [deployment(1001, "Preview")], statuses: { 1001: [status(3024, "pending\n::warning::forged", "", "2026-12-21T10:01:00Z")] } };
+    const r = await findPreview(BASE, { polls: [snap] });
+    assert.equal(r.code, 1, r.all);
+    assert.ok(lines(r.all).includes(TIMED_OUT), r.all);
+    assertNoWorkflowCommand(r);
+    assert.ok(!r.all.includes("forged"), `the forged state was printed:\n${r.all}`);
+    const want = 'Deployment 1001 ("Preview"): unknown';
+    assert.ok(lines(r.out).includes(want), `expected the line ${JSON.stringify(want)} in:\n${r.out}`);
+  });
 });
 
 describe("find-preview: timeout and GitHub errors", () => {

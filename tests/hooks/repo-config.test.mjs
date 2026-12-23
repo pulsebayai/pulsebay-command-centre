@@ -2200,6 +2200,40 @@ function stepMatrixProblems(text) {
   return problems;
 }
 
+// 00c 9c-fix-a (Stage 5 N1; spec FR-1.3 step 3): setup-cli, the reference start and wait and the
+// parity step run on every non-prod run except staging smoke_only (a dev dispatch with smoke_only
+// still runs them); on staging smoke_only no running step's env names a parity URL secret.
+const REFERENCE_STEPS = [
+  ['the supabase/setup-cli step', (b) => /^\s*-?\s*uses:\s*supabase\/setup-cli@/m.test(b)],
+  ['Start reference Supabase (background)', (b) => stepName(b) === 'Start reference Supabase (background)'],
+  ['Wait for reference Supabase', (b) => stepName(b) === 'Wait for reference Supabase'],
+  ['Parity manifests', (b) => stepName(b) === 'Parity manifests'],
+];
+const PARITY_SECRET_NAMES = ['STAGING_PARITY_DB_URL', 'DEV_PARITY_DB_URL'];
+function referenceSkipProblems(text) {
+  const problems = [];
+  const all = stepBlocks(jobLines(text, 'regression'));
+  for (const [label, pred] of REFERENCE_STEPS) {
+    const n = all.filter(pred).length;
+    if (n !== 1) problems.push(`${n} steps match ${label} (expected 1)`);
+  }
+  for (const [runLabel, run] of Object.entries(RUNS)) {
+    if (expectedTarget(run) === 'prod') continue;
+    const smoke = isSmokeOnly(run);
+    const steps = runningSteps(text, 'regression', run);
+    for (const [label, pred] of REFERENCE_STEPS) {
+      if (steps.some((s) => pred(s.step)) === smoke) problems.push(`${runLabel}: ${label} ${smoke ? 'runs' : 'does not run'}`);
+    }
+    if (!smoke) continue;
+    for (const s of steps) {
+      const env = childOf(s.step.split('\n'), 'env');
+      const envText = (env ? env.lines : []).filter((l) => !isBlankOrComment(l)).join('\n');
+      for (const name of PARITY_SECRET_NAMES) if (envText.includes(name)) problems.push(`${runLabel}: step "${s.name ?? '(unnamed)'}" has ${name} in its env`);
+    }
+  }
+  return problems;
+}
+
 const selected = (target, y) => `<secret:${target.toUpperCase()}_${y}>`;
 
 // 00c 7c-fix-a (architect, 2026-12-23; spec FR-1.3.9a): "Build for the guards" gives guard.spec's
@@ -2351,10 +2385,26 @@ function summaryProblems(text) {
       }
       const t = /--target\s+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(r);
       if ((t?.[1] ?? t?.[2] ?? t?.[3]) !== target) problems.push(`${path}: --target is ${JSON.stringify(t?.[1] ?? t?.[2] ?? t?.[3])}`);
+      // FR-10 item 20 (00c 9c-fix-a; spec FR-1.3.14 and 17): the value reaches the shell only through
+      // the step env, as "$SUMMARY_BASE_URL"; the env is an expression on the Preview step's output
+      // (no secret, no literal) and renders to the same values as before.
+      const rawRun = runOf(s[0].step);
+      const rb = /--base-url\s+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(rawRun);
+      const rawBase = rb ? (rb[1] !== undefined ? `"${rb[1]}"` : rb[2] !== undefined ? `'${rb[2]}'` : rb[3]) : null;
+      if (rawBase !== '"$SUMMARY_BASE_URL"') problems.push(`${path}: the summary's run passes --base-url ${rawBase ?? '(none)'}, expected --base-url "$SUMMARY_BASE_URL"`);
+      const envBlock = childOf(s[0].step.split('\n'), 'env');
+      const envLine = (envBlock ? envBlock.lines : []).map((l) => /^\s*SUMMARY_BASE_URL:\s*(.*?)\s*$/.exec(l)).find(Boolean);
+      if (!envLine) problems.push(`${path}: the summary step's env has no SUMMARY_BASE_URL`);
+      else {
+        const v = unquote(envLine[1]);
+        if (!/^\$\{\{[\s\S]*\}\}$/.test(v) || !/\bsteps\.preview\.outputs\.url\b/.test(v)) problems.push(`${path}: SUMMARY_BASE_URL is ${JSON.stringify(v)}, expected an expression on steps.preview.outputs.url`);
+        if (/\bsecrets\./.test(v)) problems.push(`${path}: SUMMARY_BASE_URL reads a secret`);
+      }
       const b = /--base-url\s+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(r);
       const base = b?.[1] ?? b?.[2] ?? b?.[3];
       const wantBase = target === 'staging' ? PREVIEW_OUT : 'http://127.0.0.1:4173';
       if (!failed && base !== wantBase) problems.push(`${path}: --base-url is ${JSON.stringify(base)}, expected ${wantBase}`);
+      if (!failed && s[0].env.SUMMARY_BASE_URL !== wantBase) problems.push(`${path}: SUMMARY_BASE_URL renders to ${JSON.stringify(s[0].env.SUMMARY_BASE_URL ?? null)}, expected ${wantBase}`);
       if (!r.includes(SUMMARY_JOB)) problems.push(`${path}: the summary does not pass ${SUMMARY_JOB}`);
     }
   }
@@ -2535,6 +2585,11 @@ const isHealth = (b) => runOf(b).includes('/auth/v1/health');
 const isE2e = (b) => /(^|\s)npm run test:e2e(\s|$)/m.test(runOf(b));
 const isSmokeStep = (b) => /(^|\s)npm run test:smoke(\s|$)/m.test(runOf(b));
 
+/** Replaces `from` with `to` on the named step's lines (null when nothing changed). */
+const summaryRunEdit = (name, from, to) => (t) => editStep(t, 'regression', byName(name), (b) => { const out = b.map((l) => l.split(from).join(to)); return out.join('\n') === b.join('\n') ? null : out; });
+/** Sets the named step's SUMMARY_BASE_URL env value (null when it has none). */
+const summaryEnvEdit = (name, value) => (t) => editStep(t, 'regression', byName(name), (b) => { const out = b.map((l) => (/^\s*SUMMARY_BASE_URL:/.test(l) ? l.replace(/:\s*.*$/, `: ${value}`) : l)); return out.join('\n') === b.join('\n') ? null : out; });
+
 /** check name → [mutation name, mutation] (each must be flagged by that check). */
 const FR1_CONTROLS = {
   triggers: [
@@ -2606,6 +2661,18 @@ const FR1_CONTROLS = {
       return without && appendStep('regression', r.block.split('\n').map((l) => l.slice(r.indent - 2)))(without);
     }],
   ],
+  referenceSkip: [
+    ['setup-cli without its if', setKey('regression', byUses('supabase/setup-cli'), 'if', null)],
+    ['Start reference Supabase without its if', setKey('regression', byName('Start reference Supabase (background)'), 'if', null)],
+    ['Wait for reference Supabase without its if', setKey('regression', byName('Wait for reference Supabase'), 'if', null)],
+    ['Parity manifests without its if', setKey('regression', byName('Parity manifests'), 'if', null)],
+    ['setup-cli skipped on any smoke_only', setKey('regression', byUses('supabase/setup-cli'), 'if', '${{ !inputs.smoke_only }}')],
+    ['Start reference Supabase skipped on any smoke_only', setKey('regression', byName('Start reference Supabase (background)'), 'if', '${{ !inputs.smoke_only }}')],
+    ['Wait for reference Supabase skipped on any smoke_only', setKey('regression', byName('Wait for reference Supabase'), 'if', '${{ !inputs.smoke_only }}')],
+    ['Parity manifests skipped on any smoke_only', setKey('regression', byName('Parity manifests'), 'if', '${{ !inputs.smoke_only }}')],
+    ['the staging parity URL in Smoke under prod rules', addEnv('regression', byName('Smoke under prod rules'), 'X_PARITY: ${{ secrets.STAGING_PARITY_DB_URL }}')],
+    ['the dev parity URL in Row counts before', addEnv('regression', byName('Row counts before'), 'X_PARITY: ${{ secrets.DEV_PARITY_DB_URL }}')],
+  ],
   guardBuild: [
     ['Build for the guards removed', removeStep('regression', byName(GUARD_BUILD))],
     ['VITE_SUPABASE_URL from the selection rule', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, sel('SUPABASE_URL'))],
@@ -2641,6 +2708,13 @@ const FR1_CONTROLS = {
     ['hosted rows on smoke_only', (t) => { const a = removeStep('regression', (b) => b.includes('scripts/regression-summary.mjs') && !b.includes('--hosted-row'))(t); return a && setKey('regression', (b) => b.includes('--hosted-row'), 'if', 'always()')(a); }],
     ['the summary not after a failure', setKey('regression', (b) => b.includes('--hosted-row'), 'if', null)],
     ['the old --job text', (t) => { const out = t.split('SQL checks never run against hosted projects').join('SQL checks never run against dev'); return out === t ? null : out; }],
+    // FR-10 item 20 (00c 9c-fix-a).
+    ['SUMMARY_BASE_URL missing from the Summary env', dropLines('regression', byName('Summary'), /^\s*SUMMARY_BASE_URL:/)],
+    ['SUMMARY_BASE_URL missing from the smoke-only Summary env', dropLines('regression', byName('Summary (smoke only)'), /^\s*SUMMARY_BASE_URL:/)],
+    ['the Preview URL as a literal in the smoke-only Summary run', summaryRunEdit('Summary (smoke only)', '"$SUMMARY_BASE_URL"', `"${PREVIEW_OUT}"`)],
+    ['the expression back in the Summary run', summaryRunEdit('Summary', '"$SUMMARY_BASE_URL"', `"\${{ steps.preview.outputs.url || 'http://127.0.0.1:4173' }}"`)],
+    ['SUMMARY_BASE_URL a literal in the smoke-only Summary env', summaryEnvEdit('Summary (smoke only)', PREVIEW_OUT)],
+    ['SUMMARY_BASE_URL from a secret', summaryEnvEdit('Summary', "${{ secrets.STAGING_BASE_URL || 'http://127.0.0.1:4173' }}")],
   ],
   upload: [
     ['the artifact name without -smoke-only', (t) => editStep(t, 'regression', byUses('actions/upload-artifact'), (b) => { const out = b.map((l) => (/^\s*name:/.test(l) ? l.replace(/-smoke-only/g, '') : l)); return out.join() === b.join() ? null : out; })],
@@ -2680,6 +2754,7 @@ const FR1_CHECKS = {
   parity: paritySecretProblems,
   matrix: (t) => [...stepMatrixProblems(t), ...gateProblems(t)],
   guardBuild: guardBuildProblems,
+  referenceSkip: referenceSkipProblems,
   targetSteps: targetStepProblems,
   smokeOnly: smokeOnlyProblems,
   summary: summaryProblems,
@@ -2762,6 +2837,11 @@ describe('00c FR-1 regression.yml: targets, secrets, staging steps, smoke_only a
   // 00c 7c-fix-a (architect, 2026-12-23): red until 7c-fix-b adds the step.
   test('FR-1.3.9a: "Build for the guards" (staging, smoke_only false) runs npm run build in web with env exactly VITE_SUPABASE_URL http://127.0.0.1:9, VITE_SUPABASE_ANON_KEY guards-only-not-a-key, VITE_APP_ENV dev; no secret and no expression outside its if', () => {
     assert.deepStrictEqual(guardBuildProblems(readRepoFile(REGRESSION_YML)), []);
+  });
+
+  // 00c 9c-fix-a (Stage 5 N1): red until 9c-fix-d adds the four ifs.
+  test('FR-1.3 step 3 (Stage 5 N1): setup-cli, "Start reference Supabase (background)", "Wait for reference Supabase" and "Parity manifests" run on every non-prod run except staging smoke_only (the dev dispatch with smoke_only still runs them); on staging smoke_only no running step\'s env names STAGING_PARITY_DB_URL or DEV_PARITY_DB_URL', () => {
+    assert.deepStrictEqual(referenceSkipProblems(readRepoFile(REGRESSION_YML)), []);
   });
 
   test('FR-1.3.5, 1.3.8, 1.3.11: the health check reads the target\'s URL and anon key and names it; Find the Preview runs exactly the FR-1.3.8 command with GH_TOKEN: ${{ github.token }} only; the E2E tests env per target (staging adds the Preview URL and E2E_EXPECT_VERCEL_HEADERS "1")', () => {
@@ -3027,5 +3107,133 @@ describe('00c FR-6 phase 2: the CSP is enforced (step 8b; AC-3)', () => {
     flagged(enforcedCspProblems(plantJson(correctVercelCopy('Content-Security-Policy'), (c) => { c.headers[0].headers.push({ key: 'Content-Security-Policy-Report-Only', value: FR61_CSP }); })), 'both keys');
     flagged(enforcedCspProblems(plantJson(correctVercelCopy('Content-Security-Policy'), (c) => { c.headers[0].headers = c.headers[0].headers.filter((h) => !isCspKey(h.key)); })), 'no CSP');
     flagged(enforcedCspProblems(correctVercelCopy('Content-Security-Policy').replace('"Content-Security-Policy"', '"content-security-policy"')), 'the key in lower case');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00c step 9c-fix-a (Stage 5 I1; spec FR-1.3 step 17, architecture.md "Workflows"): no `${{`
+// inside any `run:` in any workflow. A value from an expression reaches the shell only through
+// the step's env as a quoted "$NAME". A step's name:, if:, env: and with: may use expressions.
+// Red until 9c-fix-d: today exactly the two Summary steps in regression.yml break it.
+// ---------------------------------------------------------------------------
+/** The step name around line `at` (the `- ` line above it at `stepIndent`), or "(unnamed, line n)". */
+function stepNameAround(lines, at, stepIndent) {
+  let start = at;
+  while (start > 0 && !(indentOf(lines[start]) === stepIndent && /^\s*- /.test(lines[start]))) start--;
+  for (let i = start; i < lines.length; i++) {
+    if (i > start && !isBlankOrComment(lines[i]) && indentOf(lines[i]) <= stepIndent) break;
+    const m = /^\s*(?:-\s+)?name:\s*(.*?)\s*$/.exec(lines[i]);
+    if (m && (i === start || indentOf(lines[i]) === stepIndent + 2)) return unquote(m[1]);
+  }
+  return `(unnamed, line ${at + 1})`;
+}
+
+/** Every `run:` (inline, `|` or `>-` block, or a plain scalar running on) holding `${{`, as "file: step "name"". */
+function runExpressionProblems(texts) {
+  const problems = [];
+  for (const [file, text] of Object.entries(texts)) {
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^(\s*)(-\s+)?run:(?:\s(.*))?$/.exec(lines[i]);
+      if (!m) continue;
+      const keyCol = m[1].length + (m[2] ? m[2].length : 0);
+      const body = [m[3] ?? ''];
+      let j = i + 1;
+      for (; j < lines.length; j++) {
+        if (lines[j].trim() === '') continue;
+        if (indentOf(lines[j]) <= keyCol) break;
+        body.push(lines[j]);
+      }
+      if (body.some((l) => l.includes('${{'))) problems.push(`${file}: step "${stepNameAround(lines, i, keyCol - 2)}" has \${{ inside run:`);
+      i = j - 1;
+    }
+  }
+  return problems;
+}
+
+describe('00c FR-1.3.17 (Stage 5 I1): no ${{ inside any run: in .github/workflows/*.yml', () => {
+  test('no workflow has ${{ inside a run: (inline, | or >- block); expressions only in name:, if:, env: and with:', () => {
+    assert.deepStrictEqual(runExpressionProblems(workflowTexts()), []);
+  });
+
+  test('self-check: a correct copy is clean; each planted ${{ in a run is flagged; ${{ in name:, if:, env: and with: is not', () => {
+    const fx = readRepoFile(FR1_FIXTURE);
+    assert.deepStrictEqual(runExpressionProblems({ 'regression-fr1.yml': fx }), [], 'the FR-1 fixture (the correct copy) is clean');
+    const flaggedOnce = (text, step, what) => assert.deepStrictEqual(runExpressionProblems({ 'x.yml': text }), [`x.yml: step "${step}" has \${{ inside run:`], `not flagged exactly once: ${what}`);
+    // Negative controls on the correct copy.
+    const summaryBack = editStep(fx, 'regression', byName('Summary (smoke only)'), (b) => { const out = b.map((l) => l.split('"$SUMMARY_BASE_URL"').join('"${{ steps.preview.outputs.url }}"')); return out.join('\n') === b.join('\n') ? null : out; });
+    assert.ok(summaryBack, 'anchor: "$SUMMARY_BASE_URL" in the smoke-only Summary run');
+    flaggedOnce(summaryBack, 'Summary (smoke only)', '${{ steps.preview.outputs.url }} back in a Summary >- line');
+    const pipeBlock = editStep(fx, 'regression', isHealth, (b) => { const out = b.map((l) => l.replace('echo "$TARGET auth health check passed."', 'echo "${{ env.TARGET }} auth health check passed."')); return out.join('\n') === b.join('\n') ? null : out; });
+    assert.ok(pipeBlock, 'anchor: the health check echo line');
+    flaggedOnce(pipeBlock, 'Check ${{ env.TARGET }} is up', '${{ env.TARGET }} in a run: | line');
+    const inline = appendStep('regression', ['- name: Echo the target', '  run: echo ${{ inputs.target }}'])(fx);
+    flaggedOnce(inline, 'Echo the target', 'an inline run: echo ${{ inputs.target }}');
+    const unnamed = appendStep('regression', ['- run: echo ${{ github.sha }}'])(fx);
+    assert.equal(runExpressionProblems({ 'x.yml': unnamed }).length, 1, 'not flagged: an unnamed inline - run: step');
+    const folded = appendStep('regression', ['- name: Folded', '  run: >-', '    echo one', '    ${{ env.TARGET }}'])(fx);
+    flaggedOnce(folded, 'Folded', 'a ${{ on a later line of a >- block');
+    // Positive controls: expressions outside run: are allowed.
+    const allowed = [
+      'jobs:',
+      '  j:',
+      '    if: ${{ inputs.target != \'prod\' }}',
+      '    steps:',
+      '      - name: Check ${{ env.TARGET }} is up',
+      '        if: ${{ env.TARGET == \'staging\' }}',
+      '        env:',
+      '          URL: ${{ steps.preview.outputs.url }}',
+      '          SUITES: >-',
+      '            web=${{ needs.web.result }}',
+      '            db=${{ needs.db.result }}',
+      '        run: |',
+      '          echo "$URL"',
+      '          echo "$SUITES"',
+      '      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2',
+      '        with:',
+      '          name: evidence-${{ env.TARGET }}',
+      '      - name: After a run block',
+      '        run: echo done',
+      '        env:',
+      '          X: ${{ github.sha }}',
+      '',
+    ].join('\n');
+    assert.deepStrictEqual(runExpressionProblems({ 'ok.yml': allowed }), [], '${{ in name:, if:, env: (incl. a >- value) and with: is not flagged');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00c step 9c-fix-a (Stage 5 N2; spec T2 amendment, FR-2, FR-3.2, FR-3.5): one Preview host rule,
+// -pulsebay-ai\.vercel\.app, written once in each of the three places, and no `.vercel.app` suffix
+// check left (like the staging-constant check above). Red until 9c-fix-b (guard.ts, smoke.spec.ts)
+// and 9c-fix-d (find-preview.mjs).
+// ---------------------------------------------------------------------------
+const HOST_RULE_FILES = [join('scripts', 'find-preview.mjs'), join('web', 'e2e', 'fixtures', 'guard.ts'), join('web', 'e2e', 'smoke', 'smoke.spec.ts')];
+const HOST_RULE_RE = /-pulsebay-ai\\{1,2}\.vercel\\{1,2}\.app/g;
+function hostRuleProblems(texts) {
+  const problems = [];
+  for (const [file, text] of Object.entries(texts)) {
+    const code = text.split(/\r?\n/).filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    const n = (code.match(HOST_RULE_RE) ?? []).length;
+    if (n !== 1) problems.push(`${file}: the host rule -pulsebay-ai\\.vercel\\.app appears ${n} times in code (expected exactly once)`);
+    if (/endsWith\(\s*["'`]\.vercel\.app["'`]\s*\)/.test(text)) problems.push(`${file}: still has endsWith(".vercel.app")`);
+  }
+  return problems;
+}
+
+describe('00c Stage 5 N2: one Preview host rule in find-preview.mjs, guard.ts and smoke.spec.ts', () => {
+  test('each of scripts/find-preview.mjs, web/e2e/fixtures/guard.ts and web/e2e/smoke/smoke.spec.ts holds -pulsebay-ai\\.vercel\\.app exactly once, and none has endsWith(".vercel.app")', () => {
+    assert.deepStrictEqual(hostRuleProblems(Object.fromEntries(HOST_RULE_FILES.map((f) => [f, readRepoFile(f)]))), []);
+  });
+
+  test('self-check: the rule once is clean; twice, missing, or with endsWith(".vercel.app") left is flagged', () => {
+    const good = 'const PREVIEW_HOST = /^[a-z0-9][a-z0-9-]*-pulsebay-ai\\.vercel\\.app$/;\n// a comment may say https://*-pulsebay-ai.vercel.app or even -pulsebay-ai\\.vercel\\.app\n';
+    assert.deepStrictEqual(hostRuleProblems({ 'a.ts': good }), []);
+    assert.deepStrictEqual(hostRuleProblems({ 'a.mjs': 'const R = new RegExp("^https://[a-z0-9][a-z0-9-]*-pulsebay-ai\\\\.vercel\\\\.app/?$");\n' }), [], 'a RegExp string with doubled backslashes counts');
+    const flagged = (t, what) => assert.ok(hostRuleProblems({ 'a.ts': t }).length > 0, `not flagged: ${what}`);
+    flagged(`${good}const B = /-pulsebay-ai\\.vercel\\.app$/;\n`, 'the rule twice');
+    flagged('const ok = host.endsWith(".vercel.app");\n', 'no rule, the old suffix check');
+    flagged(`${good}const ok = host.endsWith('.vercel.app');\n`, 'the rule plus the old suffix check');
+    flagged('const ok = /pulsebay-ai\\.vercel\\.app$/.test(host);\n', 'the suffix without its leading hyphen');
   });
 });

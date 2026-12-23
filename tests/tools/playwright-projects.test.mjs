@@ -164,7 +164,9 @@ test('the 11 FR-8 names are the 11 --hosted-row names in regression.yml, in orde
 // child's output: a config that throws loads no project, so there is no JSON report.
 
 const PROD_LIST_ENV = { E2E_BASE_URL: 'https://cc.pulsebay.in', E2E_EXPECT_APP_ENV: 'production' };
-const PREVIEW = 'https://pulsebay-cc-abc-team.vercel.app';
+// 00c 9c-fix-a (spec FR-10 item 18): the prod listing below passes it through smoke's load-time host
+// rule, which accepts only https://*-pulsebay-ai.vercel.app after Stage 5 N2; same cases, real shape.
+const PREVIEW = 'https://pulsebay-abc123def-pulsebay-ai.vercel.app';
 
 /** A raw `playwright test --list` child: { code, stdout, stderr, report|null }. Never fails by itself. */
 function listRaw(vars, project) {

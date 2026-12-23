@@ -4,7 +4,7 @@
   "id": 3001,
   "node_id": "DES_kwDOAAAAAA0001",
   "state": "success",
-  "creator": { "login": "example-bot[bot]", "id": 2001, "type": "Bot" },
+  "creator": { "login": "vercel[bot]", "id": 2001, "type": "Bot" },
   "description": "Deployment has completed",
   "environment": "Preview",
   "target_url": "https://example.test/deployment-log",
