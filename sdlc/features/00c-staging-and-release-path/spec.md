@@ -401,6 +401,7 @@ Stories:
   - `gh workflow run regression.yml -f target=staging` and `-f target=dev` are **allowed**.
 - **T10 note:** now that `vercel-production` exists on GitHub, deleting it matters too: Vercel's behaviour with a deleted production branch is undocumented. The hook already blocks `git push origin --delete vercel-production`, `-d` and `git push --delete origin vercel-production` (checked on 2026-12-21, exit 2). The tester pins those three as named block cases if the generated mirror doesn't already hold a `--delete` form. This is a characterization of current behaviour, not a red case.
 - Add the new rules to architecture.md's known-debt "production-gate" line only if review finds a bypass.
+- **Step 2 outcome (2026-12-21, applied to architecture.md at 8f, 2026-12-23):** gaps G1–G7, G9, G10, B1–B9 and F1–F3 were tested and fixed. Known debt, not blocked: a re-run of a prod-smoke run (G8; the hook can't see a run's inputs, and blocking re-runs would stop "Re-run failed jobs" on dev); a heredoc fed to `sh`/`bash`; `gh alias set m pr && gh m merge 5`; `createRef(input:$i)` with an unrelated `name:` literal. Deliberate over-blocks are listed in the same architecture.md row.
 
 ### FR-10 Existing tests whose expectations change (tester; listed for approval at this gate)
 None of these is weakened. Each moves to the new design and stays at least as strict.

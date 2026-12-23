@@ -432,7 +432,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Summary committed.
   - Then 7e (R1 attempt 2, `smoke_only`) on the same head, once S2 is green (7e-fix).
   - Tests first: none (hosted proof).
-- [ ] **8f · orchestrator, then architect · architecture.md.**
+- [x] **8f · orchestrator, then architect · architecture.md.**
   - After Sankar merges `docs/04-closeout`, the orchestrator rebases this branch on `origin/main` and the verifier re-runs the local loop.
   - Then the architect applies spec "Proposed architecture changes" 1–6 to `sdlc/product/architecture.md`, with the Q-A outcome filled into the decision row and decision-log rows dated "at merge". Commit `arch:`.
   - Item 7 (CLAUDE.md) is **not** applied here (step 10d).
@@ -1869,3 +1869,23 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - No hook test counts smoke tests or migrations by number.
 - Open: [Likely] CI hasn't run a16c71f; the full green PR run comes at CP3 (9a).
 - State: **PASS**. Next: architect applies spec "Proposed architecture changes" 1–6 to architecture.md (`arch:`).
+
+#### architect · 00c 8f architecture.md · 2026-12-23
+- Read: CLAUDE.md, product.md, architecture.md (with 05a's 2026-12-23 close-out from the a16c71f merge); plan step 8f and the session log (Stage 2/3a gate: Q-A (b); Q-C ap-south-1; owner steps A, D4, D7; Q-D (a) and the logout; hook gaps G1–G10, F1–F3 and the step-2 known-debt list; the R1 disposition; 8a "no CSP message"; 8e S2 and 7e R1 attempt 2 verifier entries; the 8f merge); spec T1, T9, T10, Q-A, FR-9 and "Proposed architecture changes" 1–7; `web/vercel.json`, `regression.yml` (crons, targets, port reservation, start retry), `README.md` section 4 (read-only).
+- Produced: the `arch:` commit that adds this entry. `sdlc/product/architecture.md`:
+  - item 1: staging row (ref `texcenwknwziuqgunmzr`, ap-south-1, Vercel `pulsebay-cc` in team `pulsebay-ai`, per-commit Preview for regression, alias `pulsebay-cc-git-main-pulsebay-ai.vercel.app` as README has it, in place of the spec's `<team>`); prod row "reached only by `vercel promote` … (a rebuild with Production env vars)";
+  - item 2: the `vercel-production` and three-guards paragraph and the `../pulsebay-cc-staging` line under the deploy steps; step 3 names `target=staging`;
+  - item 3: release policy item 2 is now "Nightly lanes" (dev 02:00 IST; staging Wed and Sun 03:00 IST plus on demand, Preview found through deployment statuses, `smoke_only` rehearsal; `prod-smoke` with no secrets, Sankar only; hosted-row gate), parity (a) says "the target"; item 3(b) names `target=staging`; item 3 adds the before-first-promote line;
+  - item 4: a "Security headers" cross-cutting rule;
+  - item 5: "No CSP header" struck as covered by 00c (S2 run 51364710113); "Hosted `service_role` grants" was already struck, unchanged; five new rows (`connect-src` hosts, CLI ports, prod smoke before R1a, `web/dist` overwrite, `vercel-production` unprotected, with the no-login clause per Q-D (a) and the D4 commit);
+  - item 6: seven decision rows dated literally "at merge", Q-A filled as "off for Previews (Vercel Authentication disabled; Q-A (b), Sankar 2026-12-21)" with the reason from the spec;
+  - consistency edit: the workspace paragraph no longer says local e2e can't run; it names `npm run test:e2e:local`, staging dispatches and no Vercel login;
+  - the production-gate row gains the step-2 known debt the orchestrator assigned to 8f (G8 re-run, heredoc to a shell, alias chain, `createRef` name literal) and the deliberate over-blocks.
+  - spec FR-9 gains one "Step 2 outcome" line pointing at that row.
+  - 05a's 2026-12-23 text (known-debt rows, decision row) unchanged. Item 7 (CLAUDE.md) not applied (10d). roadmap.md, tests and source untouched.
+- State: done
+- Assumptions / open issues:
+  - [Certain] The decision-log date cell is the literal "at merge"; the orchestrator or 10d's docs PR may replace it with the merge date.
+  - [Likely] The first deployment's `dpl_…` id is still not recorded in this log (D4 fallback); AC-2 at 10a needs it. Not an architecture.md item.
+  - [Likely] For the reviewer at 9c, left unfixed: "Parity manifests" also runs on `smoke_only` dispatches (read-only, extra work); smoke's `supabase-origin` annotation names staging's origin. README's `~/Documents/...` paths remain for the closing docs step.
+- Next: orchestrator — step 9a (CP3: push and a full green PR run on the last code commit); then verifier 9b and reviewer 9c.
