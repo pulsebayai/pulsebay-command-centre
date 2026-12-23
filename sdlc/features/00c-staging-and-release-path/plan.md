@@ -441,7 +441,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 ### Step 9 · Evidence, review and merge · build days 11–12
 - [x] **9a · orchestrator · CP3.** Push and wait for a full green PR run on the last code commit.
   - Tests first: none.
-- [ ] **9b · verifier · evidence.**
+- [x] **9b · verifier · evidence.**
   - The AC → test → result table (Proof of done below), with run URLs.
   - AC-8: the median of the last 3 `code=true` PR runs is 10:00 or less.
   - Every cited run has its summary in `evidence/`.
@@ -1893,3 +1893,28 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · 00c 9a CP3 · 2026-12-23
 - Pushed b3d35e5 (8f architecture changes on top of the main merge). PR #19 CI run 51372941800: success (changes, e2e, web, db, all-green, summary). Summary copied byte for byte: `evidence/CP3-51372941800-attempt-1-summary.md`. 9a ticked.
 - Next: verifier 9b (evidence), then reviewer 9c.
+
+#### verifier · 00c 9b evidence · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- All 10 committed `*-attempt-1-summary.md` files byte-identical to fresh artifact downloads; every cited regression run is attempt 1.
+- AC-8 median of the 3 `code=true` PR runs: 51100157249 7:56, 51173683627 8:27, 51372941800 9:22 → **8:27** (≤ 10:00).
+- "Must not change" commands (and the `ci:` prefix check) print nothing. `build:`/`ci:` commits touch no test path; `test:` commits only test paths and sdlc. Test-path files beyond the plan table (`fixtures/reset.ts`, `helpers/service.ts`, `hosted/parity.spec.ts`, `helpers/hosted-checks.ts`, `csp/read-rule.ts`, `guards/csp-read-rule.spec.ts`) are all logged tester decisions.
+- Removed-assertion grep: every removed line maps to FR-10 items 1–11, 14, 15, 16 with a replacement in HEAD; `smoke.spec.ts`'s two lines are the FR-3.5 rewording (same assertion, origin now a worker fixture). No test weakened.
+- `vercel-production` = 3739edd (unmoved). R1 log: "Row counts: 0 rows created or removed (10 tables)". All 7 actions SHA-pinned in both workflows.
+- **F1 (FAIL as first reported):** CP1 and CP2 summaries were missing from `evidence/`. Fixed by the orchestrator: `evidence/CP1-51100157249-attempt-1-summary.md` (sha256 10ad023a…) and `evidence/CP2-51173683627-attempt-1-summary.md` (sha256 690d6dc5…), both `cmp`-identical to fresh downloads and to the verifier's own copies, matching the verifier's hashes. With F1 closed, 9b passes.
+- Not yet provable before merge: AC-1 S3 (10b; Sankar pushes `20261211000010` to staging first, or parity row 1 fails as designed); AC-2 V1 (10a; first deployment's `dpl_…` id still to record); AC-7 CLAUDE.md proposal (10d); AC-8 nightly clause (10c).
+- Outside 00c: dev nightly 50185958719 (2026-12-17, 9bd7a69) red in `specs/approvals-access.spec.ts › landlord › a landlord on the lead's URL still sees Lead not found`, not recorded in any plan; routed to the orchestrator as an 04 item. Doesn't block 00c.
+- 9d note: HEAD commits after b3d35e5 are docs only (skip run); 9d cites CP3 (51372941800) as the last code commit's full run.
+- State: **PASS** (after F1). 9b ticked. Next: reviewer 9c.
+
+**Proof of done (AC → test → result)**
+
+| AC | Tests (PR, every run) | Hosted or local proof | Result |
+|---|---|---|---|
+| AC-1 Staging green | `playwright-projects` staging lists; `guard.spec.ts` pairing, `guardDeployed`, run scope; `guards/parity-target.spec.ts`; repo-config FR-1 blocks | S1 attempt 1 51233153948 red (kept) · S1 51301817227 green (585 passed, hosted 11/11, parity 9/0/0, speed 1,835 / 1,425 ms) · S2 51364710113 green enforced (speed 1,993 / 1,496 ms) · S3 on `main` | Met on the branch head; S3 pending (10b) |
+| AC-2 No accidental production | `production-gate.test.mjs` `vercel-production` cases; repo-config `git.deploymentEnabled` | `vercel-production` = 3739edd, unmoved · V1 after merge | PR part met; V1 pending (10a) |
+| AC-3 Headers and CSP | `guards/headers.spec.ts`; smoke CSP listener self-test; repo-config `vercel.json` and phase-2 blocks; `auth.setup.ts` enrol listener | S1 report-only, 0 violations · C1 `evidence/csp-click-through-2026-12-23.md` · S2 enforced: csp 16/16, `enforce`, 0 violations, enrol QR ×3 | Met |
+| AC-4 Prod smoke is safe | `playwright-projects` prod `[smoke]`; `guard.spec.ts` prod refusals; repo-config `prod-smoke`; `row-counts.test.mjs`; hook R12 | R1 attempt 1 51305158485 red (kept) · R1 51368783181 green: smoke 8 + 1 skipped, no secret, 0 rows changed | Met |
+| AC-5 Nightly hardening | `hosted-gate`, `mask-error`, `start-retry`, `regression-summary` tool tests; repo-config N4, N7, N8 | N1a 51102474887 and N1b 51105052571 red at the gate only, emails received · P1 51107876993 green · 7 actions SHA-pinned, Node 24 | Met |
+| AC-6 Local e2e in one command | `local-e2e.test.mjs` | L1 `evidence/local-e2e-L1-2026-12-22.md` (356 passed; re-run at 8f: 579 passed, `.temp` unchanged) | Met |
+| AC-7 Release kit and docs | repo-config AC-7 blocks | CLAUDE.md e2e line in the 10d PR | Repo part met; 10d pending |
+| AC-8 No regressions | full suite; FR-10 items only | CP1 51100157249 7:56 · CP2 51173683627 8:27 · CP3 51372941800 9:22 → median 8:27 · D1 51175661911 dev green · first nightly after merge | PR part met; nightly pending (10c) |
