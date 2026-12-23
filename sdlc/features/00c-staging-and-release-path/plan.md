@@ -1651,3 +1651,10 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · D1 closed · 2026-12-23
 - Decision (technical, pre-approved): the annotation question goes to the reviewer at 9c with the architect, alongside the reviewer note that the Playwright HTML report names the dev host; decide there whether to mask both or accept and log it in known debt. Not blocking S1.
+
+#### orchestrator · owner steps C and E done; S1 attempt 1 red · 2026-12-23
+- Sankar finished owner step C (1–9) and ran `~/staging-setup.sh` (C6, C7, E). `gh secret list`: the four `STAGING_*` secrets set 2026-12-23 02:49–02:49:59 UTC.
+- Precondition checked: branch head migrations end at `20261210000009`, the same set step B pushed (`main` unchanged since). S1 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=staging`, run 51233153948 on 0a43f65 (Preview `pulsebay-ehxcqw004-pulsebay-ai.vercel.app`). **Red** in 4 m 42 s. Summary copied byte for byte: `evidence/S1-51233153948-attempt-1-summary.md`. Not re-run.
+- Failures, two causes:
+  1. **Set-up gap (→ Sankar):** `fixtures.setup.ts` "the hosted-checks sign-in account is a non-fixture staff_users row on staging": `regression@pulsebay.in` has no `staff_users` row on staging, so fixtures, auth, e2e, hosted, speed and csp did not run (11 hosted rows fail through the gate, by design). The invite (C9) creates the row through `apply_staff_invite` when the auth user is made; either the invite wasn't sent or it failed. Claude has no staging access; Sankar checks Team and Authentication → Users.
+  2. **Ours (→ architect):** 3 guards fail on staging only: `guard.spec.ts:600` (fixtures and smoke, child build-guard refusal: "Timed out waiting 60000ms from config.webServer") and `guard.spec.ts:1464` (smoke origin self-test). The workflow's Build step runs only for `TARGET == 'dev'`, so on staging there is no `web/dist` for the child runs' web server. These passed in D1 on dev. A workflow or harness fix; never a test weakened.
