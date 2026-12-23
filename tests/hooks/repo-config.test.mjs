@@ -314,6 +314,39 @@ describe('AC-10 REVIEW.md', () => {
   });
 });
 
+/**
+ * One numbered step of the "## Procedure" list in sdlc/releases/README.md: its first line ("n. …")
+ * and every following blank or indented line, up to the next numbered step, heading or
+ * unindented line (00c step 8b, AC-7).
+ */
+function releaseStep(text, n) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.startsWith(`${n}. `));
+  if (start < 0) throw new Error(`sdlc/releases/README.md has no procedure step ${n}`);
+  let end = start + 1;
+  while (end < lines.length && (lines[end].trim() === '' || /^\s/.test(lines[end])) && !/^\d+\.\s/.test(lines[end])) end++;
+  while (end > start + 1 && lines[end - 1].trim() === '') end--;
+  return lines.slice(start, end).join('\n');
+}
+
+/** AC-7 / T10 guard 3: step 6 names the three R1a settings, each before `vercel promote`. */
+function releaseStep6Problems(step) {
+  const promote = step.search(/vercel promote/);
+  if (promote < 0) return ['step 6 has no "vercel promote"'];
+  const items = [
+    ['the Production env vars', /Production env(ironment)? var/i],
+    ['the prod Supabase host in the CSP', /prod(uction)?[^\n.;]*host[^\n.;]*CSP|CSP[^\n.;]*prod(uction)?[^\n.;]*host/i],
+    ['Ignored Build Step → Automatic', /Ignored Build Step[^\n.;]*Automatic/i],
+  ];
+  const problems = [];
+  for (const [name, re] of items) {
+    const at = step.search(re);
+    if (at < 0) problems.push(`step 6 does not list ${name}`);
+    else if (at > promote) problems.push(`step 6 lists ${name} after vercel promote`);
+  }
+  return problems;
+}
+
 describe('AC-10 sdlc/releases/README.md', () => {
   const REL = join('sdlc', 'releases', 'README.md');
 
@@ -336,12 +369,51 @@ describe('AC-10 sdlc/releases/README.md', () => {
     assertMentions(text, ['sdlc/releases/<Rn>/evidence/', '30 days'], REL);
   });
 
-  test('says "No release is possible until staging exists (00b)."', () => {
+  // 00c step 8b, FR-10 item 10 (approved at the spec gate): the old "No release is possible until
+  // staging exists (00b)." case is replaced by AC-7's three cases, plus AC-7's step 6 line (T10).
+  test('00c AC-7: "No release is possible until staging exists" is gone', () => {
     const text = readRepoFile(REL);
     assert.ok(
-      text.includes('No release is possible until staging exists (00b).'),
-      `${REL} lacks "No release is possible until staging exists (00b)."`,
+      !/No release is possible until staging exists/i.test(text),
+      `${REL} still says "No release is possible until staging exists (00b)."`,
     );
+  });
+
+  test('00c AC-7: procedure step 2 names ../pulsebay-cc-staging, target=staging and the Preview URL', () => {
+    assertMentions(releaseStep(readRepoFile(REL), 2), ['../pulsebay-cc-staging', 'target=staging', /Preview(['’]s)? URL/i], `${REL} step 2`);
+  });
+
+  test('00c AC-7: procedure step 7 gives "gh workflow run regression.yml --ref main -f target=prod"', () => {
+    assertMentions(releaseStep(readRepoFile(REL), 7), ['gh workflow run regression.yml --ref main -f target=prod'], `${REL} step 7`);
+  });
+
+  test('00c AC-7 / T10 guard 3: procedure step 6 lists the Production env vars, the prod Supabase host in the CSP and Ignored Build Step → Automatic, all before vercel promote', () => {
+    assert.deepStrictEqual(releaseStep6Problems(releaseStep(readRepoFile(REL), 6)), []);
+  });
+
+  test('00c AC-7 self-check: the step reader and the step 6 order check on synthetic text', () => {
+    const doc = [
+      '## Procedure (in this order)',
+      '1. **One.** a',
+      '2. **Two.** b',
+      '   - sub of two',
+      '',
+      '   more of two',
+      '3. **Three.** c',
+      '',
+      'Evidence: not a step.',
+    ].join('\n');
+    assert.equal(releaseStep(doc, 2), '2. **Two.** b\n   - sub of two\n\n   more of two');
+    assert.equal(releaseStep(doc, 3), '3. **Three.** c');
+    assert.throws(() => releaseStep(doc, 4), /has no procedure step 4/);
+    const good = '6. **Promote.** Sankar sets the Production env vars, adds the prod Supabase host to the CSP and sets the Ignored Build Step to Automatic, then runs `vercel promote <x>`.';
+    assert.deepStrictEqual(releaseStep6Problems(good), []);
+    const flagged = (t, what) => assert.ok(releaseStep6Problems(t).length > 0, `not flagged: ${what}`);
+    flagged('6. Sankar runs `vercel promote <x>`, then sets the Production env vars, adds the prod Supabase host to the CSP and sets the Ignored Build Step to Automatic.', 'all three after the promote');
+    flagged(good.replace('Production env vars, ', ''), 'no Production env vars');
+    flagged(good.replace('adds the prod Supabase host to the CSP and ', ''), 'no prod CSP host');
+    flagged(good.replace(' to Automatic', ''), 'Ignored Build Step without Automatic');
+    flagged(good.replace('then runs `vercel promote <x>`', 'then deploys'), 'no vercel promote');
   });
 
   test('gives the Stage 5b procedure in order, ending with prod smoke only', () => {
@@ -512,15 +584,56 @@ describe('Stage 5 N7 release record template has a Flaky column', () => {
   });
 });
 
-describe('Stage 5 N8 README Vercel setup waits for 00b', () => {
-  test('section "### 4. Vercel, DNS and SES" says "Don\'t create the Vercel project until 00b"', () => {
-    const lines = readRepoFile('README.md').split(/\r?\n/);
-    const start = lines.findIndex((l) => /^### 4\. Vercel, DNS and SES\b/.test(l));
-    assert.ok(start >= 0, 'README.md has no "### 4. Vercel, DNS and SES" section');
-    let end = start + 1;
-    while (end < lines.length && !/^#{1,3}\s/.test(lines[end])) end++;
-    const section = lines.slice(start + 1, end).join('\n');
-    assert.match(section, /(don['’]t|do not) create the Vercel project until 00b/i, 'README section 4 lacks the 00b note');
+// 00c step 8b, FR-10 item 11 (approved at the spec gate; reworded by the architect for T10,
+// 2026-12-21): the old "Don't create the Vercel project until 00b" case becomes this one.
+/** README "### 4. Vercel, DNS and SES", up to the next heading of level 1-3. */
+function readmeVercelSection(text) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^### 4\. Vercel, DNS and SES\b/.test(l));
+  if (start < 0) return null;
+  let end = start + 1;
+  while (end < lines.length && !/^#{1,3}\s/.test(lines[end])) end++;
+  return lines.slice(start + 1, end).join('\n');
+}
+
+/** T1 as amended by T10, and owner step D. */
+function readmeVercelProblems(section) {
+  if (section === null) return ['README.md has no "### 4. Vercel, DNS and SES" section'];
+  const problems = [];
+  const paras = section.split(/\n\s*\n/);
+  if (!section.includes('vercel-production')) problems.push('README section 4 does not name the production branch vercel-production');
+  if (!/never pushed/i.test(section)) problems.push('README section 4 does not say vercel-production is "never pushed"');
+  if (!paras.some((p) => /Production env(ironment)? var/i.test(p) && /\bR1a\b/.test(p))) problems.push('README section 4 does not say the Production env vars wait for R1a');
+  if (!paras.some((p) => /Ignored Build Step/i.test(p) && /Automatic/.test(p) && /\bR1a\b/.test(p))) problems.push('README section 4 does not say the Ignored Build Step goes to Automatic at R1a');
+  if (/(don['’]t|do not) create the Vercel project until 00b/i.test(section)) problems.push('README section 4 still says "Don\'t create the Vercel project until 00b"');
+  if (/never (be )?created|never exists/i.test(section)) problems.push('README section 4 still says the production branch is never created (superseded by T10)');
+  return problems;
+}
+
+describe('00c T10 README Vercel section (FR-10 item 11; AC-7)', () => {
+  test('section "### 4. Vercel, DNS and SES": the production branch is vercel-production, never pushed; Production env vars and Ignored Build Step → Automatic wait for R1a', () => {
+    assert.deepStrictEqual(readmeVercelProblems(readmeVercelSection(readRepoFile('README.md'))), []);
+  });
+
+  test('self-check: a section written as T10 says is clean, and each mutation is flagged', () => {
+    const good = [
+      'Intro.',
+      '',
+      'Vercel builds a Preview for every push. The production branch is `vercel-production`: it exists on GitHub at a fixed commit and is never pushed.',
+      '',
+      'The Production env vars are set at R1a, and the Ignored Build Step goes from the guard to Automatic at R1a release step 6.',
+    ].join('\n');
+    assert.deepStrictEqual(readmeVercelProblems(good), []);
+    assert.equal(readmeVercelSection('# A\n### 4. Vercel, DNS and SES (once)\nbody\n### 5. Next\nother'), 'body');
+    assert.equal(readmeVercelSection('# A\nno section'), null);
+    const flagged = (t, what) => assert.ok(readmeVercelProblems(t).length > 0, `not flagged: ${what}`);
+    flagged(good.replaceAll('vercel-production', 'main'), 'no vercel-production');
+    flagged(good.replace('never pushed', 'rarely pushed'), 'no "never pushed"');
+    flagged(good.replace('The Production env vars are set at R1a, and the', 'The'), 'Production env vars not tied to R1a');
+    flagged(good.replace(' to Automatic', ''), 'Ignored Build Step without Automatic');
+    flagged(good.replace('Production env vars are set at R1a, and the Ignored', 'Production env vars are set at R1a.\n\nThe Ignored').replace(' at R1a release step 6', ''), 'Ignored Build Step not tied to R1a');
+    flagged(`${good}\n\n**Don't create the Vercel project until 00b.**`, 'the stale 00b note');
+    flagged(`${good}\n\nThe branch must never be created.`, 'the superseded "never be created"');
   });
 });
 
@@ -2869,5 +2982,50 @@ describe('00c FR-6.1 / FR-3.2: the staging host constant, vercel.json leg (step 
     const guardText = readRepoFile(join('web', 'e2e', 'fixtures', 'guard.ts'));
     const rowText = readRepoFile(join('scripts', 'row-counts.mjs'));
     assert.ok(guardText.includes(`${STAGING_REF}.supabase.co`) && rowText.includes(`${STAGING_REF}.supabase.co`), 'guard.ts and row-counts.mjs hold the same host');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 00c step 8b: G7 phase 2, the enforced CSP (FR-6 phase 2; AC-3 enforced). Step 8c removes
+// E2E_CSP_REPORT_ONLY from the shared E2E step (its only place) and renames the vercel.json key;
+// these two cases keep both that way. 6a's phase-pairing case stays as it is.
+// ---------------------------------------------------------------------------
+/** Every code line (comment lines skipped) in any workflow that names E2E_CSP_REPORT_ONLY, as "file:line text". */
+function reportOnlyLines(texts) {
+  return Object.entries(texts).flatMap(([f, t]) => t.split(/\r?\n/).flatMap((l, i) =>
+    (!l.trim().startsWith('#') && /\bE2E_CSP_REPORT_ONLY\b/.test(l) ? [`${f}:${i + 1} ${l.trim()}`] : [])));
+}
+
+/** FR-6 phase 2: exactly one CSP header, and its key is Content-Security-Policy. */
+function enforcedCspProblems(text) {
+  let config;
+  try { config = JSON.parse(text); } catch { return ['web/vercel.json is not JSON']; }
+  const keys = vercelHeaderEntries(config).filter((h) => isCspKey(h.key)).map((h) => h.key);
+  if (keys.length !== 1) return [`web/vercel.json has ${keys.length} CSP header(s) (${JSON.stringify(keys)}), expected exactly one`];
+  return keys[0] === 'Content-Security-Policy' ? [] : [`web/vercel.json's CSP key is ${keys[0]}, expected Content-Security-Policy (FR-6 phase 2, enforced)`];
+}
+
+describe('00c FR-6 phase 2: the CSP is enforced (step 8b; AC-3)', () => {
+  test('no workflow sets E2E_CSP_REPORT_ONLY', () => {
+    assert.deepStrictEqual(reportOnlyLines(workflowTexts()), [], 'a workflow still sets E2E_CSP_REPORT_ONLY');
+  });
+
+  test('the CSP key in web/vercel.json is Content-Security-Policy', () => {
+    assert.deepStrictEqual(enforcedCspProblems(readRepoFile(VERCEL_JSON)), []);
+  });
+
+  test('self-check: each check passes a correct copy and flags each mutation', () => {
+    const clean = { 'regression.yml': 'jobs:\n  r:\n    steps:\n      - env:\n          # E2E_CSP_REPORT_ONLY was removed in 8c\n          CI: "true"\n' };
+    assert.deepStrictEqual(reportOnlyLines(clean), [], 'a comment line does not count');
+    assert.deepStrictEqual(reportOnlyLines({ 'a.yml': 'x:\n  E2E_CSP_REPORT_ONLY: "1"\n' }), ['a.yml:2 E2E_CSP_REPORT_ONLY: "1"']);
+    assert.ok(reportOnlyLines({ 'a.yml': "      E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}\n" }).length === 1, 'not flagged: the per-target expression');
+    assert.ok(reportOnlyLines({ 'a.yml': "      E2E_CSP_REPORT_ONLY: ''\n" }).length === 1, 'not flagged: an empty value');
+    assert.ok(reportOnlyLines({ 'a.yml': 'run: E2E_CSP_REPORT_ONLY=1 npx playwright test\n' }).length === 1, 'not flagged: set inline in a run line');
+    assert.deepStrictEqual(enforcedCspProblems(correctVercelCopy('Content-Security-Policy')), []);
+    const flagged = (p, what) => assert.ok(p.length > 0, `not flagged: ${what}`);
+    flagged(enforcedCspProblems(correctVercelCopy('Content-Security-Policy-Report-Only')), 'the report-only key');
+    flagged(enforcedCspProblems(plantJson(correctVercelCopy('Content-Security-Policy'), (c) => { c.headers[0].headers.push({ key: 'Content-Security-Policy-Report-Only', value: FR61_CSP }); })), 'both keys');
+    flagged(enforcedCspProblems(plantJson(correctVercelCopy('Content-Security-Policy'), (c) => { c.headers[0].headers = c.headers[0].headers.filter((h) => !isCspKey(h.key)); })), 'no CSP');
+    flagged(enforcedCspProblems(correctVercelCopy('Content-Security-Policy').replace('"Content-Security-Policy"', '"content-security-policy"')), 'the key in lower case');
   });
 });

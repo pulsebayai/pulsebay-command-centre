@@ -1789,3 +1789,27 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### verifier · 00c 7e-fix-c · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
 - Run 51305158485 (dispatch on 876250e, failure): the only failure is `smoke.spec.ts:317` test 5, one line per path, "Content-Security-Policy: missing (Content-Security-Policy-Report-Only is set instead)" on `/`, `/leads`, `/build-target.json`; 7 passed, 1 failed, 1 skipped (`/portal`), junit `tests="9" failures="1" skipped="1"`; 0 CSP violation events (listener teardown green, self-test green); "Row counts snapshot (10 tables)"; smoke step env `CI`, `E2E_TARGET`, `E2E_BASE_URL`, `E2E_EXPECT_VERCEL_HEADERS`, `E2E_EXPECT_APP_ENV`, no secret; summary byte-identical to the artifact (sha256 fcd2c005…414daab); e3930bc changes only plan.md. Local: `guards/headers.spec.ts:164` "report-only present when enforced is expected" 1 passed, no Supabase stack.
 - State: **PASS**. 7e-fix ticked; 7e (R1 attempt 2) runs as a new dispatch on the S2-green head after 8e.
+
+#### tester · 00c 8b · 2026-12-23
+- Read: CLAUDE.md, product.md, architecture.md; plan step 8 (8a–8f), "architect · 00c R1 smoke CSP disposition", "verifier · 00c 7e-fix-c"; spec AC-7, FR-6 (phase 2), FR-10 items 10 and 11, Test strategy "Changes to existing tests" 10–11, T10, owner step F; `tests/hooks/repo-config.test.mjs` (6a vercel.json block, AC-10 releases README, Stage 5 N8); `web/vercel.json`, `.github/workflows/regression.yml`, `sdlc/releases/README.md`, `README.md` (read-only).
+- Produced: `tests/hooks/repo-config.test.mjs` only (commit in this entry's `test:` commit).
+  - New `00c FR-6 phase 2: the CSP is enforced (step 8b; AC-3)`: "no workflow sets E2E_CSP_REPORT_ONLY" (any non-comment workflow line naming it, so an empty value or an inline `run:` setting also fails); "the CSP key in web/vercel.json is Content-Security-Policy" (exactly one CSP header); a self-check with negative controls. 6a's phase-pairing case is not touched.
+  - FR-10 item 10 (approved at the spec gate): the old 'says "No release is possible until staging exists (00b)."' is replaced by: the sentence is gone; step 2 names `../pulsebay-cc-staging`, `target=staging` and the Preview URL; step 7 has `gh workflow run regression.yml --ref main -f target=prod`. Plus AC-7's step 6 line: the Production env vars, the prod Supabase host in the CSP and Ignored Build Step → Automatic, each before `vercel promote`. Self-check for the step reader and the order check. "gives the Stage 5b procedure in order…" unchanged.
+  - FR-10 item 11 (architect's T10 wording): Stage 5 N8 is replaced by `00c T10 README Vercel section`: section 4 names `vercel-production`, says "never pushed", ties the Production env vars to R1a and the Ignored Build Step → Automatic to R1a (same paragraph), and no longer carries "Don't create the Vercel project until 00b" or a "never (be) created / never exists" line. Self-check with negative controls.
+  - Item 9: nothing (1a's N7 block).
+- Red (exact, 7 failures, all new; every self-check green):
+  - `sdlc/releases/README.md still says "No release is possible until staging exists (00b)."`
+  - `sdlc/releases/README.md step 2 does not mention: ../pulsebay-cc-staging, /Preview(['’]s)? URL/i` (`target=staging` already there)
+  - `sdlc/releases/README.md step 7 does not mention: gh workflow run regression.yml --ref main -f target=prod`
+  - step 6: `step 6 does not list the Production env vars`, `step 6 does not list the prod Supabase host in the CSP`, `step 6 does not list Ignored Build Step → Automatic`
+  - README: `README section 4 does not name the production branch vercel-production`, `… does not say vercel-production is "never pushed"`, `… does not say the Production env vars wait for R1a`, `… does not say the Ignored Build Step goes to Automatic at R1a`, `README section 4 still says "Don't create the Vercel project until 00b"`
+  - `a workflow still sets E2E_CSP_REPORT_ONLY`: `regression.yml:261 E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}`
+  - `web/vercel.json's CSP key is Content-Security-Policy-Report-Only, expected Content-Security-Policy (FR-6 phase 2, enforced)`
+- Counts: repo-config 126 tests, 119 pass, 7 fail (was 118; +8 net: 2 old cases replaced by 7, 3 CSP cases added). `npm run test:hooks` 905 tests, 898 pass, 7 fail. lint 0, typecheck 0.
+- State: done (red)
+- Assumptions / open issues:
+  - [Certain] No source, config, workflow or doc touched besides this entry. Only the two FR-10 cases (items 10, 11) were replaced, as approved at the spec gate; each replacement is stricter.
+  - [Likely] After 8c, 6a's phase-pairing case goes green with the rename (flag gone, key enforced), as the plan says.
+  - [Likely] 8c's README edit must keep "AC-11 README Releasing a change" green: it still asserts "no production project yet" and "00b" in that section (not in FR-10, so unchanged).
+  - [Uncertain] 8c's extra release-README line ("`vercel-production` still at its recorded commit and still Vercel's production branch") is not in 8b's list, so no case asserts it; the architect may add one if wanted. If Sankar's 8a click-through changes the policy value, FR61_CSP (6a) moves with it, not these cases.
+- Next: verifier — separate red check for the two CSP cases (`node --test tests/hooks/repo-config.test.mjs`); the AC-7 docs cases go by these messages. Then builder 8c.
