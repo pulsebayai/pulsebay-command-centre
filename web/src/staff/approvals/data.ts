@@ -19,7 +19,7 @@ export type ApprovalRow = { id: string; ref: string; type: ApprovalType; lead_id
   decision_working_days: number | null };
 
 /** Query keys every approval action refreshes */
-export const APPROVAL_REFRESH = ["approvals", "leads", "lead_activities", "lead_extension_state"];
+export const APPROVAL_REFRESH = ["approvals", "leads", "lead_activities", "lead_extension_state", "proposals"];
 
 /** Client-only hint: the database refused the fresh code twice in a row (never sent by the database) */
 export const CODE_NOT_FRESH_AGAIN = "code_not_fresh_again";

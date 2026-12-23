@@ -23,7 +23,7 @@ import {
 const T = {
   title: "Approvals",
   staffRefused: "Only super admins decide approvals",
-  staffRefusedBody: "You can ask for more time on a flagged lead from the lead's page, and follow your requests under My requests on Home.",
+  staffRefusedBody: "You can ask for more time on a flagged lead, or for approval of a proposal, from the lead's page. Follow your requests under My requests on Home.",
   landlordRefused: "Approvals are for the Pulsebay team",
   goHome: "Go to Home",
   decideRefused: "Only a super admin can approve or reject requests.",

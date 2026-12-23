@@ -30,7 +30,7 @@ import { fmtDate } from "../../shared/format";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const LEADS_LABELS = ["Overdue follow-ups", "Due today", "Close or extend", "My open leads"];
-const COMING = ["Proposals", "Action list", "Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"];
+const COMING = ["Action list", "Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"];
 
 /** Made-up leads: for `owner`, 2 overdue, 1 due today, 1 flagged (of 5 open), plus a closed one and another owner's */
 function leadsFor(owner: Person): Lead[] {
@@ -129,12 +129,13 @@ describe("characterization: today's Home (green before and after step 5b)", () =
     }
   });
 
-  it("\"Coming in the next releases\" keeps its five cards, in order, each \"Coming soon\"", async () => {
+  it("\"Coming in the next releases\" keeps its four cards, in order, each \"Coming soon\"", async () => {
     home({ me: STAFF });
     await settle();
     expect(h2s()).toContain("Coming in the next releases");
     const titles = Array.from(document.querySelectorAll("p")).map(textOf).filter((t) => COMING.includes(t));
     expect(titles).toEqual(COMING);
+    expect(ps("Proposals")).toHaveLength(0);
     for (const t of COMING) {
       const section = ps(t)[0].closest("section")!;
       expect(textOf(section)).toContain("Coming soon");
