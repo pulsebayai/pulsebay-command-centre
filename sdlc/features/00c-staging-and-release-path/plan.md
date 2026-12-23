@@ -425,7 +425,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: 8b.
 - [x] **8d · verifier · local green.** The local loop, `npm run test:e2e:local` and the "Must not change" commands.
   - Tests first: none (the green check of 8b).
-- [ ] **8e · orchestrator, then verifier · S2.**
+- [x] **8e · orchestrator, then verifier · S2.**
   - Push, then dispatch `target=staging` on the branch head.
   - The verifier checks S1's conditions again, with the `csp` self-check reporting `enforce`, `window.__cspProbe` undefined and 0 violation events.
   - The P2 enrol-screen case passes with the QR image loaded under the enforced header.
@@ -1842,3 +1842,11 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 #### orchestrator · 00c 8a · 2026-12-23
 - Sankar ran the C1 click-through (FR-6.3 route list, fresh invitee's enrol screen included) on the Preview of e3930bc (report-only header confirmed by `curl -sI`) and reported "no CSP message". Recorded: `evidence/csp-click-through-2026-12-23.md`. 8a ticked; no CSP line, so nothing goes to the architect.
 - Next: push c4600f0…this commit; dispatch 8e S2 (`regression.yml --ref feat/00c-staging-and-release-path -f target=staging`); verifier checks csp `enforce`, `__cspProbe` undefined, 0 violations, enrol QR; then 7e (R1 attempt 2, smoke_only) after warning Sankar.
+
+#### verifier · 00c 8e S2 · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- Run 51364710113 (`regression.yml -f target=staging`), head 64bbf64 (f10bb18 included), attempt 1, success. Preview `pulsebay-qix5u7g36-pulsebay-ai.vercel.app`, appEnv staging.
+- 585 passed (guards 482, fixtures 1, auth 3, e2e 62, smoke 9, speed-data 1, hosted 11, csp 16); unexpected 0, flaky 0, skipped 0, retry 0. Hosted-row gate 11 of 11. Parity 9 of 9, rows 2 and 3 0 differences in 666 and 107 lines, `staging.txt` = `reference.txt`. Speed medians 1,993 / 1,496 ms. Run scope ok (run id 51364710113-1); protected rows unchanged; guards build with the dummy env.
+- Enforced: `curl -sI` on /, /leads, /build-target.json shows `content-security-policy` (no Report-Only), value byte-identical to `web/vercel.json`. csp self-check `[{script-src, inline, enforce}]`, `__cspProbe` undefined; 0 violation events in the 15 csp page tests and 9 smoke tests; `auth.setup.ts:42` enrol QR loaded with no violation for super, staff and landlord.
+- Summary byte-identical to the artifact (sha256 5007ee1b…a4508a57).
+- Open: [Likely] `main` now has a 10th migration (05a proposals); before S3 (10b) Sankar pushes it to staging, or parity row 1 fails as designed. [Likely] smoke's `supabase-origin` annotation carries staging's origin; for the reviewer at 9c.
+- State: **PASS**. 8e ticked. Next: orchestrator — 7e R1 attempt 2 (smoke_only) after warning Sankar.
