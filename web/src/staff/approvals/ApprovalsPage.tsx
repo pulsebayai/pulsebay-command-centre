@@ -4,9 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Info } from "lucide-react";
 import { Button, Card, Empty, ErrorNote, Field, PageTitle, Pills, Sheet, Spinner, Textarea, useToast } from "../../shared/ui";
 import { RpcError } from "../../shared/supabase";
-import { fmtDate, plural, todayIST } from "../../shared/format";
+import { fmtDate, fmtDateTime, plural, todayIST } from "../../shared/format";
 import { useMe } from "../auth/AuthContext";
 import { usePeople, type Person } from "../leads/data";
+import { useProposalRefs } from "../proposals/data";
 import { CommercialEffect } from "./CommercialEffect";
 import { WithdrawSheet } from "./WithdrawSheet";
 import { deciders, useApprovalHistory, useApprovalQueue, useDecide, type ApprovalRow } from "./data";
@@ -27,6 +28,20 @@ const headingTitle = (r: ApprovalRow) => [r.lead_contact_name, r.lead_company].f
 const shortTitle = (r: ApprovalRow) => r.lead_contact_name || r.lead_company || r.lead_ref || "";
 /** Calendar days from today (India) to `iso` */
 const daysFromToday = (iso: string) => Math.round((Date.parse(iso + "T00:00:00Z") - Date.parse(todayIST() + "T00:00:00Z")) / 86_400_000);
+/** Proposal refs by proposal id (empty while loading or if the read fails) */
+type Refs = Map<string, string>;
+const isProposal = (r: ApprovalRow) => r.target_type === "proposal_version";
+
+/** "Proposal {ref}, version {n}", linked to the version (05 ux §9.1); nothing until the ref is known */
+function ProposalLine({ row, refs }: { row: ApprovalRow; refs: Refs }) {
+  const ref = isProposal(row) ? refs.get(row.target_id) : undefined;
+  if (!ref) return null;
+  return (
+    <p><Link to={`/proposals/${row.target_id}/versions/${row.target_version}`} className="text-pulse hover:underline">
+      Proposal {ref}, version {row.target_version}</Link></p>
+  );
+}
+
 const datePassed = (r: ApprovalRow) => r.type === "lead_extension" && !!r.extend_until && r.extend_until <= todayIST();
 
 /** `/approvals`: the super admins' queue (spec UX §4 C1–C3) */
@@ -47,7 +62,7 @@ export default function ApprovalsPage() {
       <PageTitle title="Approvals" />
       <Card>
         <Empty title="Only super admins decide approvals" action={<HomeLink />}>
-          You can ask for more time on a flagged lead from the lead's page, and follow your requests under My requests on Home.
+          You can ask for more time on a flagged lead, or for approval of a proposal, from the lead's page. Follow your requests under My requests on Home.
         </Empty>
       </Card>
     </>
@@ -70,6 +85,10 @@ function Queue({ userId, filter, setFilter, queue, history }: {
   const [open, setOpen] = useState<Open | null>(null);
   const [focusAt, setFocusAt] = useState<number | null>(null);
   const hide = (id: string) => setGone((g) => new Set(g).add(id));
+  const proposalIds = [...new Set([...(queue.data ?? []), ...(filter === "decided" ? history.data ?? [] : [])]
+    .filter(isProposal).map((r) => r.target_id))].sort();
+  const refRows = useProposalRefs(proposalIds);
+  const refs: Refs = new Map((refRows.data ?? []).map((r) => [r.id, r.ref]));
 
   const waiting = [...(queue.data ?? [])]
     .filter((r) => !gone.has(r.id))
@@ -107,14 +126,15 @@ function Queue({ userId, filter, setFilter, queue, history }: {
           <p className="text-sm text-ink-2">Nothing waiting for your decision. Your own requests are below; {deciders(people.data, userId)} decides them.</p>
         )}
         {waiting.map((r, i) => (
-          <WaitingCard key={r.id} row={r} own={r.requested_by === userId} people={people.data}
+          <WaitingCard key={r.id} row={r} refs={refs} own={r.requested_by === userId} people={people.data}
             onDecide={(decision) => setOpen({ kind: "decide", row: r, decision, index: i })}
             onWithdraw={() => setOpen({ kind: "withdraw", row: r, index: i })} />
         ))}
       </div>
     );
   } else {
-    if (history.isLoading) body = <Spinner label="Loading approvals…" />;
+    // Decided rows wait for the proposal refs (one read), so each row shows its proposal line from the start
+    if (history.isLoading || refRows.isLoading) body = <Spinner label="Loading approvals…" />;
     else if (history.error) body = <LoadError onRetry={() => history.refetch()} />;
     else if (!history.data?.length) body = (
       <Card><Empty title="No decisions yet">Approved, rejected and withdrawn requests are kept here.</Empty></Card>
@@ -122,7 +142,7 @@ function Queue({ userId, filter, setFilter, queue, history }: {
     else body = (
       <Card>
         <ul className="divide-y divide-line">
-          {history.data.map((r) => <DecidedRow key={r.id} row={r} />)}
+          {history.data.map((r) => <DecidedRow key={r.id} row={r} refs={refs} />)}
         </ul>
       </Card>
     );
@@ -137,7 +157,7 @@ function Queue({ userId, filter, setFilter, queue, history }: {
       </Field>
       {body}
       {open?.kind === "decide" && (
-        <DecisionSheet row={open.row} decision={open.decision}
+        <DecisionSheet row={open.row} refs={refs} decision={open.decision}
           onClose={() => setOpen(null)}
           onGone={() => { hide(open.row.id); setOpen(null); }}
           returnFocus={() => focusAfterDecision(open.index)} />
@@ -165,8 +185,8 @@ function MoreTime({ until, withDays }: { until: string; withDays: boolean }) {
   return <>More time until <TimeText iso={until} />{withDays && n > 0 ? ` (${plural(n, "day")} from today)` : ""}</>;
 }
 
-function WaitingCard({ row, own, people, onDecide, onWithdraw }: {
-  row: ApprovalRow; own: boolean; people: Person[] | undefined; onDecide: (d: Decision) => void; onWithdraw: () => void;
+function WaitingCard({ row, refs, own, people, onDecide, onWithdraw }: {
+  row: ApprovalRow; refs: Refs; own: boolean; people: Person[] | undefined; onDecide: (d: Decision) => void; onWithdraw: () => void;
 }) {
   const headingId = useId();
   const passed = datePassed(row);
@@ -183,6 +203,7 @@ function WaitingCard({ row, own, people, onDecide, onWithdraw }: {
         </>}
       </h2>
       <div className="mt-2 space-y-2 text-sm">
+        <ProposalLine row={row} refs={refs} />
         {row.type === "lead_extension"
           ? <p className="text-ink">{row.extend_until && <MoreTime until={row.extend_until} withDays />}</p>
           : <CommercialEffect terms={row.terms} />}
@@ -221,7 +242,7 @@ function WaitingCard({ row, own, people, onDecide, onWithdraw }: {
 
 const ACTED: Partial<Record<ApprovalRow["status"], string>> = { approved: "Approved", rejected: "Rejected", withdrawn: "Withdrawn", voided: "Voided" };
 
-function DecidedRow({ row }: { row: ApprovalRow }) {
+function DecidedRow({ row, refs }: { row: ApprovalRow; refs: Refs }) {
   return (
     <li className="px-4 py-3 text-sm space-y-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -233,32 +254,39 @@ function DecidedRow({ row }: { row: ApprovalRow }) {
           </Link>
         )}
       </div>
+      <ProposalLine row={row} refs={refs} />
       <p className="text-ink-3">Asked by {row.requester_name} · <TimeText iso={row.requested_at} /></p>
       <p className="text-ink-2">
         {row.status === "no_longer_needed"
           ? <>No longer needed: the lead was {row.closed_because}</>
-          : <>{ACTED[row.status]}{row.decider_name ? ` by ${row.decider_name}` : ""}{row.decided_at && <> · <TimeText iso={row.decided_at} withTime /></>}</>}
+          : <>{row.status === "voided" ? "Approved" : ACTED[row.status]}{row.decider_name ? ` by ${row.decider_name}` : ""}{row.decided_at && <> · <TimeText iso={row.decided_at} withTime /></>}</>}
       </p>
       {row.decision_reason && <p className="text-ink-2 whitespace-pre-line">{row.decision_reason}</p>}
+      {row.status === "voided" && row.voided_at && (
+        <p className="text-ink-2"><time dateTime={row.voided_at}>{`Voided ${fmtDateTime(row.voided_at)}`}</time>{row.void_reason ? `: ${row.void_reason}` : ""}</p>
+      )}
       {row.decision_working_days !== null && <p className="text-ink-3">{decidedAfterText(row.decision_working_days)}</p>}
     </li>
   );
 }
 
 /** C3: "Approve request" / "Reject request" */
-function DecisionSheet({ row, decision, onClose, onGone, returnFocus }: {
-  row: ApprovalRow; decision: Decision; onClose: () => void; onGone: () => void; returnFocus: () => void;
+function DecisionSheet({ row, refs, decision, onClose, onGone, returnFocus }: {
+  row: ApprovalRow; refs: Refs; decision: Decision; onClose: () => void; onGone: () => void; returnFocus: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [reason, setReason] = useState("");
   const approve = decision === "approved";
   const word = approve ? "Approve" : "Reject";
+  const commercial = row.type !== "lead_extension";
+  const ref = isProposal(row) ? refs.get(row.target_id) : undefined;
   const save = useDecide({
     onDone: () => {
       toast(approve
-        ? (row.type === "lead_extension" ? `Approved. ${shortTitle(row)} isn't flagged until ${fmtDate(row.extend_until)}.` : "Approved.")
-        : `Rejected. ${row.requester_name} will see your reason on the lead.`);
+        ? (!commercial ? `Approved. ${shortTitle(row)} isn't flagged until ${fmtDate(row.extend_until)}.`
+          : ref ? `Approved. ${row.requester_name} can now send proposal ${ref}, version ${row.target_version}.` : "Approved.")
+        : `Rejected. ${row.requester_name} will see your reason on the ${commercial ? "proposal" : "lead"}.`);
       onGone();
     },
   });
@@ -289,6 +317,7 @@ function DecisionSheet({ row, decision, onClose, onGone, returnFocus }: {
         <div className="rounded-xl bg-mist px-3 py-2.5 text-sm space-y-1">
           <p className="font-medium text-ink">{TYPE_LABEL[row.type]}</p>
           {row.lead_ref && <p className="text-ink-2">{headingTitle(row)} <span className="text-ink-3">{row.lead_ref}</span></p>}
+          <ProposalLine row={row} refs={refs} />
           {row.type === "lead_extension"
             ? <p className="text-ink">{row.extend_until && <MoreTime until={row.extend_until} withDays={false} />}</p>
             : <CommercialEffect terms={row.terms} />}
@@ -303,9 +332,12 @@ function DecisionSheet({ row, decision, onClose, onGone, returnFocus }: {
           )
           : <>
             <Field label={approve ? "Reason for approving" : "Reason for rejecting"}
-              hint={approve ? "Shown on the lead and kept in the audit log." : `${row.requester_name} sees this on the lead page.`}>
+              hint={approve ? "Shown on the lead and kept in the audit log."
+                : commercial ? `${row.requester_name} sees this on the proposal and the lead.` : `${row.requester_name} sees this on the lead page.`}>
               <Textarea rows={3} value={reason} readOnly={save.isPending} onChange={(e) => setReason(e.target.value)}
-                placeholder={approve ? "e.g. Budget sign-off is real; worth two more weeks" : "e.g. No reply in 6 weeks; close it and set a check-back date"} />
+                placeholder={commercial
+                  ? (approve ? "e.g. 12 seats for 11 months is worth the discount" : "e.g. Too far below tariff; offer ₹3,800 a seat instead")
+                  : (approve ? "e.g. Budget sign-off is real; worth two more weeks" : "e.g. No reply in 6 weeks; close it and set a check-back date")} />
             </Field>
             {!ready && <p className="text-xs text-ink-3">Add a reason to {approve ? "approve" : "reject"}.</p>}
             {error}

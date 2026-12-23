@@ -26,6 +26,9 @@ const Leads = lazy(() => import("./staff/leads/LeadsPage"));
 const LeadDetail = lazy(() => import("./staff/leads/LeadDetail"));
 const Enquiries = lazy(() => import("./staff/leads/EnquiriesPage"));
 const Approvals = lazy(() => import("./staff/approvals/ApprovalsPage"));
+const NewProposal = lazy(() => import("./staff/proposals/NewProposalPage"));
+const Proposal = lazy(() => import("./staff/proposals/ProposalPage"));
+const ProposalPrint = lazy(() => import("./staff/proposals/PrintPage"));
 const Portal = lazy(() => import("./portal/Portal"));
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: true } } });
@@ -64,11 +67,16 @@ function StaffGate() {
       <IdleTimeout />
       <Suspense fallback={<Spinner />}>
         <Routes>
+          {/* The printable page (ux §10.2): signed in, outside Layout, so no app navigation */}
+          <Route path="proposals/:id/versions/:n/print" element={<ProposalPrint />} />
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
             <Route path="team" element={<Team />} />
             <Route path="leads" element={<Leads />} />
             <Route path="leads/:id" element={<LeadDetail />} />
+            <Route path="leads/:id/proposals/new" element={<NewProposal />} />
+            <Route path="proposals/:id" element={<Proposal />} />
+            <Route path="proposals/:id/versions/:n" element={<Proposal />} />
             <Route path="enquiries" element={<Enquiries />} />
             <Route path="approvals" element={<Approvals />} />
             <Route path="settings" element={<Settings />} />

@@ -358,8 +358,8 @@ ok  who sees what: aal2 user with no staff account sees no row in staff_invites
 ok  who sees what: aal2 user with no staff account sees no row in staff_user_locations
 ok  who sees what: aal2 user with no staff account sees no row in staff_users
 ok  who sees what: aal2 user with no staff account sees no row in tariffs
-ok  public holds exactly the 40 policies of 00b FR-11 and 04 FR-1 (name, table, command, kind, roles; no WITH CHECK)
-ok  every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 40 of 40
+ok  public holds exactly the 46 policies of 00b FR-11, 04 FR-1 and 05 FR-1 (name, table, command, kind, roles; no WITH CHECK)
+ok  every public policy calls is_aal2, is_staff, is_super, is_landlord, my_role and auth.uid only as (select ...): 46 of 46
 ok  lead page plan: aal2 staff reads a full first page of 1000 out of 2018 leads
 ok  lead page plan: the act aggregate over lead_activities runs once per statement (Actual Loops = 1)
 ## tests/approvals.sql
@@ -561,6 +561,320 @@ ok  AC-22: a second request is accepted and approved; 2 extensions, extended unt
 ok  AC-22: calls between the two approvals no longer count, and the lead is not flagged
 ok  AC-22: unanswered calls count only after the second approval time
 ok  AC-22 (Q8): asking again while the second extension is active is refused (lead_not_flagged)
+## tests/proposals.sql
+ok  proposals setup: the follow-up plan setting is read as a list of whole days
+ok  proposals setup: the validity setting is read as a whole number of days
+ok  proposals setup: the standard terms setting is read
+ok  proposals setup: six made-up personas, one disabled, and one user with no account
+ok  proposals setup: the made-up catalogue: three locations (one closed), five services (one short-term), eight tariffs
+ok  proposals setup: 41 made-up open leads
+ok  AC-1: a staff user who does not own the lead creates a proposal: a PR- ref, and version 1 a draft prepared by them
+ok  AC-1: each line copies the tariff price, GST, deposit, notice, minimums, names and unit word; a line with no price takes the tariff
+ok  AC-1: each line records the tariff version tariff_on picks: the location's own price, else the all-locations price
+ok  AC-1: with no deposit or notice given, the version takes the tariff deposit and the longest notice (T12), the trimmed note and the standard terms
+ok  AC-1: PROPOSAL_CREATED is logged once with the lead and the ref
+ok  AC-1: the event names the proposal and the person who made it
+ok  AC-1: making a proposal writes no lead note
+ok  AC-1: a super admin creates one too; with no own price the all-locations price applies; a fixed deposit counts per unit (D-1)
+ok  AC-1: the super admin's version: the tariff deposit of both lines, prepared by them
+ok  AC-20: the price list holds every open location with every long-term monthly service, own price first; no closed location, short-term or daily price
+ok  AC-20: each price-list row carries the tariff tariff_on picks, with its names, capacity note and dates
+ok  AC-2: a save replaces the draft's lines; the old ones are gone and the new ones are priced on today's tariff
+ok  AC-2: the save records who saved and when
+ok  AC-2: a save over someone else's newer save is refused (draft_changed)
+ok  AC-2: a version asked for approval can't be saved (version_not_draft, asked)
+ok  AC-2: a sent version can't be saved (version_not_draft, sent)
+ok  AC-2: a line priced on another tariff version is refused (tariff_changed)
+ok  AC-2: a line at a closed location is refused (line_not_offered)
+ok  AC-2: a quantity below the tariff minimum is refused (below_min_quantity)
+ok  AC-2: a term below the longest minimum commitment is refused (below_min_term)
+ok  AC-2: no term when one is needed is refused (below_min_term)
+ok  AC-2: the same service and location twice is refused
+ok  AC-2: a short-term service is refused
+ok  AC-2: an unknown service is refused
+ok  AC-2: a quantity of 0 is refused
+ok  AC-2: a quantity of 2,001 is refused
+ok  AC-2: a quantity that is not whole is refused
+ok  AC-2: a price of 0 paise is refused
+ok  AC-2: a price that is not whole paise is refused
+ok  AC-2: a deposit below 0 is refused
+ok  AC-2: a notice of 25 months is refused
+ok  AC-2: a notice not in halves is refused
+ok  AC-2: a term of 0 months is refused
+ok  AC-2: a term of 121 months is refused
+ok  AC-2: an availability note of 501 characters after trimming is refused, with no hint
+ok  AC-2: an availability note of exactly 500 characters after trimming is saved, trimmed
+ok  AC-2: an older version can't be saved (version_not_current)
+ok  AC-2: a discarded version can't be saved (proposal_discarded)
+ok  AC-2: a landlord can't save a draft
+ok  AC-2: a disabled user can't save a draft
+ok  AC-2: staff with only the email code can't save a draft
+ok  AC-2: a user with no staff account can't save a draft
+ok  AC-2: anon can't save a draft
+ok  AC-3: every line at tariff: nothing needs approval
+ok  AC-3: one line below tariff: a price exception carrying every line
+ok  D-1: the tariff deposit is months of the offered rent: 6 seats at 3,500 and a cabin at 13,000 give 47,000
+ok  AC-3: below tariff with a lower deposit and a shorter notice: one price exception carrying all three
+ok  AC-3: a lower deposit alone: a deposit change, with the tariff months when every line has the same months
+ok  AC-3: a tariff with no notice counts as 0 months
+ok  AC-3: a deposit of a whole half-month: requested months 0.5
+ok  AC-3: a higher deposit also needs approval (deposit change)
+ok  AC-3: lines with different deposit months: no tariff or requested months
+ok  AC-3: a shorter notice alone: a notice change
+ok  AC-3: a longer notice and a price above tariff need no approval
+ok  AC-3: the minimum term is the longest minimum commitment among the lines
+ok  AC-4: a reason of 9 characters is refused, with no hint
+ok  AC-4: asking freezes the version and makes one waiting request with its type, terms, proposal, version and lead
+ok  AC-4: exactly one request is made
+ok  AC-4: the lead gets one note: the proposal, the version, who was asked and the reason
+ok  AC-4: 04 logs APPROVAL_REQUESTED
+ok  AC-4: the audit rows for the request and the freeze carry the reason
+ok  AC-4: asking again while a request waits is refused (approval_waiting_exists)
+ok  AC-4: a version at tariff can't be asked for (approval_not_needed)
+ok  AC-4: a sent version that is no longer current answers already_sent first (A1)
+ok  AC-4: a discarded version can't be asked for (proposal_discarded)
+ok  AC-5: approving logs PROPOSAL_APPROVED once, for the version, with the lead, proposal, version and approval
+ok  AC-5: PROPOSAL_APPROVED names the version
+ok  AC-5: 04's approval note is unchanged (A-2)
+ok  AC-5: an approved version shows approved and can be sent
+ok  AC-4: asking for an approved version is refused (already_approved, own)
+ok  AC-4: asking for a copy that carries the approval is refused (already_approved, carried)
+ok  AC-4: an older version can't be asked for (version_not_current)
+ok  AC-5: a rejected version stays frozen and shows rejected
+ok  AC-5: 04's rejection note is unchanged (A-2)
+ok  AC-5: after a rejection the same version can be asked for again, with no limit; no PROPOSAL_APPROVED
+ok  AC-5: a withdrawn request (04's withdraw_approval) leaves the version frozen, withdrawn, and askable again
+ok  AC-6: a version at tariff is sent with no approval: today, valid for the setting's days, the plan at that moment, frozen
+ok  AC-6: the lead moves from New to Proposal sent, and its next follow-up becomes the first plan day
+ok  AC-6: one note: the proposal, version, valid-until and next follow-up
+ok  AC-6: PROPOSAL_SENT is logged once with the lead, proposal, version, dates, plan and approval
+ok  AC-6: the audit row carries "Proposal …, version 1 marked sent"
+ok  AC-6: a later setting change doesn't change a stored plan
+ok  AC-6: a version below tariff can't be sent without an approval (approval_needed)
+ok  AC-6: a valid-until date of today is refused (date_out_of_range)
+ok  AC-6: a valid-until date of today + 121 is refused (date_out_of_range)
+ok  AC-6: a note over 1,000 characters is refused
+ok  AC-6: after approval it is sent under that approval; today + 120 is accepted; the lead moves from In discussion
+ok  AC-6: the note ends with the optional note, trimmed
+ok  AC-6: today + 1 is accepted; on a lead already at Proposal sent the stage time doesn't change
+ok  AC-6: a sent version can't be sent again (already_sent)
+ok  AC-6: a version with a waiting request can't be sent (approval_waiting_exists)
+ok  AC-6: an older unsent version can't be sent (version_not_current)
+ok  AC-6: a discarded version can't be sent (proposal_discarded)
+ok  AC-4: a line whose tariff changed today can't be asked for (tariff_changed)
+ok  AC-6: … nor sent (tariff_changed)
+ok  AC-13: the view's blocker for a changed tariff is tariff_changed
+ok  AC-4: a line no longer offered can't be asked for (line_not_offered)
+ok  AC-6: … nor sent (line_not_offered)
+ok  AC-13: the view's blocker for a line no longer offered is line_not_offered
+ok  AC-7: a copy keeps a quantity below a new minimum, and its own price
+ok  AC-4: a quantity below the minimum can't be asked for (below_min_quantity)
+ok  AC-6: … nor sent (below_min_quantity)
+ok  AC-13: the view's blocker for a quantity below the minimum is below_min_quantity
+ok  AC-4: a term below the minimum can't be asked for (below_min_term)
+ok  AC-6: … nor sent (below_min_term)
+ok  AC-13: the view's blocker for a term below the minimum is below_min_term
+ok  AC-7: a new version is a draft made by the caller, with no approval to carry
+ok  AC-7: on an unchanged tariff the copy has the same lines
+ok  AC-7: a sent version stays sent while the new one is a draft; starting writes no lead note
+ok  AC-7: a second start while a draft exists is refused, naming who started it (draft_exists)
+ok  AC-7: a start while a request waits is refused (approval_waiting_exists)
+ok  AC-7: a sent version shows replaced once the next is sent
+ok  AC-7: the new number is one more than the highest, discarded versions included
+ok  AC-7: an unsent version shows replaced as soon as the next exists
+ok  AC-7: on a new tariff, lines at tariff take today's price, own prices stay, each on today's tariff version
+ok  AC-7: a deposit and notice equal to the tariff's follow it; the term and the availability note are copied
+ok  AC-7: a start whose line can't be priced today is refused (line_not_offered)
+ok  AC-8: a copy with only the note changed, sent with another valid-until date, is sent under the same approval
+ok  AC-8: an identical copy carries the approval
+ok  AC-8: changing a line's service clears the carry
+ok  AC-8: changing a line's location clears the carry
+ok  AC-8: changing a quantity clears the carry
+ok  AC-8: changing a price clears the carry
+ok  AC-8: a line on a new tariff version clears the carry
+ok  AC-8: changing the deposit clears the carry
+ok  AC-8: changing the notice clears the carry
+ok  AC-8: changing the term clears the carry
+ok  AC-8: a save that changes prices or terms voids the approval with "Version 2 changed the prices or terms"
+ok  AC-8: approval_overview shows voided, 04 logs APPROVAL_VOIDED, the audit carries the reason
+ok  AC-8: the lead gets one note: "Approval for proposal …, version 1 cancelled: …"
+ok  AC-8: a start on a changed tariff voids the approval with "Version 2 started on a changed tariff"
+ok  AC-8: discarding an approved version after a sent one voids it with "Version 2 was discarded"; the sent one is current again
+ok  AC-8: discarding a never-sent proposal voids its approval with "The proposal was discarded"
+ok  AC-8: sending another version voids an unused approval with "Version 2 was sent instead" (fixture only)
+ok  AC-8: an approval used to send is never voided, and still carries to a later identical send
+ok  AC-9: a note of 2 characters is refused
+ok  AC-9: an outcome other than accepted or declined is refused
+ok  AC-9: accepted is stored with the time, the person and the trimmed note
+ok  AC-9: the lead moves to In discussion, not Won; its next follow-up is unchanged
+ok  AC-9: the note "Proposal …, version 1 accepted: …" and PROPOSAL_ACCEPTED
+ok  AC-9: an outcome is recorded once (outcome_recorded, naming who recorded it)
+ok  AC-7: an accepted proposal can't get a new version (proposal_accepted, D-5)
+ok  AC-9: an unsent version has no outcome (not_sent)
+ok  AC-9: an outcome on a version after which another was sent is refused (version_not_current)
+ok  AC-9: a decline without a reason is refused
+ok  AC-9: a decline with an unknown reason is refused
+ok  AC-9: a decline with an inactive reason is refused
+ok  AC-9: a reason that needs detail is refused without it
+ok  AC-9: declined stores the reason and detail; a lead already In discussion stays there unchanged
+ok  AC-9: the decline note, with and without the detail
+ok  AC-9: PROPOSAL_DECLINED carries the reason
+ok  AC-13: a sent version past its valid-until date is expired; on its valid-until date it is still sent
+ok  AC-9: an expired version can't be accepted (proposal_expired, D-7)
+ok  AC-9: … nor declined (proposal_expired, D-7)
+ok  AC-7: an expired version can be started again as a new draft
+ok  T13: accepting version 1 works while version 2 is a draft
+ok  T13: after version 1 is accepted, version 2 shows send_blocker accepted
+ok  T13: version 2 can't be sent after version 1 was accepted (proposal_accepted)
+ok  T13: version 2 can't be saved after version 1 was accepted (proposal_accepted)
+ok  T13: version 2 can't be asked for after version 1 was accepted (proposal_accepted)
+ok  T13: version 2 can still be discarded after version 1 was accepted
+ok  N4: the approval reason is stored trimmed
+ok  T13: a version waiting when its proposal was accepted shows waiting with send_blocker accepted
+ok  T13: approving it doesn't make it sendable
+ok  T13: discarding it cancels its unused approval
+ok  T13: a closed lead answers lead_closed before proposal_accepted
+ok  N2: proposal_line_guard pins search_path
+ok  AC-10: a reason over 1,000 characters is refused
+ok  AC-10: discarding a never-sent proposal discards every version, with the trimmed reason
+ok  AC-10: the note "Proposal … discarded: …" and PROPOSAL_DISCARDED for the whole proposal
+ok  AC-10: without a reason the note is "Proposal … discarded" and no reason is stored
+ok  AC-10: a discarded proposal can't get a new version (proposal_discarded)
+ok  AC-10: after a sent version, every later unsent version is discarded and the sent one is current again
+ok  AC-10: the note "Proposal …, version 3 discarded: …" and PROPOSAL_DISCARDED
+ok  AC-10: a sent version can't be discarded (already_sent)
+ok  AC-10: a version with a waiting request can't be discarded (approval_waiting_exists)
+ok  AC-10: an older version can't be discarded (version_not_current)
+ok  AC-10: a discarded version can't be discarded again (proposal_discarded)
+ok  AC-11: a frozen version's deposit_paise can't change
+ok  AC-11: a frozen version's notice_months can't change
+ok  AC-11: a frozen version's term_months can't change
+ok  AC-11: a frozen version's availability_note can't change
+ok  AC-11: a frozen version's terms_text can't change
+ok  AC-11: a frozen version's tariff_deposit_paise can't change
+ok  AC-11: a frozen version's tariff_notice_months can't change
+ok  AC-11: a frozen version's min_term_months can't change
+ok  AC-11: a frozen version's approval_type can't change
+ok  AC-11: a frozen version's approval_terms can't change
+ok  AC-11: a frozen version's carried_approval_id can't change
+ok  AC-11: a frozen version's updated_by can't change
+ok  AC-11: a frozen version's updated_at can't change
+ok  AC-11: a frozen version's frozen_at can't change
+ok  AC-11: a sent version's sent group can't be written twice
+ok  AC-11: an outcome can't be written twice
+ok  AC-11: a discard can't be written twice
+ok  AC-11: a discarded draft can't change at all
+ok  AC-11: a version's proposal can't change
+ok  AC-11: a version's number can't change
+ok  AC-11: a version's author can't change
+ok  AC-11: a frozen version's lines can't be added to
+ok  AC-11: a discarded version's lines can't be added to
+ok  AC-11: a frozen version's lines can't be changed
+ok  AC-11: a discarded version's lines can't be changed
+ok  AC-11: a frozen version's lines can't be deleted
+ok  AC-11: a discarded version's lines can't be deleted
+ok  AC-11: a line can't move to another version
+ok  AC-11: a proposal can't be updated
+ok  AC-11: a proposal can't be deleted
+ok  AC-11: a version can't be deleted
+ok  AC-11: proposal lines can't be truncated
+ok  AC-11: proposal lines can't be truncated with cascade
+ok  AC-11: proposal versions can't be truncated with cascade
+ok  AC-11: proposals can't be truncated with cascade
+ok  AC-11: proposal versions can't be truncated (their lines refer to them)
+ok  AC-11: proposals can't be truncated (their versions refer to them)
+ok  AC-11: a sent version without a follow-up plan is refused
+ok  AC-11: a sent version with an empty follow-up plan is refused
+ok  AC-11: a sent version without a valid-until date is refused
+ok  AC-11: a follow-up plan with an empty day is refused
+ok  AC-11: a follow-up plan with day 0 is refused
+ok  AC-11: a follow-up plan with day 91 is refused
+ok  AC-11: a two-level follow-up plan is refused
+ok  AC-11 control: a sent group with a plan of days 1 and 90 is accepted
+ok  AC-11: outcome details without an outcome are refused
+ok  AC-11: approval terms without an approval type are refused
+ok  AC-11: a valid-until date on the send date is refused
+ok  AC-11: a sent version that needed approval without an approval is refused
+ok  AC-11: an outcome on an unsent version is refused
+ok  AC-11: a declined outcome without a reason is refused
+ok  AC-11: a sent version can't be discarded
+ok  AC-11: an approval type without terms is refused
+ok  AC-11: a negative deposit is refused
+ok  AC-11: a line priced other than per month is refused
+ok  AC-11: a new tariff version leaves every saved line and version byte-identical
+ok  AC-14: leads keeps its columns (characterization)
+ok  AC-14: lead_overview keeps its columns (characterization)
+ok  AC-14: a new lead still can't be moved to Proposal sent by hand
+ok  AC-14: … nor a lead already at Proposal sent
+ok  AC-14: marking a lead won closes its waiting proposal request; the version shows closed
+ok  AC-14: … and so does marking it lost
+ok  AC-14: a won lead: create_proposal is refused (lead_closed)
+ok  AC-14: a won lead: save_proposal_draft is refused (lead_closed)
+ok  AC-14: a won lead: start_proposal_version is refused (lead_closed)
+ok  AC-14: a won lead: request_proposal_approval is refused (lead_closed)
+ok  AC-14: a won lead: mark_proposal_sent is refused (lead_closed)
+ok  AC-14: a won lead: record_proposal_outcome is refused (lead_closed)
+ok  AC-14: a won lead: discard_proposal_version is refused (lead_closed)
+ok  AC-14: a lost lead: create_proposal is refused (lead_closed)
+ok  AC-14: a lost lead: save_proposal_draft is refused (lead_closed)
+ok  AC-14: a lost lead: start_proposal_version is refused (lead_closed)
+ok  AC-14: a lost lead: request_proposal_approval is refused (lead_closed)
+ok  AC-14: a lost lead: mark_proposal_sent is refused (lead_closed)
+ok  AC-14: a lost lead: record_proposal_outcome is refused (lead_closed)
+ok  AC-14: a lost lead: discard_proposal_version is refused (lead_closed)
+ok  AC-14: after Reopen, a new version can be started
+ok  AC-12: a super admin at aal2 reads every proposal, version, line, overview row and price-list row
+ok  AC-12: a staff user at aal2 reads every row too
+ok  AC-12 setup: the counts are not vacuous (at least 30 proposals and 8 price-list rows)
+ok  AC-12: a landlord linked to the proposals' location reads nothing, while rows exist
+ok  AC-12: a disabled user reads nothing, while rows exist
+ok  AC-12: staff with only the email code read nothing, while rows exist
+ok  AC-12: a user with no staff account reads nothing, while rows exist
+ok  AC-12: anon can read none of the five
+ok  AC-12: authenticated holds only SELECT on the five; anon and service_role nothing; no API role uses proposal_ref_seq
+ok  AC-12: public holds exactly the 22 proposal functions (7 actions, price_basis_word and 14 internal)
+ok  AC-12: authenticated executes exactly the 7 actions and price_basis_word; no API role executes the 14 internal functions or 04's three
+ok  AC-12: a landlord can't create a proposal
+ok  AC-12: a landlord can't save a draft
+ok  AC-12: a landlord can't start a version
+ok  AC-12: a landlord can't ask for approval
+ok  AC-12: a landlord can't mark a version sent
+ok  AC-12: a landlord can't record an outcome
+ok  AC-12: a landlord can't discard
+ok  AC-12: a disabled user can't create a proposal
+ok  AC-12: a disabled user can't start a version
+ok  AC-12: a disabled user can't ask for approval
+ok  AC-12: a disabled user can't mark a version sent
+ok  AC-12: a disabled user can't record an outcome
+ok  AC-12: a disabled user can't discard
+ok  AC-12: staff with only the email code can't create a proposal
+ok  AC-12: staff with only the email code can't start a version
+ok  AC-12: staff with only the email code can't ask for approval
+ok  AC-12: staff with only the email code can't mark a version sent
+ok  AC-12: staff with only the email code can't record an outcome
+ok  AC-12: staff with only the email code can't discard
+ok  AC-12: a user with no staff account can't create a proposal
+ok  AC-12: a user with no staff account can't start a version
+ok  AC-12: a user with no staff account can't ask for approval
+ok  AC-12: a user with no staff account can't mark a version sent
+ok  AC-12: a user with no staff account can't record an outcome
+ok  AC-12: a user with no staff account can't discard
+ok  AC-13: one status per fixture, with its send blocker
+ok  AC-13: a frozen version whose approval was cancelled shows voided (fixture only)
+ok  AC-13: a voided version can't be sent (approval_needed)
+ok  AC-13 (A1): a sent version that is no longer current answers already_sent to discard too
+ok  AC-13 (A1): … and to send
+ok  AC-13: on every version, send_blocker is null exactly when sending works, and each blocker gives its paired refusal
+ok  T6 setup: at least one version was sent under an approval and one carries an approval
+ok  T6: every approval a version was sent under or carries is an approved request for an earlier or the same version of its proposal
+ok  AC-3: 04's check_approval_terms accepts every stored approval type and terms
+ok  AC-5: PROPOSAL_APPROVED is logged only for a real version
+ok  AC-5: approvals with no version (approvals.sql) exist, and the trigger let them through
+ok  AC-19 setup: at least three versions were sent
+ok  AC-19: every sent version started a follow-up plan (M3)
+ok  NFR-02 setup: 2,000 made-up leads with 4,000 versions and 8,000 lines
+ok  NFR-02: one lead's versions are read with no Seq Scan on proposals, proposal_versions or proposal_lines
+ok  proposals-race fixtures: seven versions and two waiting requests are left for tests/proposals-race.sh
 ## tests/approvals-race.sh
 ok  race: session B waits on session A's row lock while A's decision is open
 ok  race: the second decision is refused with the first decider, time and reason, and hint approval_already_decided
@@ -571,6 +885,22 @@ ok  race (T8): a decision waits while marking its lead won is open
 ok  race (T8): won, then decide: the decision is refused as closed because the lead was won, the request is no longer needed, no deadlock
 ok  race (T8): decide_approval waits for the lead row lock that marking a lead won or lost takes
 ok  race (T8): once the lead lock is released the waiting decision goes through, and every session ended
+## tests/proposals-race.sh
+ok  proposals-race (1): sending waits while the lead row is locked as a won or lost close locks it
+ok  proposals-race (1): once the lock is released the send goes through: Proposal sent, next follow-up on the first plan day
+ok  proposals-race (2): marking a lead won waits while a send on it is open
+ok  proposals-race (2): send, then won: the version is sent, the lead is won, and neither session deadlocks
+ok  proposals-race (3): a send waits while marking its lead won is open
+ok  proposals-race (3): won, then send: the send is refused with lead_closed and nothing was sent
+ok  proposals-race (4): a send waits while a decision on the same lead is open
+ok  proposals-race (4): decide, then send: both go through, no deadlock
+ok  proposals-race (4): a decision waits while a send on the same lead is open
+ok  proposals-race (4): send, then decide: both go through, no deadlock
+ok  proposals-race (5): a second start waits while the first is open
+ok  proposals-race (5): the second start gets draft_exists naming the first, and exactly one new version exists
+ok  proposals-race (6): a second send of the same version waits while the first is open
+ok  proposals-race (6): the second send gets already_sent, and exactly one PROPOSAL_SENT is logged
+ok  proposals-race: every session ended on its own
 ## tests/parity/manifest.sql
-ok  parity manifest ran: 820 lines, identical twice, every section present
+ok  parity manifest ran: 1303 lines, identical twice, every section present
 ok  every migration ran a second time without error

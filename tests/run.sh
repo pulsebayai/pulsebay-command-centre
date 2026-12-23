@@ -3,12 +3,14 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 ./tests/reset.sh >/dev/null
-for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/rls.sql tests/approvals.sql; do
+for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/rls.sql tests/approvals.sql tests/proposals.sql; do
   if [ "$TESTS_FILE_MARKERS" = 1 ]; then echo "## $f"; fi
   psql -h "${PGHOST:-/tmp}" -p "${PGPORT:-5433}" -U postgres -d cctest -v ON_ERROR_STOP=1 -f $f 2>&1 | sed "s/^psql:[^ ]* NOTICE:  //" | grep -v "^ *$"
 done
 # Spec 04 AC-8: the first decision wins, with two real sessions (uses approvals.sql's personas and race request)
 ./tests/approvals-race.sh
+# Spec 05 T5: the lead row is locked before the version, with two and three real sessions (uses proposals.sql's rows)
+./tests/proposals-race.sh
 # Parity manifest (spec 00b AC-4): the same read-only query the regression job runs on the
 # reference and on dev. Run twice; the outputs must be byte-identical, sorted (collation C),
 # hold only manifest lines, and hold every section the comparator needs. Non-vacuity: the

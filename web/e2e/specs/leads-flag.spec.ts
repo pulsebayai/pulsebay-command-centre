@@ -35,7 +35,7 @@ const T = {
   yourLeads: "Your leads",
   tileLabels: ["Overdue follow-ups", "Due today", "Close or extend", "My open leads"],
   coming: "Coming in the next releases",
-  comingCards: ["Proposals", "Action list", "Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"],
+  comingCards: ["Action list", "Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"],
   staffNav: ["Home", "Leads", "Enquiries", "Settings"],
   notFound: "Lead not found",
 } as const;
@@ -156,7 +156,7 @@ test.describe("staff", () => {
       .toHaveText(String(flagged.length));
   });
 
-  test("Home keeps the five Coming in the next releases cards", async ({ page }) => {
+  test("Home keeps the four Coming in the next releases cards", async ({ page }) => {
     await page.goto("/");
     await expectHome(page);
     const heading = page.getByRole("heading", { level: 2, name: T.coming, exact: true });

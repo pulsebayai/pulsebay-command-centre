@@ -10,7 +10,6 @@ import { rpc } from "../../shared/supabase";
 import { useMe } from "../auth/AuthContext";
 
 const COMING = [
-  ["Proposals", "Quotes from the tariff, with approval for anything below it"],
   ["Action list", "What's due today for you and the team"],
   ["Onboarding & KYC", "Client portal, documents and verification"],
   ["Agreements & deposits", "Drafts, signing, deposits and refunds"],
