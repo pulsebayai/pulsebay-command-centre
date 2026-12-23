@@ -14,6 +14,7 @@ Each one settles a "technical point for the architect" from the intent.
   - Rejected: only turning off "Auto-assign Custom Production Domains". That still creates a staged Production deployment on every push.
   - **Amended by T10 (2026-12-21):** Vercel accepts only a production branch that exists, so `vercel-production` now exists at a fixed commit and is never pushed. The rest of T1 stands: `main` builds Previews only, and production is reached only by promoting a Preview.
 - **T2 Finding the Preview URL: GitHub's deployment statuses, which Vercel posts.** For the commit under test, `scripts/find-preview.mjs` lists `GET /repos/{repo}/deployments?sha=<sha>`. It keeps only deployments whose `environment` matches `^Preview\b`, which covers both "Preview" and "Preview – pulsebay-cc", and never matches `Production`. It reads the latest status of each and returns the `environment_url` of a `success`. The URL is the **per-commit** deployment URL (`https://pulsebay-cc-<hash>-<team>.vercel.app`), so the run tests exactly the commit it checked out, never the moving branch alias. It needs only `GITHUB_TOKEN` with `deployments: read`, and no Vercel token. It polls every 15 s for up to 15 minutes.
+  - **Amended at Stage 5 (2026-12-23, review I1 and N2).** The real per-commit URL is `https://pulsebay-<9 characters>-pulsebay-ai.vercel.app` [Certain: all 21 success statuses on this repo, read 2026-12-23, every one created by `vercel[bot]`]. `find-preview.mjs` trusts only records created by `vercel[bot]`, accepts only an exact `https://*-pulsebay-ai.vercel.app` origin and emits the parsed origin; workflows pass it to the shell only through step `env` (FR-1.3.17). The team suffix alone is not a trust boundary (anyone can name a Vercel project `x-pulsebay-ai`); the creator check is. The suffix narrows the hosts the harness will type fixture sign-in codes into.
 - **T3 Secrets: repository secrets with a target prefix.** GitHub environments (and their secrets) are not available for private repositories on the Free plan, so the names are:
   - `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_ANON_KEY`, `STAGING_SUPABASE_SERVICE_ROLE_KEY` and `STAGING_PARITY_DB_URL`, next to today's `DEV_*` four;
   - **no `PROD_*` secret at all.** Prod smoke reads the Supabase origin from the deployed app's `/build-target.json`, so it needs no secret;
@@ -155,7 +156,7 @@ Stories:
 3. **Job `regression`** (`if: target != 'prod'`). `permissions: contents: read, deployments: read`. `timeout-minutes: 40`. The steps, in order:
    1. Deliberate failure (unchanged; before checkout, no secret).
    2. **Reserve the CLI ports** (FR-4 N8): `sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329`, then print the value back.
-   3. Checkout (`persist-credentials: false`), then setup-cli, then the **reference start** (background, FR-4 N8 command and retry).
+   3. Checkout (`persist-credentials: false`), then setup-cli, then the **reference start** (background, FR-4 N8 command and retry). setup-cli, the reference start, step 6 and step 7 are skipped on a staging `smoke_only` run (`if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}`, Stage 5 N1): the rehearsal reads no parity URL and starts no reference stack. A dev dispatch with `smoke_only` still runs them (it ignores `smoke_only`).
    4. setup-node, `npm ci`, Playwright cache, Chromium.
    5. **Check `<target>` is up.** The same health call as today, reading `DEV_*` or `STAGING_*` (selection rule below). The message names the target.
    6. Wait for the reference (unchanged, `continue-on-error`).
@@ -176,12 +177,13 @@ Stories:
    13. **Row counts after and compare** (`smoke_only` only): `snapshot --out …after.json`, then `compare` both files. Exit 1 on any difference, naming the table and the delta.
    14. **Summary** (`if: always()`):
        - `--target "$TARGET"`;
-       - `--base-url` is the Preview URL on staging and `http://127.0.0.1:4173` on dev;
+       - `--base-url "$SUMMARY_BASE_URL"`, with the step's env `SUMMARY_BASE_URL: ${{ steps.preview.outputs.url || 'http://127.0.0.1:4173' }}` (the Preview URL on staging, `http://127.0.0.1:4173` on dev). The `smoke_only` summary step uses `SUMMARY_BASE_URL: ${{ steps.preview.outputs.url }}` the same way (Stage 5 I1);
        - `--job "db=not run (SQL checks never run against hosted projects)"`;
        - the 11 `--hosted-row` names, unchanged and in the same order (not passed when `smoke_only`);
        - new: `--hosted-json web/test-results/hosted-rows.json`.
    15. Upload evidence (unchanged name rule; on `smoke_only` the name gets the suffix `-smoke-only`).
    16. **Hosted-row gate** (N1; `if: always() && !smoke_only`): `node scripts/hosted-gate.mjs --file web/test-results/hosted-rows.json --expect 11`.
+   17. **No `${{ }}` inside any `run:`** in any workflow (Stage 5 I1). A value from an expression (a step output, an input, `env.*`) reaches the shell only through the step's `env` and a quoted `"$NAME"`. Step `name:`, `if:`, `env:` and `with:` may use expressions.
 4. **Secret selection rule** (one form, greppable). Every secret read in `regression` uses
    `${{ (env.TARGET == 'dev' && secrets.DEV_X) || (env.TARGET == 'staging' && secrets.STAGING_X) || '' }}`.
    - The service key appears only in E2E tests and the two row-count steps. The parity URL appears only in the parity step.
@@ -206,10 +208,11 @@ Stories:
   2. keep those whose `environment` matches `/^Preview\b/`, and ignore any whose environment matches `/^Production\b/`;
   3. for each, read the newest status.
 - Outcomes:
-  - **success:** a `success` status with an `environment_url` that is `https:` and whose host ends `.vercel.app` → print it, write `--out`, write `url=<value>` to `$GITHUB_OUTPUT`, exit 0;
+  - **only Vercel's records count** (Stage 5 I1): a deployment, and a status, whose `creator.login` is not exactly `vercel[bot]` is ignored before the newest status is chosen. A forged status (anyone with `deployments: write`) is neither picked nor able to turn a run red;
+  - **success:** a `success` status whose raw `environment_url` matches exactly `^https://[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app/?$` (lower case, the team `pulsebay-ai` suffix, no path, query, fragment, port, user, quote, `$`, backtick or newline; Stage 5 I1 and N2) → print `new URL(raw).origin`, write it to `--out`, write `url=<origin>` to `$GITHUB_OUTPUT`, exit 0. Anything else is "not an https://*-pulsebay-ai.vercel.app address; ignored" and polling goes on;
   - **build failed:** `failure` or `error` → exit 1 with "Vercel's Preview build for <sha7> failed (state <s>): see the deployment on Vercel";
   - **no Preview yet:** none found → keep polling; at the timeout, exit 1 with "No Preview deployment for <sha7> after <n> minutes. Is Vercel connected (owner step D)?".
-- It never prints the token. It prints only the deployment ids, the environments, the states and the final URL.
+- It never prints the token. It prints only the deployment ids, the environments (always through `JSON.stringify`), the states (one of GitHub's `error`, `failure`, `inactive`, `in_progress`, `queued`, `pending`, `success`, else `unknown`) and the final origin, so no API value can start an output line with `::` (a workflow command).
 - **Test hooks:** a fake `fetch` (injected through a test-only module export) with recorded JSON shapes:
   - success first time;
   - pending then success;
@@ -217,6 +220,7 @@ Stories:
   - "Preview – pulsebay-cc" naming;
   - failure state;
   - a non-`vercel.app` or `http:` URL refused;
+  - (Stage 5) the shell and `$GITHUB_OUTPUT` payloads, other teams' hosts, upper case, paths, a trailing newline; statuses and deployments not created by `vercel[bot]`; environment and state values carrying a newline and `::`;
   - timeout;
   - a 401 from GitHub, which exits 1 at once and doesn't retry.
 
@@ -228,7 +232,7 @@ Stories:
 2. **`fixtures/guard.ts`:**
    - **Pairing:** `local` ⇔ `127.0.0.1` or `localhost`; `dev` ⇔ exactly `https://jaqwsprupfztbsondmpc.supabase.co` with `CI=true`; `staging` ⇔ exactly `https://<staging-ref>.supabase.co` with `CI=true`. Any other host, and any host that doesn't match the target, is refused. The staging ref is a constant added after step A (it isn't secret).
    - **`guardDeployed({ baseUrl, supabaseUrl, expectAppEnv })`** replaces `guardBuild` whenever `E2E_BASE_URL` is set. It:
-     - requires `https:` and a host ending `.vercel.app` (for `staging`), or exactly `cc.pulsebay.in` (for prod smoke);
+     - requires `https:` and a host matching `^[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app$` (for `staging`; the team suffix since Stage 5 N2, refusal "… is not an https://*-pulsebay-ai.vercel.app Preview"), or exactly `cc.pulsebay.in` (for prod smoke);
      - GETs `<base>/build-target.json` (app host only, never Supabase);
      - refuses unless `supabaseUrl`'s origin equals the target's origin and `appEnv === expectAppEnv`.
 
@@ -244,7 +248,7 @@ Stories:
    - If `E2E_EXPECT_APP_ENV` is set, `appEnv` must equal it.
    - **Host rule under `E2E_TARGET=prod`** (smoke doesn't import `guard.ts`, so it holds its own copy; settled 2026-12-11, tester gap 7). Refused at load, before any page opens, unless all of these hold:
      - `E2E_BASE_URL` is `https:`;
-     - its host is exactly `cc.pulsebay.in` or ends `.vercel.app` (the rehearsal runs prod rules against a Preview);
+     - its host is exactly `cc.pulsebay.in` or matches the FR-3.2 Preview rule, `*-pulsebay-ai.vercel.app` (the rehearsal runs prod rules against a Preview; Stage 5 N2). The refusal reads "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*-pulsebay-ai.vercel.app Preview";
      - `E2E_EXPECT_APP_ENV` is set, to `production` or `staging`.
 
      `guardDeployed`'s "exactly `cc.pulsebay.in`" rule in FR-3.2 applies only to the data-writing projects, which never run under prod.
@@ -353,6 +357,7 @@ Stories:
   - For auth users, it calls `GET /auth/v1/admin/users?page=1&per_page=1` and reads the total from the **`x-total-count` response header** (GoTrue's pagination header) after checking for status 200. A missing or non-numeric header is an error naming it; there is no fallback to counting the body (tester gap 4). [Likely] the local CLI 3.5.0 stack sends it. Before the test is written, the verifier records the real response headers once from the local stack into the fixture. If the header isn't there, it goes back to the architect, not to a guess.
   - It writes `{ table: count }`.
   - `audit_events` is the catch-all: every write function in the app records one.
+  - **Limit (Stage 5 N5, accepted):** tables the hosted `service_role` can't read (04's approvals, 05's proposals, enquiries, the Settings lists) are not counted directly. A write to one shows only through `audit_events`, and smoke itself fails on any POST, PUT, PATCH or DELETE the browser sends to the Supabase origin. A migration that grants `service_role` select on a table adds it to this list, test first (architecture.md known debt).
 - `compare <before> <after>` exits 1 on any difference, printing "<table>: <before> → <after>". Otherwise it prints "Row counts: 0 rows created or removed (10 tables)".
 - **Test hooks:** a fake `fetch` (count parsing, a refused host with 0 calls, a missing `Content-Range`, which is an error), and compare cases.
 
@@ -421,7 +426,12 @@ None of these is weakened. Each moves to the new design and stays at least as st
 - `speed/speed-data.setup.ts`: the dev-only assertion becomes dev or staging (FR-3.8).
 - `hosted/hosted.spec.ts`: "SMTP check runs only against dev" becomes "only against dev or staging" (FR-3.7).
 - `fixtures.setup.ts`: the `target === "dev"` check that `regression@pulsebay.in` is in the snapshot becomes dev or staging (FR-3.2).
-- The tester's Test strategy, "Changes to existing tests", lists all 16 items. Its item 13 (`guardBuild`'s refusal when `E2E_BASE_URL` is set) is **unchanged**: `guardBuild` keeps refusing, and `guardDeployed` gets new cases. That corrects this list's earlier wording.
+- **Stage 5 (step 9c-fix; architect, 2026-12-23), each stricter or equally strict:**
+  17. `tests/tools/find-preview.test.mjs`: the accepted `PREVIEW_URL` becomes `https://pulsebay-abc123def-pulsebay-ai.vercel.app` (the real shape, `pulsebay-<hash>-pulsebay-ai`); the old `…-example-team.vercel.app` value moves to the refused list. `fixtures/github/deployment.json` and `deployment-status.json`: `creator.login` becomes `vercel[bot]` (type `Bot`), as on all 21 of this repo's deployments and statuses read on 2026-12-23. No assertion changes.
+  18. `fixtures/guard.spec.ts`: `PREVIEW_URL_EXAMPLE` becomes the `-pulsebay-ai` form; the `isDeployedHostAllowed` row `https://pulsebay-cc-git-feat-00c-team.vercel.app → staging true` becomes `false`, with `https://pulsebay-cc-git-main-pulsebay-ai.vercel.app → true` added; `PROD_HOST_REFUSED` and the staging refusal text name `https://*-pulsebay-ai.vercel.app`. Any other accepted-Preview constant (`PREVIEW` in `playwright-projects.test.mjs`) moves the same way if a host rule reads it.
+  19. `smoke/smoke.spec.ts`: `PROD_HOST_REFUSED` text as FR-3.5 (harness).
+  20. `tests/hooks/repo-config.test.mjs` › FR-10 item 7's `--base-url` check: the value is `"$SUMMARY_BASE_URL"` and the step env renders to the Preview URL on staging and `http://127.0.0.1:4173` on dev (same values as before, now through env). `tests/hooks/fixtures/regression-fr1.yml` follows FR-1.3 steps 3, 14 and 17.
+- The tester's Test strategy, "Changes to existing tests", lists all 16 items (items 17–20 above are listed here only). Its item 13 (`guardBuild`'s refusal when `E2E_BASE_URL` is set) is **unchanged**: `guardBuild` keeps refusing, and `guardDeployed` gets new cases. That corrects this list's earlier wording.
 
 ## Non-functional requirements
 - **Security:**
