@@ -258,7 +258,6 @@ jobs:
           E2E_PARITY_DIR: test-results/parity
           E2E_BASE_URL: ${{ steps.preview.outputs.url }}
           E2E_EXPECT_VERCEL_HEADERS: ${{ env.TARGET == 'staging' && '1' || '' }}
-          E2E_CSP_REPORT_ONLY: ${{ env.TARGET == 'staging' && '1' || '' }}
         run: npm run test:e2e
 
       # The prod-smoke job's smoke step against the Preview, with no secret.

@@ -417,7 +417,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - item 9 is already replaced by 1a's N7 block, so there is nothing here.
 
     Separate red check: **recommended** for the two CSP cases only (enforcing the CSP is security work; same rule as 6b, one `node --test` command). The AC-7 docs cases go by the tester's red messages.
-- [ ] **8c · builder · `build:`.**
+- [x] **8c · builder · `build:`.**
   - `web/vercel.json`: the header key renamed to `Content-Security-Policy`, with the value unchanged.
   - `regression.yml`: `E2E_CSP_REPORT_ONLY` removed.
   - `README.md`: Vercel per T1 and step D, staging, the nightly lanes, `npm run test:e2e:local`.
@@ -1818,3 +1818,18 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - c4600f0: repo-config 126 / 119 / 7 (was 118 / 118); `test:hooks` 905 / 898 / 7; the 7 failures are plain assertions with the tester's exact messages (AC-7 README ×4, T10 README section 4, `regression.yml:261 E2E_CSP_REPORT_ONLY`, `vercel.json` CSP key). Self-checks and 6a's pairing case green. Non-vacuity (scratch worktree, removed): flag line deleted and key renamed → both CSP cases green, 126 / 121 / 5 (only the AC-7 docs cases left), `test:hooks` 905 / 900 / 5. Diff: test path and plan.md only; the replaced FR-10 item 10 and Stage 5 N8 cases are equally strict or stricter (spec-gate approved).
 - Note: a fresh scratch worktree needs `web/node_modules` for the build/config hook tests.
 - State: **PASS**. Orchestrator: builder 8c runs now, not pushed until Sankar's 8a click-through is in (a CSP line would go to the architect first).
+
+#### builder · 00c 8c · 2026-12-23
+- Read: CLAUDE.md, product.md, architecture.md; plan step 8 (8a–8e), "tester · 00c 8b", "verifier · 00c 8b separate red check", "architect · 00c R1 smoke CSP disposition"; spec T1/T10, FR-6 phase 2, AC-7, owner steps D and F, proposed architecture changes 2–3 and 5; `tests/hooks/repo-config.test.mjs` (8b cases, AC-11, 6a pairing; read-only).
+- Produced (this `build:` commit):
+  - `web/vercel.json`: header key `Content-Security-Policy-Report-Only` → `Content-Security-Policy`; value byte-for-byte unchanged.
+  - `.github/workflows/regression.yml`: the `E2E_CSP_REPORT_ONLY` line removed from the shared "E2E tests" step (its only occurrence; no comment named report-only, so no comment change).
+  - `sdlc/releases/README.md`: "No release is possible until staging exists (00b)." removed; step 2 names `../pulsebay-cc-staging`, the `target=staging` dispatch and the Preview URL; step 6 lists, before `vercel promote`, the prod Supabase host CSP PR, the Production env vars, Ignored Build Step → Automatic, and the `vercel-production` commit and production-branch check (T10, proposed architecture change 3); step 7 carries Sankar's `gh workflow run regression.yml --ref main -f target=prod` block.
+  - `README.md`: section 4 rewritten per T1 as amended by T10 and step D (`vercel-production` at a fixed commit, never pushed; three guards; staging = `main` Preview and its alias; Production env vars and Ignored Build Step → Automatic wait for R1a); "Testing locally" adds `npm run test:e2e:local` and the `web/dist` note; the nightly section opens with the three lanes. "Releasing a change" untouched (AC-11 green).
+- Checks: `test:hooks` 905 / 905 (was 898 / 7 fail); lint 0; typecheck 0; `npm test` 290 / 290 (13 files); build exit 0. `test:db` not run (no migration or SQL touched).
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] No test path touched. Not pushed: Sankar's 8a click-through is still pending; if it shows a CSP line, the architect decides before this goes out.
+  - [Likely] The R1 rehearsal (7e) now expects enforced and staging will serve it once pushed; S2 (8e) must confirm the `csp` self-check reports `enforce`.
+  - [Uncertain] README "Running it by hand" and "Who gets the failure emails" still use `~/Documents/pulsebay-command-centre`, not the workstation path; outside 8c's list, left for the closing docs step.
+- Next: verifier — 8d local green (local loop, `npm run test:e2e:local`, "Must not change" commands).
