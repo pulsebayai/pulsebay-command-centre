@@ -341,7 +341,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - **Precondition (architect, Stage 3a):** staging's migrations must equal the tested commit's `supabase/migrations/`. 00c adds none. But if `main` has gained migrations since owner step B (05 holds the schema lock), and this branch has been rebased onto them, Sankar first runs the spec's "Later releases update staging" sequence. Otherwise parity row 1 fails for a reason that isn't 00c's. The orchestrator compares `ls supabase/migrations` at the branch head with what step B pushed before dispatching.
   - **D1 (architect, Stage 3a): a dev dispatch on the branch head, after CP2 and before S1:** `gh workflow run regression.yml --ref feat/00c-staging-and-release-path -f target=dev`. Step 5d rewrites the dev job (target expression, secret selection, `<target>.txt` names, the gate), and repo-config checks only its text. D1 proves the dev nightly still runs green with its fixed interface before the merge makes it the 02:00 job.
   - Tests first: none new. D1 runs 1a's and 5a's assertions live on dev. S1 is the first live run of 5a, 6a and 7a on staging.
-- [ ] **7d · verifier · D1 and S1 checks.** **D1:**
+- [x] **7d · verifier · D1 and S1 checks.** **D1:**
   - green;
   - the 11 dev row names unchanged;
   - "Hosted-row gate: 11 of 11 rows passed";
@@ -1667,7 +1667,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · owner steps C and E done; S1 attempt 1 red · 2026-12-23
 - Sankar finished owner step C (1–9) and ran `~/staging-setup.sh` (C6, C7, E). `gh secret list`: the four `STAGING_*` secrets set 2026-12-23 02:49–02:49:59 UTC.
-- Precondition checked: branch head migrations end at `20261210000009`, the same set step B pushed (`main` unchanged since). S1 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=staging`, run 51233153948 on 0a43f65 (Preview `pulsebay-ehxcqw004-pulsebay-ai.vercel.app`). **Red** in 4 m 42 s. Summary copied byte for byte: `evidence/S1-51233153948-attempt-1-summary.md`. Not re-run.
+- Precondition checked: branch head migrations end at `20261210000009`, the same set step B pushed (`main` unchanged since). S1 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=staging`, run 51233153948 on 0a43f65 (Preview `pulsebay-ehxcqw004-pulsebay-ai.vercel.app`). **Red** in 4 m 42 s. Summary copied byte for byte: `evidence/staging-51233153948-attempt-1-summary.md`. Not re-run.
 - Failures, two causes:
   1. **Set-up gap (→ Sankar):** `fixtures.setup.ts` "the hosted-checks sign-in account is a non-fixture staff_users row on staging": `regression@pulsebay.in` has no `staff_users` row on staging, so fixtures, auth, e2e, hosted, speed and csp did not run (11 hosted rows fail through the gate, by design). The invite (C9) creates the row through `apply_staff_invite` when the auth user is made; either the invite wasn't sent or it failed. Claude has no staging access; Sankar checks Team and Authentication → Users.
   2. **Ours (→ architect):** 3 guards fail on staging only: `guard.spec.ts:600` (fixtures and smoke, child build-guard refusal: "Timed out waiting 60000ms from config.webServer") and `guard.spec.ts:1464` (smoke origin self-test). The workflow's Build step runs only for `TARGET == 'dev'`, so on staging there is no `web/dist` for the child runs' web server. These passed in D1 on dev. A workflow or harness fix; never a test weakened.
@@ -1742,5 +1742,15 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · S1 attempt 2 green · 2026-12-23
 - Sankar re-sent the staging invite for `regression@pulsebay.in` (Landlord, HQ only, C9). S1 attempt 2 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=staging`, run 51301817227 on 6e8bf8a (Preview `pulsebay-3iltmhjtl-pulsebay-ai.vercel.app`). **Success**, attempt 1.
-- Guards 482/0 (the 3 from attempt 1 now pass: 7c-fix proven live), fixtures 1, auth 3, e2e 62, smoke 9, speed-data 1, hosted 11/11, csp 16. Parity 9 of 9, 0 differences in 666 object lines and 107 grant lines. Speed: leads 1,835 ms, Home 1,425 ms medians (2,013 rows). Base URL is the Preview. Summary copied byte for byte: `evidence/S1-51301817227-attempt-1-summary.md`.
+- Guards 482/0 (the 3 from attempt 1 now pass: 7c-fix proven live), fixtures 1, auth 3, e2e 62, smoke 9, speed-data 1, hosted 11/11, csp 16. Parity 9 of 9, 0 differences in 666 object lines and 107 grant lines. Speed: leads 1,835 ms, Home 1,425 ms medians (2,013 rows). Base URL is the Preview. Summary copied byte for byte: `evidence/staging-51301817227-attempt-1-summary.md`.
 - 7c-fix ticked. Next: verifier 7d (S1 conditions, csp disposition `report`, 0 violation events) in parallel with 7e (R1 rehearsal, `smoke_only`; Sankar told not to use staging for ~6 minutes).
+
+#### verifier · 00c 7d S1 · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- Read: run 51301817227 (json, full log, `regression-evidence-staging` artifact); `csp.spec.ts`, `fixtures.setup.ts`, `regression.yml` at 876250e (`git diff 6e8bf8a 876250e`: evidence and plan only).
+- Every S1 condition met on attempt 1, head 6e8bf8a: Base URL the Preview (`Deployment … (Preview): success`); 585 passed, 0 unexpected, 0 flaky, 0 skipped, retry 0; hosted 11/11; parity 9 of 9, rows 2 and 3 0 differences (`staging.txt` = `reference.txt` by `cmp`); speed medians 1,835 / 1,425 ms; "Run scope: ok … run id 51301817227-1"; protected rows unchanged; "Hosted-row gate: 11 of 11 rows passed"; csp disposition `report` (self-check one `{script-src, inline, report}` event), 0 violation events in the 15 page tests; the 3 attempt-1 guards pass; "Build for the guards" ran with the fixed dummy env and no secret; summary byte-identical to the artifact (sha256 f8133831…14954).
+- Open: [Likely] guardDeployed's fetch of `<Preview>/build-target.json` is shown by the code path and the passing fixtures/guard tests, not by a log line. [Likely] smoke's `supabase-origin` annotation in results.json holds staging's origin incl. ref (not in the log; already routed to the reviewer at 9c, as for D1).
+- Deviation: the evidence files were named `S1-…`, while AC-1 and 7d say `staging-<run>-attempt-<n>-summary.md`.
+- State: **PASS**
+
+#### orchestrator · 7d closed · 2026-12-23
+- Decision (technical, pre-approved): the two S1 summaries renamed to AC-1's form (`git mv`, bytes unchanged): `evidence/staging-51233153948-attempt-1-summary.md`, `evidence/staging-51301817227-attempt-1-summary.md`; references in this plan updated. D1's `D1-…` file keeps its name (AC-1 names only the staging file). 7d ticked (D1 checked earlier, S1 above).
