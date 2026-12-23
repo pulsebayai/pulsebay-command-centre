@@ -367,7 +367,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - a CSP finding → architect (never `'unsafe-inline'` without Sankar's OK);
     - speed ≥ 3 s → architect, then Sankar decides (00b rule).
   - Tests first: none (hosted proof). A harness defect found here goes back to the tester as a failing case first, which stays in the suite.
-- [ ] **7c-fix · S1 attempt 1: guards on staging have no `web/dist` (architect, 2026-12-23; workflow defect).** See the session-log entry "architect · 00c S1 guard failures on staging".
+- [x] **7c-fix · S1 attempt 1: guards on staging have no `web/dist` (architect, 2026-12-23; workflow defect).** See the session-log entry "architect · 00c S1 guard failures on staging".
   - **7c-fix-a · tester · `test:`.** `tests/hooks/repo-config.test.mjs` and `tests/hooks/fixtures/regression-fr1.yml` only:
     - FR-1.3 step matrix: a new step `Build for the guards` runs on the staging nightly and the staging dispatch, and on no other run (not dev, not staging `smoke_only`, not a dev `smoke_only` dispatch). `Build` stays dev only. Order: after `Build`, before `Row counts before`.
     - Its shape: `working-directory: web`; `run: npm run build`; env exactly `VITE_SUPABASE_URL: http://127.0.0.1:9`, `VITE_SUPABASE_ANON_KEY: guards-only-not-a-key`, `VITE_APP_ENV: dev` (quoted or not); no `secrets.` and no `${{` in the step at all.
@@ -1739,3 +1739,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 - State: **PASS**
 - Open: [Likely] staging behaves the same; the live proof is S1 attempt 2 (3 guards pass, `guardDeployed` reads the Preview's `build-target.json`, Base URL is the Preview).
 - Next: orchestrator — push; S1 attempt 2 once Sankar confirms `regression@pulsebay.in` exists on staging.
+
+#### orchestrator · S1 attempt 2 green · 2026-12-23
+- Sankar re-sent the staging invite for `regression@pulsebay.in` (Landlord, HQ only, C9). S1 attempt 2 dispatched: `regression.yml --ref feat/00c-staging-and-release-path -f target=staging`, run 51301817227 on 6e8bf8a (Preview `pulsebay-3iltmhjtl-pulsebay-ai.vercel.app`). **Success**, attempt 1.
+- Guards 482/0 (the 3 from attempt 1 now pass: 7c-fix proven live), fixtures 1, auth 3, e2e 62, smoke 9, speed-data 1, hosted 11/11, csp 16. Parity 9 of 9, 0 differences in 666 object lines and 107 grant lines. Speed: leads 1,835 ms, Home 1,425 ms medians (2,013 rows). Base URL is the Preview. Summary copied byte for byte: `evidence/S1-51301817227-attempt-1-summary.md`.
+- 7c-fix ticked. Next: verifier 7d (S1 conditions, csp disposition `report`, 0 violation events) in parallel with 7e (R1 rehearsal, `smoke_only`; Sankar told not to use staging for ~6 minutes).
