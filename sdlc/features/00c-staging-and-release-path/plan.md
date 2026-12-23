@@ -1754,3 +1754,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
 #### orchestrator · 7d closed · 2026-12-23
 - Decision (technical, pre-approved): the two S1 summaries renamed to AC-1's form (`git mv`, bytes unchanged): `evidence/staging-51233153948-attempt-1-summary.md`, `evidence/staging-51301817227-attempt-1-summary.md`; references in this plan updated. D1's `D1-…` file keeps its name (AC-1 names only the staging file). 7d ticked (D1 checked earlier, S1 above).
+
+#### orchestrator · 7e R1 rehearsal attempt 1 red · 2026-12-23
+- Dispatched `regression.yml --ref feat/00c-staging-and-release-path -f target=staging -f smoke_only=true`, run 51305158485 on 876250e (Preview `pulsebay-rk6bhrggr-pulsebay-ai.vercel.app`). **Failure.** Summary copied byte for byte: `evidence/staging-51305158485-attempt-1-summary.md`. Not re-run.
+- Smoke 7 passed, 1 failed, 1 skipped (`/portal`, as before): `smoke.spec.ts:317` "5. security headers on /, /leads and /build-target.json": "security headers on {path} (CSP enforced)" → "Content-Security-Policy: missing (Content-Security-Policy-Report-Only is set instead)" on all three paths. "Row counts before" ran (10 tables); the after-snapshot line is not in the log because the run stopped at the smoke failure.
+- Cause (orchestrator's reading, for the architect): `E2E_CSP_REPORT_ONLY` is set to `'1'` on staging only in the full-suite step (`regression.yml:261`); the "Smoke under prod rules" step that the `smoke_only` path runs doesn't set it, so smoke expects the enforced header while staging is still in phase 1 (report-only, step 8 enforces). A workflow/harness defect, not an app defect; never a test weakened. → architect (7e-fix), then tester, builder, verifier, as 7c-fix.
