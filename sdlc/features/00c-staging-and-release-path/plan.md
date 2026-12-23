@@ -1813,3 +1813,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] 8c's README edit must keep "AC-11 README Releasing a change" green: it still asserts "no production project yet" and "00b" in that section (not in FR-10, so unchanged).
   - [Uncertain] 8c's extra release-README line ("`vercel-production` still at its recorded commit and still Vercel's production branch") is not in 8b's list, so no case asserts it; the architect may add one if wanted. If Sankar's 8a click-through changes the policy value, FR61_CSP (6a) moves with it, not these cases.
 - Next: verifier — separate red check for the two CSP cases (`node --test tests/hooks/repo-config.test.mjs`); the AC-7 docs cases go by these messages. Then builder 8c.
+
+#### verifier · 00c 8b separate red check · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- c4600f0: repo-config 126 / 119 / 7 (was 118 / 118); `test:hooks` 905 / 898 / 7; the 7 failures are plain assertions with the tester's exact messages (AC-7 README ×4, T10 README section 4, `regression.yml:261 E2E_CSP_REPORT_ONLY`, `vercel.json` CSP key). Self-checks and 6a's pairing case green. Non-vacuity (scratch worktree, removed): flag line deleted and key renamed → both CSP cases green, 126 / 121 / 5 (only the AC-7 docs cases left), `test:hooks` 905 / 900 / 5. Diff: test path and plan.md only; the replaced FR-10 item 10 and Stage 5 N8 cases are equally strict or stricter (spec-gate approved).
+- Note: a fresh scratch worktree needs `web/node_modules` for the build/config hook tests.
+- State: **PASS**. Orchestrator: builder 8c runs now, not pushed until Sankar's 8a click-through is in (a CSP line would go to the architect first).
