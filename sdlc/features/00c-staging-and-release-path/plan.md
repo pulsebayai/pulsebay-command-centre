@@ -439,7 +439,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (docs; no test reads architecture.md).
 
 ### Step 9 · Evidence, review and merge · build days 11–12
-- [ ] **9a · orchestrator · CP3.** Push and wait for a full green PR run on the last code commit.
+- [x] **9a · orchestrator · CP3.** Push and wait for a full green PR run on the last code commit.
   - Tests first: none.
 - [ ] **9b · verifier · evidence.**
   - The AC → test → result table (Proof of done below), with run URLs.
@@ -1889,3 +1889,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The first deployment's `dpl_…` id is still not recorded in this log (D4 fallback); AC-2 at 10a needs it. Not an architecture.md item.
   - [Likely] For the reviewer at 9c, left unfixed: "Parity manifests" also runs on `smoke_only` dispatches (read-only, extra work); smoke's `supabase-origin` annotation names staging's origin. README's `~/Documents/...` paths remain for the closing docs step.
 - Next: orchestrator — step 9a (CP3: push and a full green PR run on the last code commit); then verifier 9b and reviewer 9c.
+
+#### orchestrator · 00c 9a CP3 · 2026-12-23
+- Pushed b3d35e5 (8f architecture changes on top of the main merge). PR #19 CI run 51372941800: success (changes, e2e, web, db, all-green, summary). Summary copied byte for byte: `evidence/CP3-51372941800-attempt-1-summary.md`. 9a ticked.
+- Next: verifier 9b (evidence), then reviewer 9c.
