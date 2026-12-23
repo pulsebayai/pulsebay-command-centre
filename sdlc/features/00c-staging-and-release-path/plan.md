@@ -2032,3 +2032,10 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
   - [Likely] On staging `smoke_only` the evidence upload's parity glob matches nothing and only warns (architect's note); R1b shows it.
   - [Uncertain] none.
 - Next: verifier — 9c-fix-e full step check (local loop incl. `test:db` and `test:e2e:local`), then orchestrator 9d.
+
+#### verifier · 00c 9c-fix-e · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- HEAD 80ed601: lint 0; typecheck 0; `npm test` 739/739; `test:hooks` 936/936; `test:db` 897 (MIN_CHECKS 897), parity manifest 1,303 lines identical twice, "every migration ran a second time without error" (container stopped); build 0; `test:e2e:local` 587 passed, 1 skipped, run scope ok, protected rows unchanged, `supabase/.temp` checksums unchanged (worktree and main checkout), stack stopped, default build restored. "Must not change" (and `ci:`) print nothing.
+- Scope: 80ed601 only `find-preview.mjs`, `regression.yml`, plan.md; dfab37f only `guard.ts`, `smoke.spec.ts`; 20aa746 only the planned test paths; 1ec0425, 7a34b17 plan.md only.
+- Re-read against I1/N1/N2: no `${{` in any `run:` (all workflows parsed); the raw-string rule runs before any output (probes with embedded/trailing newline, upper case, path, `-team` host all refused); only `vercel[bot]` creators trusted for deployments and statuses; the origin emitted everywhere; the four steps skipped on staging smoke_only and no parity secret read there; header comment accurate.
+- U+2028/U+2029 in `JSON.stringify` output: not exploitable (runner splits only on `\n`/`\r`; each line starts with fixed `Deployment <id> (`); optional reviewer note.
+- State: **PASS**. Next: orchestrator 9d — I2, CP4, S2b, then R1b after Sankar's OK.
