@@ -26,8 +26,9 @@
 //
 // Under E2E_TARGET=prod (00c FR-3.5, AC-4), at load and with no request (smoke doesn't import
 // fixtures/guard.ts, so it holds its own copy of the rule): a non-empty E2E_SERVICE_ROLE_KEY is
-// refused; E2E_BASE_URL must be https: with host exactly cc.pulsebay.in or ending .vercel.app
-// (the rehearsal runs prod rules against a Preview), no user info and no port; and
+// refused; E2E_BASE_URL must be https: with host exactly cc.pulsebay.in or matching the FR-3.2
+// Preview rule, *-pulsebay-ai.vercel.app (the rehearsal runs prod rules against a Preview; Stage 5
+// N2), no user info and no port; and
 // E2E_EXPECT_APP_ENV must be production or staging.
 //
 // Headers and CSP (00c FR-6.4-6.6, AC-3; plan step 6a):
@@ -67,7 +68,9 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const BUILD_REFUSED = "E2E guard refused: the built app points at ";
 const DEPLOYED_REFUSED = "E2E guard refused: the deployed app points at ";
 const PROD_KEY_REFUSED = "E2E guard refused: E2E_TARGET=prod must not carry a service key";
-const PROD_HOST_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*.vercel.app Preview";
+const PROD_HOST_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*-pulsebay-ai.vercel.app Preview";
+/** fixtures/guard.ts's PREVIEW_HOST (smoke stays self-contained, so it holds its own copy). */
+const PREVIEW_HOST = /^[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app$/;
 const PROD_APP_ENV_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke needs E2E_EXPECT_APP_ENV=production or staging";
 const WEB_DIST = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
 
@@ -127,7 +130,7 @@ function checkProdRules(): void {
   try {
     const u = new URL(raw);
     const host = u.hostname.toLowerCase();
-    ok = u.protocol === "https:" && u.username === "" && u.password === "" && u.port === "" && (host === "cc.pulsebay.in" || host.endsWith(".vercel.app"));
+    ok = u.protocol === "https:" && u.username === "" && u.password === "" && u.port === "" && (host === "cc.pulsebay.in" || PREVIEW_HOST.test(host));
   } catch {
     ok = false;
   }

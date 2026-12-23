@@ -13,8 +13,9 @@
 //
 // guardDeployed (00c FR-3.2, AC-1): with E2E_BASE_URL set, the deployed app (a Vercel
 // Preview) must point at the target's Supabase origin and say the expected appEnv. Its host
-// must pass isDeployedHostAllowed (staging: an https *.vercel.app host; prod: exactly
-// https://cc.pulsebay.in) before anything is fetched; then it GETs <base>/build-target.json
+// must pass isDeployedHostAllowed (staging: an https://*-pulsebay-ai.vercel.app host, this Vercel
+// team's Previews only, Stage 5 N2; prod: exactly https://cc.pulsebay.in) before anything is
+// fetched; then it GETs <base>/build-target.json
 // (the app host only, never Supabase; redirects refused). Every refusal starts exactly
 // "E2E guard refused: the deployed app points at ".
 //
@@ -45,6 +46,8 @@ const DEV_HOST = "jaqwsprupfztbsondmpc.supabase.co";
 /** Staging's Supabase host (00c owner step A; not secret). scripts/row-counts.mjs holds the same one. */
 const STAGING_HOST = "texcenwknwziuqgunmzr.supabase.co";
 const PROD_APP_HOST = "cc.pulsebay.in";
+/** A Preview of this Vercel team (00c FR-3.2, Stage 5 N2); find-preview.mjs and smoke.spec.ts hold the same rule. */
+const PREVIEW_HOST = /^[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app$/;
 const FIXTURE_DOMAIN = "@example.test";
 
 export type GuardOptions = {
@@ -158,7 +161,8 @@ export type DeployedTarget = "staging" | "prod";
 
 /**
  * Pure host rule for a deployed app (00c FR-3.2): https:, no user info, no port, no path,
- * query or fragment; staging: a host ending ".vercel.app"; prod: exactly cc.pulsebay.in.
+ * query or fragment; staging: a host matching PREVIEW_HOST (*-pulsebay-ai.vercel.app); prod:
+ * exactly cc.pulsebay.in.
  */
 export function isDeployedHostAllowed(baseUrl: string, target: DeployedTarget): boolean {
   let url: URL;
@@ -170,7 +174,7 @@ export function isDeployedHostAllowed(baseUrl: string, target: DeployedTarget): 
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return false;
   if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return false;
   const host = url.hostname.toLowerCase();
-  return target === "prod" ? host === PROD_APP_HOST : host.endsWith(".vercel.app");
+  return target === "prod" ? host === PROD_APP_HOST : PREVIEW_HOST.test(host);
 }
 
 export type GuardDeployedOptions = {
@@ -193,7 +197,7 @@ export async function guardDeployed({ baseUrl, supabaseUrl, expectAppEnv, target
   const hostOk = allowHost ? allowHost(baseUrl) : isDeployedHostAllowed(baseUrl, target);
   if (!hostOk) {
     refuseDeployed(
-      `an unchecked Supabase URL: E2E_BASE_URL ${JSON.stringify(baseUrl)} is not ${target === "prod" ? `https://${PROD_APP_HOST}` : "an https://*.vercel.app Preview"}`,
+      `an unchecked Supabase URL: E2E_BASE_URL ${JSON.stringify(baseUrl)} is not ${target === "prod" ? `https://${PROD_APP_HOST}` : "an https://*-pulsebay-ai.vercel.app Preview"}`,
     );
   }
   const file = new URL(`/${BUILD_TARGET_FILE}`, baseUrl).href;
