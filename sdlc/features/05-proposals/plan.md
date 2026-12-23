@@ -1245,3 +1245,8 @@ The largest single builder session. If 4b can't finish in one session, the orche
 - CP2: CI run 51179421669 **success** on 2ad6b81 (e2e 8 m 55 s; 9 m 30 s overall, inside 10 minutes). Summary copied to `evidence/CP2-51179421669-attempt-1-summary.md`. 8c ticked.
 - Nit 1 → 05b's plan (designer, tester); Nit 2 → note for 06 (architect). Both carried in the 9b handoff.
 - Next: 8d, only once Sankar says he will merge the same day (P-D7). Asked 2026-12-23.
+
+#### orchestrator · 8d/8e in 04's order; first dev run red on a network error · 2026-12-23
+- Sankar ran the 8d Terminal block (dev push of `20261211000010_proposals.sql`) and merged PR #20 straight after (merge commit f55855c, 03:02 UTC), before the dev proof. So 8d/8e ran in 04's order (merge, then a dispatch on `main`), which the plan allows; the post-merge run on `main` serves as both the 8d proof and 9a's first check.
+- Dispatched `regression.yml --ref main -f target=dev`, run 51233856721 on f55855c. **Red** in 4 m: `auth.setup.ts` "authenticator set-up for landlord" failed with `generateLink for e2e-landlord@example.test failed: fetch failed` (a network error from the runner to dev's auth admin endpoint; the other two auth set-ups passed). Every later project was skipped, so the hosted rows fail through the gate. Guards 283/283, fixtures 1/1, smoke 8/8; run scope and protected rows unchanged. Summary copied byte for byte: `evidence/D-main-51233856721-attempt-1-summary.md`.
+- Decision (technical, pre-approved): a transport error before any assertion is not a test defect; re-run failed jobs once (architecture.md evidence rule: summary committed first, `--failed`). A second `fetch failed` goes to the tester as a defect.
