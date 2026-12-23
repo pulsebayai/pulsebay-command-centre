@@ -423,7 +423,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - `README.md`: Vercel per T1 and step D, staging, the nightly lanes, `npm run test:e2e:local`.
   - `sdlc/releases/README.md` per AC-7, including "set the Production env vars, add the prod host to the CSP and set the Ignored Build Step to Automatic before the first promote; check `vercel-production` is still at its recorded commit and still Vercel's production branch" (spec T10, proposed architecture change 3).
   - Tests first: 8b.
-- [ ] **8d · verifier · local green.** The local loop, `npm run test:e2e:local` and the "Must not change" commands.
+- [x] **8d · verifier · local green.** The local loop, `npm run test:e2e:local` and the "Must not change" commands.
   - Tests first: none (the green check of 8b).
 - [ ] **8e · orchestrator, then verifier · S2.**
   - Push, then dispatch `target=staging` on the branch head.
@@ -1833,3 +1833,8 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The R1 rehearsal (7e) now expects enforced and staging will serve it once pushed; S2 (8e) must confirm the `csp` self-check reports `enforce`.
   - [Uncertain] README "Running it by hand" and "Who gets the failure emails" still use `~/Documents/pulsebay-command-centre`, not the workstation path; outside 8c's list, left for the closing docs step.
 - Next: verifier — 8d local green (local loop, `npm run test:e2e:local`, "Must not change" commands).
+
+#### verifier · 00c 8d · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- f10bb18: lint 0; typecheck 0; `npm test` 290/290; `test:hooks` 905/905 (8b's 7 red now green); `test:db` 569 passed (this branch's MIN_CHECKS 569), parity manifest 820 lines identical twice, ending "every migration ran a second time without error" (container stopped); build 0; `test:e2e:local` 556 passed, 1 skipped (smoke 5, no Vercel headers locally), run scope ok, protected rows unchanged, stack stopped, `supabase/.temp` checksums unchanged. "Must not change" commands print nothing. Diff: `regression.yml` (−1 line), `README.md`, `sdlc/releases/README.md`, `web/vercel.json` (value byte-identical apart from the key), plan.md; `E2E_CSP_REPORT_ONLY` gone from `.github/`.
+- Open: enforced CSP on a real Preview is S2's proof (csp self-check `enforce`, `__cspProbe` undefined, 0 violations, enrol QR loads). README `~/Documents/...` paths in two sections → closing docs step.
+- State: **PASS**. Push and 8e S2 wait for Sankar's 8a click-through.
