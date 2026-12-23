@@ -6,7 +6,8 @@
 #     Vercel Preview of the commit (Find the Preview). A secret-free build pointed at a closed
 #     local port (Build for the guards) exists only so the guards' child runs have a web/dist;
 #     the suites still test the Preview. smoke_only (staging only) runs smoke under prod rules
-#     with row counts before and after, and nothing else;
+#     with row counts before and after, and skips the reference stack, parity, the builds and
+#     the full suite;
 #   - prod: dispatch only, the prod-smoke job, which reads no secret at all.
 # One expression decides the target (00c FR-1.1); scheduled runs have no inputs, so it falls
 # back on the cron, then 'dev'. No other spelling of the target is allowed.
@@ -89,10 +90,12 @@ jobs:
       # overlap npm ci and the Playwright install. It is only read by the parity step, so
       # Mailpit is left out as well (00c FR-4 N8 b).
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         with:
           version: 3.5.0
 
       - name: Start reference Supabase (background)
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         run: |
           (
             rc=0
@@ -144,6 +147,7 @@ jobs:
       # regression, so the job continues; the parity step then finds no reference and
       # the three parity rows fail with "reference.txt is missing".
       - name: Wait for reference Supabase
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         continue-on-error: true
         run: |
           log="$RUNNER_TEMP/supabase-start.log"
@@ -174,6 +178,7 @@ jobs:
       # scripts/mask-error.mjs (00c FR-4 N3: no URL, host name, IP address or ref). The step
       # always exits 0.
       - name: Parity manifests
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         env:
           PARITY_DB_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_PARITY_DB_URL) || (env.TARGET == 'staging' && secrets.STAGING_PARITY_DB_URL) || '' }}
         run: |
@@ -287,8 +292,10 @@ jobs:
       # base URL is the Preview on staging. The script always exits 0.
       - name: Summary
         if: ${{ always() && !(env.TARGET == 'staging' && inputs.smoke_only) }}
+        env:
+          SUMMARY_BASE_URL: ${{ steps.preview.outputs.url || 'http://127.0.0.1:4173' }}
         run: >-
-          node scripts/regression-summary.mjs --target "$TARGET" --base-url "${{ steps.preview.outputs.url || 'http://127.0.0.1:4173' }}"
+          node scripts/regression-summary.mjs --target "$TARGET" --base-url "$SUMMARY_BASE_URL"
           --out web/test-results/summary.md
           --playwright-json web/test-results/e2e/results.json
           --job "db=not run (SQL checks never run against hosted projects)"
@@ -307,8 +314,10 @@ jobs:
 
       - name: Summary (smoke only)
         if: ${{ always() && env.TARGET == 'staging' && inputs.smoke_only }}
+        env:
+          SUMMARY_BASE_URL: ${{ steps.preview.outputs.url }}
         run: >-
-          node scripts/regression-summary.mjs --target "$TARGET" --base-url "${{ steps.preview.outputs.url }}"
+          node scripts/regression-summary.mjs --target "$TARGET" --base-url "$SUMMARY_BASE_URL"
           --out web/test-results/summary.md
           --playwright-json web/test-results/e2e/results.json
           --job "db=not run (SQL checks never run against hosted projects)"

@@ -2018,3 +2018,17 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
 - Changed existing assertions map only to FR-10 items 17, 18, 20 (and `regression-fr1.yml` per FR-1.3 steps 3, 14, 17); each equally strict or stricter.
 - dfab37f: guards 490/490; `test:smoke` 9 passed, 1 skipped; lint 0; typecheck 0; touches only `guard.ts` and `smoke.spec.ts`. No commit touches `scripts/`, `.github/`, `web/src/`, `supabase/` or `package.json`; "Must not change" prints nothing.
 - State: **PASS**. Next: builder 9c-fix-d (`scripts/find-preview.mjs`, `regression.yml` only); then verifier 9c-fix-e.
+
+#### builder · step 9c-fix-d · 2026-12-23
+- Read: CLAUDE.md, REVIEW.md, architecture.md; plan step 9c-fix, "architect · 00c 9c-fix decisions", "tester · step 9c-fix-a and 9c-fix-b", "verifier · 00c 9c-fix-c"; the red tests in 20aa746 (`tests/tools/find-preview.test.mjs`, `tests/hooks/repo-config.test.mjs`, `tests/hooks/fixtures/regression-fr1.yml`; read-only); `scripts/find-preview.mjs`, `.github/workflows/regression.yml`.
+- Produced: the `build:` commit for 9c-fix-d (this entry rides in it), touching only `scripts/find-preview.mjs`, `.github/workflows/regression.yml` and this log.
+  - find-preview: deployments and statuses count only when `creator.login === "vercel[bot]"`, filtered before choosing the newest status; the raw `environment_url` must match `^https://[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app/?$` (the rule appears once in code), and `new URL(raw).origin` goes to stdout, `--out` (origin + newline) and `url=` in `$GITHUB_OUTPUT`; status lines print `Deployment <id> (<JSON.stringify(environment)>): <state>` with any state outside GitHub's list printed `unknown` (no status at all still prints `none`, as before); the ignored line names `https://*-pulsebay-ai.vercel.app`; header comment updated.
+  - regression.yml: both Summary steps take `SUMMARY_BASE_URL` from step `env` (`steps.preview.outputs.url || 'http://127.0.0.1:4173'`; smoke only `steps.preview.outputs.url`) and run `--base-url "$SUMMARY_BASE_URL"`, so no `run:` holds `${{`; setup-cli, "Start reference Supabase (background)", "Wait for reference Supabase" and "Parity manifests" have `if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}` (none had an `if:` before); the header's `smoke_only` line says it skips the reference stack, parity, the builds and the full suite.
+- Checks: lint 0 (exit 0); typecheck 0; `npm test` 739/739 (23 files); `test:hooks` 936/936; build exit 0. `test:db` and `test:e2e:local` not run (no SQL or app change; left to 9c-fix-e).
+- State: done · fix attempts used: 0
+- Assumptions / open issues:
+  - [Certain] No test path touched; only the two named files plus this log are staged.
+  - [Likely] `JSON.stringify` leaves U+2028/U+2029 unescaped; the runner splits workflow commands on `\n`, so an environment name cannot start a `::` line. Noted for the reviewer, no change (the step names `JSON.stringify`).
+  - [Likely] On staging `smoke_only` the evidence upload's parity glob matches nothing and only warns (architect's note); R1b shows it.
+  - [Uncertain] none.
+- Next: verifier — 9c-fix-e full step check (local loop incl. `test:db` and `test:e2e:local`), then orchestrator 9d.

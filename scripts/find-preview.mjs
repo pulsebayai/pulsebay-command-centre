@@ -10,14 +10,18 @@
 // from the repo and the deployment id, never taken from a response body.
 //
 // Loop until the timeout: list the deployments for the SHA (per_page=100); keep those whose
-// environment matches /^Preview\b/ (never /^Production\b/); read each one's newest status (by
-// created_at). Outcomes:
-//   - success with an https: environment_url whose host ends .vercel.app → print it, write
-//     --out, append url=<value> to $GITHUB_OUTPUT, exit 0;
+// environment matches /^Preview\b/ (never /^Production\b/) and whose creator.login is exactly
+// vercel[bot]; read each one's newest vercel[bot] status (by created_at; statuses by any other
+// creator, or none, are ignored before choosing). Outcomes:
+//   - success whose raw environment_url is https://<label>-pulsebay-ai.vercel.app (label
+//     [a-z0-9][a-z0-9-]*, lower case, nothing after the host but an optional "/") → print its
+//     origin, write it to --out, append url=<origin> to $GITHUB_OUTPUT, exit 0; any other URL is
+//     ignored with a line saying so;
 //   - failure or error → exit 1, "Vercel's Preview build for <sha7> failed (state <s>): ...";
 //   - nothing yet → keep polling; at the timeout exit 1, "No Preview deployment for <sha7> ...".
 // A 401, 403 or 404 from GitHub exits 1 at once. The token is never printed: output holds only
-// deployment ids, environments, states and the final URL.
+// deployment ids, environments (JSON-quoted), states (GitHub's fixed list, else "unknown") and the
+// final origin, so no API value can start a "::" workflow-command line.
 //
 // Test-only interface: run(argv, { env, fetch, sleep, now, stdout, stderr }) → exit code.
 // Importing the module runs nothing.
@@ -27,6 +31,10 @@ import { pathToFileURL } from "node:url";
 const API = "https://api.github.com";
 const USAGE = "usage: node scripts/find-preview.mjs --repo <owner/name> --sha <40-hex> [--timeout <s>] [--interval <s>] [--out <file>]";
 const FATAL_STATUSES = new Set([401, 403, 404]);
+const VERCEL_BOT = "vercel[bot]";
+const KNOWN_STATES = new Set(["error", "failure", "inactive", "in_progress", "queued", "pending", "success"]);
+// 00c Stage 5 I1/N2: tested on the RAW string (URL parsing silently drops newlines).
+const PREVIEW_URL_RE = /^https:\/\/[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app\/?$/;
 
 function parseArgs(argv) {
   const opts = { repo: null, sha: null, timeout: "900", interval: "15", out: null };
@@ -56,22 +64,22 @@ function parseArgs(argv) {
   return { opts, problems };
 }
 
-// https: and a host ending .vercel.app (a subdomain of vercel.app, nothing after it).
-function goodPreviewUrl(raw) {
-  if (typeof raw !== "string" || raw === "") return false;
-  let u;
+// The Preview's origin, or null when the raw value breaks the rule.
+function previewOrigin(raw) {
+  if (typeof raw !== "string" || !PREVIEW_URL_RE.test(raw)) return null;
   try {
-    u = new URL(raw);
+    return new URL(raw).origin;
   } catch {
-    return false;
+    return null;
   }
-  return u.protocol === "https:" && !u.username && !u.password && u.port === "" && u.hostname.endsWith(".vercel.app");
 }
+
+const byVercel = (x) => x?.creator?.login === VERCEL_BOT;
 
 function newestStatus(statuses) {
   let best = null;
   for (const s of statuses) {
-    if (!s || typeof s !== "object") continue;
+    if (!s || typeof s !== "object" || !byVercel(s)) continue;
     const t = Date.parse(s.created_at);
     const time = Number.isNaN(t) ? -Infinity : t;
     if (!best || time > best.time || (time === best.time && Number(s.id) > Number(best.s.id))) best = { s, time };
@@ -125,19 +133,21 @@ export async function run(argv, { env, fetch, sleep, now, stdout, stderr }) {
       const previews = (Array.isArray(list) ? list : [])
         .filter((d) => d && typeof d.environment === "string" && /^Preview\b/.test(d.environment) && !/^Production\b/.test(d.environment))
         .filter((d) => Number.isSafeInteger(d.id) && d.id > 0)
+        .filter(byVercel)
         .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
       if (previews.length === 0) say(`No Preview deployment for ${sha7} yet.`);
       for (const d of previews) {
         const statuses = await getJson(`${repoPath}/deployments/${d.id}/statuses?per_page=100`, `deployment ${d.id}'s statuses`);
         const s = newestStatus(Array.isArray(statuses) ? statuses : []);
-        const state = s && typeof s.state === "string" ? s.state : "none";
-        say(`Deployment ${d.id} (${d.environment}): ${state}`);
+        const state = !s ? "none" : KNOWN_STATES.has(s.state) ? s.state : "unknown";
+        say(`Deployment ${d.id} (${JSON.stringify(d.environment)}): ${state}`);
         if (state === "success") {
-          if (goodPreviewUrl(s.environment_url)) {
-            outcome = { ok: true, url: s.environment_url };
+          const origin = previewOrigin(s.environment_url);
+          if (origin) {
+            outcome = { ok: true, url: origin };
             break;
           }
-          say(`Deployment ${d.id}: its URL is not an https: *.vercel.app address; ignored.`);
+          say(`Deployment ${d.id}: its URL is not an https://*-pulsebay-ai.vercel.app address; ignored.`);
         } else if (state === "failure" || state === "error") {
           outcome = { ok: false, state };
           break;
