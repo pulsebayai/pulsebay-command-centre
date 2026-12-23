@@ -1728,3 +1728,14 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - [Likely] The app loads with the dummy origin (architect's note); the verifier's 7c-fix-c reproduction confirms it locally.
   - [Uncertain] none.
 - Next: verifier — 7c-fix-c green check (local reproduction, full loop, diff scope).
+
+#### verifier · 00c 7c-fix-c · 2026-12-23 (logged by the orchestrator; the verifier is read-only)
+- Read: CLAUDE.md, product.md, architecture.md; plan sub-step 7c-fix and "Must not change"; entries "architect · 00c S1 guard failures on staging" (a4b6607), "tester · 00c 7c-fix-a" (ccab236), "builder · 00c 7c-fix-b" (0f0b502). Head 0f0b502. No Supabase stack started.
+- Produced: nothing (read-only).
+  - Reproduction with no `web/dist` and `E2E_BASE_URL=http://127.0.0.1:4173` (no parent web server, as on staging): 482 run, 479 passed, exactly 3 failed: `guard.spec.ts:600` fixtures and smoke ("Timed out waiting 60000ms from config.webServer") and `guard.spec.ts:1464` ("Email me a code" not visible). The plan's literal `E2E_TARGET=local` command stops earlier on the parent's own web server, so it can't show the 3 alone.
+  - Fix: the step's exact build (`VITE_SUPABASE_URL=http://127.0.0.1:9`, `VITE_SUPABASE_ANON_KEY=guards-only-not-a-key`, `VITE_APP_ENV=dev`) exit 0; guards 482/482 staging-like and 482/482 with the literal command.
+  - Local loop: lint 0 (`--deny-warnings`); typecheck 0; `npm test` 290/290; `test:hooks` 897/897; build 0; `test:smoke` 8 passed, 1 skipped (as before). `regression.yml` parses.
+  - Scope: 0f0b502 only `regression.yml` and plan.md; ccab236 only `tests/hooks/repo-config.test.mjs`, `tests/hooks/fixtures/regression-fr1.yml` and plan.md; `git diff a4b6607 HEAD -- web/e2e` empty; the four "Must not change" commands print nothing (the `ci:` prefix checked the same way as `build:`).
+- State: **PASS**
+- Open: [Likely] staging behaves the same; the live proof is S1 attempt 2 (3 guards pass, `guardDeployed` reads the Preview's `build-target.json`, Base URL is the Preview).
+- Next: orchestrator — push; S1 attempt 2 once Sankar confirms `regression@pulsebay.in` exists on staging.
