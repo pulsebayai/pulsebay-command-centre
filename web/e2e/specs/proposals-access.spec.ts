@@ -3,7 +3,8 @@
 //
 // One run-tagged lead ("E2E Test Co <run id> proposals access"), owned by the staff fixture, gets one draft at tariff
 // made with the staff token in beforeAll (create_proposal; at the landlord fixture's location, ECR, when it has a
-// price, so the landlord is linked to the proposal's location). afterAll closes the lead as lost with the staff token,
+// price, so the landlord is linked to the proposal's location; the term is the row's minimum commitment, so the set-up
+// is valid on any environment's tariffs, e.g. dev's 12-month Registration desk). afterAll closes the lead as lost with the staff token,
 // then runs proposalScope().check() (spec decision 1, T7): every proposal created since this file's beforeAll is on
 // this file's lead. Residual (accepted): a run that crashes before its afterAll leaves that window unchecked.
 //
@@ -16,7 +17,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { authFile } from "../helpers/auth-files";
 import { expectZeroRows, rest, savedAccessToken } from "../helpers/rest";
 import { closeIfOpen, type RunLead } from "../helpers/approvals";
-import { createDraftAs, makeRunLead, priceRows, proposalScope } from "../helpers/proposals";
+import { createDraftAs, draftableRow, makeRunLead, priceRows, proposalScope } from "../helpers/proposals";
 
 const T = {
   title: "Proposal",
@@ -36,7 +37,8 @@ const theProposal = () => { if (!proposalId) throw new Error("No proposal: befor
 
 test.beforeAll(async () => {
   await scope.start();
-  const rows = await priceRows();
+  const rows = (await priceRows()).filter(draftableRow);
+  expect(rows.length, "the price list has a row createDraftAs can quote").toBeGreaterThan(0);
   const row = rows.find((r) => r.location_code === "ECR") ?? rows[0];
   lead = await makeRunLead("proposals access", "E2E Proposals Access");
   scope.track(lead);
