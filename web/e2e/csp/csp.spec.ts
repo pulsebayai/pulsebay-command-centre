@@ -52,8 +52,9 @@ const T = {
   settings: "Settings",
 } as const;
 
-/** SettingsPage.tsx TABS, in order. */
+/** SettingsPage.tsx TABS, in order. "Emails" is for super admins only (06b AC-18). */
 const SETTINGS_TABS = ["tariffs", "locations", "billing", "lists", "follow-ups", "landlords"].map((s) => `/settings/${s}`);
+const tabsFor = (role: string) => (role === "super" ? [...SETTINGS_TABS, "/settings/emails"] : SETTINGS_TABS);
 
 type RestWatch = { seen: string[]; writes: string[] };
 
@@ -208,7 +209,7 @@ for (const role of ["super", "staff"] as const satisfies readonly RoleKey[]) {
         .getByRole("main")
         .getByRole("link")
         .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? "").filter((h) => h.startsWith("/settings/")));
-      expect(hrefs, "the settings tab links").toEqual(SETTINGS_TABS);
+      expect(hrefs, "the settings tab links").toEqual(tabsFor(role));
       for (const href of hrefs) {
         await open(page, href, h1(T.settings));
         await expect(page).toHaveURL(new URL(href, page.url()).href);
