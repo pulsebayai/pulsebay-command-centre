@@ -40,8 +40,8 @@ One: `<date>000011_action_list.sql`, from `migration.draft.sql`. The date is set
 - [x] **5. Super admins' cards (AC-15, AC-16).** Red: no "Overdue by owner" heading. Proof: `npx vitest run src/staff/actions src/staff/pages`.
 - [x] **6. Change check-back (AC-17).** Red: no "Change check-back" button. Proof: `npx vitest run src/staff/leads`.
 - [x] **7. e2e and full suite (AC-19).** Four tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
-- [ ] **8. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration; fixes test first. Open the PR with the AC → test → result table. CI green, under 10 minutes or explained.
-- [ ] **9. Dev proof.** Dispatching the regression alone isn't enough: dev needs the migration first (see "Getting the migration onto dev"). Then dispatch, and copy both run summaries to `evidence/`.
+- [x] **8. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration; fixes test first. Open the PR with the AC → test → result table. CI green, under 10 minutes or explained.
+- [x] **9. Dev proof.** Dispatching the regression alone isn't enough: dev needs the migration first (see "Getting the migration onto dev"). Then dispatch, and copy both run summaries to `evidence/`.
 - [ ] **10. Merge and close.** Sankar's explicit OK to merge. After the first green dev run from `main`: a docs PR with the roadmap (06a shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06b can start.
 
 ## Getting the migration onto dev (before step 9)
@@ -95,3 +95,7 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 - Review, three passes with a security pass on the migration, done by the thread itself, not a separate reviewer: views are `security_invoker`, nothing granted to `anon` or `service_role`, both functions check permission first. No Important finding. One Nit fixed: "Try again" under "Your leads" is 44 px on phones.
 - Merging: Sankar chose "PR 26 and later ones" (card, 2026-12-24 09:21 UTC): once all checks pass and the review is clean, Claude merges. Production and functional choices still go to him.
 - Next step: merge PR #26, restart the branch from `main`, open the action list's PR (step 8), then the dev push (step 9), which needs the `DEV_MIGRATIONS_DB_URL` secret.
+- Steps 8 and 9 (2026-12-24): PR #28 opened and green. Sankar added the `DEV_MIGRATIONS_DB_URL` secret (15:31 UTC). The dev push was announced in the project thread, previewed (only 06a's file was waiting), applied and checked. Dev regression on the branch green: 608 passed, 11 of 11 hosted rows. `evidence/D-branch-51615898520-summary.md`.
+- Speed on dev in that run: Home 2,248 ms and the leads list 2,434 ms (medians, limit 3,000). Earlier the same day Home measured 1,406 and 1,790 ms, and 2,290 ms in 05b's CP2 run, so the action list's own cost can't be told apart from the usual spread yet. Watch the nightly rows.
+- Step 10: PR #28 merged at 602256887f4a48dc8e55401f4448808956edd470 under Sankar's standing merge OK. Dev regression from `main` started (run 51618538794); green releases the schema lock.
+- Next step: record that run, update the roadmap, and apply the spec's architecture changes once 00c's PR #25 has released the architecture lock.
