@@ -19,7 +19,7 @@ Branch: `claude/project-thread-97p2gp`. Locks: schema (needed; 06a holds it toda
 | `web/src/staff/pages/EmailWarning.tsx`, `EmailWarning.test.tsx` | new | AC-21 | 7 |
 | `web/src/staff/pages/Home.tsx`, `Home.test.tsx` | mod | show it; new cases | 7 |
 | `.github/workflows/deploy-dev-functions.yml`, `scripts/deploy-dev-functions.mjs` | new | FR-5 | 0a |
-| `scripts/hosted-migrations.mjs`, `scripts/update-staging.mjs` | mod | the limited-token check moves to the shared file, unchanged | 0a |
+| `scripts/hosted-migrations.mjs`, `scripts/update-staging.mjs` | mod | the limited-token check, and reading the function names, move to the shared file, unchanged | 0a |
 | `tests/tools/deploy-dev-functions.test.mjs` | new | FR-5 | 0a |
 | `tests/tools/push-dev-migrations.test.mjs` | mod | C4: the list of workflows that may read secrets | 0a |
 | `.github/workflows/regression.yml` | mod | two hosted rows | 8 |
@@ -75,7 +75,7 @@ Turning emails on in production is Sankar's step at the R1a release, not part of
 Every AC maps to a passing test in the spec's table; the full regression is green in CI and on dev with 13 hosted rows; no existing test changed except C1–C6; Sankar has seen both emails in a real inbox (staging checklist, before R1a).
 
 ## Deviations from plan
-None yet.
+- Step 0a: besides the token check, the two small helpers that name the repository's functions and read `functions list` also moved to `scripts/hosted-migrations.mjs`, so they aren't copied. Update staging behaves as before; its tests pass unedited.
 
 ## Session log
 ### 2026-12-24
