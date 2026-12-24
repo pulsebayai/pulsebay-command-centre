@@ -77,7 +77,8 @@ export const useSettings = () => useQuery(q(["settings"], async () => {
 }));
 
 // ── Writes ─────────────────────────────────────────────────────────────────
-/** Run a database action: asks for a fresh authenticator code first when `fresh`, then refreshes `refresh` and toasts. */
+/** Run a database action: asks for a fresh authenticator code first when `fresh`, then refreshes `refresh` and the action list, and toasts.
+ * The list is worked out from leads, proposals, approvals and settings, so any save can change it. */
 export function useAction<A>(fn: (a: A) => Promise<unknown>, opts: { fresh?: boolean; refresh: string[]; done?: string; onDone?: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -85,7 +86,7 @@ export function useAction<A>(fn: (a: A) => Promise<unknown>, opts: { fresh?: boo
   const m = useMutation({
     mutationFn: async (a: A) => { if (opts.fresh) await ensureFresh(); return fn(a); },
     onSuccess: () => {
-      opts.refresh.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      [...opts.refresh, "actions"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       if (opts.done) toast(opts.done);
       opts.onDone?.();
     },

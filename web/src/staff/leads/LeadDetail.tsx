@@ -20,7 +20,7 @@ import { Extensions } from "./Extensions";
 import { LeadForm } from "./LeadForm";
 import { FollowupDate } from "./LeadsPage";
 
-type Panel = "log" | "followup" | "owner" | "stage" | "lost" | "won" | "reopen" | "edit" | null;
+type Panel = "log" | "followup" | "owner" | "stage" | "lost" | "won" | "reopen" | "checkback" | "edit" | null;
 const REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state", "proposals"];
 /** The Extensions card and the flag banner show extension requests only (05 ux §3) */
 const isExtension = (r: ApprovalRow) => r.type === "lead_extension";
@@ -95,6 +95,7 @@ export default function LeadDetail() {
                 <p><b>Lost:</b> <LostReason lead={l} /></p>
                 {l.check_back_on && <p className="text-ink-3">Check back on {fmtDate(l.check_back_on)}</p>}
               </div>
+              <Button variant="outline" onClick={() => setPanel("checkback")}><CalendarClock className="size-4" /> {l.check_back_on ? "Change check-back" : "Set a check-back"}</Button>
               <Button variant="outline" onClick={() => setPanel("reopen")}><RotateCcw className="size-4" /> Reopen</Button>
             </Card>
           )}
@@ -166,6 +167,7 @@ export default function LeadDetail() {
       {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} approvalsFailed={reqs.isError} />}
       {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} approvalsFailed={reqs.isError} />}
       {panel === "reopen" && <ReopenSheet lead={l} onClose={() => setPanel(null)} />}
+      {panel === "checkback" && <CheckBackSheet lead={l} onClose={() => setPanel(null)} />}
     </>
   );
 }
@@ -416,6 +418,33 @@ function ReopenSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       <div className="space-y-4">
         <Field label="Next follow-up"><Input type="date" min={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="Why (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. They called back" /></Field>
+        <ErrorNote error={save.error} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** A lost lead that still isn't ready: a new check-back date, or none. History keeps the note */
+function CheckBackSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+  const had = lead.check_back_on;
+  const [stop, setStop] = useState(false);
+  const [date, setDate] = useState("");
+  const [note, setNote] = useState("");
+  const save = useAction(() => rpc("set_lead_check_back", { p_lead: lead.id, p_date: stop ? null : date, p_note: note }),
+    { refresh: REFRESH, done: stop ? "Check-back removed" : "Check-back set", onDone: onClose });
+  const blocked = note.trim().length < 3 || (!stop && (date <= todayIST() || date === had));
+  return (
+    <Sheet open onClose={onClose} title={had ? "Change check-back" : "Set a check-back"}
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={save.isPending} disabled={blocked} onClick={() => save.mutate(undefined)}>Save</Button></>}>
+      <div className="space-y-4">
+        {had && <p className="text-sm text-ink-3">Now set for {fmtDate(had)}.</p>}
+        {had && <Field label="What next">
+          <Pills value={stop ? "stop" : "date"} onChange={(v) => setStop(v === "stop")} options={[{ value: "date", label: "A new date" }, { value: "stop", label: "No more check-backs" }]} />
+        </Field>}
+        {!stop && <Field label="Check back on"><Input type="date" min={addDays(todayIST(), 1)} value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
+        <Field label="What happened" hint="Kept in the lead's history.">
+          <Textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Budget moved to April" />
+        </Field>
         <ErrorNote error={save.error} />
       </div>
     </Sheet>
