@@ -8,6 +8,8 @@
 //   - any other method is flagged, except exactly
 //       POST /rest/v1/rpc/whoami                          (a `stable` read on every page; supabase-js
 //                                                           sends RPCs as POST)
+//       POST /rest/v1/rpc/first_contact_by_location       (06a: a `stable` read on a super admin's
+//                                                           Home; Postgres refuses a write in it)
 //       POST /rest/v1/rpc/email_health                    (06b C8: a `stable` read for super admins, on Home and
 //                                                           Settings → Emails; Postgres refuses a write in it)
 //       POST /auth/v1/token?grant_type=refresh_token      (supabase-js refreshing the saved session)
@@ -19,7 +21,12 @@ export type ReadRuleVerdict = { onOrigin: boolean; rest: boolean; flagged: boole
 const READ_METHODS = new Set(["GET", "HEAD"]);
 
 /** `METHOD /path?query` pairs allowed although not GET or HEAD. Matched on path and query exactly. */
-const ALLOWED_NON_READS = new Set(["POST /rest/v1/rpc/whoami", "POST /rest/v1/rpc/email_health", "POST /auth/v1/token?grant_type=refresh_token"]);
+const ALLOWED_NON_READS = new Set([
+  "POST /rest/v1/rpc/whoami",
+  "POST /rest/v1/rpc/first_contact_by_location",
+  "POST /rest/v1/rpc/email_health",
+  "POST /auth/v1/token?grant_type=refresh_token",
+]);
 
 export function classifySupabaseRequest(method: string, url: string, supabaseOrigin: string): ReadRuleVerdict {
   let u: URL;

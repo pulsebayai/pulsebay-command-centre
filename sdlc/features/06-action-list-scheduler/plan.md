@@ -78,6 +78,7 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 - The dev migration job's PR also carries these approved documents: work is pushed only to this feature's branch, so they share one PR. The branch restarts from `main` after it merges.
 - C7, approved by the coordinator during the build: the staff menu check in `leads-flag.spec.ts` compares accessible names, because Home now carries a number. Same order and count. Reason in the spec.
 - `OverdueByOwner` and `FirstContact` share one test file, `SuperCards.test.tsx`; made-up rows are in `web/src/fixtures/actions.ts`, and `fixtures/postgrest.ts` gained two filters.
+- C8, approved by the coordinator after 06a shipped (2026-12-24): the staging-only read rule (`csp/read-rule.ts`) also allows exactly `POST /rest/v1/rpc/first_contact_by_location`, which a super admin's Home calls. The function is `stable`, so Postgres refuses a write in it.
 
 ## Session log
 ### 2026-12-24
@@ -111,3 +112,6 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 - Open: the spec's architecture changes wait for the architecture lock, which 00c holds until its PR #25 merges. They go in a small docs PR after that.
 - Open: staging needs this migration before its next scheduled run (Sunday 27 December, 03:00 IST). Only Sankar can start Update staging; asked 2026-12-24.
 - Handoff to 06b: the schema lock is free. Secondary counts load after the page's own data through `usePageLoaded()`.
+- Staging has the migration (Sankar ran Update staging, run 51631231927). Staging regression 51632278372 on `main` 912f85e: 623 passed, 2 failed, 11 of 11 hosted rows. Both failures are in `csp/csp.spec.ts` (the self-check and "super: / (Home)"): the read-only watcher flagged 06a's `first_contact_by_location` call. No security-header event. The `csp` project runs only on staging, so neither the PR checks nor the dev runs could show it.
+- Fix (C8), guard case first: the exact line is allowed, and a longer name, a query string and PUT stay flagged. Lesson: a new RPC that a page calls on load needs its line in `read-rule.ts` in the same PR.
+- Next step: merge, then one staging run on `main`.

@@ -14,7 +14,9 @@
 //   - a read-only watcher on the whole Supabase origin (rule in csp/read-rule.ts, proven by
 //     guards/csp-read-rule.spec.ts): every request must be a GET or HEAD (HEAD: the approvals
 //     badge count), except exactly POST /rest/v1/rpc/whoami (a `stable` read the app makes on
-//     every page; supabase-js sends RPCs as POST) and POST /auth/v1/token?grant_type=refresh_token
+//     every page; supabase-js sends RPCs as POST), POST /rest/v1/rpc/first_contact_by_location (a
+//     `stable` read on a super admin's Home), POST /rest/v1/rpc/email_health (a `stable` read on a
+//     super admin's Home and Emails tab) and POST /auth/v1/token?grant_type=refresh_token
 //     (the session refresh); anything under /functions/v1 is flagged whatever the method. It must
 //     also see at least one /rest/v1 request, so it can't pass by watching the wrong origin.
 //
@@ -83,7 +85,7 @@ const test = base.extend<{ cspConsole: string[]; restWatch: RestWatch; cspListen
       const origin = new URL(supabaseUrl()).origin;
       const watch = watchRest(context, origin);
       await use(watch);
-      expect(watch.writes, `csp is read-only: only GET/HEAD (plus POST /rest/v1/rpc/whoami and POST /auth/v1/token?grant_type=refresh_token) and nothing under /functions/v1 on ${origin}`).toEqual([]);
+      expect(watch.writes, `csp is read-only: only GET/HEAD (plus POST /rest/v1/rpc/whoami, POST /rest/v1/rpc/first_contact_by_location, POST /rest/v1/rpc/email_health and POST /auth/v1/token?grant_type=refresh_token) and nothing under /functions/v1 on ${origin}`).toEqual([]);
       expect(watch.seen.length, `the read-only watcher saw the app's /rest/v1 requests on ${origin}`).toBeGreaterThan(0);
     },
     { auto: true },
