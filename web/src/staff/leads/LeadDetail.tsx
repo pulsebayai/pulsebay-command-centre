@@ -12,6 +12,7 @@ import {
   whatsappLink, type Activity, type Lead, type Stage,
 } from "./data";
 import { useLeadApprovals, type ApprovalRow } from "../approvals/data";
+import { AcceptedStrip } from "../proposals/AcceptedStrip";
 import { useProposalRefs } from "../proposals/data";
 import { ProposalsCard } from "../proposals/ProposalsCard";
 import { LeadFlag } from "./LeadFlag";
@@ -24,7 +25,7 @@ const REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state"
 /** The Extensions card and the flag banner show extension requests only (05 ux §3) */
 const isExtension = (r: ApprovalRow) => r.type === "lead_extension";
 /** Waiting approval requests on the lead's proposals, oldest first (05 ux §3, Won and Lost sheets) */
-const waitingProposalRequests = (rs: ApprovalRow[] | undefined) =>
+export const waitingProposalRequests = (rs: ApprovalRow[] | undefined) =>
   (rs ?? []).filter((r) => r.target_type === "proposal_version" && r.status === "waiting")
     .sort((a, b) => Date.parse(a.requested_at) - Date.parse(b.requested_at));
 
@@ -73,6 +74,8 @@ export default function LeadDetail() {
       </div>
 
       <StageTrack stage={l.stage} />
+
+      <AcceptedStrip lead={l} onMarkWon={() => setPanel("won")} />
 
       <LeadFlag lead={l} ext={ext.data} requests={extRequests} people={people.data} />
 

@@ -344,13 +344,13 @@ describe('S-LP-LIST: "Client has version {m}" under a later unsent version (ux Â
 });
 
 // ---------------------------------------------------------------------------------------------
-describe("05a interim: 05b controls absent", () => {
-  it("an accepted proposal on an open lead: the card's accepted row, and no S-L-ACCEPTED strip or \"Mark won\"", async () => {
+describe("05b controls (P6, approved 2026-12-24)", () => {
+  it("an accepted proposal on an open lead: the card's accepted row, the S-L-ACCEPTED strip and \"Mark won\"", async () => {
     page({ versions: [sent("2026-12-10", addDays(TODAY, 20), { status: "accepted", outcome: "accepted", outcome_at: "2026-12-12T05:00:00+00:00",
       outcome_by: STAFF.user_id, outcome_by_name: STAFF.full_name, outcome_note: "E2E they agreed on a call" })] });
     await waitFor(() => expect(textOf(document.body)).toContain(`Accepted on ${fmtDate("2026-12-12T05:00:00+00:00")}. ${SPACE_REMINDER}`));
-    expect(screen.queryByText("Proposal PR-00031 accepted")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Mark won" })).toBeNull();
+    expect(screen.getByText("Proposal PR-00031 accepted")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mark won" })).toBeTruthy();
   });
 });
 

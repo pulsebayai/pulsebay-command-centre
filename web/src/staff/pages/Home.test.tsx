@@ -340,3 +340,93 @@ describe("H2 \"My requests\" card (AC-18, UX §5 H2)", () => {
     await waitFor(() => expect(leadLinks(card("My requests"))).toEqual([href(own)]));
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Feature 05b (spec 05b AC-12, decision B2; 05's ux §9.5): a proposal request's second line names the proposal and
+// version, linked. Own set-up, because these rows also read proposal_version_overview.
+describe("H2 rows for proposal requests (05b AC-12)", () => {
+  const PROP = uid(6701);
+  const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+  const request = (n: number, over: Partial<FakeRow> = {}) => approvalRow(n, {
+    type: "price_exception", extend_until: null, target_type: "proposal_version", target_id: PROP, target_version: n, ...over });
+  const decided = (n: number, status: Parameters<typeof decidedRow>[1], over: Partial<FakeRow> = {}) =>
+    decidedRow(n, status, at(1), { type: "price_exception", extend_until: null, target_type: "proposal_version", target_id: PROP, target_version: n, ...over });
+  const version = (n: number, over: Partial<FakeRow> = {}): FakeRow =>
+    ({ id: uid(6710 + n), proposal_id: PROP, ref: "PR-00077", version_no: n, status: "approved", send_blocker: null, ...over });
+
+  function rows(o: { approvals: FakeRow[]; versions?: FakeRow[]; fail?: boolean; hang?: boolean }) {
+    const fake = fakePostgrest({
+      url: SUPABASE_URL, tables: { lead_overview: [], approval_overview: o.approvals, proposal_version_overview: o.versions ?? [] },
+      fail: (r) => (o.fail && r.path.endsWith("/proposal_version_overview")
+        ? { status: 500, body: { code: "XX000", details: null, hint: null, message: "E2E read failure" } } : undefined),
+    });
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      return o.hang && url.includes("/proposal_version_overview") ? new Promise<Response>(() => {}) : fake.fetch(input, init);
+    });
+    renderSignedIn(<HomePage />, { me: STAFF });
+    return fake;
+  }
+  const items = () => Array.from(card("My requests").querySelectorAll("li"));
+  const second = (li: Element) => textOf(li.querySelector("p")!);
+  const shows = (texts: string[]) => waitFor(() => expect(items().map(second)).toEqual(texts));
+
+  it("waiting, approved, rejected, withdrawn and voided, each naming the proposal and version", async () => {
+    const day = fmtDate(at(1));
+    rows({
+      approvals: [
+        request(1), decided(2, "approved", { decided_at: at(1) }), decided(3, "rejected", { decided_at: at(1.001) }),
+        decided(4, "withdrawn", { decided_at: at(1.002) }),
+        decided(5, "approved", { decided_at: at(4), status: "voided", voided_at: at(2), void_reason: "E2E changed" }),
+      ],
+      versions: [1, 2, 3, 4, 5].map((n) => version(n)),
+    });
+    await shows([
+      "Proposal PR-00077, version 1 · Waiting 2 working days",
+      `Proposal PR-00077, version 2 approved by ${SUPER_B.full_name} · ${day}. Ready to send.`,
+      `Proposal PR-00077, version 3 rejected by ${SUPER_B.full_name} · ${fmtDate(at(1.001))}: "E2E decision 3"`,
+      `Proposal PR-00077, version 4 · Withdrawn · ${fmtDate(at(1.002))}`,
+      `Proposal PR-00077, version 5 · Approval voided · ${fmtDate(at(2))}`,
+    ]);
+  });
+
+  it("the row links to its lead first, then to that version", async () => {
+    rows({ approvals: [request(2)], versions: [version(2)] });
+    await shows(["Proposal PR-00077, version 2 · Waiting 2 working days"]);
+    expect(within(items()[0]).getAllByRole("link").map((a) => [textOf(a), a.getAttribute("href")])).toEqual([
+      ["E2E Flag Contact LD-05101", `/leads/${approvalRow(1).lead_id}`],
+      ["Proposal PR-00077, version 2", `/proposals/${PROP}/versions/2`],
+    ]);
+  });
+
+  it("B2: approved, but no \"Ready to send.\" once the version was sent, or can't be sent", async () => {
+    rows({
+      approvals: [decided(1, "approved", { decided_at: at(1) }), decided(2, "approved", { decided_at: at(1.001) })],
+      versions: [version(1, { status: "sent", send_blocker: "sent" }), version(2, { send_blocker: "accepted" })],
+    });
+    await shows([1, 2].map((n) => `Proposal PR-00077, version ${n} approved by ${SUPER_B.full_name} · ${fmtDate(at(n === 1 ? 1 : 1.001))}.`));
+  });
+
+  it("no longer needed: unchanged", async () => {
+    rows({ approvals: [decided(1, "no_longer_needed", { decided_by: null, decider_name: null, closed_because: "won" })], versions: [version(1)] });
+    await shows(["No longer needed: the lead was won"]);
+  });
+
+  for (const state of ["fail", "hang"] as const) {
+    it(`the proposal read ${state === "fail" ? "failed" : "is still loading"}: "version {n} of a proposal", still linked, no "Ready to send."`, async () => {
+      rows({ approvals: [request(1), decided(2, "approved")], versions: [version(1), version(2)], [state]: true });
+      await shows([
+        "Version 1 of a proposal · Waiting 2 working days",
+        `Version 2 of a proposal approved by ${SUPER_B.full_name} · ${fmtDate(at(1))}.`,
+      ]);
+      expect(within(items()[1]).getByRole("link", { name: "Version 2 of a proposal" }).getAttribute("href")).toBe(`/proposals/${PROP}/versions/2`);
+    });
+  }
+
+  it("extension rows are unchanged, and with none of the viewer's requests about proposals the proposals aren't read", async () => {
+    const fake = rows({ approvals: [approvalRow(1)] });
+    await shows([`More time until ${fmtDate("2026-12-31")} · Waiting 2 working days`]);
+    await settle();
+    expect(fake.requests.filter((r) => r.path.endsWith("/proposal_version_overview"))).toEqual([]);
+  });
+});

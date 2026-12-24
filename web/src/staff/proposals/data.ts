@@ -114,6 +114,15 @@ export const useProposalRefs = (ids: string[]) => useQuery({
   queryFn: async () => must(await supabase.from("proposals").select("id,ref").in("id", ids)) as { id: string; ref: string }[],
 });
 
+export type ProposalVersionState = Pick<ProposalVersionRow, "proposal_id" | "version_no" | "ref" | "status" | "send_blocker">;
+
+/** Ref and state of every version of the given proposals, for Home's "My requests" rows (05b AC-12) */
+export const useProposalVersionStates = (proposalIds: string[]) => useQuery({
+  queryKey: ["proposals", "states", ...proposalIds], enabled: proposalIds.length > 0,
+  queryFn: async () => must(await overview().select("proposal_id,version_no,ref,status,send_blocker")
+    .in("proposal_id", proposalIds)) as ProposalVersionState[],
+});
+
 /** Location details for the copy text and the printable page */
 export const useProposalLocations = (ids: string[]) => useQuery({
   queryKey: ["proposals", "locations", ...ids], enabled: ids.length > 0,
@@ -154,4 +163,16 @@ export function useRequestProposalApproval(opts: Opts) {
 export function useMarkProposalSent(opts: Opts) {
   return useAction<{ p_version: string; p_valid_until: string; p_note: string }>(
     (a) => rpc("mark_proposal_sent", a), { ...opts, refresh: PROPOSAL_REFRESH });
+}
+
+/** Accepted, or declined with a lost reason (and its detail, when the reason needs one). Written once. */
+export function useRecordProposalOutcome(opts: Opts) {
+  return useAction<{ p_version: string; p_outcome: "accepted" | "declined"; p_reason: string | null; p_detail: string | null; p_note: string }>(
+    (a) => rpc("record_proposal_outcome", a), { ...opts, refresh: PROPOSAL_REFRESH });
+}
+
+/** Discards every unsent version after the latest sent one, or the whole proposal if nothing was ever sent */
+export function useDiscardProposalVersion(opts: Opts) {
+  return useAction<{ p_version: string; p_reason: string }>(
+    (a) => rpc("discard_proposal_version", a), { ...opts, refresh: PROPOSAL_REFRESH });
 }

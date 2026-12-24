@@ -174,40 +174,38 @@ describe("a draft version (ux §4, §6)", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-describe("05a interim: 05b controls absent", () => {
-  it('a draft shows "Save draft" and no "Discard"', async () => {
+// 05b (approved by Sankar, 2026-12-24, P1-P4): the four cases that asserted 05b's controls absent now assert them present
+describe("05b controls (were: 05a interim, absent)", () => {
+  it('a draft shows "Save draft" and "Discard"', async () => {
     page();
     expect(await screen.findByRole("button", { name: "Save draft" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
   });
 
-  // Step 5 (ux §15.1): each absence sits in the same case as a presence that is red before 5b
-  it('S-P-SENT-INTERIM: "Make changes" in the "Sent" panel, and no "Accepted" or "Declined"', async () => {
+  it('S-P-SENT: "Accepted", "Declined" and "Make changes" in the "Sent" panel', async () => {
     open2({ versions: [sentVersion(day(-3), day(27))] });
-    expect(within(await actions("Sent")).getByRole("button", { name: "Make changes" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Accepted" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Declined" })).toBeNull();
+    const a = await actions("Sent");
+    expect(within(a).getByRole("button", { name: "Make changes" })).toBeTruthy();
+    expect(within(a).getByRole("button", { name: "Accepted" })).toBeTruthy();
+    expect(within(a).getByRole("button", { name: "Declined" })).toBeTruthy();
   });
 
-  it('S-P-ACCEPTED-INTERIM: the "Accepted" panel, with no "Mark won", no action and no copy panel', async () => {
+  it('S-P-ACCEPTED: the "Accepted" panel, with "Mark won" as its only action, and the copy panel', async () => {
     open2({ versions: [acceptedVersion()] });
     const p = await panel("Accepted");
     await shows(p, ACCEPTED_BODY);
-    expect(screen.queryByRole("button", { name: "Mark won" })).toBeNull();
-    expect(within(p).queryAllByRole("button")).toEqual([]);
-    expect(screen.queryByRole("group", { name: "Accepted" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Copy or print again" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Copy text" })).toBeNull();
+    expect(within(await actions("Accepted")).getAllByRole("button").map(textOf)).toEqual(["Mark won"]);
+    expect(await screen.findByRole("heading", { name: "Copy or print again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy text" })).toBeTruthy();
   });
 
-  it('S-P-DECLINED-INTERIM: the "Declined" panel, with no "Make changes", no action and no copy panel', async () => {
+  it('S-P-DECLINED: the "Declined" panel, with "Make changes" as its only action, and the copy panel', async () => {
     open2({ versions: [declinedVersion()] });
     const p = await panel("Declined");
     await shows(p, DECLINED_BODY);
-    expect(screen.queryByRole("button", { name: "Make changes" })).toBeNull();
-    expect(within(p).queryAllByRole("button")).toEqual([]);
-    expect(screen.queryByRole("heading", { name: "Copy or print again" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Copy text" })).toBeNull();
+    expect(within(await actions("Declined")).getAllByRole("button").map(textOf)).toEqual(["Make changes"]);
+    expect(await screen.findByRole("heading", { name: "Copy or print again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy text" })).toBeTruthy();
   });
 
   it('S-P-DISCARDED: the "Discarded" panel, with no action and no copy panel', async () => {
@@ -651,9 +649,10 @@ describe("accepted, declined and discarded versions in 05a (ux §15.1; P-D4)", (
 // send_blocker "accepted". Red by `npm run typecheck` (the fixture's "accepted" is not a SendBlocker) until data.ts
 // gains it; the page itself needs no change in 05a (SendArea shows nothing for a blocker outside the line blockers).
 describe("a later draft after an accepted version (T13)", () => {
-  it('send_blocker "accepted": the "Draft" panel, and no "Send this version", "Mark as sent" or "Ask for approval"', async () => {
+  // P5 (approved by Sankar, 2026-12-24): 05b's panel replaces the "Draft" panel; the absences below are unchanged
+  it('send_blocker "accepted": the "Version 1 was accepted" panel, and no "Send this version", "Mark as sent" or "Ask for approval"', async () => {
     open2({ versions: acceptedWithLaterDraft(), lines: [edLine(), edLine({ id: uid(6464), version_id: V2 })] });
-    await shows(await panel("Draft"), "No approval needed.");
+    await shows(await panel("Version 1 was accepted"), "version 2 can't be changed or sent");
     noSendPanel();
     noButton("Ask for approval");
   });
