@@ -4,6 +4,8 @@ import { Avatar, cx } from "../shared/ui";
 import { Logo } from "../shared/Logo";
 import { useAuth, useMe } from "./auth/AuthContext";
 import { useWaitingForMe } from "./approvals/data";
+import { useActionSummary } from "./actions/data";
+import { plural } from "../shared/format";
 
 const ROLE_LABEL = { super_admin: "Super admin", staff: "Pulsebay staff", landlord: "Landlord" } as const;
 export { ROLE_LABEL };
@@ -13,7 +15,12 @@ export function Layout() {
   const { signOut } = useAuth();
   // Requests the viewer may decide (super admins only): the "Approvals" count pill
   const waiting = useWaitingForMe(me.user_id, me.isSuper).data?.waiting ?? 0;
-  const items: { to: string; label: string; icon: typeof Home; end: boolean; count?: number }[] = [{ to: "/", label: "Home", icon: Home, end: true }];
+  // The viewer's own overdue and due-today actions: the "Home" count pill. No pill after a failed read, rather than an old number
+  const actions = useActionSummary(!me.isLandlord);
+  const own = actions.isError ? undefined : actions.data?.find((o) => o.owner_id === me.user_id);
+  const due = own ? own.overdue + own.today : 0;
+  const items: { to: string; label: string; icon: typeof Home; end: boolean; count?: number; about?: string }[] =
+    [{ to: "/", label: "Home", icon: Home, end: true, count: due, about: due ? `${plural(due, "action")} due` : undefined }];
   if (!me.isLandlord) {
     items.push({ to: "/leads", label: "Leads", icon: Target, end: false });
     items.push({ to: "/enquiries", label: "Enquiries", icon: CalendarRange, end: false });
@@ -29,13 +36,15 @@ export function Layout() {
           <Logo light />
           <nav className="flex items-center gap-1 flex-1 overflow-x-auto">
             {items.map((i) => (
-              <NavLink key={i.to} to={i.to} end={i.end} aria-label={i.count ? `${i.label}, ${i.count} waiting` : undefined}
+              <NavLink key={i.to} to={i.to} end={i.end} aria-label={i.about ? i.label : i.count ? `${i.label}, ${i.count} waiting` : undefined}
+                aria-describedby={i.about ? "home-count" : undefined}
                 className={({ isActive }) => cx("inline-flex items-center gap-2 h-9 px-3 rounded-lg text-sm font-medium",
                   isActive ? "bg-white/15 text-white" : "text-[#B9CCE0] hover:text-white")}>
                 <i.icon className="size-4" /> {i.label}
                 {!!i.count && <span aria-hidden="true" className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-white/20 text-white text-xs font-semibold">{i.count}</span>}
               </NavLink>
             ))}
+            {items.filter((i) => i.about).map((i) => <span key={i.to} id="home-count" hidden>{i.about}</span>)}
           </nav>
           <div className="flex items-center gap-3">
             <div className="hidden md:block text-right leading-tight">

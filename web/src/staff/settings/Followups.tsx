@@ -56,7 +56,7 @@ function RulesCard({ values, canEdit }: { values: Record<string, unknown>; canEd
   return (
     <Card className="p-4">
       <h2 className="font-semibold">Follow-up rules</h2>
-      <p className="text-xs text-ink-3 mb-4">The action list and reminders use these. Changes apply from the next check.</p>
+      <p className="text-xs text-ink-3 mb-4">The action list and reminders use these. Changes apply straight away. A sent proposal keeps the follow-up days it was sent with.</p>
       <fieldset disabled={!canEdit} className="space-y-4">
         <Field label="Follow up after a proposal on days" hint="Days after sending, separated by commas. For example 2, 5, 10, 20.">
           <Input value={f.followups} onChange={(e) => setF({ ...f, followups: e.target.value })} />
@@ -101,7 +101,7 @@ function HolidaysCard({ canEdit }: { canEdit: boolean }) {
     <Card className="p-4">
       <h2 className="font-semibold">Holidays</h2>
       <p className="text-xs text-ink-3 mb-3">Working days skip Sundays and these dates.</p>
-      {holidays.isLoading ? <Spinner /> : upcoming.length === 0 ? <Empty title="No holidays added">Add the year's public holidays so reminders don't fall on them.</Empty> : (
+      {holidays.isLoading ? <Spinner /> : upcoming.length === 0 ? <Empty title="No holidays added">Add the year's public holidays so working-day counts skip them.</Empty> : (
         <ul className="divide-y divide-line border border-line rounded-xl mb-3">
           {upcoming.map((h) => (
             <li key={h.day} className="px-3 py-2 flex items-center gap-2 text-sm">

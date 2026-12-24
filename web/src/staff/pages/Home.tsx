@@ -9,9 +9,12 @@ import { OverdueBadge, StatusBadge, TimeText, waitingText } from "../approvals/s
 import { useProposalVersionStates, type ProposalVersionState } from "../proposals/data";
 import { rpc } from "../../shared/supabase";
 import { useMe } from "../auth/AuthContext";
+import { ActionList, type Whose } from "../actions/ActionList";
+import { OverdueByOwner } from "../actions/OverdueByOwner";
+import { FirstContact } from "../actions/FirstContact";
+import { ownerLabel } from "../actions/data";
 
 const COMING = [
-  ["Action list", "What's due today for you and the team"],
   ["Onboarding & KYC", "Client portal, documents and verification"],
   ["Agreements & deposits", "Drafts, signing, deposits and refunds"],
   ["Subscriptions & dues", "Seats, renewals, invoices and payments"],
@@ -24,6 +27,7 @@ export function HomePage() {
   const [name, setName] = useState(me.full_name);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  const [whose, setWhose] = useState<Whose>({ kind: "mine" });
 
   return (
     <>
@@ -43,9 +47,12 @@ export function HomePage() {
           </form>
         </Card>
       )}
+      {!me.isLandlord && <ActionList userId={me.user_id} whose={whose} onWhose={setWhose} />}
+      {me.isSuper && <OverdueByOwner onPick={(o) => setWhose({ kind: "picked", id: o.owner_id, name: ownerLabel(o) })} />}
       {!me.isLandlord && <MyLeads userId={me.user_id} />}
       {me.isSuper && <ApprovalsCard userId={me.user_id} />}
       {!me.isLandlord && <MyRequestsCard userId={me.user_id} />}
+      {me.isSuper && <FirstContact />}
       <h2 className="text-sm font-semibold text-ink-2 mt-6 mb-2">Coming in the next releases</h2>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {COMING.map(([t, d]) => (
@@ -73,19 +80,26 @@ function MyLeads({ userId }: { userId: string }) {
     ["My open leads", mine.length, "text-ink"],
   ];
   return (
-    <Card className="p-4">
+    <Card className="p-4 mt-4">
       <div className="flex items-center mb-3">
         <h2 className="font-semibold flex-1">Your leads</h2>
         <Link to="/leads" className="text-sm text-pulse inline-flex items-center gap-1">Open leads <ArrowRight className="size-4" /></Link>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {tiles.map(([label, n, tone]) => (
-          <div key={label} className="rounded-xl bg-mist px-3 py-2.5">
-            <p className={`text-2xl font-semibold ${tone}`}>{leads.isLoading ? "–" : n}</p>
-            <p className="text-xs text-ink-3">{label}</p>
-          </div>
-        ))}
-      </div>
+      {leads.isError ? (
+        <div className="space-y-2">
+          <ErrorNote error="Couldn't load your leads." />
+          <Button variant="quiet" className="h-11 md:h-9" onClick={() => void leads.refetch()}>Try again</Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {tiles.map(([label, n, tone]) => (
+            <div key={label} className="rounded-xl bg-mist px-3 py-2.5">
+              <p className={`text-2xl font-semibold ${tone}`}>{leads.isLoading ? "–" : n}</p>
+              <p className="text-xs text-ink-3">{label}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

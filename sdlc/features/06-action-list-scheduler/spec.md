@@ -41,7 +41,7 @@ Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 d
 
 **AC-11 Who sees what.** Staff and super admins read every row. Landlords, disabled staff, and anyone before the second sign-in step read none. `service_role` has no access. `first_contact_by_location` refuses everyone but super admins.
 
-**AC-12 The card.** Given a signed-in staff user, Home starts with "Action list", on Mine, on the first tab that has rows (Overdue, then Today, then This week; Today if none). Tabs show their counts. Each row shows the action, the lead, the due date, the locations and "Leads" or "Proposals", and is a link. Rows are ordered by due date. "Show more" adds 50.
+**AC-12 The card.** Given a signed-in staff user, Home starts with "Action list", on Mine, on the first tab that has rows (Overdue, then Today, then This week; Today if none). Tabs show their counts. Each row shows the action, the lead, the due date, the locations and "Leads" or "Proposals", and is a link. Rows are ordered by due date. "Show more" adds 50, up to 500; past that the card says "Showing the first 500, earliest due first." (the API returns at most 1,000 rows and would cut the list silently).
 
 **AC-13 Everyone.** Choosing "Everyone" lists all owners' rows with the owner's name, plus "(no longer active)" where that applies. Counts follow the choice.
 
@@ -144,6 +144,7 @@ No new `<p>` may hold exactly "Overdue follow-ups", "Due today" or "Close or ext
 | C4 | same, `home()` helper | fakes two tables | also fakes `action_items`, `action_summary` and the report, empty by default |
 | C5 | `leads-flag.spec.ts` | four coming cards | three |
 | C6 | `rls.sql` | matrix of 22 relations | 25, with the three new views |
+| C7 | `leads-flag.spec.ts` | the staff menu compares each link's raw text | compares accessible names, same exact order and count. Why: T4's number is part of the raw text ("Home 3") but not of the name. Approved by the coordinator while building, 2026-12-24 |
 
 None is deleted or loosened. 05b's tests in `Home.test.tsx` stay as they are.
 
