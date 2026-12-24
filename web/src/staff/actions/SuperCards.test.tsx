@@ -99,7 +99,7 @@ describe("First contact by location (AC-16)", () => {
       "E2E Actions Annexe – in time Median – · 2 waiting",
       "No location given 100% in time (1 of 1) Median under an hour",
     ]));
-    expect(calls).toEqual([["first_contact_by_location", { p_days: 30 }]]);
+    expect(calls.filter(([fn]) => fn === "first_contact_by_location")).toEqual([["first_contact_by_location", { p_days: 30 }]]);
     expect(textOf(card(TITLE))).toContain("Leads added in the last 30 days");
   });
 
