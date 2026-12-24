@@ -17,7 +17,7 @@ const EXIT_CODES = JSON.parse(readFileSync(join(FIXTURES, "exit-codes.json"), "u
 const OUT = "test-results/db/junit.xml"; // same relative --out as the FR-1 test:db script
 const SKIPPED_NAME = "checks after the first failure did not run";
 const MIGRATIONS_TEXT = "every migration ran a second time without error";
-const MIN_CHECKS = 897;
+const MIN_CHECKS = 990;
 
 const temps = [];
 after(() => { for (const t of temps) rmSync(t, { recursive: true, force: true }); });
