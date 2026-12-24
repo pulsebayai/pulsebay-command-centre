@@ -107,7 +107,7 @@ Everyone else is invited from **Team** in the app.
 
 Vercel builds a Preview for every push, `main` included. The production branch is `vercel-production`: it exists on GitHub at a fixed commit and is never pushed, moved, renamed or deleted. So `main` never deploys to production. Three guards keep Production empty until the R1a promote: the production-gate hook (Claude can't push to that branch or run `vercel --prod`, promote, rollback or alias), `web/vercel.json`'s `git.deploymentEnabled` turned off for `vercel-production`, and the dashboard's **Ignored Build Step**, which cancels every Production build. The project's first deployment, which Vercel always makes Production, was cancelled by that guard.
 
-Staging is the Preview of `main`: each commit has its own Preview URL, which the staging regression run tests, and the branch alias `pulsebay-cc-git-main-pulsebay-ai.vercel.app` is the address for people. Staging's Supabase project is changed only from Sankar's own `../pulsebay-cc-staging` folder.
+Staging is the Preview of `main`: each commit has its own Preview URL, which the staging regression run tests, and the branch alias `pulsebay-cc-git-main-pulsebay-ai.vercel.app` is the address for people. Staging's Supabase project is changed only by Sankar, with the **Update staging** workflow (see "Updating staging from GitHub"), or from his own `../pulsebay-cc-staging` folder as a fallback.
 
 Under **Settings → Environment Variables**:
 
@@ -305,6 +305,29 @@ The **Migrate dev** workflow (`.github/workflows/migrate-dev.yml`) applies a bra
 
 **To run it:** **Actions → Migrate dev → Run workflow**, and choose the branch. With **apply** off, it only lists what dev is missing. With it on, it applies them and checks that none is left. It waits if a dev regression run is in progress.
 
+### Updating staging from GitHub
+
+The **Update staging** workflow brings the staging Supabase project up to the latest `main`: first the database changes (migrations), then the edge functions. Only Sankar starts it. It can't reach dev or production, and it stops before connecting if a saved secret is missing or belongs to another project.
+
+**To run it, on every release:**
+1. Open [Update staging](https://github.com/pulsebayai/pulsebay-command-centre/actions/workflows/update-staging.yml) and choose **Run workflow**. Leave the branch on `main` and the box unticked, then press the green **Run workflow** button.
+2. After about a minute, open the new run at the top of the list. The page says in plain words what would change. Nothing has changed yet.
+3. If it looks right, choose **Run workflow** again, this time with the box ticked.
+4. When the page says **Staging is up to date**, tell Claude, who starts the staging test run. If it says **Staging update failed**, send Claude the link to the page.
+
+It waits if a staging test run is in progress.
+
+**Set-up (Sankar, once).** Never paste an address, password or token into a chat with Claude.
+
+*Secret 1, the database address:*
+1. Open the **staging** project in the Supabase dashboard (`pulsebay-cc-staging`) and choose **Connect → Session pooler**. Copy the address. It starts with `postgresql://postgres.texcenwknwziuqgunmzr:` and has port `5432`.
+2. Replace `[YOUR-PASSWORD]`, brackets included, with staging's database password. If you don't have it, make a new one under **Database → Settings → Reset database password**. Letters and digits only is simplest: other characters may need percent-encoding (`@` becomes `%40`).
+3. On GitHub, open [repository secrets](https://github.com/pulsebayai/pulsebay-command-centre/settings/secrets/actions) and choose **New repository secret**. Name: `STAGING_MIGRATIONS_DB_URL`. Value: the address.
+
+*Secret 2, the token for edge functions:*
+1. In Supabase, signed in with the account that owns staging, open [Access Tokens](https://supabase.com/dashboard/account/tokens) and generate a new token named `github-staging-functions`. Limit it to the project **pulsebay-cc-staging** and to one permission, **Edge Functions: Read and write**. If it asks for an expiry date, choose the longest and tell Claude the date.
+2. Copy the token (it starts with `sbp_fc`). On the same GitHub page, add a second secret. Name: `STAGING_FUNCTIONS_TOKEN`. Value: the token.
+
 ### GitHub Actions minutes
 
 The repo is private, so its Actions time counts against the account's monthly allowance. A nightly run can take up to 40 minutes (its time limit), so the nightly alone can use up to about 1,200 minutes a month, on top of the checks on every pull request. To see what's been used, and what's included: on github.com, the `pulsebayai` organisation → **Settings → Billing and licensing → Usage**, filtered to Actions. To see how long recent runs took:
@@ -349,6 +372,6 @@ To release: run `supabase db push --remote`. The function hasn't changed.
 
 1. **Every change goes through a pull request.** It is merged only when every check on its latest commit is green and its review is clean. Claude or Sankar does the merge (Sankar, 2026-12-24). Merging puts nothing live.
 2. **Merging to `main` is not a release.** There is no production project yet. From 00b, production is reached only by `vercel promote` after the release gate (see `sdlc/releases/README.md`).
-3. **Migrations reach staging and prod only when Sankar runs `supabase db push --remote` for that project** (see "Updating Supabase from Terminal" above). Migrations are additive and safe to run twice. Never edit one once it has run on a hosted project; add a new one.
+3. **Migrations reach staging and prod only when Sankar runs them:** staging with the Update staging workflow (see "Updating staging from GitHub" above), prod with `supabase db push --remote` for that project (see "Updating Supabase from Terminal"). Migrations are additive and safe to run twice. Never edit one once it has run on a hosted project; add a new one.
 4. **`admin` function changes** are deployed to each project as part of the release.
 5. **Never run `supabase config push`.** The auth settings in `supabase/config.toml` are for the local test stack only.
