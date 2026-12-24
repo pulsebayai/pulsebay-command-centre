@@ -53,6 +53,9 @@
 //       or heredoc on the gh command itself (F1). Any gh alias set for
 //       workflow run, dispatches or actions/workflows, or whose first word is
 //       workflow or api (F2), and gh alias import, block (00c FR-9, B1-B6)
+//   R13 starting the "Update staging" workflow, which changes staging: gh workflow run or the
+//       workflow dispatches API naming update-staging.yml or "Update staging", in any case and
+//       with or without apply
 //   R4/R12 match full-URL gh api endpoints (https://host/, api/v3/) like paths
 //       (B9); createRef with no literal name and git/refs ref=@file block (B7, B8, F3)
 //
@@ -777,7 +780,11 @@ function stdinJsonProblem(cmd, ctx, what) {
   return null;
 }
 
-// R12: gh workflow run <workflow> with a prod target.
+// R13: the workflow that updates staging, by file name, path or display name.
+const R13 = 'starting the "Update staging" workflow, which only Sankar does, on GitHub (rule R13)';
+const isUpdateStaging = (name) => /(^|\/)update-staging(\.ya?ml)?$|^update staging$/i.test(name.trim());
+
+// R12: gh workflow run <workflow> with a prod target. R13: gh workflow run "Update staging".
 function checkWorkflowRun(rest, cmd, ctx) {
   let json = false;
   for (let k = 0; k < rest.length;) {
@@ -790,6 +797,8 @@ function checkWorkflowRun(rest, cmd, ctx) {
       continue;
     }
     if (rest[k] === '--json') json = true;
+    if (rest[k] === '--ref' || rest[k] === '-r') { k += 2; continue; }
+    if (isUpdateStaging(rest[k])) return R13;
     k++;
   }
   if (json) return stdinJsonProblem(cmd, ctx, 'gh workflow run --json');
@@ -897,6 +906,9 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
 
   // R12: the workflow dispatches API (any workflow, by file name, path or id).
   if (method !== 'GET' && /^repos\/[^/]+\/[^/]+\/actions\/workflows\/.+\/dispatches$/.test(epPath)) {
+    let workflow = epPath.split('/actions/workflows/')[1].replace(/\/dispatches$/, '');
+    try { workflow = decodeURIComponent(workflow); } catch { /* compare as given */ }
+    if (isUpdateStaging(workflow)) return R13;
     for (const [name, value] of fields.map(splitField)) {
       if (name.replace(/\s+/g, '').toLowerCase() === 'inputs[target]' && prodTarget(value)) return R12(`the dispatches API with inputs[target]=${value}`);
       if (JSON_PROD.test(value)) return R12('the dispatches API with a field holding "target": "prod"');

@@ -9,7 +9,7 @@
 import { describe, test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,6 +137,14 @@ describe("push-dev-migrations: preview, apply and check", () => {
     }
   });
 
+  test("every call asks for JSON, because outside a coding agent CLI 3.5.0 answers in text, without upToDate", () => {
+    const asText = 'case "$*" in *"--output-format json"*) echo \'{"upToDate":true}\' ;; *) echo "Remote database is up to date." ;; esac';
+    const r = run(url(), ["--apply"], asText);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.calls.length, 3);
+    for (const c of r.calls) assert.match(c, /--output-format json/);
+  });
+
   test("a failed preview stops before the push", () => {
     const r = run(url(), ["--apply"], "echo nope >&2; exit 1");
     assert.equal(r.status, 1);
@@ -226,8 +234,17 @@ describe("migrate-dev.yml", () => {
     }
   });
 
-  test("secrets are read only by regression.yml and migrate-dev.yml", () => {
-    assert.doesNotMatch(readFileSync(join(REPO, ".github", "workflows", "ci.yml"), "utf8"), /secrets\./);
-    assert.match(readFileSync(join(REPO, "REVIEW.md"), "utf8"), /`secrets\.\*` appear only in `\.github\/workflows\/regression\.yml` and `\.github\/workflows\/migrate-dev\.yml`/);
+  test("secrets are read only by the workflows on this list, and REVIEW.md names the same ones", () => {
+    // A new workflow that reads a secret is added here and to REVIEW.md, in the same pull request.
+    const allowed = ["migrate-dev.yml", "regression.yml", "update-staging.yml"];
+    const dir = join(REPO, ".github", "workflows");
+    const reading = readdirSync(dir).filter((f) => /\bsecrets\s*[.[]|secrets:\s*inherit|toJSON\(\s*secrets/i.test(
+      readFileSync(join(dir, f), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n"),
+    )).sort();
+    assert.deepEqual(reading, allowed);
+    const rule = readFileSync(join(REPO, "REVIEW.md"), "utf8").split("\n").find((l) => /`secrets\.\*` appear only in/.test(l)) ?? "";
+    const named = [...rule.matchAll(/`\.github\/workflows\/([\w-]+\.yml)`/g)].map((m) => m[1]).sort();
+    assert.deepEqual(named, allowed);
+    assert.match(rule, /never in `ci\.yml`/);
   });
 });
