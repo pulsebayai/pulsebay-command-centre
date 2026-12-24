@@ -1,0 +1,84 @@
+# Plan: Scheduled emails (06b)
+Spec: ./spec.md · Status: draft · Date: 2026-12-24
+Branch: `claude/project-thread-97p2gp`. Locks: schema (needed; 06a holds it today). Architecture: not needed to build.
+
+**Working method.** No role agents: one session does the work. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. Steps 1 to 3 (migration, grants, RLS, secret) also get a recorded red run and a separate security pass.
+
+## Files that change
+| Path | New/mod | Why | Step |
+|---|---|---|---|
+| `supabase/migrations/<date>000012_scheduled_emails.sql` | new | FR-1 | 1–3 |
+| `tests/emails.sql`, `tests/emails-race.sh` | new | DB checks | 1–3 |
+| `tests/shim.sql`, `tests/run.sh`, `tests/grants.sql`, `tests/rls.sql` | mod | C1–C3; run the new files | 1–3 |
+| `supabase/functions/mailer/{index,render,send}.ts` | new | FR-2, FR-3 | 4, 5 |
+| `supabase/config.toml` | mod | mailer entry | 5 |
+| `tests/tools/mailer-render.test.mjs`, `mailer-send.test.mjs` | new | text and results | 4, 5 |
+| `web/src/staff/settings/Emails.tsx`, `emails-data.ts` | new | FR-4 | 6 |
+| `web/src/staff/settings/SettingsPage.tsx` | mod | the tab | 6 |
+| `web/src/staff/settings/{Emails,SettingsPage}.test.tsx` | new | tests | 6 |
+| `web/src/staff/pages/EmailWarning.tsx`, `EmailWarning.test.tsx` | new | AC-21 | 7 |
+| `web/src/staff/pages/Home.tsx`, `Home.test.tsx` | mod | show it; new cases | 7 |
+| `.github/workflows/deploy-dev-functions.yml` | new | FR-5 | 8 |
+| `.github/workflows/regression.yml` | mod | two hosted rows | 8 |
+| `tests/hooks/repo-config.test.mjs` and its fixtures | mod | C4 | 8 |
+| `web/e2e/hosted/emails.spec.ts`, `web/e2e/specs/emails.spec.ts` | new | AC-22; tab and switch | 8, 9 |
+| `web/e2e/csp/csp.spec.ts`, `web/e2e/fixtures/**` | mod | C5, C6 | 9 |
+| `README.md`, `REVIEW.md` | mod | FR-6; the third workflow with a secret | 8 |
+| `sdlc/features/06b-scheduled-emails/**` | new | documents, evidence | all |
+
+**Overlap with 06a (PR #28):** `Home.tsx`, `Home.test.tsx`, `tests/rls.sql`, `tests/run.sh`, and its views. So 06b starts after 06a merges. **With 06c:** the outbox and the mailer, so 06c comes after 06b.
+
+## Migrations
+One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev before the review in step 10.
+
+## Steps
+"Proof" always includes lint and typecheck with 0 errors.
+
+- [ ] **0. Go-ahead.** Coordinator approves intent, spec, plan, T1–T9 and C1–C6. Sankar answers F1–F8 and Q1. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
+- [ ] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
+- [ ] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
+- [ ] **3. Claiming, finishing and the super-admin functions (AC-13 to AC-16, AC-19, AC-20).** C2. Red: `function claim_emails does not exist`. Proof: as step 2.
+- [ ] **4. The email text (AC-7 to AC-11).** Red: `render.ts` not found. Proof: `node --test tests/tools/mailer-render.test.mjs`. Screenshots of both emails at desktop and 390 px go to the coordinator.
+- [ ] **5. The mailer (AC-14, AC-16, AC-17).** Red: `send.ts` not found. Every SES answer in AC-14 has a case, with a fake SES. Proof: `node --test tests/tools/mailer-send.test.mjs`.
+- [ ] **6. Emails tab (AC-18 to AC-20).** The `SettingsPage` characterization test comes first. Red: no "Emails" tab. Proof: `npx vitest run src/staff/settings`.
+- [ ] **7. Home warning (AC-21).** Red: no warning. Proof: `npx vitest run src/staff/pages`; 06a's cases pass unedited.
+- [ ] **8. Workflows and hosted checks (AC-22, C4).** Red: 11 rows where 13 are expected; no deploy workflow. Proof: `npm run test:hooks`.
+- [ ] **9. e2e and the full suite (C5, C6).** Two tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
+- [ ] **10. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration, the secret and the mailer. Fixes test first. The PR carries the AC → test → result table. CI green in about 10 minutes, or explained.
+- [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions", then the dev regression from the branch. Both new rows must pass. Copy the summary to `evidence/`.
+- [ ] **12. Merge and close.** Merge under Sankar's standing OK (2026-12-24), once every check passes and the review is clean. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06c can start.
+
+Turning emails on in production is Sankar's step at the R1a release, not part of this plan.
+
+## Risks
+| Risk | Mitigation |
+|---|---|
+| An email reaches someone it shouldn't (most serious) | table constraint, allowed list checked twice, AWS key limits, switch off by default, tests with a fake SES |
+| Duplicate emails | unique key per person and day; claim by one mailer; nothing unconfirmed is sent again; library retries off |
+| The migration behaves differently on a hosted project than in CI | the e2e stack applies it to real extensions; "Migrate dev" lists before it applies |
+| The owner set-up isn't done when step 11 comes | steps 1 to 10 don't need it; the steps can be done now |
+| 06a's views change during its review | the DB checks compare the emails with the views, so a change shows at once |
+| CI takes longer | two short e2e tests only; time reported before merge |
+
+**Riskiest steps:** 3 (secret and claiming) and 11 (first real use of the scheduler, Vault and SES).
+
+**Rollback:** the switch stops scheduled emails at once. Reverting the merge leaves the table and an idle job, both harmless.
+
+## Estimate
+**[Guess]** Within the roadmap's 2 weeks. The unknowns are the owner set-up and the first hosted run.
+
+## Proof of done
+Every AC maps to a passing test in the spec's table; the full regression is green in CI and on dev with 13 hosted rows; no existing test changed except C1–C6; Sankar has seen both emails in a real inbox (staging checklist, before R1a).
+
+## Deviations from plan
+None yet.
+
+## Session log
+### 2026-12-24
+- Done: read the SDLC skill, PRD v1.2 (§7.5, §9.2, §11, §13, §14), the technical design, 06a's documents and its built migration (PR #28), 04's and 05's notes for 06, the `admin` function, the workflows and the DB test set-up. Wrote intent, spec and plan.
+- Checked on a scratch Postgres 16, not on any hosted project, with 06a's branch: its DB suite passes (990 checks); `action_items` can be read by a job with nobody signed in; `first_contact_by_location` can't; timings are in the spec.
+- Not checked: `pg_cron`, `pg_net`, Vault and SES themselves. They can't run in this workspace. Taken from their documentation.
+- No application code or migration written. No email sent.
+- Decisions proposed: T1–T9 and C1–C6 (coordinator), F1–F8 and Q1 (Sankar).
+- Flag for architecture.md: the spec's "Proposed architecture changes", including the end of Supabase's old API keys in early 2027.
+- Next step: the coordinator's review, then wait for 06a and the schema lock.
