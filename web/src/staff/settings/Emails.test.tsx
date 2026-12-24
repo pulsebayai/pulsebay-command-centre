@@ -41,8 +41,9 @@ async function tab({ on = true, rows = [], rpc, broken, fresh = async () => {} }
     fail: (req) => (broken?.() && req.path.endsWith("/email_outbox") ? { status: 500, body: { message: "E2E broken" } } : undefined),
   });
   vi.stubGlobal("fetch", fake.fetch);
-  renderSignedIn(<FreshCtx.Provider value={fresh}><EmailsTab canEdit /></FreshCtx.Provider>, { me: SUPER_A });
-  if (!broken) await screen.findByRole("heading", { name: "Scheduled emails" });
+  renderSignedIn(<FreshCtx.Provider value={fresh}><EmailsTab /></FreshCtx.Provider>, { me: SUPER_A });
+  await screen.findByRole("button", { name: /^Turn (on|off)$/ });
+  await waitFor(() => expect(textOf(document.body)).not.toContain("Loading the emails…"));
   return { calls, fake };
 }
 const click = (name: string | RegExp, inside: HTMLElement = document.body) => act(async () => { fireEvent.click(within(inside).getByRole("button", { name })); });
