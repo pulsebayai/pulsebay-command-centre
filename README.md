@@ -338,6 +338,39 @@ It waits if a staging test run is in progress.
 1. In Supabase, signed in with the account that owns staging, open [Access Tokens](https://supabase.com/dashboard/account/tokens) and generate a new token named `github-staging-functions`. Limit it to the project **pulsebay-cc-staging** and to one permission, **Edge Functions: Read and write**. If it asks for an expiry date, choose the longest and tell Claude the date.
 2. Copy the token (it starts with `sbp_fc`). On the same GitHub page, add a second secret. Name: `STAGING_FUNCTIONS_TOKEN`. Value: the token.
 
+### Scheduled emails
+
+On working days at 9:00 am, everyone with something overdue or due today gets the **daily digest**. On the week's first working day, super admins also get the **Monday summary**. The database decides who gets what and keeps one record for each person and day (`email_outbox`); a job runs every 5 minutes from 8:30 am to 12:25 pm and starts the `mailer` edge function, which sends through Amazon SES. Nothing is sent after 12 noon. Emails start **switched off** in every environment.
+
+**Set-up for each environment (Sankar, once).** Never paste a key into a chat with Claude.
+1. **AWS → IAM → Policies → Create policy → JSON.** Name it `pulsebay-cc-mailer-test` (dev and staging) or `pulsebay-cc-mailer-prod`:
+   ```json
+   { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "ses:SendEmail", "Resource": "*",
+     "Condition": {
+       "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" },
+       "ForAllValues:StringLike": { "ses:Recipients": ["*@pulsebay.in", "*@simulator.amazonses.com"] } } }] }
+   ```
+2. **IAM → Users → Create user**, with the same name, no console access and only that policy. Open it → **Security credentials → Create access key → Application running outside AWS**.
+3. In the Supabase project, **Edge Functions → Secrets**, add `SES_ACCESS_KEY_ID` and `SES_SECRET_ACCESS_KEY`.
+4. In the app, **Settings → Emails → Send me a test email**. When it arrives, choose **Turn on**. Don't turn it on in dev: its accounts are made up.
+
+**What the results in Settings → Emails mean**
+
+| Result | Meaning |
+|---|---|
+| Sent | Amazon accepted it |
+| Waiting to send, Waiting to try again, Sending | on its way. A busy or misconfigured Amazon is tried up to 5 times that morning |
+| Not sent: nothing due | the person had nothing overdue, due today or waiting for approval |
+| Not sent: this address isn't on the allowed list | only `@pulsebay.in` addresses are allowed; ask Claude for the one line that adds another |
+| Not sent: this is a made-up address | a test account |
+| Failed: the Amazon key isn't set up | step 3 is missing |
+| Failed: the Amazon key allows more than it should | the policy in step 1 isn't the only one on the user |
+| Failed: Amazon SES refused it (code) | send Claude the code |
+| Failed: too late in the day | it was still waiting at 12 noon |
+| Not confirmed | Amazon's answer never came. It may have arrived, so it is not sent again |
+
+The regression on dev and staging checks that the job ran in the last 26 hours and that Amazon accepts a test to its own test mailbox. After the job is first installed, the first check passes only once a morning has gone by.
+
 ### GitHub Actions minutes
 
 The repo is private, so its Actions time counts against the account's monthly allowance. A nightly run can take up to 40 minutes (its time limit), so the nightly alone can use up to about 1,200 minutes a month, on top of the checks on every pull request. To see what's been used, and what's included: on github.com, the `pulsebayai` organisation → **Settings → Billing and licensing → Usage**, filtered to Actions. To see how long recent runs took:
