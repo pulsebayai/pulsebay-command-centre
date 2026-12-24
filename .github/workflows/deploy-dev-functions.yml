@@ -1,0 +1,50 @@
+# Deploys the chosen branch's edge functions to the dev project, and only to dev (06b).
+# Started by hand: Actions → Deploy dev functions → Run workflow, or
+#   gh workflow run deploy-dev-functions.yml --ref <branch> -f apply=true
+# With apply off (the default) it only lists what dev has.
+# There is no target to choose. scripts/deploy-dev-functions.mjs holds dev's own ref, and stops
+# with a clear message when the token is missing or reaches more than one project.
+name: Deploy dev functions
+run-name: ${{ inputs.apply && 'Deploy dev functions' || 'Deploy dev functions (list only)' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Deploy the functions. Leave off to only list them
+        required: false
+        type: boolean
+        default: false
+
+# The dev regression's lane, so a deploy never lands in the middle of a dev test run.
+concurrency:
+  group: regression-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-dev-functions:
+    name: deploy-dev-functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22.x
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
+        with:
+          version: 3.5.0
+
+      # The only step that sees the secret.
+      - name: Functions on dev
+        env:
+          DEV_FUNCTIONS_TOKEN: ${{ secrets.DEV_FUNCTIONS_TOKEN }}
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: node scripts/deploy-dev-functions.mjs ${APPLY:+"$APPLY"}
