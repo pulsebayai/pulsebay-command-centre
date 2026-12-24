@@ -25,6 +25,11 @@
 //       contents/* unless a body branch field names a usable branch other than
 //       main; ref creation (git/refs with ref=refs/heads/main) and a branch
 //       rename to main
+//       One merge is allowed (Sankar, 2026-12-24): the whole command is exactly
+//         gh api -X PUT repos/pulsebayai/pulsebay-command-centre/pulls/<n>/merge
+//           -f merge_method=merge -f sha=<40 hex>
+//       (on one line), and the gate itself reads from GitHub that the pull
+//       request is ready: see mergeProblem()
 //   R5  vercel / vc with --prod / --production, or promote, rollback, alias
 //   R6  supabase db push, migration repair, functions deploy/delete,
 //       secrets set/unset, unless the allowed-ref condition holds
@@ -614,6 +619,53 @@ function checkGit(args, ctx, assigns) {
   return null;
 }
 
+// R4, the one allowed merge (Sankar, 2026-12-24): matched against the whole command, so nothing
+// can be added before, after or inside it.
+const MERGE_REPO = 'pulsebayai/pulsebay-command-centre';
+const MERGE_FORM = new RegExp(`^gh api -X PUT repos/${MERGE_REPO}/pulls/([1-9][0-9]{0,8})/merge -f merge_method=merge -f sha=([0-9a-f]{40})$`);
+const PAGE = 100;
+
+/** A read-only `gh api <path>`, parsed. Throws when GitHub doesn't answer with JSON. */
+function ghRead(path) {
+  const r = spawnSync('gh', ['api', path], { encoding: 'utf8', timeout: 10000, maxBuffer: 32 * 1024 * 1024 });
+  if (r.error || r.status !== 0) throw new Error('gh failed');
+  return JSON.parse(r.stdout);
+}
+
+/** Why pull request n at commit sha is not ready to merge, or null. Fails closed. */
+function mergeProblem(n, sha) {
+  try {
+    const repo = `repos/${MERGE_REPO}`;
+    const pr = ghRead(`${repo}/pulls/${n}`);
+    if (pr.state !== 'open' || pr.merged !== false) return 'it is not open';
+    if (pr.draft !== false) return 'it is a draft';
+    if (pr.base?.ref !== 'main') return 'it is not into main';
+    if (pr.head?.repo?.full_name !== MERGE_REPO) return 'its branch is in another repository';
+    if (pr.head.sha !== sha) return 'the commit named is not its latest commit';
+    if (pr.mergeable !== true) return 'it has a conflict, or GitHub has not worked that out yet';
+
+    const checks = ghRead(`${repo}/commits/${sha}/check-runs?per_page=${PAGE}`);
+    const runs = checks.check_runs;
+    if (!Array.isArray(runs) || !(checks.total_count <= PAGE)) return "it has checks the gate can't read (more than one page)";
+    const bad = runs.find((c) => c.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(c.conclusion));
+    if (bad) return `its check "${bad.name}" is not green`;
+    if (!runs.some((c) => c.name === 'all-green' && c.app?.slug === 'github-actions' && c.conclusion === 'success')) {
+      return 'its latest commit has no green all-green check';
+    }
+    const status = ghRead(`${repo}/commits/${sha}/status`);
+    if (status.total_count !== 0 && status.state !== 'success') return 'a commit status on its latest commit is not green';
+
+    const reviews = ghRead(`${repo}/pulls/${n}/reviews?per_page=${PAGE}`);
+    if (!Array.isArray(reviews) || reviews.length >= PAGE) return "it has reviews the gate can't read";
+    const latest = new Map(); // reviewer → their last verdict (a comment doesn't change it)
+    for (const r of reviews) if (r.state !== 'COMMENTED') latest.set(r.user?.login, r.state);
+    if ([...latest.values()].includes('CHANGES_REQUESTED')) return 'a reviewer is asking for changes';
+    return null;
+  } catch {
+    return "the gate can't read its state from GitHub";
+  }
+}
+
 // R4: GraphQL mutations that merge or move a branch.
 const GRAPHQL_WRITES = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|updateRefs?|deleteRef|createCommitOnBranch)\b/;
 
@@ -775,6 +827,7 @@ function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
   const apiArgs = args.slice(apiAt + 1);
   for (const a of apiArgs) {
     const path = a.split('?')[0].replace(/\/+$/, '');
+    if (/\/auto_merge$/.test(path)) return `turning on auto-merge through the GitHub API ("${a}") (rule R4)`;
     if (/\/merges?$/.test(path)) return `a merge through the GitHub API ("${a}") (rule R4)`;
     if (/mergePullRequest|mergeBranch|enablePullRequestAutoMerge/.test(a)) return 'a merge through the GitHub GraphQL API (rule R4)';
   }
@@ -1089,6 +1142,12 @@ function main() {
       return linkedCache.get(this.cwd);
     },
   };
+  const merge = MERGE_FORM.exec(command.trim());
+  if (merge) {
+    const why = mergeProblem(merge[1], merge[2]);
+    if (why) block(`merging pull request ${merge[1]}: ${why} (rule R4)`);
+    process.exit(0);
+  }
   const what = analyseScript(command, ctx, 0);
   if (what) block(what);
   process.exit(0);
