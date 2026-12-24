@@ -1,5 +1,5 @@
 # Spec: Staff action list (06a)
-Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), on condition of F1 to F7, which Sankar hasn't answered yet · Date: 2026-12-24
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24); functional choices F1 to F7 approved by Sankar, 2026-12-24 · Date: 2026-12-24
 Database text: [migration.draft.sql](./migration.draft.sql). It is a draft for review, not a migration yet.
 
 ## Decisions

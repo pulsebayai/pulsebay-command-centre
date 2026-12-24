@@ -1,5 +1,5 @@
 # Intent: Staff action list (06a)
-Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24), on condition of F1 to F7, which Sankar hasn't answered yet · Date: 2026-12-24
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24); functional choices F1 to F7 approved by Sankar, 2026-12-24 · Date: 2026-12-24
 Roadmap item: 06a-action-list-scheduler · Release: R1a · Moves product metrics: M2, M3 (and protects M1)
 
 > **About the earlier version.** PR #23 records that Sankar approved a 06 intent on 2026-12-23. It was never pushed and is lost. This one is rebuilt from the roadmap row, PRD v1.2 (§6.1, §7.5, §11.1, §11.2, AC-27), the technical design and the notes 04 and 05 left for 06. Points that had to be guessed are marked **[Guess]**.
@@ -52,7 +52,7 @@ The workaround is reading through the Leads list. There is no real use yet (pre-
 - Assigning, snoozing or ticking off actions.
 
 ## Open questions
-Functional choices the PRD leaves open. Each has a recommendation, which the spec already follows. Only F5 would change the size of the work.
+None. These are the functional choices the PRD left open. Sankar chose every recommendation on a decision card (2026-12-24, 08:32 UTC).
 
 | # | Question | Recommendation | The alternative |
 |---|---|---|---|
