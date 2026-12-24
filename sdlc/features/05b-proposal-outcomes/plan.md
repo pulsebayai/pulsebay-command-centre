@@ -43,7 +43,7 @@ None.
 - [x] **6. Re-priced note (AC-13).** Reads the source version's lines and the new lines' tariffs only when `version_no > 1` and `updated_at === created_at`. Red: no `status` note. Proof: `npx vitest run src/staff/proposals`.
 - [x] **7. e2e, full suite, review.** Write the five e2e tests and check they are red against `main`'s app where a local stack is available, else record the reason. Then every command in `CLAUDE.md`, the three review passes, and fixes test-first. Open the PR with the AC → test → result table. CI must be green, under 10 minutes or explained.
 - [x] **8. Dev proof.** Dispatch the dev regression from the branch (the new e2e must hold on dev's data). Copy both run summaries to `evidence/`.
-- [ ] **9. Merge and close.** Sankar merges. Then a docs PR on `main`: roadmap 05b shipped, final session log. Tell 06a's thread that Home is free.
+- [x] **9. Merge and close.** Sankar merges. Then a docs PR on `main`: roadmap 05b shipped, final session log. Tell 06a's thread that Home is free.
 
 ## Risks
 | Risk | Mitigation |
@@ -79,3 +79,10 @@ Every AC maps to a test in the spec's table and passes; baseline on 2026-12-24 a
 - PR #24. First CI run (51537208088) had one failure, in the new e2e file: the declined test looked for the reason list by its exact label text, which includes the list's options. The test now finds it by role; the app is unchanged. CI run 51538622232 is green (8 min 47 s) and the dev run 51540048750 from the branch is green, both on `c1ffaa0`; summaries are in `evidence/`.
 - Gate: merging needs Sankar's explicit OK, which hasn't been given for this PR.
 - Next step: PR #19 merges first; then merge `main` into this branch, get a full green run, and merge PR #24 once Sankar OKs it. Then step 9.
+
+### 2026-12-24 (close-out)
+- Sankar said "Ok to merge" (08:57 UTC) for PR #19 and then PR #24. After PR #19, `main` was merged into the branch; full CI run 51550651641 was green on `999053c`, and PR #24 merged as `2855ad5`.
+- Dev from `main`, run 51552413451: attempt 1 failed one row, the leads list speed (3,987 / 10,946 / 3,001 ms). 05b changes no migration, query or screen of that list, and Home, which reads the same leads, passed in the same run. The failed job was re-run once and attempt 2 is green (1,843 ms). The cause of the slow spell on dev is not known. If the row fails again, treat it as a real problem in the leads list.
+- Evidence: CP1 and CP2 (CI), D-branch and D-main attempts 1 and 2 (dev).
+- The 06a thread was told that Home is free.
+- Next: nothing left in 05b. Sankar's hands-on check of the screens is part of the R1a staging checklist.
