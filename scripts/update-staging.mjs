@@ -13,16 +13,13 @@
 // Session pooler address (hosted-migrations.mjs) and the token one that is limited to chosen
 // projects. Staging's ref is fixed here, so no other project, production included, can be
 // reached. Each command gets only its own secret, and no secret is printed.
-import { appendFileSync, existsSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { pushMigrations, readPoolerAddress, runCli } from "./hosted-migrations.mjs";
+import { appendFileSync } from "node:fs";
+import { isLimitedToken, pushMigrations, readFunctionList, readPoolerAddress, repoFunctions, runCli } from "./hosted-migrations.mjs";
 
 const STAGING_REF = "texcenwknwziuqgunmzr";
 const DB_NAME = "STAGING_MIGRATIONS_DB_URL";
 const TOKEN_NAME = "STAGING_FUNCTIONS_TOKEN";
 const HELP = 'README.md, "Updating staging from GitHub", says what goes in it.';
-const FUNCTIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "supabase", "functions");
 
 /** Writes the plain-English result on the run's page (GitHub's job summary). */
 function page(title, ...lines) {
@@ -52,8 +49,7 @@ const address = readPoolerAddress(dbValue, STAGING_REF);
 if (!address) {
   stop(`${DB_NAME} is not staging's Session pooler address. It must have the user postgres.${STAGING_REF}, port 5432 and the real password (special characters percent-encoded). ${HELP}`);
 }
-// Supabase's limited tokens start with sbp_fc; an old one reaches every project of the account.
-if (!/^sbp_fc[A-Za-z0-9_]{20,}$/.test(token)) {
+if (!isLimitedToken(token)) {
   stop(`${TOKEN_NAME} is not a token limited to one project. ${HELP}`);
 }
 
@@ -67,16 +63,9 @@ const functionsCli = (...cliArgs) => {
 };
 
 /** Staging's functions as a Map of name → { status, version }, or null when they can't be read. */
-function stagingFunctions() {
-  const { ok, answer } = functionsCli("list", `--remote=${STAGING_REF}`);
-  if (!ok || !Array.isArray(answer?.functions)) return null;
-  return new Map(answer.functions.map((f) => [String(f.slug), { status: String(f.status), version: Number(f.version) }]));
-}
+const stagingFunctions = () => readFunctionList(functionsCli("list", `--remote=${STAGING_REF}`));
 
-const wanted = readdirSync(FUNCTIONS_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && /^[A-Za-z][\w-]*$/.test(d.name) && existsSync(join(FUNCTIONS_DIR, d.name, "index.ts")))
-  .map((d) => d.name)
-  .sort();
+const wanted = repoFunctions();
 if (wanted.length === 0) stop("No edge function was found in supabase/functions.");
 
 console.log("Migrations staging is missing (nothing is changed by this list):");

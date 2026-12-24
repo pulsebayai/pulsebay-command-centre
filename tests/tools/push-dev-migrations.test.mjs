@@ -236,7 +236,7 @@ describe("migrate-dev.yml", () => {
 
   test("secrets are read only by the workflows on this list, and REVIEW.md names the same ones", () => {
     // A new workflow that reads a secret is added here and to REVIEW.md, in the same pull request.
-    const allowed = ["migrate-dev.yml", "regression.yml", "update-staging.yml"];
+    const allowed = ["deploy-dev-functions.yml", "migrate-dev.yml", "regression.yml", "update-staging.yml"];
     const dir = join(REPO, ".github", "workflows");
     const reading = readdirSync(dir).filter((f) => /\bsecrets\s*[.[]|secrets:\s*inherit|toJSON\(\s*secrets/i.test(
       readFileSync(join(dir, f), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n"),
