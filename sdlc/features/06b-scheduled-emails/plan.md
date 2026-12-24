@@ -18,12 +18,15 @@ Branch: `claude/project-thread-97p2gp`. Locks: schema (needed; 06a holds it toda
 | `web/src/staff/settings/{Emails,SettingsPage}.test.tsx` | new | tests | 6 |
 | `web/src/staff/pages/EmailWarning.tsx`, `EmailWarning.test.tsx` | new | AC-21 | 7 |
 | `web/src/staff/pages/Home.tsx`, `Home.test.tsx` | mod | show it; new cases | 7 |
-| `.github/workflows/deploy-dev-functions.yml` | new | FR-5 | 8 |
+| `.github/workflows/deploy-dev-functions.yml`, `scripts/deploy-dev-functions.mjs` | new | FR-5 | 0a |
+| `scripts/hosted-migrations.mjs`, `scripts/update-staging.mjs` | mod | the limited-token check moves to the shared file, unchanged | 0a |
+| `tests/tools/deploy-dev-functions.test.mjs` | new | FR-5 | 0a |
+| `tests/tools/push-dev-migrations.test.mjs` | mod | C4: the list of workflows that may read secrets | 0a |
 | `.github/workflows/regression.yml` | mod | two hosted rows | 8 |
-| `tests/hooks/repo-config.test.mjs` and its fixtures | mod | C4 | 8 |
+| `tests/hooks/repo-config.test.mjs` and its fixtures | mod | C4: hosted rows | 8 |
 | `web/e2e/hosted/emails.spec.ts`, `web/e2e/specs/emails.spec.ts` | new | AC-22; tab and switch | 8, 9 |
 | `web/e2e/csp/csp.spec.ts`, `web/e2e/fixtures/**` | mod | C5, C6 | 9 |
-| `README.md`, `REVIEW.md` | mod | FR-6; the third workflow with a secret | 8 |
+| `README.md`, `REVIEW.md` | mod | FR-6; the fourth workflow with a secret (0a) | 0a, 8 |
 | `sdlc/features/06b-scheduled-emails/**` | new | documents, evidence | all |
 
 **Overlap with 06a (PR #28):** `Home.tsx`, `Home.test.tsx`, `tests/rls.sql`, `tests/run.sh`, and its views. So 06b starts after 06a merges. **With 06c:** the outbox and the mailer, so 06c comes after 06b.
@@ -35,6 +38,7 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 "Proof" always includes lint and typecheck with 0 errors.
 
 - [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T9 and C1–C6 (2026-12-24), on condition of F1–F8 and Q1. Sankar answers F1–F8 and Q1. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
+- [ ] **0a. "Deploy dev functions", in its own small PR (FR-5, C4's list).** First, because GitHub can start a workflow by hand only once its file is on `main`. Red: script not found; the secrets list names a workflow that doesn't exist. Proof: `npm run test:hooks`, with `tests/tools/update-staging.test.mjs` passing unedited. No migration, so no lock is needed. After the merge, a list-only run on dev proves the token, once Sankar has added it.
 - [ ] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
 - [ ] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
 - [ ] **3. Claiming, finishing and the super-admin functions (AC-13 to AC-16, AC-19, AC-20).** C2. Red: `function claim_emails does not exist`. Proof: as step 2.
@@ -42,11 +46,11 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 - [ ] **5. The mailer (AC-14, AC-16, AC-17).** Red: `send.ts` not found. Every SES answer in AC-14 has a case, and so do AC-23's two refusals, with a fake SES. Proof: `node --test tests/tools/mailer-send.test.mjs`.
 - [ ] **6. Emails tab (AC-18 to AC-20).** The `SettingsPage` characterization test comes first. Red: no "Emails" tab. Proof: `npx vitest run src/staff/settings`.
 - [ ] **7. Home warning (AC-21).** Red: no warning. Proof: `npx vitest run src/staff/pages`; 06a's cases pass unedited.
-- [ ] **8. Workflows and hosted checks (AC-22, C4).** Red: 11 rows where 13 are expected; no deploy workflow. Proof: `npm run test:hooks`.
+- [ ] **8. Hosted checks (AC-22, AC-23, C4's rows).** Red: 11 rows where 13 are expected. Proof: `npm run test:hooks`.
 - [ ] **9. e2e and the full suite (C5, C6).** Two tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
 - [ ] **10. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration, the secret and the mailer. Fixes test first. The PR carries the AC → test → result table. CI green in about 10 minutes, or explained.
-- [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions", then the dev regression from the branch. Both new rows must pass, with AC-23's two refused sends and one accepted send in the evidence. Copy the summary to `evidence/`.
-- [ ] **12. Merge and close.** Merge under Sankar's standing OK (2026-12-24), once every check passes and the review is clean. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free, a new item for the end of Supabase's old `anon` and `service_role` keys) and the spec's architecture changes. Tell the coordinator that 06c can start.
+- [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions" (both from the branch, box ticked), then the dev regression from the branch. Both new rows must pass, with AC-23's two refused sends and one accepted send in the evidence. Copy the summary to `evidence/`.
+- [ ] **12. Merge and close.** Merge as `CLAUDE.md`'s "Merging" rule says (Sankar's standing OK, 2026-12-24): every check green on the latest commit, the review clean, and its one exact command. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free, a new item for the end of Supabase's old `anon` and `service_role` keys) and the spec's architecture changes. Tell the coordinator that 06c can start, and that Sankar can run "Update staging" (spec, owner step 4). Claude never starts that workflow; Claude then dispatches the staging regression.
 
 Turning emails on in production is Sankar's step at the R1a release, not part of this plan.
 
@@ -83,3 +87,6 @@ None yet.
 - Flag for architecture.md: the spec's "Proposed architecture changes", including the end of Supabase's old API keys in early 2027.
 - The coordinator (not Sankar) approved T1–T9, C1–C6 and the plan, on condition of F1–F8 and Q1. It asked for the AWS policy to be proven by refused sends as well as an accepted one (now AC-23), and for the old-keys item in the close-out.
 - Next step: Sankar's answers on F1–F8 and Q1. Code waits until the coordinator says that 06a has merged, passed on dev and released the schema lock.
+- PR #30 (Update staging) merged; `main` merged into this branch. Documents only: the staging route, owner step 4, FR-5, C4 and the risks now match it.
+- Found while doing it: "Deploy dev functions" can't be started from this branch until its file is on `main`, so it is now step 0a, a small PR of its own.
+- Next step unchanged.

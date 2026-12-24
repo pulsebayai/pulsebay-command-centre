@@ -14,7 +14,7 @@ Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 d
 | T6 | **The mailer reads only its own database's queue.** The scheduled call carries no content. | If production is ever restored into another project, that copy's job can only nudge production's mailer, which finds nothing new. | None. |
 | T7 | **Content is worked out when the email is queued and wiped once it is finished.** Only the counts stay. | Retries send the same text, and client names don't pile up in a second table. | An old email's text can't be read back in the app. |
 | T8 | **SES's web API, not SMTP, signed with `aws4fetch` (exact version, its own retries off).** | The API gives a clear accepted or refused answer. The library's default retries would break T2. | One small dependency, in the mailer only. |
-| T9 | **A dev-only "Deploy dev functions" workflow**, built like "Migrate dev", with a Supabase token limited to the dev project. | Sankar no longer uses the Ubuntu machine, and this workspace has no Supabase login. | One more GitHub secret. |
+| T9 | **A dev-only "Deploy dev functions" workflow**, built like "Migrate dev" and sharing its helper script with "Update staging" (PR #30), with a Supabase token limited to the dev project. | Sankar no longer uses the Ubuntu machine, and this workspace has no Supabase login. | One more GitHub secret. |
 
 ## User stories & acceptance criteria
 - As a staff member, I want an email each working morning with what I must do, so that I don't have to remember to look.
@@ -71,7 +71,10 @@ Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 d
   - Uses the project's new-style secret key when present, else the old `service_role` key.
 - **FR-3 Sender:** `Pulsebay <hi@mail.pulsebay.in>`, reply-to `hello@pulsebay.in` (technical design), region `ap-south-1`, 10-second limit per call.
 - **FR-4 Web:** `web/src/staff/settings/Emails.tsx` and its hooks, the tab entry, and `web/src/staff/pages/EmailWarning.tsx` on Home.
-- **FR-5 Workflow:** `.github/workflows/deploy-dev-functions.yml`, started by hand. It deploys `admin` and `mailer` to dev's fixed project ref, and reads one secret in one step.
+- **FR-5 Workflow:** `.github/workflows/deploy-dev-functions.yml`, started by hand. It runs `scripts/deploy-dev-functions.mjs`, which deploys every function in `supabase/functions` to dev's fixed project ref and then checks that each is active. With the box off, the default, it only lists. One secret, `DEV_FUNCTIONS_TOKEN`, in one step.
+  - It reuses `runCli` (masked output) from `scripts/hosted-migrations.mjs`. The token check (`sbp_fc…`, limited tokens only) moves there from `update-staging.mjs`, unchanged, so both scripts share it. `readPoolerAddress` isn't needed, because this workflow never connects to the database.
+  - It goes to `main` in its own small PR before 06b's main one: GitHub can start a workflow by hand only once its file is on `main`.
+  - **Staging needs no change.** "Update staging" already deploys every function in the repository, `mailer` included.
 - **FR-6 README:** the owner steps below, and what each result in the Emails tab means.
 
 ## Non-functional requirements
@@ -184,7 +187,7 @@ The footer says "You get this on working days when something is due." With only 
 | C1 | `tests/shim.sql` | no scheduler, HTTP or Vault | stand-ins added; nothing removed |
 | C2 | `tests/grants.sql` | `service_role` runs exactly 2 functions | exactly 4 |
 | C3 | `tests/rls.sql` | 25 relations (after 06a) | 26 |
-| C4 | `tests/hooks/repo-config.test.mjs` | 11 hosted rows; secrets in two workflows | 13; three, the third with its one secret in one step |
+| C4 | `tests/hooks/repo-config.test.mjs`; `tests/tools/push-dev-migrations.test.mjs` | 11 hosted rows; three workflows may read secrets (since PR #30) | 13; four, adding `deploy-dev-functions.yml`, with `REVIEW.md` naming the same four |
 | C5 | `web/e2e/csp/csp.spec.ts` | six Settings tabs | seven |
 | C6 | `web/e2e/fixtures`, reset | – | fixtures never turn the switch on, on a hosted project |
 
@@ -213,7 +216,10 @@ No new email provider and no DNS record: `mail.pulsebay.in` already sends the si
 
 06a's `DEV_MIGRATIONS_DB_URL` is also needed before 06b's migration can reach dev.
 
-**4. Staging, before the R1a release.** The migration and the mailer must reach staging too. How that happens without the Ubuntu machine isn't decided yet (see Risks).
+**4. Staging, once 06b has merged and passed on dev.** The "Update staging" workflow applies the migration and deploys the mailer. Only Sankar starts it.
+1. Once only: add the two secrets `STAGING_MIGRATIONS_DB_URL` and `STAGING_FUNCTIONS_TOKEN`, as in `README.md`, "Updating staging from GitHub". Check that step 2's key is in **pulsebay-cc-staging**.
+2. GitHub → [Update staging](https://github.com/pulsebayai/pulsebay-command-centre/actions/workflows/update-staging.yml) → **Run workflow**, on `main`, box unticked. It should list 06b's migration and `mailer: not on staging yet`.
+3. Run it again with the box ticked. When the page says **Staging is up to date**, tell Claude, who starts the staging test run.
 
 **5. Production, at the R1a release.**
 1. Repeat step 2 with the names `pulsebay-cc-mailer-prod`, and put the key in the production project's secrets. The same policy fits while only staff are emailed. 06c will widen it.
@@ -232,8 +238,7 @@ Applied at close-out by whoever holds the architecture lock:
 - **The email repeats a mistake in 06a's rules.** The digest shows whatever the list shows. 06a's near-miss tests are the control.
 - **The job stops without anyone noticing in production,** where no nightly runs. AC-21's warning covers it when a super admin opens Home, and so does a missing Monday summary.
 - **"Sent" means that SES accepted it,** not that it was read or avoided spam. The staging checklist looks in a real inbox.
-- **Staging has no agreed route for migrations or functions** now that the Ubuntu machine isn't used. 06a has the same gap. The coordinator has passed it to the staging thread (2026-12-24).
-- **After 06b merges, the staging regression stays red** until staging has the migration, the mailer and its key.
+- **After 06b merges, the staging regression stays red** until Sankar has run "Update staging" and staging has its SES key (set-up steps 2 and 4). The route itself is settled (PR #30, merged 2026-12-24).
 
 ## Out of scope
 As the intent.
