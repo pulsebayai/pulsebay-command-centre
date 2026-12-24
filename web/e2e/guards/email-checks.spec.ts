@@ -4,11 +4,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { EMAIL_ROW_TITLES, checkJobRan, checkTestSent } from "../helpers/email-checks";
+import { EMAIL_ROW_TITLES, SES_TEST_DOMAIN, checkJobRan, checkTestSent } from "../helpers/email-checks";
 
 const NOW = Date.parse("2027-03-09T20:30:00Z");
 const health = (last_run_at: unknown, status = 200) => ({ status, body: { on: false, warning: false, last_run_at } });
-const row = (status: string, reason: string | null = null, to_email = "success@simulator.amazonses.com") => ({ status, reason, to_email });
+const row = (status: string, reason: string | null = null, to_email = `success${SES_TEST_DOMAIN}`) => ({ status, reason, to_email });
 
 test("the two row names", () => {
   expect([...EMAIL_ROW_TITLES]).toEqual(["Hosted: email job ran", "Hosted: test email accepted by SES"]);
