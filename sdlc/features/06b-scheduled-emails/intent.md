@@ -1,5 +1,5 @@
 # Intent: Scheduled emails (06b)
-Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24), F1–F8 approved by Sankar as recommended (2026-12-24); Q1 still to be answered · Date: 2026-12-24
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24), F1–F8 approved by Sankar as recommended (2026-12-24); Q1 answered: yes · Date: 2026-12-24
 Roadmap item: 06b-scheduled-emails · Release: R1a · Moves product metrics: M2, M3
 
 ## Problem
@@ -57,4 +57,4 @@ Functional choices for Sankar. The spec is written to the recommendations.
 | F7 | **Can someone turn their own digest off?** | Not in this release. Super admins can switch all scheduled emails off. | A personal switch for each person. About a day more, and follow-ups can go unseen again. |
 | F8 | **If something is down at 09:00, how late may the digest still go out?** | Until 12:00. After that the day is recorded as failed, because the list would be out of date. | Until the end of the day. |
 
-**One fact is needed from Sankar (Q1):** will every staff member sign in with an `@pulsebay.in` address? The spec sends staff emails only to `@pulsebay.in`. Anyone using another address would be skipped until that address is added.
+**One fact is needed from Sankar (Q1):** will every staff member sign in with an `@pulsebay.in` address? The spec sends staff emails only to `@pulsebay.in`. Anyone using another address would be skipped until that address is added. **Answer (Sankar, 2026-12-24): yes, all of them.**

@@ -1,5 +1,5 @@
 # Spec: Scheduled emails (06b)
-Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), F1–F8 approved by Sankar as recommended (2026-12-24); Q1 still to be answered · Date: 2026-12-24
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), F1–F8 approved by Sankar as recommended (2026-12-24); Q1 answered: yes · Date: 2026-12-24
 
 ## Decisions
 Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 depart from earlier documents.
