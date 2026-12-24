@@ -41,8 +41,8 @@ None.
 - [x] **4. Accepted strip (AC-11).** Red: P6 and new cases. Proof: `npx vitest run src/staff/proposals src/staff/leads`.
 - [x] **5. Home rows (AC-12).** Red: new cases find "Approved by" without the proposal. Proof: `npx vitest run src/staff/pages`; every existing Home case passes unedited.
 - [x] **6. Re-priced note (AC-13).** Reads the source version's lines and the new lines' tariffs only when `version_no > 1` and `updated_at === created_at`. Red: no `status` note. Proof: `npx vitest run src/staff/proposals`.
-- [ ] **7. e2e, full suite, review.** Write the five e2e tests and check they are red against `main`'s app where a local stack is available, else record the reason. Then every command in `CLAUDE.md`, the three review passes, and fixes test-first. Open the PR with the AC → test → result table. CI must be green, under 10 minutes or explained.
-- [ ] **8. Dev proof.** Dispatch the dev regression from the branch (the new e2e must hold on dev's data). Copy both run summaries to `evidence/`.
+- [x] **7. e2e, full suite, review.** Write the five e2e tests and check they are red against `main`'s app where a local stack is available, else record the reason. Then every command in `CLAUDE.md`, the three review passes, and fixes test-first. Open the PR with the AC → test → result table. CI must be green, under 10 minutes or explained.
+- [x] **8. Dev proof.** Dispatch the dev regression from the branch (the new e2e must hold on dev's data). Copy both run summaries to `evidence/`.
 - [ ] **9. Merge and close.** Sankar merges. Then a docs PR on `main`: roadmap 05b shipped, final session log. Tell 06a's thread that Home is free.
 
 ## Risks
@@ -76,4 +76,6 @@ Every AC maps to a test in the spec's table and passes; baseline on 2026-12-24 a
 - Built steps 1–6, tests first. Red: 54 unit cases for steps 1–3 and 17 for steps 4–6, each for the missing button, heading or text.
 - Checks here: lint and typecheck 0 errors; unit 823 passed (739 before); hook and tool tests 424 (5 `build-target` cases failed once because a build ran at the same moment and held Vite's lock; that file passes 10 of 10 alone); DB checks 897 passed, every migration ran twice; build exits 0.
 - Review (three passes against `REVIEW.md`, by the same session, since role agents are off): no Important findings. No migration, grant, policy, workflow or hook change; no existing test changed except P1–P6.
-- Next step: PR and CI, then the dev regression run once dev is free, then tell the coordinator before merging.
+- PR #24. First CI run (51537208088) had one failure, in the new e2e file: the declined test looked for the reason list by its exact label text, which includes the list's options. The test now finds it by role; the app is unchanged. CI run 51538622232 is green (8 min 47 s) and the dev run 51540048750 from the branch is green, both on `c1ffaa0`; summaries are in `evidence/`.
+- Gate: merging needs Sankar's explicit OK, which hasn't been given for this PR.
+- Next step: PR #19 merges first; then merge `main` into this branch, get a full green run, and merge PR #24 once Sankar OKs it. Then step 9.
