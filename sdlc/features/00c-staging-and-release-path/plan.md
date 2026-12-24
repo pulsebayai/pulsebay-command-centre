@@ -493,13 +493,13 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - Tests first: 9c-fix-a.
   - **9c-fix-e · verifier · green check.** The local loop (lint, typecheck, `npm test`, `test:hooks` with the new count, `test:db` ≥ 897 ending "every migration ran a second time without error", build) and `npm run test:e2e:local`; the "Must not change" commands; 9c-fix-d touches only the two files; 9c-fix-b touches only `guard.ts` and `smoke.spec.ts`.
   - Then 9d.
-- [ ] **9d · orchestrator · CP4 and the merge request.** A final full green PR run on the last commit. If a code file changed after S2, the verifier decides whether S2 is still valid: only workflow or `vercel.json` changes force a new staging dispatch. **Sankar merges.**
+- [x] **9d · orchestrator · CP4 and the merge request.** A final full green PR run on the last commit. If a code file changed after S2, the verifier decides whether S2 is still valid: only workflow or `vercel.json` changes force a new staging dispatch. **Sankar merges.**
   - 9c-fix changes `regression.yml`, so S2 and R1 are re-proved on the 9c-fix head, one at a time (one lane), after CP4: **S2b** `-f target=staging` (S2's conditions; plus the "Find the Preview" log's last line is an origin matching the rule and equals the summary's Base URL, and the Summary step's log shows `SUMMARY_BASE_URL` in its env) and then **R1b** `-f target=staging -f smoke_only=true` (R1's conditions; plus setup-cli, the reference start and wait and "Parity manifests" show as skipped, and no step's env shows a `*_PARITY_DB_URL`). Tell Sankar the R1b time first (spec Risks). Each summary is committed byte for byte before any re-run.
   - The orchestrator fixes I2 first: PR #19's title (no "draft, in progress") and the AC table in the body.
   - Tests first: none.
 
 ### Step 10 · After merge, on `main` (not builder work)
-- [ ] **10a · orchestrator · V1 (AC-2).** The merge itself moves `main`, so wait about 5 minutes for Vercel's build of the merge commit, then:
+- [x] **10a · orchestrator · V1 (AC-2).** The merge itself moves `main`, so wait about 5 minutes for Vercel's build of the merge commit, then:
   ```bash
   gh api repos/pulsebayai/pulsebay-command-centre/deployments --paginate --jq '[.[].environment] | group_by(.) | map({env: .[0], n: length})'
   ```
@@ -510,7 +510,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 
   All of it goes into `evidence/no-production-<date>.md` (environments, SHAs and states only; no URLs) from the orchestrator, in the docs PR (10d).
   - Tests first: none (hosted evidence for AC-2; 2a's hook cases are the PR-level test).
-- [ ] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Same migration precondition as 7c: if `main` holds migrations that staging doesn't (for example 05 merged first), Sankar runs the staging update sequence first. Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
+- [x] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Same migration precondition as 7c: if `main` holds migrations that staging doesn't (for example 05 merged first), Sankar runs the staging update sequence first. Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
   - Tests first: none (hosted proof; same precondition as 7c).
 - [ ] **10c · verifier · the first dev nightly after merge and the email recipient.**
   - The dev nightly is green with the 11 rows unchanged, "Hosted-row gate: 11 of 11 rows passed", and the artifact named `regression-evidence-dev`.
@@ -2068,3 +2068,10 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
 - Summary: `evidence/staging-51535208171-attempt-1-summary.md`, taken from the job log as for S2b.
 - Merge authority (Sankar, 2026-12-24, project chat): "Any technical , ci, regression, architect decisions, dont come to me, whatever you recommend please go ahead, i approve it. Only come to me for any functional decision making." The coordinator reads this as covering merges to `main` once the full checks are green and the review is clean. Production and real data still go to Sankar.
 - Next: a full green PR run on this commit, then merge PR 19 and step 10.
+
+#### session · 00c merged; 10a and 10b · 2026-12-24
+- CI run 51535996191 on 03d63d1 was fully green. PR 19 merged as 4d8f745 on Sankar's "Ok to merge" (project chat, 2026-12-24). `main`'s own CI on 4d8f745 is green (51550481067).
+- **10a (V1):** `main` built as a Preview, `vercel-production` is unmoved and its only build was cancelled. `evidence/no-production-2026-12-24.md`, which also says what could not be read.
+- **10b (S3): green.** Run 51550503922, `target=staging` on `main` 4d8f745, attempt 1: 616 passed, 0 failed, skipped or flaky; hosted rows 11 of 11; parity 10 of 10 migrations with 0 differences; speed medians 2,101 / 1,520 ms. Summary: `evidence/staging-51550503922-attempt-1-summary.md`, taken from the job log. AC-1 is met on the `main` SHA.
+- **10d (PR 25):** CLAUDE.md drops the role agents (Sankar, 2026-12-24; shown at the top of the PR body) and names the local e2e command; roadmap, architecture dates and README paths.
+- Left: 10c, the first dev nightly after the merge, then Sankar's OK to merge PR 25.
