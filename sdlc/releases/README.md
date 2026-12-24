@@ -2,8 +2,6 @@
 
 How a release (R1a, R1b, …) reaches production, and the record each one leaves behind. This is Stage 5b of the AI-Native SDLC and the "Release gate" in `sdlc/product/architecture.md`.
 
-No release is possible until staging exists (00b).
-
 Merging to `main` is not a release. Production is reached only by `vercel promote` after the gate below, and the production-gate hook stops Claude from running any production step. Sankar runs those himself in Terminal.
 
 ## Before you start
@@ -12,12 +10,17 @@ Merging to `main` is not a release. Production is reached only by `vercel promot
 
 ## Procedure (in this order)
 1. **`main` green.** Confirm the release scope and that the last CI run on `main` passed `all-green`. Note the commit SHA and the run URL.
-2. **Staging regression.** Sankar runs the migrations on staging (`supabase db push --remote`, linked to `pulsebay-cc-staging`) and deploys the `admin` function there if it changed. `main` is deployed to staging (Vercel Preview). Run `regression.yml` with `target=staging` against staging's URL; the full regression must pass.
+2. **Staging regression.** Sankar runs the migrations on staging from his own staging folder `../pulsebay-cc-staging` (`supabase db push --remote`, linked to `pulsebay-cc-staging`) and deploys the `admin` function there if it changed. Vercel builds a Preview of every `main` commit, and that Preview is staging. Run `regression.yml` with `target=staging` on `main` (`gh workflow run regression.yml --ref main -f target=staging`, by Claude or Sankar): it finds the Preview URL of the tested `main` commit through GitHub's deployment statuses and runs the full regression against it. It must pass. Note the run URL and the Preview URL.
 3. **Staging checklist.** Walk Sankar through the manual checklist below on staging and record each result.
 4. **Release record.** Write `sdlc/releases/<Rn>.md` from the template below. Copy the run's summary and result files into `sdlc/releases/<Rn>/evidence/`. Commit it through a PR.
 5. **Sankar's sign-off.** Stop and ask Sankar for his explicit sign-off in chat. Nothing goes to production without it.
-6. **Promote.** Sankar takes a production backup, runs the migrations on production (`supabase db push --remote`, linked to `pulsebay-cc`), deploys the `admin` function if it changed, then runs `vercel promote <the staging-verified deployment>`.
-7. **Prod smoke only.** Run `regression.yml` with `target=prod`: smoke tests only, read-only. No data-writing test ever runs against prod. Append its summary to the release record.
+6. **Promote.** Before the first promote (R1a), Sankar: merges the PR that adds the prod Supabase host to the CSP (`connect-src` in `web/vercel.json`); sets the Production env vars in Vercel (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_APP_ENV` = `production`); sets **Settings → Build and Deployment → Ignored Build Step** to Automatic (without it the promote shows "Canceled" and nothing changes); and checks that `vercel-production` is still at its recorded commit (`git ls-remote origin vercel-production`) and still Vercel's production branch. Then Sankar takes a production backup, runs the migrations on production (`supabase db push --remote`, linked to `pulsebay-cc`), deploys the `admin` function if it changed, signs in with `npx vercel@latest login`, and runs `vercel promote <the staging-verified deployment>`. The promote rebuilds that commit with the Production env vars.
+7. **Prod smoke only.** Sankar runs `regression.yml` with `target=prod` (the production-gate hook stops Claude from starting it):
+   ```bash
+   cd ~/projects/pulsebay-command-centre                                    # the project folder
+   gh workflow run regression.yml --ref main -f target=prod                 # prod smoke only, read-only, no secrets
+   ```
+   Smoke tests only, read-only. No data-writing test ever runs against prod. Append its summary to the release record.
    - Smoke passes: the orchestrator marks the release `released` in `roadmap.md` on `main`.
    - Smoke fails: Sankar rolls back (`vercel rollback`; migrations are additive, so the database is fixed forward), the incident goes in the release record, and a roadmap item is added.
 

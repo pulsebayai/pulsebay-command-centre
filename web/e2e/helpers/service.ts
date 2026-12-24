@@ -13,9 +13,9 @@ let client: SupabaseClient | null = null;
 /** The guarded service-role client for the configured target. */
 export function service(): SupabaseClient {
   if (client) return client;
-  e2eTarget();
+  const target = e2eTarget();
   const url = supabaseUrl();
-  guard({ supabaseUrl: url, emails: fixtureEmails() });
+  guard({ supabaseUrl: url, emails: fixtureEmails(), target });
   client = makeServiceClient(url, serviceRoleKey());
   return client;
 }

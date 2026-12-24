@@ -1,47 +1,69 @@
-# Regression (00a FR-10, 00b FR-7). The full Playwright suite (guards, fixtures, auth, e2e,
-# smoke, and on dev the speed-data and hosted projects) against a preview built for the
-# hosted dev project. Nightly at 20:30 UTC (02:00 IST the next day), or dispatched by hand.
-# Scheduled runs have no inputs, so every read of the target input falls back to 'dev'.
-# This is the only workflow that reads secrets. The service key is set only in the E2E tests
-# step's environment: never at workflow or job level, in the build or in any VITE_* variable.
-# The SQL checks never run against dev; the summary says so.
-# Scheduled-run failure emails go to whoever last changed the cron line below.
+# Regression (00a FR-10, 00b FR-7, 00c FR-1). The full Playwright suite (guards, fixtures, auth,
+# e2e, smoke, and on dev and staging the speed-data and hosted projects) against a hosted
+# target, plus a smoke-only job for prod. Targets:
+#   - dev: nightly at 20:30 UTC (02:00 IST the next day), against a preview built on the runner;
+#   - staging: Tuesday and Saturday 21:30 UTC (Wednesday and Sunday 03:00 IST), against the
+#     Vercel Preview of the commit (Find the Preview). A secret-free build pointed at a closed
+#     local port (Build for the guards) exists only so the guards' child runs have a web/dist;
+#     the suites still test the Preview. smoke_only (staging only) runs smoke under prod rules
+#     with row counts before and after, and skips the reference stack, parity, the builds and
+#     the full suite;
+#   - prod: dispatch only, the prod-smoke job, which reads no secret at all.
+# One expression decides the target (00c FR-1.1); scheduled runs have no inputs, so it falls
+# back on the cron, then 'dev'. No other spelling of the target is allowed.
+# This is the only workflow that reads secrets. Every read uses one selection rule (00c FR-1.4:
+# the DEV_ secret on dev, the STAGING_ secret on staging, else empty)
+# in a step's env, never at workflow or job level, in the build or in any VITE_* variable except
+# the dev build's URL and anon key (the staging guards build has fixed dummy values, no secret). The service key is only in the E2E tests and row-count steps;
+# the parity URL only in the parity step. No prod secret exists in any workflow.
+# The SQL checks never run against hosted projects; the summary says so.
+# Scheduled-run failure emails go to whoever last changed the cron lines below.
 name: Regression
 
 on:
   schedule:
     - cron: "30 20 * * *"
+    - cron: "30 21 * * 2,6"
   workflow_dispatch:
     inputs:
       target:
         description: Environment to test
         required: true
         type: choice
-        options: [dev]
+        options: [dev, staging, prod]
+        default: dev
+      smoke_only:
+        description: Staging only. Run smoke under prod rules against the Preview, with row counts before and after
+        required: false
+        type: boolean
+        default: false
       prove_failure_email:
         description: Fail at the first step on purpose, to prove the failure email arrives
         required: false
         type: boolean
         default: false
 
-# One lane per target (N=1): runs queue rather than cancel each other. The fallback puts a
-# scheduled run (no inputs) in the same group as a dispatch.
+# One run per target at a time. A run started while another is running waits. Only one run
+# can wait per target: a newer waiting run replaces (cancels) an older waiting one.
 concurrency:
-  group: regression-${{ inputs.target || 'dev' }}
+  group: regression-${{ inputs.target || (github.event.schedule == '30 21 * * 2,6' && 'staging') || 'dev' }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
-  TARGET: ${{ inputs.target || 'dev' }}
+  TARGET: ${{ inputs.target || (github.event.schedule == '30 21 * * 2,6' && 'staging') || 'dev' }}
 
 jobs:
   regression:
-    # The job name can't read env, so it repeats the fallback.
-    name: regression (${{ inputs.target || 'dev' }})
+    name: regression (${{ inputs.target || (github.event.schedule == '30 21 * * 2,6' && 'staging') || 'dev' }})
+    if: ${{ (inputs.target || (github.event.schedule == '30 21 * * 2,6' && 'staging') || 'dev') != 'prod' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      deployments: read
     steps:
       # FR-7 step 1: before checkout, so no secret and no code is read.
       - name: Deliberate failure (prove_failure_email)
@@ -50,29 +72,45 @@ jobs:
           echo "::error::Deliberate failure to prove the failure email"
           exit 1
 
-      - uses: actions/checkout@v4
+      # 00c FR-4 N8 (a): keep the Supabase CLI's host ports (54321-54329) out of the kernel's
+      # ephemeral range before anything opens connections, so npm ci, the Playwright download
+      # and the image pulls can't hold one when Docker publishes it. Prints the value back.
+      - name: Reserve the Supabase CLI ports
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          sysctl net.ipv4.ip_local_reserved_ports
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       # FR-7 step 2 / FR-4 "Reference": a throwaway local Supabase built only from
       # supabase/migrations and seed.sql ([db] major_version = 17 in config.toml, like dev),
       # pinned and started as in ci.yml. It starts in the background so its image pulls
-      # overlap npm ci and the Playwright install. It is only read by the parity step.
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1 (v1.7.3)
+      # overlap npm ci and the Playwright install. It is only read by the parity step, so
+      # Mailpit is left out as well (00c FR-4 N8 b).
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         with:
           version: 3.5.0
 
       - name: Start reference Supabase (background)
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         run: |
-          # The step shell runs with -e, so the exit code is captured with || rather than $?.
           (
             rc=0
-            supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta || rc=$?
+            supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta,mailpit || rc=$?
+            if [ "$rc" -ne 0 ] && grep -q "address already in use" "$RUNNER_TEMP/supabase-start.log"; then
+              echo "supabase start: a port was taken; stopping and starting once more."
+              supabase stop --no-backup || true
+              rc=0
+              supabase start -x studio,imgproxy,storage-api,realtime,logflare,vector,supavisor,postgres-meta,mailpit || rc=$?
+            fi
             echo "$rc" > "$RUNNER_TEMP/supabase-start.exit"
           ) > "$RUNNER_TEMP/supabase-start.log" 2>&1 &
           echo "supabase start running in the background"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22.x
           check-latest: true
@@ -84,7 +122,7 @@ jobs:
         run: npm ci
 
       - name: Playwright browser cache
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
@@ -93,21 +131,23 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
-      - name: Check dev is up
+      # 00c FR-1.3.5: the target's URL and anon key through the selection rule.
+      - name: Check ${{ env.TARGET }} is up
         env:
-          DEV_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
-          DEV_SUPABASE_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+          TARGET_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
+          TARGET_SUPABASE_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
         run: |
-          if ! curl -sf "$DEV_SUPABASE_URL/auth/v1/health" -H "apikey: $DEV_SUPABASE_ANON_KEY" > /dev/null; then
-            echo "::error::Dev is unreachable or paused. Restore it in the Supabase dashboard and re-run."
+          if ! curl -sf "$TARGET_SUPABASE_URL/auth/v1/health" -H "apikey: $TARGET_SUPABASE_ANON_KEY" > /dev/null; then
+            echo "::error::The $TARGET project is unreachable or paused. Restore it in the Supabase dashboard and re-run."
             exit 1
           fi
-          echo "Dev auth health check passed."
+          echo "$TARGET auth health check passed."
 
       # FR-7 step 5, as ci.yml (6 minutes). A reference that doesn't start must not stop the
-      # dev regression, so the job continues; the parity step then finds no reference and
+      # regression, so the job continues; the parity step then finds no reference and
       # the three parity rows fail with "reference.txt is missing".
       - name: Wait for reference Supabase
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         continue-on-error: true
         run: |
           log="$RUNNER_TEMP/supabase-start.log"
@@ -130,18 +170,21 @@ jobs:
           exit 1
 
       # FR-7 step 6 / FR-4: the parity manifests, read by the hosted project in E2E tests
-      # (E2E_PARITY_DIR). The dev URL is in this step's env only. The reference uses its full
-      # explicit URL; no PG* or DATABASE_URL is set anywhere, and psql never runs with an
-      # empty URL (it would fall back to PG* variables or local defaults). Each manifest goes
-      # through a temp file and is moved into place only on exit 0. A dev failure is written
-      # to dev.error.txt with every URL removed. The step always exits 0.
+      # (E2E_PARITY_DIR). The target's parity URL is in this step's env only. The reference
+      # uses its full explicit URL; no PG* or DATABASE_URL is set anywhere, and psql never runs
+      # with an empty URL (it would fall back to PG* variables or local defaults). Each manifest
+      # goes through a temp file and is moved into place only on exit 0. The target's manifest
+      # is <target>.txt (dev keeps dev.txt); a failure is written to <target>.error.txt through
+      # scripts/mask-error.mjs (00c FR-4 N3: no URL, host name, IP address or ref). The step
+      # always exits 0.
       - name: Parity manifests
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         env:
-          DEV_PARITY_DB_URL: ${{ secrets.DEV_PARITY_DB_URL }}
+          PARITY_DB_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_PARITY_DB_URL) || (env.TARGET == 'staging' && secrets.STAGING_PARITY_DB_URL) || '' }}
         run: |
           out=web/test-results/parity
           mkdir -p "$out"
-          rm -f "$out/files.txt" "$out/reference.txt" "$out/dev.txt" "$out/dev.error.txt"
+          rm -f "$out/files.txt" "$out/reference.txt" "$out/$TARGET.txt" "$out/$TARGET.error.txt"
           psql --version || sudo apt-get install -y postgresql-client
           ls supabase/migrations/*.sql | sed -E 's#.*/([0-9]+)_.*#\1#' > "$out/files.txt"
           ref_tmp=$(mktemp)
@@ -151,51 +194,112 @@ jobs:
             echo "::warning::The reference manifest failed; reference.txt is not written."
             rm -f "$ref_tmp"
           fi
-          if [ -z "$DEV_PARITY_DB_URL" ]; then
-            echo "DEV_PARITY_DB_URL is not set" > "$out/dev.error.txt"
-            echo "::warning::DEV_PARITY_DB_URL is not set; dev.error.txt written."
+          secret_name="$(echo "$TARGET" | tr '[:lower:]' '[:upper:]')_PARITY_DB_URL"
+          if [ -z "$PARITY_DB_URL" ]; then
+            echo "$secret_name is not set" > "$out/$TARGET.error.txt"
+            echo "::warning::$secret_name is not set; $TARGET.error.txt written."
             exit 0
           fi
           tmp=$(mktemp)
-          if psql -X -v ON_ERROR_STOP=1 -At "$DEV_PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then
-            mv "$tmp" "$out/dev.txt"
+          if psql -X -v ON_ERROR_STOP=1 -At "$PARITY_DB_URL" -f tests/parity/manifest.sql > "$tmp" 2> "$tmp.err"; then
+            mv "$tmp" "$out/$TARGET.txt"
           else
-            sed -E 's#postgres(ql)?://[^[:space:]]*#<url removed>#g' "$tmp.err" > "$out/dev.error.txt"
-            echo "::warning::The dev manifest failed; dev.error.txt written."
+            node scripts/mask-error.mjs < "$tmp.err" > "$out/$TARGET.error.txt"
+            echo "::warning::The $TARGET manifest failed; $TARGET.error.txt written."
             rm -f "$tmp"
           fi
           rm -f "$tmp.err"
           echo "Parity manifests: $(ls "$out" | tr '\n' ' ')"
 
+      # 00c FR-1.3.8 / FR-2: staging tests the Vercel Preview of this commit. github.token
+      # (deployments: read) is the only credential; it sets the output url.
+      - name: Find the Preview
+        id: preview
+        if: ${{ env.TARGET == 'staging' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/find-preview.mjs --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --timeout 900 --out "$RUNNER_TEMP/preview-url"
+
+      # Dev only: the app under test is the runner build. Staging uses the Preview.
       - name: Build
+        if: ${{ env.TARGET == 'dev' }}
         working-directory: web
         env:
-          VITE_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
           VITE_APP_ENV: dev
         run: npm run build
 
+      # Staging: a secret-free build pointed at a closed local port, only so the guards' child
+      # runs have a web/dist to serve. The suites test the Preview: with E2E_BASE_URL set there
+      # is no webServer and guardBuild refuses (00c 7c-fix, FR-1.3.9a).
+      - name: Build for the guards
+        if: ${{ env.TARGET == 'staging' && !inputs.smoke_only }}
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:9
+          VITE_SUPABASE_ANON_KEY: guards-only-not-a-key
+          VITE_APP_ENV: dev
+        run: npm run build
+
+      # 00c FR-1.3.10-13 / FR-7 (smoke_only): row counts on staging before and after smoke
+      # under prod rules prove it writes nothing. The service key is in these two steps only.
+      - name: Row counts before
+        if: ${{ env.TARGET == 'staging' && inputs.smoke_only }}
+        env:
+          E2E_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
+          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SERVICE_ROLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY) || '' }}
+        run: node scripts/row-counts.mjs snapshot --out "$RUNNER_TEMP/rows-before.json"
+
       - name: E2E tests
+        if: ${{ !(env.TARGET == 'staging' && inputs.smoke_only) }}
         working-directory: web
         env:
           CI: "true"
-          E2E_TARGET: dev
-          E2E_SUPABASE_URL: ${{ secrets.DEV_SUPABASE_URL }}
-          E2E_ANON_KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}
-          E2E_SERVICE_ROLE_KEY: ${{ secrets.DEV_SUPABASE_SERVICE_ROLE_KEY }}
+          E2E_TARGET: ${{ env.TARGET }}
+          E2E_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
+          E2E_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
+          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SERVICE_ROLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY) || '' }}
           E2E_PARITY_DIR: test-results/parity
+          E2E_BASE_URL: ${{ steps.preview.outputs.url }}
+          E2E_EXPECT_VERCEL_HEADERS: ${{ env.TARGET == 'staging' && '1' || '' }}
         run: npm run test:e2e
 
+      # The prod-smoke job's smoke step against the Preview, with no secret.
+      - name: Smoke under prod rules
+        if: ${{ env.TARGET == 'staging' && inputs.smoke_only }}
+        working-directory: web
+        env:
+          CI: "true"
+          E2E_TARGET: prod
+          E2E_BASE_URL: ${{ steps.preview.outputs.url }}
+          E2E_EXPECT_VERCEL_HEADERS: "1"
+          E2E_EXPECT_APP_ENV: staging
+        run: npm run test:smoke
+
+      - name: Row counts after and compare
+        if: ${{ env.TARGET == 'staging' && inputs.smoke_only }}
+        env:
+          E2E_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
+          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SERVICE_ROLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY) || '' }}
+        run: |
+          node scripts/row-counts.mjs snapshot --out "$RUNNER_TEMP/rows-after.json"
+          node scripts/row-counts.mjs compare "$RUNNER_TEMP/rows-before.json" "$RUNNER_TEMP/rows-after.json"
+
       # FR-11 / 00b FR-8 summary, from the repo root. The B2 job row records that the SQL
-      # checks never run against dev. The 11 hosted rows are a fixed interface: each name is
-      # a test title in the hosted project. The script always exits 0.
+      # checks never run against hosted projects. The 11 hosted rows are a fixed interface: each name is
+      # a test title in the hosted project, not passed on smoke_only (00c FR-1.3.14). The
+      # base URL is the Preview on staging. The script always exits 0.
       - name: Summary
-        if: always()
+        if: ${{ always() && !(env.TARGET == 'staging' && inputs.smoke_only) }}
+        env:
+          SUMMARY_BASE_URL: ${{ steps.preview.outputs.url || 'http://127.0.0.1:4173' }}
         run: >-
-          node scripts/regression-summary.mjs --target "$TARGET" --base-url http://127.0.0.1:4173
+          node scripts/regression-summary.mjs --target "$TARGET" --base-url "$SUMMARY_BASE_URL"
           --out web/test-results/summary.md
           --playwright-json web/test-results/e2e/results.json
-          --job "db=not run (SQL checks never run against dev)"
+          --job "db=not run (SQL checks never run against hosted projects)"
+          --hosted-json web/test-results/hosted-rows.json
           --hosted-row "Parity: every migration applied"
           --hosted-row "Parity: no unrecorded objects"
           --hosted-row "Parity: grants match the migrations"
@@ -208,18 +312,93 @@ jobs:
           --hosted-row "Hosted: RLS with real tokens"
           --hosted-row "Hosted: SMTP sign-in email accepted"
 
-      # FR-3 N2c: regression-evidence-dev on attempt 1, regression-evidence-dev-attempt-<n>
-      # after, so attempts never share a name. "Re-run all jobs" still deletes earlier
+      - name: Summary (smoke only)
+        if: ${{ always() && env.TARGET == 'staging' && inputs.smoke_only }}
+        env:
+          SUMMARY_BASE_URL: ${{ steps.preview.outputs.url }}
+        run: >-
+          node scripts/regression-summary.mjs --target "$TARGET" --base-url "$SUMMARY_BASE_URL"
+          --out web/test-results/summary.md
+          --playwright-json web/test-results/e2e/results.json
+          --job "db=not run (SQL checks never run against hosted projects)"
+
+      # FR-3 N2c: regression-evidence-<target> on attempt 1 (with -smoke-only on a smoke_only
+      # run), then -attempt-<n> after, so attempts never share a name. "Re-run all jobs" still deletes earlier
       # attempts' artifacts; each attempt's job log (with the summary) is kept 90 days.
       - name: Upload regression evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: regression-evidence-${{ env.TARGET }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
+          name: regression-evidence-${{ env.TARGET }}${{ (env.TARGET == 'staging' && inputs.smoke_only) && '-smoke-only' || '' }}${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
           path: |
             web/test-results/e2e/junit.xml
             web/test-results/e2e/results.json
             web/playwright-report/
             web/test-results/summary.md
             web/test-results/parity/*.txt
+          retention-days: 30
+
+      # 00c FR-4 N1: the run fails when a hosted row is missing, skipped or failed, even if
+      # Playwright itself passed, so the failure email goes out. It reads the rows the summary
+      # wrote with --hosted-json; a missing file fails it too.
+      - name: Hosted-row gate
+        if: ${{ always() && !(env.TARGET == 'staging' && inputs.smoke_only) }}
+        run: node scripts/hosted-gate.mjs --file web/test-results/hosted-rows.json --expect 11
+
+  # 00c FR-1.5: smoke only against cc.pulsebay.in. It reads no secret at all, and runs no
+  # build, supabase or psql. Until the R1a release it fails at smoke, as expected.
+  prod-smoke:
+    name: prod-smoke
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke
+        working-directory: web
+        env:
+          CI: "true"
+          E2E_TARGET: prod
+          E2E_BASE_URL: https://cc.pulsebay.in
+          E2E_EXPECT_VERCEL_HEADERS: "1"
+          E2E_EXPECT_APP_ENV: production
+        run: npm run test:smoke
+
+      - name: Summary
+        if: always()
+        run: >-
+          node scripts/regression-summary.mjs --target prod --base-url https://cc.pulsebay.in
+          --out web/test-results/summary.md
+          --playwright-json web/test-results/e2e/results.json
+
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: regression-evidence-prod${{ github.run_attempt > 1 && format('-attempt-{0}', github.run_attempt) || '' }}
+          path: |
+            web/test-results/e2e/junit.xml
+            web/test-results/e2e/results.json
+            web/playwright-report/
+            web/test-results/summary.md
           retention-days: 30

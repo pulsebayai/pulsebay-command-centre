@@ -7,7 +7,7 @@
 // Usage:
 //   node scripts/regression-summary.mjs --target <name> --base-url <url> --out <file.md>
 //     [--junit <suite>=<path>]... [--playwright-json <path>] [--job <name>=<result>]...
-//     [--hosted-row <name>]...
+//     [--hosted-row <name>]... [--hosted-json <path>]
 //
 // Rules (plan S10): --junit and --job split at the first "="; a job result is printed verbatim
 // and never changes a suite row or counts as a failure. "Docs-only change: suites skipped" is
@@ -15,9 +15,16 @@
 //
 // 00b FR-8: each --hosted-row names a Playwright test in project "hosted" (exact title). When at
 // least one is given, a "## Hosted checks (<target>)" table follows the suite rows, one row per
-// name in argument order; failed and missing rows join "Failed tests" as "- hosted: <name>".
-// "- Run attempt: <n>" follows the run URL when GITHUB_RUN_ATTEMPT > 1. With no --hosted-row the
-// output is unchanged.
+// name in argument order. "- Run attempt: <n>" follows the run URL when GITHUB_RUN_ATTEMPT > 1.
+// With no --hosted-row the output is unchanged.
+//
+// 00c FR-4 N2: each failure appears once in "Failed tests". A hosted row adds "- hosted: <name>"
+// only when it is missing or skipped; a failed (timed-out, interrupted) hosted test is already
+// listed by its full title from the project rows. Identical "suite: name" lines are collapsed,
+// and the heading counts the unique lines.
+// 00c FR-4 N1: --hosted-json <path> also writes { "target", "rows": [{ "name", "result",
+// "detail" }] } for the --hosted-row names, in argument order, with the table's values, for
+// scripts/hosted-gate.mjs. No --hosted-row, no file. A failed write is reported on stderr only.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
@@ -36,11 +43,11 @@ function splitFirst(value, flag) {
 }
 
 function parseArgs(argv) {
-  const opts = { target: "", baseUrl: "", out: "", junit: [], playwright: [], jobs: [], hostedRows: [] };
+  const opts = { target: "", baseUrl: "", out: "", junit: [], playwright: [], jobs: [], hostedRows: [], hostedJson: "" };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
-    const needsValue = ["--target", "--base-url", "--out", "--junit", "--playwright-json", "--job", "--hosted-row"];
+    const needsValue = ["--target", "--base-url", "--out", "--junit", "--playwright-json", "--job", "--hosted-row", "--hosted-json"];
     if (!needsValue.includes(flag)) {
       console.error(`regression-summary: ignoring unknown argument "${flag}".`);
       continue;
@@ -55,6 +62,7 @@ function parseArgs(argv) {
     else if (flag === "--out") opts.out = value;
     else if (flag === "--playwright-json") opts.playwright.push(value);
     else if (flag === "--hosted-row") opts.hostedRows.push(value);
+    else if (flag === "--hosted-json") opts.hostedJson = value;
     else {
       const pair = splitFirst(value, flag);
       if (!pair) continue;
@@ -182,12 +190,15 @@ function detailAnnotation(list) {
 
 // passed → pass; failed, timedOut, interrupted and skipped → fail. The last result decides
 // (a retry that passed is a pass); with no results, the test's own status does.
+// `listed` is true when the project rows already list the test in "Failed tests" (FR-4 N2):
+// every status readPlaywright counts as failed, i.e. not expected, skipped or flaky.
 function hostedRow(test) {
   const results = Array.isArray(test.results) ? test.results : [];
   const last = results[results.length - 1];
   const passed = last ? last.status === "passed" : test.status === "expected";
   const detail = detailAnnotation(test.annotations) ?? detailAnnotation(last?.annotations) ?? hostedErrorLine(last) ?? NO_DETAIL;
-  return { result: passed ? "pass" : "fail", detail };
+  const listed = !["expected", "skipped", "flaky"].includes(test.status);
+  return { result: passed ? "pass" : "fail", detail, listed };
 }
 
 // ---------- Markdown ----------
@@ -256,17 +267,24 @@ function build(opts) {
   failed.push(...outsideFailed);
 
   const hostedLines = [];
+  const hostedData = []; // FR-4 N1: the same rows for --hosted-json
   for (const name of opts.hostedRows) {
     const t = hostedTests.get(name);
     if (!t) {
       hostedLines.push(`| ${cell(name)} | ${MISSING} | ${NO_DETAIL} |`);
+      hostedData.push({ name, result: MISSING, detail: NO_DETAIL });
       failed.push({ suite: HOSTED_PROJECT, name });
       continue;
     }
     const row = hostedRow(t);
     hostedLines.push(`| ${cell(name)} | ${row.result} | ${cell(row.detail)} |`);
-    if (row.result !== "pass") failed.push({ suite: HOSTED_PROJECT, name });
+    hostedData.push({ name, result: row.result, detail: row.detail });
+    // FR-4 N2: a failed test is already listed by its full title; a skipped one is not.
+    if (row.result !== "pass" && !row.listed) failed.push({ suite: HOSTED_PROJECT, name });
   }
+
+  // FR-4 N2: identical "suite: name" lines are listed once, in first-seen order.
+  const failedLines = [...new Set(failed.map((f) => `- ${f.suite}: ${f.name}`))];
 
   const hasInputs = opts.junit.length > 0 || opts.playwright.length > 0;
   const docsOnly = !hasInputs && opts.jobs.length > 0 && opts.jobs.every((j) => j.result === "skipped");
@@ -300,26 +318,29 @@ function build(opts) {
     out.push("");
   }
 
-  if (failed.length > 0) {
-    const shown = failed.slice(0, MAX_FAILED_NAMES);
-    const heading = failed.length > shown.length
-      ? `Failed tests (first ${shown.length} of ${failed.length}):`
-      : `Failed tests (${failed.length}):`;
-    out.push(heading, ...shown.map((f) => `- ${f.suite}: ${f.name}`), "");
+  if (failedLines.length > 0) {
+    const shown = failedLines.slice(0, MAX_FAILED_NAMES);
+    const heading = failedLines.length > shown.length
+      ? `Failed tests (first ${shown.length} of ${failedLines.length}):`
+      : `Failed tests (${failedLines.length}):`;
+    out.push(heading, ...shown, "");
   }
 
   if (flaky.length > 0) {
     out.push(`Flaky tests, passed only on a retry (${flaky.length}):`, ...flaky.map((f) => `- ${f.suite}: ${f.name}`), "");
   }
 
-  return out.join("\n").replace(/\n+$/, "\n");
+  const md = out.join("\n").replace(/\n+$/, "\n");
+  const hosted = opts.hostedRows.length > 0 ? { target: opts.target, rows: hostedData } : null;
+  return { md, hosted };
 }
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   let md;
+  let hosted = null;
   try {
-    md = build(opts);
+    ({ md, hosted } = build(opts));
   } catch (e) {
     md = `## Regression summary\n\nThe summary could not be built: ${e?.message ?? e}\n`;
   }
@@ -334,6 +355,16 @@ function main() {
     }
   } else {
     console.error("regression-summary: no --out given; printed to stdout only.");
+  }
+  // FR-4 N1: written only with --hosted-row; a failed write leaves the gate to fail on the file.
+  if (opts.hostedJson && hosted) {
+    try {
+      const path = resolve(opts.hostedJson);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `${JSON.stringify(hosted, null, 2)}\n`);
+    } catch (e) {
+      console.error(`regression-summary: could not write ${opts.hostedJson}: ${e?.message ?? e}`);
+    }
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     try {

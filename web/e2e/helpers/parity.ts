@@ -8,6 +8,10 @@
 //   reference.txt  tests/parity/manifest.sql on the throwaway local reference stack
 //   dev.txt        the same manifest on dev (only when psql on dev exited 0)
 //   dev.error.txt  present only when the dev side failed (empty secret or psql error)
+// 00c FR-3.6: on staging the target side is staging.txt / staging.error.txt, and every message
+// that names the environment uses the target's name. With "dev" (the default) the files and the
+// text are byte-identical to 00b's (guards/parity.spec.ts); guards/parity-target.spec.ts covers
+// the target. The target side still lands in the `dev` and `devError` fields.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -42,13 +46,13 @@ function readOrNull(file: string): string | null {
   }
 }
 
-/** Reads the four parity files verbatim; a missing file (or folder) gives null. */
-export function readParityInputs(dir: string): ParityInputs {
+/** Reads the four parity files verbatim (the target's own two only); a missing file (or folder) gives null. */
+export function readParityInputs(dir: string, target = "dev"): ParityInputs {
   return {
     files: readOrNull(path.join(dir, "files.txt")),
     reference: readOrNull(path.join(dir, "reference.txt")),
-    dev: readOrNull(path.join(dir, "dev.txt")),
-    devError: readOrNull(path.join(dir, "dev.error.txt")),
+    dev: readOrNull(path.join(dir, `${target}.txt`)),
+    devError: readOrNull(path.join(dir, `${target}.error.txt`)),
   };
 }
 
@@ -116,7 +120,7 @@ function row(index: number, detail: string, differences: string[], informational
   };
 }
 
-function inputProblems(inputs: ParityInputs): string[] {
+function inputProblems(inputs: ParityInputs, t: string): string[] {
   const problems: string[] = [];
   const check = (name: string, text: string | null) => {
     if (text === null) problems.push(`${name} is missing`);
@@ -126,16 +130,17 @@ function inputProblems(inputs: ParityInputs): string[] {
   check("reference.txt", inputs.reference);
   if (inputs.devError !== null) {
     const err = inputs.devError.replace(URL_PATTERN, "<url removed>").trim();
-    problems.push(`dev manifest failed: ${err === "" ? "dev.error.txt is empty" : err}`);
+    problems.push(`${t} manifest failed: ${err === "" ? `${t}.error.txt is empty` : err}`);
   } else {
-    check("dev.txt", inputs.dev);
+    check(`${t}.txt`, inputs.dev);
   }
   return problems;
 }
 
 /** The three FR-8 parity rows. Pure: no network, no clock, no file system. */
-export function compareParity(inputs: ParityInputs): ParityResult {
-  const problems = inputProblems(inputs);
+export function compareParity(inputs: ParityInputs, target = "dev"): ParityResult {
+  const t = target;
+  const problems = inputProblems(inputs, t);
   if (problems.length > 0) {
     const msg = problems.join("\n");
     return {
@@ -148,22 +153,22 @@ export function compareParity(inputs: ParityInputs): ParityResult {
   const dev = lines(inputs.dev!);
   const pick = (ls: string[], s: Section) => ls.filter((l) => section(l) === s);
 
-  // Row 1: dev's migration versions against files.txt (the reference's own are not compared).
+  // Row 1: the target's migration versions against files.txt (the reference's own are not compared).
   const devVersions = pick(dev, "migration").map((l) => l.slice("migration ".length));
-  const d1 = diff(files, devVersions, "not applied on dev", "applied on dev but has no file");
-  const notApplied = d1.filter((d) => d.reason === "not applied on dev").length;
+  const d1 = diff(files, devVersions, `not applied on ${t}`, `applied on ${t} but has no file`);
+  const notApplied = d1.filter((d) => d.reason === `not applied on ${t}`).length;
   const applied = files.length - notApplied;
   const detail1 = `${applied} of ${plural(files.length, "migration")}`;
 
   // Row 2: object lines.
   const refObjects = pick(reference, "object");
-  const d2 = diff(refObjects, pick(dev, "object"), "missing on dev", "on dev only");
+  const d2 = diff(refObjects, pick(dev, "object"), `missing on ${t}`, `on ${t} only`);
   const detail2 = `${plural(d2.length, "difference")} in ${plural(refObjects.length, "line")}`;
 
   // Row 3: grant and default lines; platform-default lines only as an informational count.
   const refGrants = pick(reference, "grant");
-  const d3 = diff(refGrants, pick(dev, "grant"), "missing on dev", "on dev only");
-  const dp = diff(pick(reference, "platform"), pick(dev, "platform"), "missing on dev", "on dev only");
+  const d3 = diff(refGrants, pick(dev, "grant"), `missing on ${t}`, `on ${t} only`);
+  const dp = diff(pick(reference, "platform"), pick(dev, "platform"), `missing on ${t}`, `on ${t} only`);
   let detail3 = `${plural(d3.length, "difference")} in ${plural(refGrants.length, "line")}`;
   if (dp.length > 0) detail3 += `; platform defaults: ${plural(dp.length, "difference")} (informational)`;
 

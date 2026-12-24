@@ -16,19 +16,45 @@
 //     The folder is web/dist; the test-only E2E_DIST_DIR is honoured only when
 //     E2E_TARGET=local and CI and GITHUB_ACTIONS are unset (guard.spec's child run),
 //     the same rule as fixtures/guard.ts buildDistDir().
-//   - E2E_BASE_URL set: today's fallback, origin of E2E_SUPABASE_URL, else of
-//     VITE_SUPABASE_URL (00c replaces it with a GET of <base>/build-target.json).
+//   - E2E_BASE_URL set (00c FR-3.5): a GET of <base>/build-target.json (Node fetch, the app
+//     host only, redirects refused), once per worker and before any page opens: a worker
+//     fixture, so `--list` makes no request. E2E_SUPABASE_URL and VITE_SUPABASE_URL are not
+//     read. If E2E_EXPECT_APP_ENV is set, the file's appEnv must equal it.
 // Origin includes the port, so the local stack (127.0.0.1:54321) is told apart from
-// vite preview (127.0.0.1:4173).
+// vite preview (127.0.0.1:4173). The self-test records the origin it watches as the
+// annotation "supabase-origin".
 //
-// Headers: none checked. FR-8 has no header item and spec "Risks" says "No CSP, so
-// smoke checks no headers in 00a"; the vercel.json header check is 00b
-// (E2E_EXPECT_VERCEL_HEADERS). Strings are copied from web/index.html,
-// web/src/staff/auth/SignIn.tsx and web/src/portal/Portal.tsx.
+// Under E2E_TARGET=prod (00c FR-3.5, AC-4), at load and with no request (smoke doesn't import
+// fixtures/guard.ts, so it holds its own copy of the rule): a non-empty E2E_SERVICE_ROLE_KEY is
+// refused; E2E_BASE_URL must be https: with host exactly cc.pulsebay.in or matching the FR-3.2
+// Preview rule, *-pulsebay-ai.vercel.app (the rehearsal runs prod rules against a Preview; Stage 5
+// N2), no user info and no port; and
+// E2E_EXPECT_APP_ENV must be production or staging.
+//
+// Headers and CSP (00c FR-6.4-6.6, AC-3; plan step 6a):
+//   - test 5 runs only with E2E_EXPECT_VERCEL_HEADERS=1 (the skip the spec names): Node fetch
+//     (not Playwright `request`) of /, /leads and /build-target.json on the base URL, status 200
+//     first, then checkSecurityHeaders (smoke/headers.ts) returns [] for each, with the phase
+//     "report-only" when E2E_CSP_REPORT_ONLY=1, else "enforced"; /build-target.json's
+//     content-type contains application/json (FR-5: a real file is served before the rewrite).
+//   - the CSP violation listener (smoke/csp-listener.ts, installed by the harness on every smoke
+//     test before the page opens) records each securitypolicyviolation event as
+//     { violatedDirective, blockedURI, disposition } in window.__cspViolations, and every console
+//     message containing "Content Security Policy" in the `cspConsole` fixture. Each test fails
+//     at teardown if either holds anything. With no CSP (runner builds) both stay empty.
+//   - the permanent self-test routes two pages on the base origin (fulfilled by page.route, no
+//     network), FR-6.1's policy once as Content-Security-Policy-Report-Only and once as
+//     Content-Security-Policy, each with one inline <script>, and expects exactly one script-src
+//     (or script-src-elem) event with blockedURI "inline" and disposition report / enforce, plus
+//     one console line; then clears both records.
+// Strings are copied from web/index.html, web/src/staff/auth/SignIn.tsx and
+// web/src/portal/Portal.tsx.
 import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { installCspListener, readCspViolations } from "./csp-listener";
+import { checkSecurityHeaders } from "./headers";
 
 const TEXT = {
   rootDiv: '<div id="root"></div>',
@@ -40,6 +66,12 @@ const TEXT = {
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const BUILD_REFUSED = "E2E guard refused: the built app points at ";
+const DEPLOYED_REFUSED = "E2E guard refused: the deployed app points at ";
+const PROD_KEY_REFUSED = "E2E guard refused: E2E_TARGET=prod must not carry a service key";
+const PROD_HOST_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke runs only against https://cc.pulsebay.in or an https://*-pulsebay-ai.vercel.app Preview";
+/** fixtures/guard.ts's PREVIEW_HOST (smoke stays self-contained, so it holds its own copy). */
+const PREVIEW_HOST = /^[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app$/;
+const PROD_APP_ENV_REFUSED = "E2E guard refused: under E2E_TARGET=prod, smoke needs E2E_EXPECT_APP_ENV=production or staging";
 const WEB_DIST = nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)), "..", "..", "dist");
 
 /** web/dist, or E2E_DIST_DIR on a local, non-CI run only (mirrors fixtures/guard.ts buildDistDir). */
@@ -89,24 +121,69 @@ function builtOrigin(): string {
   return origin;
 }
 
-function supabaseOrigin(): string {
-  if (!process.env.E2E_BASE_URL) return builtOrigin();
-  const raw = process.env.E2E_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  if (!raw) {
-    throw new Error("Smoke needs the Supabase URL the app was built with, to watch it for writes: set E2E_SUPABASE_URL (or VITE_SUPABASE_URL)");
+/** Under E2E_TARGET=prod: the load-time rules. Pure; no request. */
+function checkProdRules(): void {
+  if (process.env.E2E_TARGET !== "prod") return;
+  if (process.env.E2E_SERVICE_ROLE_KEY) throw new Error(PROD_KEY_REFUSED);
+  const raw = process.env.E2E_BASE_URL ?? "";
+  let ok = false;
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    ok = u.protocol === "https:" && u.username === "" && u.password === "" && u.port === "" && (host === "cc.pulsebay.in" || PREVIEW_HOST.test(host));
+  } catch {
+    ok = false;
   }
-  return new URL(raw).origin;
+  if (!ok) throw new Error(`${PROD_HOST_REFUSED} (E2E_BASE_URL is ${raw ? JSON.stringify(raw) : "unset"})`);
+  const appEnv = process.env.E2E_EXPECT_APP_ENV;
+  if (appEnv !== "production" && appEnv !== "staging") {
+    throw new Error(`${PROD_APP_ENV_REFUSED} (it is ${appEnv === undefined ? "unset" : JSON.stringify(appEnv)})`);
+  }
 }
 
-const SUPABASE_ORIGIN = supabaseOrigin();
+checkProdRules();
+
+/** With E2E_BASE_URL unset: the built app's origin, read at load (00b). */
+const BUILT_ORIGIN = process.env.E2E_BASE_URL ? null : builtOrigin();
+
+/** With E2E_BASE_URL set: the origin in <base>/build-target.json; refuses on any doubt. */
+async function deployedOrigin(baseUrl: string): Promise<string> {
+  const file = new URL("/build-target.json", baseUrl).href;
+  let res: Response;
+  try {
+    res = await fetch(file, { redirect: "error", cache: "no-store" });
+  } catch (e) {
+    throw new Error(`${DEPLOYED_REFUSED}an unknown Supabase URL: GET ${file} failed (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (res.status !== 200) throw new Error(`${DEPLOYED_REFUSED}an unknown Supabase URL: GET ${file} returned ${res.status}`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await res.text());
+  } catch {
+    throw new Error(`${DEPLOYED_REFUSED}an unknown Supabase URL: ${file} is not JSON`);
+  }
+  const fields = parsed !== null && typeof parsed === "object" ? (parsed as { supabaseUrl?: unknown; appEnv?: unknown }) : {};
+  if (typeof fields.supabaseUrl !== "string" || fields.supabaseUrl === "") {
+    throw new Error(`${DEPLOYED_REFUSED}no Supabase URL: ${file} has no supabaseUrl`);
+  }
+  const origin = originOrNull(fields.supabaseUrl);
+  if (!origin) throw new Error(`${DEPLOYED_REFUSED}${JSON.stringify(fields.supabaseUrl)}, which is not a URL (${file})`);
+  const expectAppEnv = process.env.E2E_EXPECT_APP_ENV;
+  if (expectAppEnv && fields.appEnv !== expectAppEnv) {
+    throw new Error(
+      `${DEPLOYED_REFUSED}${origin} as appEnv ${fields.appEnv === undefined ? "(none)" : JSON.stringify(fields.appEnv)}, not E2E_EXPECT_APP_ENV=${JSON.stringify(expectAppEnv)} (${file})`,
+    );
+  }
+  return origin;
+}
 
 /** Records every write-method request from any page in the context to the Supabase host. */
-function watchWrites(context: BrowserContext): string[] {
+function watchWrites(context: BrowserContext, supabaseOrigin: string): string[] {
   const writes: string[] = [];
   context.on("request", (req) => {
     let origin: string;
     try { origin = new URL(req.url()).origin; } catch { return; }
-    if (origin === SUPABASE_ORIGIN && WRITE_METHODS.has(req.method())) {
+    if (origin === supabaseOrigin && WRITE_METHODS.has(req.method())) {
       writes.push(`${req.method()} ${req.url()}`);
     }
   });
@@ -121,14 +198,51 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-// `supabaseWrites` is automatic: every test in this file gets the listener, and
-// the test fails at teardown if anything was recorded.
-const test = base.extend<{ supabaseWrites: string[] }>({
+// `supabaseOrigin` is per worker: the built origin, or the deployed app's, read before any
+// test's page opens. `supabaseWrites` is automatic: every test in this file gets the listener,
+// and the test fails at teardown if anything was recorded.
+// 00c FR-6.4: smoke/headers.ts (step 6a reached it through this function before it existed).
+type CspPhase = "enforced" | "report-only";
+type CheckSecurityHeaders = (headers: Headers | Record<string, string>, opts: { supabaseOrigin: string; csp: CspPhase }) => string[];
+async function securityHeadersChecker(): Promise<{ checkSecurityHeaders: CheckSecurityHeaders }> {
+  return { checkSecurityHeaders };
+}
+
+const test = base.extend<{ supabaseWrites: string[]; cspConsole: string[]; cspListener: void }, { supabaseOrigin: string }>({
+  supabaseOrigin: [
+    // Playwright needs the first argument destructured, even when no fixture is used.
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await use(BUILT_ORIGIN ?? (await deployedOrigin(process.env.E2E_BASE_URL as string)));
+    },
+    { scope: "worker" },
+  ],
   supabaseWrites: [
-    async ({ context }, use) => {
-      const writes = watchWrites(context);
+    async ({ context, supabaseOrigin }, use) => {
+      const writes = watchWrites(context, supabaseOrigin);
       await use(writes);
-      expect(writes, `smoke is read-only: no POST/PUT/PATCH/DELETE to ${SUPABASE_ORIGIN}`).toEqual([]);
+      expect(writes, `smoke is read-only: no POST/PUT/PATCH/DELETE to ${supabaseOrigin}`).toEqual([]);
+    },
+    { auto: true },
+  ],
+  // 00c FR-6.6: console lines containing "Content Security Policy" (filled by the listener, 6c).
+  cspConsole: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await use([]);
+    },
+    { scope: "test" },
+  ],
+  // 00c FR-6.6: the violation listener on every smoke test, installed before the test's page
+  // opens; the test fails at teardown on any recorded event or CSP console line. The self-test
+  // clears both records after asserting them.
+  cspListener: [
+    async ({ page, cspConsole }, use) => {
+      await installCspListener(page, cspConsole);
+      await use();
+      const events = await readCspViolations(page);
+      expect(events, "no securitypolicyviolation events (window.__cspViolations)").toEqual([]);
+      expect(cspConsole, 'no console message containing "Content Security Policy"').toEqual([]);
     },
     { auto: true },
   ],
@@ -167,10 +281,11 @@ test("4. /portal shows \"Welcome to Pulsebay\"", async ({ page }) => {
   await expect(page.getByRole("heading", { name: TEXT.portalHeading, exact: true })).toBeVisible();
 });
 
-test("self-test: the write listener flags a routed POST to the Supabase host", async ({ page, supabaseWrites }) => {
+test("self-test: the write listener flags a routed POST to the Supabase host", async ({ page, supabaseWrites, supabaseOrigin }) => {
   // Permanent (Test strategy row 7). The POST is answered inside the browser by
   // page.route, so nothing reaches the Supabase host; the path names no real function.
-  const target = `${SUPABASE_ORIGIN}/rest/v1/rpc/smoke_write_listener_self_test`;
+  test.info().annotations.push({ type: "supabase-origin", description: supabaseOrigin });
+  const target = `${supabaseOrigin}/rest/v1/rpc/smoke_write_listener_self_test`;
   await page.route(target, (route) =>
     route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } }));
   await page.goto("/");
@@ -198,6 +313,70 @@ test("3b. no console errors or page errors on /approvals", async ({ page }) => {
   await expect(page).toHaveURL(new URL("/approvals", page.url()).href);
   await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+// 00c FR-6.5 (AC-3): only with E2E_EXPECT_VERCEL_HEADERS=1, the skip the spec names. Node fetch,
+// not Playwright's `request` fixture.
+test("5. security headers on /, /leads and /build-target.json", async ({ baseURL, supabaseOrigin }) => {
+  test.skip(process.env.E2E_EXPECT_VERCEL_HEADERS !== "1", "FR-6.5: header checks run only with E2E_EXPECT_VERCEL_HEADERS=1");
+  const csp: CspPhase = process.env.E2E_CSP_REPORT_ONLY === "1" ? "report-only" : "enforced";
+  const { checkSecurityHeaders } = await securityHeadersChecker();
+  for (const path of ["/", "/leads", "/build-target.json"]) {
+    const res = await fetch(new URL(path, baseURL).href, { redirect: "error", cache: "no-store" });
+    expect(res.status, `GET ${path}`).toBe(200);
+    expect.soft(checkSecurityHeaders(res.headers, { supabaseOrigin, csp }), `security headers on ${path} (CSP ${csp})`).toEqual([]);
+    if (path === "/build-target.json") {
+      expect(res.headers.get("content-type") ?? "", "/build-target.json content-type").toContain("application/json");
+    }
+  }
+});
+
+// 00c FR-6.1 with the staging ref: the policy the self-test serves on its routed pages.
+const SELF_TEST_POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+
+test("self-test: the CSP listener records an inline-script violation (report-only and enforced)", async ({ page, baseURL, cspConsole }) => {
+  // Permanent (00c FR-6.6, Test strategy "Smoke listener"). Each page is answered inside the
+  // browser by page.route; nothing reaches the app host for it.
+  const cases = [
+    { key: "Content-Security-Policy-Report-Only", disposition: "report" },
+    { key: "Content-Security-Policy", disposition: "enforce" },
+  ] as const;
+  for (const { key, disposition } of cases) {
+    const url = new URL(`/__smoke_csp_self_test/${disposition}`, baseURL).href;
+    await page.route(url, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        headers: { [key]: SELF_TEST_POLICY },
+        body: "<!doctype html><title>CSP self-test</title><script>window.__smokeInline = 1;</script>",
+      }));
+    await page.goto(url);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const w = window as unknown as { __cspViolations?: Array<{ violatedDirective: string; blockedURI: string; disposition: string }> };
+            if (w.__cspViolations === undefined) return "window.__cspViolations is undefined (no listener)";
+            return w.__cspViolations.map((v) => ({
+              directive: v.violatedDirective.replace(/^script-src-elem$/, "script-src"),
+              blockedURI: v.blockedURI,
+              disposition: v.disposition,
+            }));
+          }),
+        { message: `${key}: exactly one inline-script event with disposition ${disposition}` },
+      )
+      .toEqual([{ directive: "script-src", blockedURI: "inline", disposition }]);
+    await expect
+      .poll(() => cspConsole.filter((t) => t.includes("Content Security Policy")).length, { message: `${key}: exactly one console line` })
+      .toBe(1);
+    expect(cspConsole.length, `${key}: nothing else in the console record`).toBe(1);
+    // Clear both records so the listener's teardown check stays the guard for the rest.
+    await page.evaluate(() => {
+      (window as unknown as { __cspViolations?: unknown[] }).__cspViolations?.splice(0);
+    });
+    cspConsole.splice(0);
+  }
 });
 
 // Spec 05 P6 (plan 05 step 7a): the read-only check for the proposal route. Signed out, /proposals/{zero uuid}
