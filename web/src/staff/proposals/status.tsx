@@ -23,12 +23,13 @@ const STATUS: Record<ProposalStatus, { word: string; tone: Tone; icon: LucideIco
   discarded: { word: "Discarded", tone: "grey", icon: Trash2 },
 };
 
-/** A version's status as a word and an icon, never colour alone (ux §0.1, AC-U2) */
-export function VersionBadge({ status }: { status: ProposalStatus }) {
+/** A version's status as a word and an icon, never colour alone (ux §0.1, AC-U2). `ready` false: an approved version that
+ *  can never be sent, because another version was accepted (05b AC-10). */
+export function VersionBadge({ status, ready = true }: { status: ProposalStatus; ready?: boolean }) {
   const s = STATUS[status];
   const Icon = s.icon;
   const badge = <Badge tone={s.tone}><Icon className="size-3 mr-1 shrink-0" aria-hidden="true" />{s.word}</Badge>;
-  if (status !== "approved") return badge;
+  if (status !== "approved" || !ready) return badge;
   return <span className="inline-flex items-center gap-2">{badge}<span className="text-xs text-ink-3">Ready to send</span></span>;
 }
 
