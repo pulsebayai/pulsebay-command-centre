@@ -10,6 +10,7 @@
 //
 // Link names are read with Testing Library's role queries, so they are real accessible names (an
 // aria-label wins over the visible text). Every person and row is made up; waits are on state.
+import { useQuery } from "@tanstack/react-query";
 import { act, cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -161,6 +162,19 @@ describe("the count on Home (06a AC-14)", () => {
       expect(describedBy()).toBeNull();
     });
   }
+  it("the page's own data loads first: the count is read only once that has finished", async () => {
+    const fake = fakePostgrest({ url: SUPABASE_URL, tables: { action_summary: summaryOf([actionRow(1, -1)]) } });
+    vi.stubGlobal("fetch", fake.fetch);
+    let finish = () => {};
+    const slow = new Promise<string>((r) => { finish = () => r("loaded"); });
+    function PageData() { return <p>{useQuery({ queryKey: ["e2e-page"], queryFn: () => slow }).data ?? "loading"}</p>; }
+    renderSignedIn(<><PageData /><Layout /></>, { me: STAFF, path: "/", route: "/" });
+    await settle();
+    expect(screen.getByText("loading")).toBeTruthy();
+    expect(fake.to("action_summary")).toEqual([]);
+    await act(async () => { finish(); });
+    await vi.waitFor(() => expect(textOf(homeLink()).replace(/\s+/g, "")).toBe("Home1"));
+  });
   it("a landlord: nothing is read", async () => {
     const fake = withActions(LANDLORD, [actionRow(1, -1)]);
     await settle();
