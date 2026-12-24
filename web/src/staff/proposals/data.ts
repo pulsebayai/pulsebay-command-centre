@@ -114,6 +114,15 @@ export const useProposalRefs = (ids: string[]) => useQuery({
   queryFn: async () => must(await supabase.from("proposals").select("id,ref").in("id", ids)) as { id: string; ref: string }[],
 });
 
+export type ProposalVersionState = Pick<ProposalVersionRow, "proposal_id" | "version_no" | "ref" | "status" | "send_blocker">;
+
+/** Ref and state of every version of the given proposals, for Home's "My requests" rows (05b AC-12) */
+export const useProposalVersionStates = (proposalIds: string[]) => useQuery({
+  queryKey: ["proposals", "states", ...proposalIds], enabled: proposalIds.length > 0,
+  queryFn: async () => must(await overview().select("proposal_id,version_no,ref,status,send_blocker")
+    .in("proposal_id", proposalIds)) as ProposalVersionState[],
+});
+
 /** Location details for the copy text and the printable page */
 export const useProposalLocations = (ids: string[]) => useQuery({
   queryKey: ["proposals", "locations", ...ids], enabled: ids.length > 0,

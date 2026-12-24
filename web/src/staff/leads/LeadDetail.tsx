@@ -12,6 +12,7 @@ import {
   whatsappLink, type Activity, type Lead, type Stage,
 } from "./data";
 import { useLeadApprovals, type ApprovalRow } from "../approvals/data";
+import { AcceptedStrip } from "../proposals/AcceptedStrip";
 import { useProposalRefs } from "../proposals/data";
 import { ProposalsCard } from "../proposals/ProposalsCard";
 import { LeadFlag } from "./LeadFlag";
@@ -73,6 +74,8 @@ export default function LeadDetail() {
       </div>
 
       <StageTrack stage={l.stage} />
+
+      <AcceptedStrip lead={l} onMarkWon={() => setPanel("won")} />
 
       <LeadFlag lead={l} ext={ext.data} requests={extRequests} people={people.data} />
 

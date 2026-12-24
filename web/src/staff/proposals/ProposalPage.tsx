@@ -221,10 +221,14 @@ function DraftVersion({ version, rows, picker }: { version: ProposalVersionRow; 
     ? <VersionPanels version={version} rows={rows} lines={lines.data} unsaved={unsaved} /> : undefined;
   // A newer save or a reread starts the builder again from what is saved
   return <ProposalEditor key={`${version.id}:${version.updated_at}:${lines.dataUpdatedAt}`}
-    lead={lead.data} version={version} lines={lines.data} picker={picker} panels={panels} onUnsaved={setUnsaved}
+    lead={lead.data} version={version} lines={lines.data} source={copiedFrom(version, rows)} picker={picker} panels={panels} onUnsaved={setUnsaved}
     onAsk={() => page.open({ kind: "ask", versionId: version.id })}
     onDiscard={() => page.open({ kind: "discard", versionId: version.id })} />;
 }
+
+/** The version "Make changes" copied this one from: the highest lower one that wasn't discarded */
+const copiedFrom = (v: ProposalVersionRow, rows: ProposalVersionRow[]) =>
+  rows.filter((r) => r.version_no < v.version_no && r.status !== "discarded").sort((a, b) => b.version_no - a.version_no)[0];
 
 function LoadError({ retry }: { retry: () => void }) {
   return (

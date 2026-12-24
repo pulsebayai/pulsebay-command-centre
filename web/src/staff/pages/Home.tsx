@@ -6,6 +6,7 @@ import { Button, Card, ErrorNote, Field, Input, PageTitle, Spinner, useToast } f
 import { useLeads } from "../leads/data";
 import { useMyRequests, useWaitingForMe, type ApprovalRow } from "../approvals/data";
 import { OverdueBadge, StatusBadge, TimeText, waitingText } from "../approvals/status";
+import { useProposalVersionStates, type ProposalVersionState } from "../proposals/data";
 import { rpc } from "../../shared/supabase";
 import { useMe } from "../auth/AuthContext";
 
@@ -145,9 +146,32 @@ function requestLine(r: ApprovalRow) {
   }
 }
 
+/** H2 row text for a proposal request (05 ux §9.5; 05b AC-12). `state` is undefined until, or unless, it could be read. */
+function proposalRequestLine(r: ApprovalRow, state: ProposalVersionState | undefined) {
+  if (r.status === "no_longer_needed") return requestLine(r);
+  const name = state ? `Proposal ${state.ref}, version ${r.target_version}` : `Version ${r.target_version} of a proposal`;
+  const link = <Link to={`/proposals/${r.target_id}/versions/${r.target_version}`} className="text-pulse hover:underline">{name}</Link>;
+  const when = r.decided_at ? <TimeText iso={r.decided_at} /> : null;
+  switch (r.status) {
+    case "waiting":
+      return <>{link} · {waitingText(r.waiting_working_days)}</>;
+    case "approved":
+      return <>{link} approved by {r.decider_name} · {when}.{state?.status === "approved" && !state.send_blocker && " Ready to send."}</>;
+    case "rejected":
+      return <>{link} rejected by {r.decider_name} · {when}: "{r.decision_reason}"</>;
+    case "withdrawn":
+      return <>{link} · Withdrawn · {when}</>;
+    default:
+      return <>{link} · Approval voided · {r.voided_at ? <TimeText iso={r.voided_at} /> : when}</>;
+  }
+}
+
 /** H2: the viewer's own requests, waiting first, then decided in the last 14 days */
 function MyRequestsCard({ userId }: { userId: string }) {
   const mine = useMyRequests(userId, true);
+  const isProposal = (r: ApprovalRow) => r.target_type === "proposal_version";
+  const states = useProposalVersionStates([...new Set((mine.data?.rows ?? []).filter(isProposal).map((r) => r.target_id))].sort());
+  const stateOf = (r: ApprovalRow) => states.data?.find((s) => s.proposal_id === r.target_id && s.version_no === r.target_version);
   let body;
   if (mine.isLoading) body = <Spinner label="Loading your requests…" />;
   else if (mine.isError) body = (
@@ -170,7 +194,7 @@ function MyRequestsCard({ userId }: { userId: string }) {
                 </Link>
                 : <span className="font-medium">{r.lead_ref}</span>}
             </div>
-            <p className="text-ink-2">{requestLine(r)}</p>
+            <p className="text-ink-2">{isProposal(r) ? proposalRequestLine(r, stateOf(r)) : requestLine(r)}</p>
           </li>
         ))}
       </ul>
