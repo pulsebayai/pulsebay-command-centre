@@ -10,7 +10,7 @@ import { useMe } from "../auth/AuthContext";
 import { leadTitle, usePeople, type Lead } from "../leads/data";
 import { useLocations, useSettings, type Location } from "../settings/data";
 import {
-  useCreateProposal, usePriceList, useSaveProposalDraft,
+  useCreateProposal, usePriceList, useProposalLines, useProposalTariffs, useSaveProposalDraft,
   type PriceListRow, type ProposalDraft, type ProposalLineRow, type ProposalVersionRow,
 } from "./data";
 import { spaceLine } from "./text";
@@ -70,7 +70,7 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
       <p className="text-sm text-ink-3">For {who} · {leadRef}</p>
       {version && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
-          <VersionBadge status={version.status} /><span>Version {version.version_no}</span>
+          <VersionBadge status={version.status} ready={version.send_blocker !== "accepted"} /><span>Version {version.version_no}</span>
         </p>
       )}
       {picker}
@@ -82,14 +82,18 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
  * The builder (ux §4). No `version` = a new proposal. The totals, deviations and approval line are a preview only;
  * the server works them out again on save (FR-2 exceptions).
  */
-export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved, onAsk }: {
+export function ProposalEditor({ lead, version, lines, source, picker, panels, onUnsaved, onAsk, onDiscard }: {
   lead: Lead; version?: ProposalVersionRow; lines?: ProposalLineRow[]; picker?: ReactNode;
+  /** The version this one was copied from, for the changed-tariff note (05b, ux §7.5) */
+  source?: ProposalVersionRow;
   /** The proposal page's status and send panels (ux §6.2, §6.3), shown under the header */
   panels?: ReactNode;
   /** Told whenever the form gains or loses unsaved changes (the send panel is disabled meanwhile, ux §6.3) */
   onUnsaved?: (unsaved: boolean) => void;
   /** "Save and ask for approval" on a saved version: runs once the save succeeds, to open §5's sheet (ux §4.6) */
   onAsk?: () => void;
+  /** Opens the page's Discard sheet (05b, ux §7.4); only a saved draft has the button */
+  onDiscard?: () => void;
 }) {
   const prices = usePriceList(lead.is_open);
   const locations = useLocations();
@@ -110,8 +114,8 @@ export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved
   );
   else if (prices.isError || locations.isError) body = <TariffError retry={retry} />;
   else if (!prices.data || !locations.data) body = <Card><Spinner label="Loading today's tariff…" /></Card>;
-  else body = <EditorForm lead={lead} version={version} lines={lines ?? []} prices={prices.data}
-    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} onAsk={onAsk} />;
+  else body = <EditorForm lead={lead} version={version} lines={lines ?? []} source={source} prices={prices.data}
+    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} onAsk={onAsk} onDiscard={onDiscard} />;
 
   return (
     <LeaveGuardContext.Provider value={guard}>
@@ -190,6 +194,26 @@ function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved
 }
 
 /**
+ * S-ED-REPRICED (ux §7.5; 05b AC-13): a draft "Make changes" just made, never saved, where a line's tariff changed since
+ * the version it was copied from. Information only, so nothing shows while the reads run or if one fails.
+ */
+function RepricedNote({ lines, sourceId }: { lines: ProposalLineRow[]; sourceId: string }) {
+  const before = useProposalLines(sourceId);
+  const moved = [...lines].sort((a, b) => a.position - b.position).filter((l) =>
+    before.data?.some((o) => o.service_code === l.service_code && o.location_id === l.location_id && o.tariff_id !== l.tariff_id));
+  const tariffs = useProposalTariffs([...new Set(moved.map((l) => l.tariff_id))].sort());
+  if (!moved.length || !tariffs.data) return null;
+  const from = (l: ProposalLineRow) => tariffs.data.find((t) => t.id === l.tariff_id)?.effective_from;
+  if (moved.some((l) => !from(l))) return null;
+  return (
+    <p role="status" className="rounded-xl border border-line bg-mist px-3 py-2 text-sm text-ink-2">
+      {moved.map((l) => `The tariff for ${l.service_name} at ${l.location_name} changed on ${fmtDate(from(l))}. `)}
+      Lines that were at tariff now show today's price; check the others before saving.
+    </p>
+  );
+}
+
+/**
  * What the user has changed (S-ED-LEAVE, ux §4.7): a line at tariff counts as "at tariff", not as its price, and a
  * field that follows the tariff counts as following it. So the tariff re-read after a `tariff_changed` refusal, which
  * moves at-tariff lines and the following deposit to today's price, is not an unsaved change; anything typed still is.
@@ -197,9 +221,10 @@ function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved
 const snapshot = (ls: Ln[], deposit: string | null, notice: string | null, term: string | null, note: string) =>
   JSON.stringify([ls.map((l) => [l.location_id, l.service_code, l.quantity, l.atTariff ? null : l.price]), deposit, notice, term, note]);
 
-function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef, onUnsaved, onAsk }: {
-  lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; prices: PriceListRow[]; locations: Location[];
+function EditorForm({ lead, version, lines: savedLines, source, prices, locations, guardRef, onUnsaved, onAsk, onDiscard }: {
+  lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; source?: ProposalVersionRow; prices: PriceListRow[]; locations: Location[];
   guardRef: { current: LeaveGuard | null }; onUnsaved?: (unsaved: boolean) => void; onAsk?: () => void;
+  onDiscard?: () => void;
 }) {
   const me = useMe();
   const people = usePeople();
@@ -433,6 +458,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
 
       <Card className="p-4 space-y-3">
         <h2 className="text-lg font-semibold">What you're offering</h2>
+        {version && source && version.updated_at === version.created_at && <RepricedNote lines={savedLines} sourceId={source.id} />}
         <p className="text-xs text-ink-3">Each line starts at today's tariff for that location. Prices are per month and exclude GST.</p>
         {!version && <p className="text-sm text-ink-2">Lines are filled in from the lead's requirement. Change anything before saving.</p>}
         {refusal && <RefusalNote refusal={refusal} newer={newer} onReread={reread}
@@ -595,6 +621,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
       {tried && errors.length > 0 && <p className="text-sm text-alert">Fix the {errors.length} highlighted {errors.length === 1 ? "field" : "fields"} to save.</p>}
       <div role="group" aria-label="Draft actions" className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {!version && <Button variant="quiet" className="h-11" onClick={() => leave(`/leads/${lead.id}`)} disabled={busy}>Cancel</Button>}
+        {version && onDiscard && <Button variant="quiet" className="h-11" onClick={onDiscard} disabled={busy}>Discard</Button>}
         <Button variant={reasons.length && !carried ? "outline" : "primary"} busy={saving === "save"} disabled={busy}
           onClick={() => { void onSave(); }}>Save draft</Button>
         {reasons.length > 0 && !carried && (
