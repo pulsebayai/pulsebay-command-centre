@@ -1,0 +1,51 @@
+# Runs main's waiting migrations on the staging database and deploys its edge functions there, and
+# only there. Started by hand by Sankar: Actions → Update staging → Run workflow (README.md,
+# "Updating staging from GitHub"). Claude never starts it; the production gate blocks that (R13).
+# With the box off (the default) it only lists what would change.
+# There is no target to choose. scripts/update-staging.mjs checks the branch, the address and the
+# token before anything connects, and stops with a clear message when one is missing or wrong.
+name: Update staging
+run-name: ${{ inputs.apply && 'Update staging' || 'Update staging (list only)' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Update staging now. Leave this off to only see what would change
+        required: false
+        type: boolean
+        default: false
+
+# The staging regression's lane, so staging never changes in the middle of a test run.
+concurrency:
+  group: regression-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update-staging:
+    name: update-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22.x
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
+        with:
+          version: 3.5.0
+
+      # The only step that sees the secrets.
+      - name: Migrations and functions on staging
+        env:
+          STAGING_MIGRATIONS_DB_URL: ${{ secrets.STAGING_MIGRATIONS_DB_URL }}
+          STAGING_FUNCTIONS_TOKEN: ${{ secrets.STAGING_FUNCTIONS_TOKEN }}
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: node scripts/update-staging.mjs ${APPLY:+"$APPLY"}
