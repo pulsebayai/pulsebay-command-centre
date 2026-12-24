@@ -263,6 +263,8 @@ supabase db push --remote                     # run them; check the project name
 ```
 Once a migration has run on dev it can never be edited; any correction is a new migration.
 
+Or do it without a Terminal: see "Applying migrations to dev from GitHub" below.
+
 **2. The regression mailbox.** `regression@pulsebay.in` is a Pulsebay alias whose mail reaches a Pulsebay mailbox. The nightly sends one real sign-in email to it, to prove dev's email sending works. On dev, invite it from **Team → Invite**: name "Regression mailbox", role **Landlord**, location **HQ** only. You don't need to finish its sign-in; the invite creates the account. Never use that account for anything else.
 
 **3. The read-only `parity_reader` login.** The nightly uses it to read dev's list of tables, functions and permissions, and which migrations have run. It can't read or change any data. It is made by hand, not by a migration, because its password must not be in the repo.
@@ -291,6 +293,17 @@ Once a migration has run on dev it can never be edited; any correction is a new 
 3. Run `gh secret set DEV_PARITY_DB_URL` again with the address carrying the new password.
 
 The next run uses it. Until step 3 is done, the three "Parity" checks fail with a connection error; nothing else is affected.
+
+### Applying migrations to dev from GitHub
+
+The **Migrate dev** workflow (`.github/workflows/migrate-dev.yml`) applies a branch's waiting migrations to dev, with no Terminal or Supabase login. It can only reach dev: there is no environment to choose, and it stops before connecting if the saved address isn't dev's own. The rules of step 1 above still hold: after the feature's Stage 5 review, and only for the feature holding the schema lock.
+
+**Set-up (Sankar, once).** Never paste the address or password into a chat with Claude.
+1. Open the **dev** project in the Supabase dashboard (`pulsebay-cc-dev`) and choose **Connect → Session pooler**. Copy the address. It starts with `postgresql://postgres.jaqwsprupfztbsondmpc:` and has port `5432`.
+2. Replace `[YOUR-PASSWORD]`, brackets included, with dev's database password. If you don't have it, make a new one under **Database → Settings → Reset database password**. Letters and digits only is simplest: other characters may need percent-encoding (`@` becomes `%40`).
+3. On github.com, in this repository: **Settings → Secrets and variables → Actions → New repository secret**. Name: `DEV_MIGRATIONS_DB_URL`. Value: the address.
+
+**To run it:** **Actions → Migrate dev → Run workflow**, and choose the branch. With **apply** off, it only lists what dev is missing. With it on, it applies them and checks that none is left. It waits if a dev regression run is in progress.
 
 ### GitHub Actions minutes
 
@@ -334,7 +347,7 @@ To release: run `supabase db push --remote`. The function hasn't changed.
 
 ## Releasing a change
 
-1. **Every change goes through a pull request.** It is merged only when its `all-green` check is green, and Sankar does the merge.
+1. **Every change goes through a pull request.** It is merged only when every check on its latest commit is green and its review is clean. Claude or Sankar does the merge (Sankar, 2026-12-24). Merging puts nothing live.
 2. **Merging to `main` is not a release.** There is no production project yet. From 00b, production is reached only by `vercel promote` after the release gate (see `sdlc/releases/README.md`).
 3. **Migrations reach staging and prod only when Sankar runs `supabase db push --remote` for that project** (see "Updating Supabase from Terminal" above). Migrations are additive and safe to run twice. Never edit one once it has run on a hosted project; add a new one.
 4. **`admin` function changes** are deployed to each project as part of the release.
