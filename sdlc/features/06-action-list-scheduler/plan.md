@@ -42,7 +42,7 @@ One: `<date>000011_action_list.sql`, from `migration.draft.sql`. The date is set
 - [x] **7. e2e and full suite (AC-19).** Four tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
 - [x] **8. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration; fixes test first. Open the PR with the AC → test → result table. CI green, under 10 minutes or explained.
 - [x] **9. Dev proof.** Dispatching the regression alone isn't enough: dev needs the migration first (see "Getting the migration onto dev"). Then dispatch, and copy both run summaries to `evidence/`.
-- [ ] **10. Merge and close.** Sankar's explicit OK to merge. After the first green dev run from `main`: a docs PR with the roadmap (06a shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06b can start.
+- [x] **10. Merge and close.** Sankar's explicit OK to merge. After the first green dev run from `main`: a docs PR with the roadmap (06a shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06b can start.
 
 ## Getting the migration onto dev (before step 9)
 This workspace has no Supabase login, and Sankar no longer uses the Ubuntu machine that did. The coordinator agreed (2026-12-24) to a manually started, dev-only GitHub Actions job, in its own PR after PR #19. It must be merged to `main` before it can be started. Built 2026-12-24: `.github/workflows/migrate-dev.yml` and `scripts/push-dev-migrations.mjs`; set-up steps in `README.md`, "Applying migrations to dev from GitHub".
@@ -106,3 +106,8 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
   - 06a does add load. The Home count reads `action_summary` on every page, next to the list's three pages. On a scratch Postgres 16 with 2,442 leads it costs as much as one of those pages (about 30 ms); with one CPU the list's last page came about a third later (133 to 139 ms without it, 178 to 181 ms with it).
 - Fix, test first: the count is read only after the page's own data has loaded (`usePageLoaded`; spec AC-14). It removes 06a's share. It doesn't fix a slow dev server, so the row can still fail; the test and its limit are unchanged.
 - Next step: PR, merge when green, then dev from `main` again on the new commit.
+- PR #32 merged at c02a6c6993831fd82e8767bc9717bf8a693cc02e. Dev regression from `main` on it (run 51624173303) is green: 608 passed, 11 of 11 hosted rows. `evidence/D-main-51624173303-summary.md`. This releases the schema lock.
+- Open: the leads list passed at 2,871 ms (2,932 / 2,871 / 1,963), close to the limit, on the seventh dev run of the day. PR #32 took away 06a's share, but dev's own slowness isn't explained. If the nightly fails on this row, look at dev's CPU graph in Supabase first (Sankar has access), then at reading fewer leads per page load (architecture.md, "`lead_overview` sorts every lead").
+- Open: the spec's architecture changes wait for the architecture lock, which 00c holds until its PR #25 merges. They go in a small docs PR after that.
+- Open: staging needs this migration before its next scheduled run (Sunday 27 December, 03:00 IST). Only Sankar can start Update staging; asked 2026-12-24.
+- Handoff to 06b: the schema lock is free. Secondary counts load after the page's own data through `usePageLoaded()`.
