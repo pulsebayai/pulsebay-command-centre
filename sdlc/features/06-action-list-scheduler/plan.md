@@ -45,7 +45,7 @@ One: `<date>000011_action_list.sql`, from `migration.draft.sql`. The date is set
 - [ ] **10. Merge and close.** Sankar's explicit OK to merge. After the first green dev run from `main`: a docs PR with the roadmap (06a shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06b can start.
 
 ## Getting the migration onto dev (before step 9)
-This workspace has no Supabase login, and Sankar no longer uses the Ubuntu machine that did. The coordinator agreed (2026-12-24) to a manually started, dev-only GitHub Actions job, in its own PR after PR #19. It must be merged to `main` before it can be started.
+This workspace has no Supabase login, and Sankar no longer uses the Ubuntu machine that did. The coordinator agreed (2026-12-24) to a manually started, dev-only GitHub Actions job, in its own PR after PR #19. It must be merged to `main` before it can be started. Built 2026-12-24: `.github/workflows/migrate-dev.yml` and `scripts/push-dev-migrations.mjs`; set-up steps in `README.md`, "Applying migrations to dev from GitHub".
 
 **No existing secret will do** (names checked in the workflows on `main` and in PR #19; GitHub's own list of saved secrets can't be read from here):
 | Secret | Why not |
@@ -75,7 +75,7 @@ This workspace has no Supabase login, and Sankar no longer uses the Ubuntu machi
 Every AC maps to a passing test in the spec's table; the full regression suite is green in CI and on dev; no existing test changed except C1–C6.
 
 ## Deviations from plan
-None yet.
+- The dev migration job's PR also carries these approved documents: work is pushed only to this feature's branch, so they share one PR. The branch restarts from `main` after it merges.
 
 ## Session log
 ### 2026-12-24
@@ -87,3 +87,4 @@ None yet.
 - The coordinator (not Sankar) approved T1–T5, C1–C6 and the plan, on condition of F1–F7, and asked for F4 to be made consistent. F4 now says that only the close-or-extend row goes while a request waits; AC-4, AC-4a, AC-6 and the near-miss check follow. The SQL already did this, so only a comment changed. Tried on the scratch database: the lead kept its first-contact row and lost only close-or-extend.
 - Sankar approved F1–F7 as recommended (decision card, 08:32 UTC).
 - Next step: PR #19 and PR #24 merge; the coordinator says to start.
+- The dev-only migration job (after PR #19 merged): tests first, then `migrate-dev.yml` and its script. Preview is the default; `apply` pushes and then checks. For architecture.md at close-out (the lock isn't 06a's): migrations may reach dev through this job as well as by `supabase db push --remote`, and a second workflow now reads one secret, `DEV_MIGRATIONS_DB_URL`.
