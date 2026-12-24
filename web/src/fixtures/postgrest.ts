@@ -6,6 +6,7 @@
 // /rest/v1/rpc/<fn> through `rpc`. For reads it honours:
 //   - filters col=op.value with eq, neq, gt, gte, lt, lte, is (null | true | false) and in.(a,b);
 //     several filters on one column all apply;
+//   - col=cs.{a,b} (an array column holds every value) and col=eq.{} (an empty array);
 //   - or=(col.op.value,…) with the same operators (values may be double-quoted);
 //   - order=col.asc|desc[.nullsfirst|nullslast],… (Postgres defaults: asc → nulls last,
 //     desc → nulls first), applied left to right; rows tied on every key keep the table's order;
@@ -71,6 +72,10 @@ function test(row: FakeRow, col: string, opValue: string): boolean {
   const value = unquote(opValue.slice(dot + 1));
   const v = row[col];
   const isNull = v === null || v === undefined;
+  if (Array.isArray(v) || op === "cs") {
+    if (!Array.isArray(v) || !/^\{.*\}$/.test(value) || !(op === "cs" || value === "{}" && op === "eq")) throw new Unsupported(`fake PostgREST: unsupported array filter ${col}=${opValue}`);
+    return op === "eq" ? v.length === 0 : value.slice(1, -1).split(",").map(unquote).filter(Boolean).every((x) => v.map(String).includes(x));
+  }
   switch (op) {
     case "is":
       if (value === "null") return isNull;

@@ -30,7 +30,7 @@ import { fmtDate } from "../../shared/format";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const LEADS_LABELS = ["Overdue follow-ups", "Due today", "Close or extend", "My open leads"];
-const COMING = ["Action list", "Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"];
+const COMING = ["Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"];
 
 /** Made-up leads: for `owner`, 2 overdue, 1 due today, 1 flagged (of 5 open), plus a closed one and another owner's */
 function leadsFor(owner: Person): Lead[] {
@@ -54,7 +54,8 @@ function home(opts: { me: Person; leads?: Lead[]; approvals?: FakeRow[]; fail?: 
   hang?: (method: string, url: URL) => boolean }) {
   const fake = fakePostgrest({
     url: SUPABASE_URL,
-    tables: { lead_overview: (opts.leads ?? leadsFor(opts.me)) as unknown as FakeRow[], approval_overview: opts.approvals ?? [] },
+    tables: { lead_overview: (opts.leads ?? leadsFor(opts.me)) as unknown as FakeRow[], approval_overview: opts.approvals ?? [], action_items: [], action_summary: [], locations: [], settings: [] },
+    rpc: () => ({ status: 200, body: [] }),
     fail: opts.fail,
   });
   const fetch: Fetch = (input, init) => {
@@ -129,13 +130,14 @@ describe("characterization: today's Home (green before and after step 5b)", () =
     }
   });
 
-  it("\"Coming in the next releases\" keeps its four cards, in order, each \"Coming soon\"", async () => {
+  it("\"Coming in the next releases\" keeps its three cards, in order, each \"Coming soon\"", async () => {
     home({ me: STAFF });
     await settle();
     expect(h2s()).toContain("Coming in the next releases");
     const titles = Array.from(document.querySelectorAll("p")).map(textOf).filter((t) => COMING.includes(t));
     expect(titles).toEqual(COMING);
     expect(ps("Proposals")).toHaveLength(0);
+    expect(textOf(card("Action list"))).not.toContain("Coming soon"); // 06a: a real card now
     for (const t of COMING) {
       const section = ps(t)[0].closest("section")!;
       expect(textOf(section)).toContain("Coming soon");
@@ -156,14 +158,15 @@ describe("characterization: today's Home (green before and after step 5b)", () =
 // ---------------------------------------------------------------------------------------------
 // Red until 5b.
 describe("card order per role (AC-24, UX §5)", () => {
-  it("super admin: Your leads, Approvals, My requests, then Coming in the next releases", async () => {
+  it("super admin: Action list, Overdue by owner, Your leads, Approvals, My requests, First contact by location, then Coming in the next releases", async () => {
     home({ me: SUPER_A });
-    await waitFor(() => expect(h2s()).toEqual(["Your leads", "Approvals", "My requests", "Coming in the next releases"]));
+    await waitFor(() => expect(h2s()).toEqual(["Action list", "Overdue by owner", "Your leads", "Approvals", "My requests",
+      "First contact by location", "Coming in the next releases"]));
   });
 
-  it("staff: Your leads, My requests, then Coming; no Approvals card and no waiting-for-me counts", async () => {
+  it("staff: Action list, Your leads, My requests, then Coming; no Approvals card and no waiting-for-me counts", async () => {
     const { fake } = home({ me: STAFF });
-    await waitFor(() => expect(h2s()).toEqual(["Your leads", "My requests", "Coming in the next releases"]));
+    await waitFor(() => expect(h2s()).toEqual(["Action list", "Your leads", "My requests", "Coming in the next releases"]));
     await settle();
     expect(fake.to("approval_overview").filter((r) => r.method === "HEAD")).toEqual([]);
     expect(screen.queryByText("Waiting for your approval")).toBeNull();
