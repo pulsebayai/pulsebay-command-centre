@@ -38,7 +38,7 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 "Proof" always includes lint and typecheck with 0 errors.
 
 - [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T9 and C1–C6 (2026-12-24), on condition of F1–F8 and Q1. Sankar answers F1–F8 and Q1. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
-- [ ] **0a. "Deploy dev functions", in its own small PR (FR-5, C4's list).** First, because GitHub can start a workflow by hand only once its file is on `main`. Red: script not found; the secrets list names a workflow that doesn't exist. Proof: `npm run test:hooks`, with `tests/tools/update-staging.test.mjs` passing unedited. No migration, so no lock is needed. After the merge, a list-only run on dev proves the token, once Sankar has added it.
+- [x] **0a. "Deploy dev functions", in its own small PR (FR-5, C4's list).** First, because GitHub can start a workflow by hand only once its file is on `main`. Red: script not found; the secrets list names a workflow that doesn't exist. Proof: `npm run test:hooks`, with `tests/tools/update-staging.test.mjs` passing unedited. No migration, so no lock is needed. After the merge, a list-only run on dev proves the token, once Sankar has added it.
 - [ ] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
 - [ ] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
 - [ ] **3. Claiming, finishing and the super-admin functions (AC-13 to AC-16, AC-19, AC-20).** C2. Red: `function claim_emails does not exist`. Proof: as step 2.
@@ -90,3 +90,5 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - PR #30 (Update staging) merged; `main` merged into this branch. Documents only: the staging route, owner step 4, FR-5, C4 and the risks now match it.
 - Found while doing it: "Deploy dev functions" can't be started from this branch until its file is on `main`, so it is now step 0a, a small PR of its own.
 - Next step unchanged.
+- Step 0a built on the coordinator's go-ahead, and merged as PR #31 (6a07b53) with every check green. Red first: 20 tests failed on the missing script and workflow; then `test:hooks` 1,130 of 1,130.
+- Not done yet: the list-only run on dev, which needs Sankar's `DEV_FUNCTIONS_TOKEN`. Steps 1 to 12 still wait for F1–F8, Q1 and 06a.
