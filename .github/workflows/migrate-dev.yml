@@ -1,0 +1,51 @@
+# Applies the waiting migrations of the chosen branch to the dev database, and only to dev (06a).
+# Started by hand: Actions → Migrate dev → Run workflow, or
+#   gh workflow run migrate-dev.yml --ref <branch> -f apply=true
+# With apply off (the default) it only lists what dev is missing.
+# There is no target to choose. scripts/push-dev-migrations.mjs refuses any address that isn't
+# dev's own, and stops with a clear message when the secret is missing.
+# When it may be run: after the feature's Stage 5 review, and only by the feature holding the
+# schema lock (README.md). A migration that has run on dev can never be edited.
+name: Migrate dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply the migrations. Leave off to only list them
+        required: false
+        type: boolean
+        default: false
+
+# The dev regression's lane, so a migration never lands in the middle of a dev test run.
+concurrency:
+  group: regression-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate-dev:
+    name: migrate-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22.x
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
+        with:
+          version: 3.5.0
+
+      # The only step that sees the secret.
+      - name: Migrations on dev
+        env:
+          DEV_MIGRATIONS_DB_URL: ${{ secrets.DEV_MIGRATIONS_DB_URL }}
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: node scripts/push-dev-migrations.mjs ${APPLY:+"$APPLY"}
