@@ -13,6 +13,15 @@ Points where `ux.md` was silent or its rule gives a wrong result. None changes t
 | B4 | 05's spec (I1) asks 05b to design a later unsent version of an accepted proposal, for example v1 accepted while v2 is a draft. | New state S-P-ACCEPTED-LATER (below): read-only, "Discard" as the way out. | Today v2 opens in the editor, and every save is refused. |
 | B5 | After "Discard", §7.4 returns to version {m} but AC-U3 puts focus on the status panel heading. | Whole proposal: focus on the panel heading. A later version: the page moves to version {m} and focus goes to its `h1`, as for every other version change. | A changed URL always focuses the `h1` in 05a. |
 
+### The 05 text behind each decision
+Quoted from `../05-proposals/ux.md` (approved 2026-12-21) unless another file is named.
+
+- **B1 departs from** §3: "When the latest outcome on any of the lead's proposals is "accepted" and the lead is open, a calm info strip shows under the stage track" and "It is gone once the lead is won or lost, or once a later version of that proposal is sent." (The last case can't happen since T13: nothing can be sent after an acceptance.)
+- **B2 departs from** §9.5: "approved: "Proposal {ref}, version {n} approved by {decider} · {date}. Ready to send.""
+- **B3 settles a conflict between** §7.4: "Shown only for a draft, approved (including a carried draft), rejected, withdrawn, closed or voided current version (never sent, nothing waiting)." and §6.2, whose actions for those states are, for example, approved: ""Make changes" (quiet)" and rejected: ""Make changes" (primary) · "Ask again" (outline)", with no "Discard". §4.6 places it for drafts: ""Discard" (quiet, right-aligned), only on a saved draft."
+- **B4 completes** `../05-proposals/spec.md`, "FR-1 amendment I1": "05b needs: (1) a status-panel state for a current unsent version whose `send_blocker` is `accepted` (for example "Version {latest_sent_version_no} was accepted" with only "Discard", or "Withdraw" when waiting), with no Edit, Ask or Mark as sent; (2) the Accepted sheet on version n, when `current_version_no > version_no`, says that version {current_version_no} won't be sendable afterwards and can be discarded; (3) the lead card line for such a proposal." This is not a departure; only the wording is new.
+- **B5 settles a conflict between** §7.4: "a discarded later version returns the page to version {m}" and §11 AC-U3, which says both "A route change (new proposal saved, version started, version picked) moves focus to the page `h1`." and "After "Mark as sent", accept, decline, withdraw or discard, focus goes to the status panel heading."
+
 ## User stories & acceptance criteria
 - As a staff user, I want to record what the client said about a proposal, so that everyone sees what was agreed or why it was refused.
 - As a staff user, I want to set aside a version that won't be sent, so that the lead shows only live work.
