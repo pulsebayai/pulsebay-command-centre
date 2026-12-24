@@ -115,3 +115,5 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 - Staging has the migration (Sankar ran Update staging, run 51631231927). Staging regression 51632278372 on `main` 912f85e: 623 passed, 2 failed, 11 of 11 hosted rows. Both failures are in `csp/csp.spec.ts` (the self-check and "super: / (Home)"): the read-only watcher flagged 06a's `first_contact_by_location` call. No security-header event. The `csp` project runs only on staging, so neither the PR checks nor the dev runs could show it.
 - Fix (C8), guard case first: the exact line is allowed, and a longer name, a query string and PUT stay flagged. Lesson: a new RPC that a page calls on load needs its line in `read-rule.ts` in the same PR.
 - Next step: merge, then one staging run on `main`.
+- PR #35 merged at f2a5798b6a1e5b5db8e05b7531397b9c6caeba2f. Staging regression from `main` on it (run 51637383826) is green: 629 passed, 11 of 11 hosted rows, leads list 1,740 ms, Home 1,442 ms. `evidence/S-main-51637383826-summary.md`; the failed run before it: `evidence/S-main-51632278372-attempt-1-summary.md`.
+- Next step: the architecture changes, once 00c's PR #25 merges.
