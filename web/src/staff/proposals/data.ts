@@ -155,3 +155,15 @@ export function useMarkProposalSent(opts: Opts) {
   return useAction<{ p_version: string; p_valid_until: string; p_note: string }>(
     (a) => rpc("mark_proposal_sent", a), { ...opts, refresh: PROPOSAL_REFRESH });
 }
+
+/** Accepted, or declined with a lost reason (and its detail, when the reason needs one). Written once. */
+export function useRecordProposalOutcome(opts: Opts) {
+  return useAction<{ p_version: string; p_outcome: "accepted" | "declined"; p_reason: string | null; p_detail: string | null; p_note: string }>(
+    (a) => rpc("record_proposal_outcome", a), { ...opts, refresh: PROPOSAL_REFRESH });
+}
+
+/** Discards every unsent version after the latest sent one, or the whole proposal if nothing was ever sent */
+export function useDiscardProposalVersion(opts: Opts) {
+  return useAction<{ p_version: string; p_reason: string }>(
+    (a) => rpc("discard_proposal_version", a), { ...opts, refresh: PROPOSAL_REFRESH });
+}

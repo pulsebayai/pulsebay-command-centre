@@ -42,10 +42,10 @@ export function CopyFallbackSheet({ open, text, onClose }: { open: boolean; text
 // ── Shared by the action sheets ─────────────────────────────────────────────
 
 /** A refusal the screens tell apart: the database's own text, picked by its hint, never by parsing the message (AC-16) */
-const codedOf = (e: unknown): RpcError | null => (e instanceof RpcError && e.hint ? e : null);
+export const codedOf = (e: unknown): RpcError | null => (e instanceof RpcError && e.hint ? e : null);
 
 /** Coded refusals (AC-U5): the database text in role="alert", with anything the sheet adds under it */
-function Refusal({ error, extra }: { error: RpcError; extra?: string }) {
+export function Refusal({ error, extra }: { error: RpcError; extra?: string }) {
   return (
     <div role="alert" className="space-y-2">
       <ErrorNote error={error.message} />
@@ -55,7 +55,7 @@ function Refusal({ error, extra }: { error: RpcError; extra?: string }) {
 }
 
 /** After a coded refusal "Close" reads the proposal again, so the page shows what changed */
-function useRereadClose(onClose: () => void, before?: () => void) {
+export function useRereadClose(onClose: () => void, before?: () => void) {
   const qc = useQueryClient();
   return () => {
     before?.();

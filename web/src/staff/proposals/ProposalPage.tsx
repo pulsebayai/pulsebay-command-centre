@@ -2,18 +2,20 @@ import { Fragment, createContext, useContext, useEffect, useId, useRef, useState
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AlertTriangle, Copy, Printer } from "lucide-react";
 import { addDays, fmtDate, plural, rupees, todayIST } from "../../shared/format";
-import { Button, Card, Empty, ErrorNote, PageTitle, Pills, Spinner, cx, useToast } from "../../shared/ui";
+import { Button, Card, Empty, ErrorNote, PageTitle, Pills, Sheet, Spinner, cx, useToast } from "../../shared/ui";
 import { useMe } from "../auth/AuthContext";
 import { deciders, useLeadApprovals, type ApprovalRow } from "../approvals/data";
 import { OverdueBadge, TimeText, waitingText } from "../approvals/status";
 import { WithdrawSheet } from "../approvals/WithdrawSheet";
-import { useLead, usePeople, type Stage } from "../leads/data";
+import { useLead, useLeadExtension, usePeople, type Stage } from "../leads/data";
+import { WonSheet, waitingProposalRequests } from "../leads/LeadDetail";
 import { useRefItems, useSettings } from "../settings/data";
 import {
   usePriceList, useProposal, useProposalLines, useProposalLocations, useProposalTariffs,
   type PriceListRow, type ProposalLineRow, type ProposalStatus, type ProposalVersionRow,
 } from "./data";
 import { Labelled, NoProposalAccess, ProposalEditor, ProposalHeader, useLeaveGuard } from "./ProposalEditor";
+import { AcceptSheet, DeclineSheet, DiscardSheet } from "./outcomes";
 import { AskProposalSheet, CopyFallbackSheet, MakeChangesSheet, MarkSentSheet } from "./sheets";
 import { LineResult } from "./status";
 import { proposalText } from "./text";
@@ -53,13 +55,13 @@ function joinNodes(items: ReactNode[]): ReactNode {
 /** A sheet the page has open (ux §5, §7.1, §7.5, §7.6). It lives above the panels and the builder, so it survives a
  *  panel change and the builder starting again after a save. */
 type OpenSheet =
-  | { kind: "ask" | "changes"; versionId: string }
+  | { kind: "ask" | "changes" | "accept" | "decline" | "discard" | "won"; versionId: string }
   | { kind: "mark"; versionId: string; validUntil: string }
   | { kind: "withdraw"; versionId: string; request: ApprovalRow };
 
 type PageActions = {
   open: (s: OpenSheet) => void;
-  /** After mark sent or withdraw, focus moves to the status panel heading once the version's status has changed (AC-U3) */
+  /** After mark sent, withdraw, an outcome or a discard, focus moves to the status panel heading once the version's status has changed (AC-U3) */
   focusAfter: { versionId: string; from: ProposalStatus } | null;
   clearFocus: () => void;
   /** The send panel's picked valid-until date (null = the default) */
@@ -141,7 +143,8 @@ function ProposalView() {
     open: setSheet, focusAfter, clearFocus: () => setFocusAfter(null), picked, setPicked,
   };
   // A never-sent version on a closed lead shows the read-only view (S-P-UNSENT-LEAD-CLOSED), not the builder
-  const content = editable(chosen) && !leadClosed(chosen.lead_stage)
+  // nor does a later version of an accepted proposal: every save would be refused (S-P-ACCEPTED-LATER)
+  const content = editable(chosen) && !leadClosed(chosen.lead_stage) && chosen.send_blocker !== "accepted"
     ? <DraftVersion version={chosen} rows={rows} picker={picker} />
     : <ReadOnlyVersion version={chosen} rows={rows} picker={picker} />;
   const sv = sheet ? rows.find((r) => r.id === sheet.versionId) : undefined;
@@ -157,8 +160,27 @@ function ProposalView() {
       )}
       {sheet && sv && sheet.kind === "changes" && <MakeChangesSheet version={sv} onClose={close} />}
       {sheet && sv && sheet.kind === "withdraw" && <WithdrawSheet request={sheet.request} onClose={close} onDone={doneAndFocus} />}
+      {sheet && sv && sheet.kind === "accept" && <AcceptSheet version={sv} onClose={close} onDone={doneAndFocus} />}
+      {sheet && sv && sheet.kind === "decline" && <DeclineSheet version={sv} onClose={close} onDone={doneAndFocus} />}
+      {sheet && sv && sheet.kind === "discard" && <DiscardSheet version={sv} versions={rows} onClose={close} onDone={doneAndFocus} />}
+      {sheet && sv && sheet.kind === "won" && <ProposalWonSheet version={sv} onClose={close} />}
     </PageContext.Provider>
   );
+}
+
+/** "Mark won" on an accepted version: the lead page's own sheet, with its waiting-request lines */
+function ProposalWonSheet({ version: v, onClose }: { version: ProposalVersionRow; onClose: () => void }) {
+  const lead = useLead(v.lead_id);
+  const ext = useLeadExtension(v.lead_id);
+  const reqs = useLeadApprovals(v.lead_id);
+  if (lead.isError) return (
+    <Sheet open onClose={onClose} title="Mark as won" footer={<Button variant="outline" onClick={onClose}>Close</Button>}>
+      <ErrorNote error="Couldn't load the lead. Try again." />
+    </Sheet>
+  );
+  if (!lead.data) return null;
+  return <WonSheet lead={lead.data} onClose={onClose} requestWaiting={!!ext.data?.extension_waiting}
+    proposalRequests={waitingProposalRequests(reqs.data)} approvalsFailed={reqs.isError} />;
 }
 
 /** The pills ask first when the builder has unsaved changes (S-ED-LEAVE); the picker renders inside the builder's header */
@@ -200,7 +222,8 @@ function DraftVersion({ version, rows, picker }: { version: ProposalVersionRow; 
   // A newer save or a reread starts the builder again from what is saved
   return <ProposalEditor key={`${version.id}:${version.updated_at}:${lines.dataUpdatedAt}`}
     lead={lead.data} version={version} lines={lines.data} picker={picker} panels={panels} onUnsaved={setUnsaved}
-    onAsk={() => page.open({ kind: "ask", versionId: version.id })} />;
+    onAsk={() => page.open({ kind: "ask", versionId: version.id })}
+    onDiscard={() => page.open({ kind: "discard", versionId: version.id })} />;
 }
 
 function LoadError({ retry }: { retry: () => void }) {
@@ -319,7 +342,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
   const own = req(v.request_id);
   const quote = (s: string | null | undefined) => (s ? `"${s}"` : "");
   // Buttons that change something open their sheets. A closed lead hides them all (links stay).
-  const act = (show: boolean, label: string, variant: "primary" | "outline" | "quiet", onClick: () => void) =>
+  const act = (show: boolean, label: string, variant: "primary" | "outline" | "quiet" | "go", onClick: () => void) =>
     show && !closed
       ? <Button key={label} variant={variant} className={variant === "quiet" ? "h-11" : undefined} onClick={onClick}>{label}</Button>
       : null;
@@ -327,8 +350,12 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
   const makeChanges = (variant: "primary" | "outline" | "quiet") =>
     act(latest, "Make changes", variant, () => page.open({ kind: "changes", versionId: v.id }));
   const askAgain = (variant: "primary" | "outline") => act(latest, "Ask again", variant, openAsk);
+  const discard = (variant: "outline" | "quiet") =>
+    act(latest, "Discard", variant, () => page.open({ kind: "discard", versionId: v.id }));
+  const withdraw = () => act(!!own && (own.requested_by === me.user_id || me.isSuper), "Withdraw request", "outline",
+    () => { if (own) page.open({ kind: "withdraw", versionId: v.id, request: own }); });
 
-  // AC-U3: after mark sent or withdraw, the new status panel's heading takes focus
+  // AC-U3: after an action that changes the status, the new status panel's heading takes focus
   useEffect(() => {
     const f = page.focusAfter;
     if (!f || f.versionId !== v.id || f.from === v.status || !headingRef.current) return;
@@ -363,7 +390,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Approved: ready to send",
         body: <>Approved by {a?.decider_name ?? ""} on {a?.decided_at ? <TimeText iso={a.decided_at} withTime /> : ""}: {quote(a?.decision_reason)}. Copy or print it below, send it yourself, then mark it sent.</>,
-        actions: [makeChanges("quiet")],
+        actions: [makeChanges("quiet"), discard("quiet")],
       };
       break;
     }
@@ -381,8 +408,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
           </>
         ) : "",
         actions: [
-          act(!!own && (mine || me.isSuper), "Withdraw request", "outline",
-            () => { if (own) page.open({ kind: "withdraw", versionId: v.id, request: own }); }),
+          withdraw(),
           me.isSuper && own && !mine
             ? <Link key="decide" to="/approvals" className="inline-flex items-center h-11 text-pulse hover:underline">Decide in Approvals</Link> : null,
         ],
@@ -394,14 +420,14 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Rejected",
         body: <>{own?.decider_name ?? ""} rejected it on {own?.decided_at ? <TimeText iso={own.decided_at} withTime /> : ""}: {quote(own?.decision_reason)}. This version can't be sent. Make changes to start version {next}, or ask again with more detail.</>,
-        actions: [makeChanges("primary"), askAgain("outline")],
+        actions: [makeChanges("primary"), askAgain("outline"), discard("quiet")],
       };
       break;
     case "withdrawn":
       p = {
         heading: "Approval request withdrawn",
         body: <>{own?.decider_name ?? own?.requester_name ?? ""} withdrew the request on {own?.decided_at ? <TimeText iso={own.decided_at} withTime /> : ""}: {quote(own?.decision_reason)}. This version can't be sent unless you ask again.</>,
-        actions: [askAgain("outline"), makeChanges("outline")],
+        actions: [askAgain("outline"), makeChanges("outline"), discard("quiet")],
       };
       break;
     case "closed": {
@@ -409,7 +435,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Request closed",
         body: <>The approval request closed without a decision because the lead was {own?.closed_because ?? (v.lead_stage === "won" ? "won" : "lost")} on {when ? <TimeText iso={when} /> : ""}.{!closed && " To send this version, ask for approval again or make changes."}</>,
-        actions: [askAgain("primary"), makeChanges("outline")],
+        actions: [askAgain("primary"), makeChanges("outline"), discard("quiet")],
       };
       break;
     }
@@ -417,7 +443,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Approval cancelled",
         body: <>{own?.decider_name ?? ""} approved it on {own?.decided_at ? <TimeText iso={own.decided_at} withTime /> : ""}, but the approval was cancelled on {own?.voided_at ? <TimeText iso={own.voided_at} withTime /> : ""}: {own?.void_reason ?? ""}. (Approvals shows it as Voided.) This version can't be sent. Ask again, or make changes to start version {next}.</>,
-        actions: [askAgain("outline"), makeChanges("primary")],
+        actions: [askAgain("outline"), makeChanges("primary"), discard("quiet")],
       };
       break;
     case "sent": {
@@ -431,8 +457,12 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
             {plan.length > 0 && <span className="block mt-1">Planned follow-ups: {joinNodes(plan.map((d) => <TimeText key={d} iso={d} />))}.</span>}
           </>
         ),
-        // 05a: "Accepted" and "Declined" arrive in 05b (ux §15.1, S-P-SENT-INTERIM)
-        actions: [makeChanges("quiet")],
+        // The latest sent version takes the outcome, also while a later draft is the current version (05b AC-1)
+        actions: [
+          act(v.version_no === v.latest_sent_version_no, "Accepted", "go", () => page.open({ kind: "accept", versionId: v.id })),
+          act(v.version_no === v.latest_sent_version_no, "Declined", "outline", () => page.open({ kind: "decline", versionId: v.id })),
+          makeChanges("quiet"),
+        ],
       };
       break;
     }
@@ -447,6 +477,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Accepted",
         body: <>{v.outcome_by_name ?? ""} recorded on {v.outcome_at ? <TimeText iso={v.outcome_at} /> : ""}{v.outcome_note ? <>: {quote(v.outcome_note)}</> : ""}. {v.lead_contact_name || v.lead_company || "The client"} agreed to the prices and terms in this version. Space isn't reserved until the security deposit is received.{!closed && " Mark the lead won when they sign up."}</>,
+        actions: [act(true, "Mark won", "go", () => page.open({ kind: "won", versionId: v.id }))],
       };
       break;
     case "declined": {
@@ -454,6 +485,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       p = {
         heading: "Declined",
         body: <>{v.outcome_by_name ?? ""} recorded on {v.outcome_at ? <TimeText iso={v.outcome_at} /> : ""}: {label}{v.outcome_detail ? ` (${v.outcome_detail})` : ""}.{v.outcome_note ? ` ${quote(v.outcome_note)}` : ""}</>,
+        actions: [makeChanges("outline")],
       };
       break;
     }
@@ -483,6 +515,18 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
   if (unsentClosed) {
     p = { heading: "This lead is closed",
       body: `Version ${v.version_no} was never sent, so it can't be sent or changed while the lead is closed. Reopen the lead to work on this proposal.` };
+  }
+
+  // S-P-ACCEPTED-LATER (05b B4): an unsent version of a proposal the client has accepted. The database refuses to
+  // save, ask for or send it, so the only way on is to discard it (or withdraw its waiting request first).
+  if (v.send_blocker === "accepted") {
+    const waiting = v.status === "waiting";
+    p = {
+      heading: `Version ${v.latest_sent_version_no} was accepted`,
+      body: `Accepted is final for this proposal, so version ${v.version_no} can't be changed or sent. For a changed deal, start a new proposal from the lead.`,
+      actions: [waiting ? withdraw() : discard("outline")],
+      note: waiting ? "To discard it, withdraw the request first." : undefined,
+    };
   }
 
   // The panel shows once its facts are read, so its heading, body and actions arrive together
@@ -520,8 +564,8 @@ function draftReasons(v: ProposalVersionRow, lines: ProposalLineRow[]): string[]
 
 /** Which send area a version gets (ux §6.3): the full panel, S-SEND-BLOCKED, the reduced panel, or none */
 function SendArea({ version: v, lines, unsaved }: { version: ProposalVersionRow; lines: ProposalLineRow[]; unsaved: boolean }) {
-  // Copying and printing change nothing, so sent and expired versions keep them on a closed lead too (2026-12-22)
-  if (v.status === "sent" || v.status === "expired") return <ReducedPanel version={v} lines={lines} />;
+  // Copying and printing change nothing, so a version the client has keeps them on a closed lead too (2026-12-22)
+  if (v.status === "sent" || v.status === "expired" || v.status === "accepted" || v.status === "declined") return <ReducedPanel version={v} lines={lines} />;
   // Replaced after it was sent (designer 2026-12-22): the reduced panel, with the earlier-version line
   if (v.status === "replaced" && v.sent_at) return <ReducedPanel version={v} lines={lines} replacedBy={v.current_version_no} />;
   if (leadClosed(v.lead_stage)) return null;
@@ -626,7 +670,7 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
   );
 }
 
-/** "Copy or print again" (ux §6.3): sent and expired versions, with the stored valid-until date */
+/** "Copy or print again" (ux §6.3): sent, accepted, declined and expired versions, with the stored valid-until date */
 function ReducedPanel({ version: v, lines, replacedBy }: { version: ProposalVersionRow; lines: ProposalLineRow[]; replacedBy?: number }) {
   const client = useClientText(v, lines);
   if (!client.ready) return null;

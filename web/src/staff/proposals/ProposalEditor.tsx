@@ -70,7 +70,7 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
       <p className="text-sm text-ink-3">For {who} · {leadRef}</p>
       {version && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
-          <VersionBadge status={version.status} /><span>Version {version.version_no}</span>
+          <VersionBadge status={version.status} ready={version.send_blocker !== "accepted"} /><span>Version {version.version_no}</span>
         </p>
       )}
       {picker}
@@ -82,7 +82,7 @@ export function ProposalHeader({ leadId, backText, title, contact, company, lead
  * The builder (ux §4). No `version` = a new proposal. The totals, deviations and approval line are a preview only;
  * the server works them out again on save (FR-2 exceptions).
  */
-export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved, onAsk }: {
+export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved, onAsk, onDiscard }: {
   lead: Lead; version?: ProposalVersionRow; lines?: ProposalLineRow[]; picker?: ReactNode;
   /** The proposal page's status and send panels (ux §6.2, §6.3), shown under the header */
   panels?: ReactNode;
@@ -90,6 +90,8 @@ export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved
   onUnsaved?: (unsaved: boolean) => void;
   /** "Save and ask for approval" on a saved version: runs once the save succeeds, to open §5's sheet (ux §4.6) */
   onAsk?: () => void;
+  /** Opens the page's Discard sheet (05b, ux §7.4); only a saved draft has the button */
+  onDiscard?: () => void;
 }) {
   const prices = usePriceList(lead.is_open);
   const locations = useLocations();
@@ -111,7 +113,7 @@ export function ProposalEditor({ lead, version, lines, picker, panels, onUnsaved
   else if (prices.isError || locations.isError) body = <TariffError retry={retry} />;
   else if (!prices.data || !locations.data) body = <Card><Spinner label="Loading today's tariff…" /></Card>;
   else body = <EditorForm lead={lead} version={version} lines={lines ?? []} prices={prices.data}
-    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} onAsk={onAsk} />;
+    locations={locations.data.filter((l) => l.active)} guardRef={guardRef} onUnsaved={onUnsaved} onAsk={onAsk} onDiscard={onDiscard} />;
 
   return (
     <LeaveGuardContext.Provider value={guard}>
@@ -197,9 +199,10 @@ function initialLines(lead: Lead, version: ProposalVersionRow | undefined, saved
 const snapshot = (ls: Ln[], deposit: string | null, notice: string | null, term: string | null, note: string) =>
   JSON.stringify([ls.map((l) => [l.location_id, l.service_code, l.quantity, l.atTariff ? null : l.price]), deposit, notice, term, note]);
 
-function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef, onUnsaved, onAsk }: {
+function EditorForm({ lead, version, lines: savedLines, prices, locations, guardRef, onUnsaved, onAsk, onDiscard }: {
   lead: Lead; version?: ProposalVersionRow; lines: ProposalLineRow[]; prices: PriceListRow[]; locations: Location[];
   guardRef: { current: LeaveGuard | null }; onUnsaved?: (unsaved: boolean) => void; onAsk?: () => void;
+  onDiscard?: () => void;
 }) {
   const me = useMe();
   const people = usePeople();
@@ -595,6 +598,7 @@ function EditorForm({ lead, version, lines: savedLines, prices, locations, guard
       {tried && errors.length > 0 && <p className="text-sm text-alert">Fix the {errors.length} highlighted {errors.length === 1 ? "field" : "fields"} to save.</p>}
       <div role="group" aria-label="Draft actions" className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {!version && <Button variant="quiet" className="h-11" onClick={() => leave(`/leads/${lead.id}`)} disabled={busy}>Cancel</Button>}
+        {version && onDiscard && <Button variant="quiet" className="h-11" onClick={onDiscard} disabled={busy}>Discard</Button>}
         <Button variant={reasons.length && !carried ? "outline" : "primary"} busy={saving === "save"} disabled={busy}
           onClick={() => { void onSave(); }}>Save draft</Button>
         {reasons.length > 0 && !carried && (
