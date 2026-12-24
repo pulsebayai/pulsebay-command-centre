@@ -17,13 +17,17 @@ import { LANDLORD, STAFF, SUPER_A, renderSignedIn, textOf } from "../../fixtures
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TEXT = "Some of today's emails didn't go out";
-async function home(me: Person, health: FakeAnswer) {
+/** `leads`: the leads read waits for it */
+async function home(me: Person, health: FakeAnswer, leads: Promise<void> = Promise.resolve()) {
   const fake = fakePostgrest({
     url: SUPABASE_URL,
     tables: { lead_overview: [], approval_overview: [], action_items: [], action_summary: [], locations: [], settings: [] },
     rpc: (fn) => (fn === "email_health" ? health : { status: 200, body: [] }),
   });
-  vi.stubGlobal("fetch", fake.fetch);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input instanceof Request ? input.url : input).includes("/lead_overview")) await leads;
+    return fake.fetch(input, init);
+  });
   renderSignedIn(<HomePage />, { me });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   return () => fake.requests.filter((r) => r.path.endsWith("/email_health")).length;
@@ -47,6 +51,16 @@ describe("AC-21: the warning", () => {
     const asked = await home(SUPER_A, { status: 500, body: { message: "E2E broken" } });
     await waitFor(() => expect(asked()).toBe(1));
     expect(textOf(document.body)).not.toMatch(/email/i);
+  });
+  it("is asked for only after the page's own data, so it never slows Home down", async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    const asked = await home(SUPER_A, answer(true), held);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(asked()).toBe(0);
+    await act(async () => { release(); });
+    await screen.findByText(new RegExp(TEXT));
+    expect(asked()).toBe(1);
   });
   it.each([["staff", STAFF], ["a landlord", LANDLORD]])("%s: neither shown nor asked", async (_, me) => {
     const asked = await home(me, answer(true));
