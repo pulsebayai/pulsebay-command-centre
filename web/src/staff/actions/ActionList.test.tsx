@@ -147,7 +147,11 @@ describe("order and length (AC-12)", () => {
   it("stops at 500 and says so, because the server returns at most 1,000 rows and would cut the list silently", async () => {
     home(Array.from({ length: 520 }, (_, i) => actionRow(i + 1, -1)));
     await shows(50);
-    for (let n = 100; n <= 500; n += 50) { await press("Show more"); await shows(n); }
+    // By text, not by role: a role lookup works out the name of every row's link, which is slow with 500 of them
+    for (let n = 100; n <= 500; n += 50) {
+      await act(async () => { fireEvent.click(within(list()).getByText("Show more", { selector: "button" })); });
+      await shows(n);
+    }
     expect(within(list()).queryByRole("button", { name: "Show more" })).toBeNull();
     expect(textOf(list())).toContain("Showing the first 500, earliest due first.");
   });
