@@ -1,9 +1,9 @@
 # Spec: Staff action list (06a)
-Intent: ./intent.md · Status: draft · Date: 2026-12-24
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), on condition of F1 to F7, which Sankar hasn't answered yet · Date: 2026-12-24
 Database text: [migration.draft.sql](./migration.draft.sql). It is a draft for review, not a migration yet.
 
 ## Decisions
-Technical choices for the project coordinator. T1 and T2 depart from earlier documents.
+Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 depart from earlier documents.
 
 | # | Decision | Why | Cost |
 |---|---|---|---|
@@ -25,9 +25,11 @@ Technical choices for the project coordinator. T1 and T2 depart from earlier doc
 | AC-1 | `first_contact` | open lead with no contact and no proposal ever sent | the day it was added + `first_contact_working_days` | a contact is logged, a proposal is marked sent, or the lead closes |
 | AC-2 | `proposal_followup` | latest sent version, unexpired, no outcome, open lead | the earliest plan day with no contact on or after it | a contact is logged on or after that day (the next step then takes its place), or the version is replaced, answered or expires, or the lead closes |
 | AC-3 | `proposal_expired` | same, once `valid_until` has passed | `valid_until` + 1 | a contact is logged after `valid_until`, a new version is sent, or the lead closes |
-| AC-4 | `close_or_extend` | the lead is flagged and no request for more time is waiting | the day the flag went up: the Nth unanswered attempt or the last day of silence, whichever is first, or the day after an extension ended | a reply is logged, an extension is approved, or the lead closes |
+| AC-4 | `close_or_extend` | the lead is flagged and no request for more time is waiting | the day the flag went up: the Nth unanswered attempt or the last day of silence, whichever is first, or the day after an extension ended | more time is asked for (it returns if the request is rejected or withdrawn), a reply is logged, an extension is approved, or the lead closes |
 | AC-5 | `check_back` | lost lead with a check-back date | that date | the lead is reopened, or the date is changed or removed |
-| AC-6 | `follow_up` | open lead, unless AC-1 or AC-2 has a row due by the later of today and this date | `next_followup` | the date is moved, or the lead closes |
+| AC-6 | `follow_up` | open lead, unless AC-1 or AC-2 has a row due by the later of today and this date. A waiting request for more time doesn't hide it | `next_followup` | the date is moved, or the lead closes |
+
+**AC-4a Waiting for more time (F4).** Given a flagged lead with a due follow-up, when its owner asks for more time, then only the `close_or_extend` row goes. Its `follow_up`, `first_contact`, `proposal_followup` and `proposal_expired` rows stay, or appear, as their own rules say. When the request is rejected or withdrawn, the `close_or_extend` row comes back with its original due date.
 
 **AC-7 Window.** Given a row due 6 days ahead or sooner, it is listed: before today "Overdue", today "Today", later "This week". Due in 7 days, it isn't. `close_or_extend` never shows before its day.
 
@@ -129,11 +131,11 @@ No new `<p>` may hold exactly "Overdue follow-ups", "Due today" or "Close or ext
 | 17 | unit | `LeadDetail.test.tsx` (new cases) |
 | 12, 14, 17, 19 | e2e | `web/e2e/specs/action-list.spec.ts` (new) |
 
-- DB cases for each rule: the day before, on, and after its due date; what clears it; and a near miss that must not. Dates are set relative to `today_ist()`, with Sundays and holidays controlled by the test, so results don't depend on the day it runs.
+- DB cases for each rule: the day before, on, and after its due date; what clears it; and a near miss that must not. For AC-4a the near miss is a flagged lead with a waiting request and a due follow-up, and another with a due plan step: both keep that row and lose only `close_or_extend`. Dates are set relative to `today_ist()`, with Sundays and holidays controlled by the test, so results don't depend on the day it runs.
 - Four e2e tests, set up through the API: a new lead shows and leaves after a logged call; Everyone; check-back moved; phone size. They look for their own run's rows, because dev holds thousands.
 - All join the regression suite. None is safe for prod smoke: they write data.
 
-### Changes to existing tests (need the coordinator's OK)
+### Changes to existing tests (approved by the project coordinator, 2026-12-24)
 | # | File | Today | Becomes |
 |---|---|---|---|
 | C1 | `Home.test.tsx` | "Coming" has four cards, first "Action list" | three, without it; "Action list" is a real card |

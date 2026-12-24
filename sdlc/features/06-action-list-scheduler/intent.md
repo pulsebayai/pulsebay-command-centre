@@ -1,5 +1,5 @@
 # Intent: Staff action list (06a)
-Author: Claude (project thread) · Status: draft · Date: 2026-12-24
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24), on condition of F1 to F7, which Sankar hasn't answered yet · Date: 2026-12-24
 Roadmap item: 06a-action-list-scheduler · Release: R1a · Moves product metrics: M2, M3 (and protects M1)
 
 > **About the earlier version.** PR #23 records that Sankar approved a 06 intent on 2026-12-23. It was never pushed and is lost. This one is rebuilt from the roadmap row, PRD v1.2 (§6.1, §7.5, §11.1, §11.2, AC-27), the technical design and the notes 04 and 05 left for 06. Points that had to be guessed are marked **[Guess]**.
@@ -59,7 +59,7 @@ Functional choices the PRD leaves open. Each has a recommendation, which the spe
 | F1 | **What clears a proposal follow-up, and what if several days were missed?** | Any logged contact on or after that day, answered or not. Missed days share one row ("Day 2, 5 and 10"), and one contact clears them. | A row per missed day, each cleared separately: three rows for one phone call. |
 | F2 | **Can staff see colleagues' actions?** | Yes: a "Mine / Everyone" switch, starting on Mine. Staff can already open every lead, and this covers someone's day off. | Only super admins get "Everyone". |
 | F3 | **What if a due date falls on a Sunday or holiday?** | Keep the date. The row shows as overdue the next working day, but the "3 working days late" count skips Sundays and holidays. The date then matches the lead page. | Move it to the next working day on the action list only. The lead page would then say "Overdue" while the list says "Today". |
-| F4 | **A flagged lead is waiting for your answer on more time. Does it stay on the owner's list?** | No. It leaves until Sankar or Raja decides, because the owner can't act. It is in the Approvals queue meanwhile. | It stays, and counts as the owner's overdue item while they wait. |
+| F4 | **The owner of a flagged lead has asked for more time and is waiting for an answer. What stays on their list?** | The "close, or ask for more time" row goes until Sankar or Raja decides, because the owner has already done it. Follow-ups on that lead still show when due, because staff can keep working it while they wait. | Every row stays, and the one they can't act on counts as overdue while they wait. |
 | F5 | **A check-back date comes and the client still isn't ready. What can staff do?** | Add "Change check-back" on the lost lead: a new date or none, with a short note. About half a day. | Reopen the lead and close it as lost again. |
 | F6 | **What does "This week" cover?** | The next 6 days after today, so it is never empty on a Saturday. | Monday to Sunday of the calendar week. |
 | F7 | **What counts as first contact?** | Any logged attempt, even unanswered, or a proposal marked sent. The figure covers leads added in the last 30 days. A lead closed before any contact isn't counted. | Only a conversation counts, which makes 90% depend on clients picking up. |

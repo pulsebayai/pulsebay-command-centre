@@ -1,5 +1,5 @@
 # Plan: Staff action list (06a)
-Spec: ./spec.md · Status: draft · Date: 2026-12-24
+Spec: ./spec.md · Status: approved (project coordinator, 2026-12-24), on condition of F1 to F7, which Sankar hasn't answered yet · Date: 2026-12-24
 Branch: `claude/project-thread-mpons9` (this thread's branch; the roadmap's `feat/06-action-list-scheduler` was never pushed). Locks: schema (held). Architecture: not held.
 
 **Working method.** No role agents (Sankar, 2026-12-24): one session does the work. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. The database steps (1, 2) also get a recorded red run and a separate security pass, as `CLAUDE.md` requires for migrations and grants.
@@ -32,7 +32,7 @@ One: `<date>000011_action_list.sql`, from `migration.draft.sql`. The date is set
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Coordinator approves intent, spec, plan and C1–C6. Sankar answers F1–F7. PR #19 and PR #24 are merged; merge `main` into this branch and run every command in `CLAUDE.md` for a baseline.
+- [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T5 and C1–C6 (2026-12-24), on condition of F1–F7. Sankar answers F1–F7. The coordinator says to start. PR #19 and PR #24 are merged; merge `main` into this branch and run every command in `CLAUDE.md` for a baseline.
 - [ ] **1. The list in the database (AC-1 to AC-11, AC-20).** Write `tests/action-list.sql` first. Red: `relation "action_items" does not exist`. Then copy the draft migration's views and `add_working_days`. Proof: `npm run test:db`, at least 897 plus the new checks, every migration twice.
 - [ ] **2. The two functions (AC-11, AC-16's figures, AC-17's refusals).** Red: `function set_lead_check_back does not exist`. The first-contact figures are checked against a hand-worked set of eight leads. Proof: as step 1.
 - [ ] **3. The action list card (AC-12, AC-13, AC-18).** Hooks, card, `useAction`, "Your leads" error state, C1–C5. Red: no "Action list" heading. Proof: `npx vitest run src/staff/actions src/staff/pages`.
@@ -41,13 +41,19 @@ One: `<date>000011_action_list.sql`, from `migration.draft.sql`. The date is set
 - [ ] **6. Change check-back (AC-17).** Red: no "Change check-back" button. Proof: `npx vitest run src/staff/leads`.
 - [ ] **7. e2e and full suite (AC-19).** Four tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
 - [ ] **8. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration; fixes test first. Open the PR with the AC → test → result table. CI green, under 10 minutes or explained.
-- [ ] **9. Dev proof.** Dispatching the regression alone isn't enough: dev needs the migration first. See "Blocker" below. Then dispatch, and copy both run summaries to `evidence/`.
+- [ ] **9. Dev proof.** Dispatching the regression alone isn't enough: dev needs the migration first (see "Getting the migration onto dev"). Then dispatch, and copy both run summaries to `evidence/`.
 - [ ] **10. Merge and close.** Sankar's explicit OK to merge. After the first green dev run from `main`: a docs PR with the roadmap (06a shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06b can start.
 
-## Blocker to settle before step 9
-Someone must run `supabase db push --remote` against dev. `CLAUDE.md` lets Claude do it, but this cloud workspace has no Supabase login, and Sankar no longer uses the Ubuntu machine that did. Until it is settled, the nightly on `main` would go red on migration parity after a merge.
-- **Recommended:** a manually started GitHub Actions job that pushes migrations to dev only, using a dev-only database secret. It is a CI change, so it belongs in its own small PR after 00c. Sankar would add one secret.
-- **Alternative:** Sankar runs one command on a machine with the Supabase login.
+## Getting the migration onto dev (before step 9)
+This workspace has no Supabase login, and Sankar no longer uses the Ubuntu machine that did. The coordinator agreed (2026-12-24) to a manually started, dev-only GitHub Actions job, in its own PR after PR #19. It must be merged to `main` before it can be started.
+
+**No existing secret will do** (names checked in the workflows on `main` and in PR #19; GitHub's own list of saved secrets can't be read from here):
+| Secret | Why not |
+|---|---|
+| `DEV_PARITY_DB_URL` | the `parity_reader` login: read-only, and may read only the migration history |
+| `DEV_SUPABASE_SERVICE_ROLE_KEY`, `DEV_SUPABASE_ANON_KEY`, `DEV_SUPABASE_URL` | the web API: can't create views or functions |
+
+**One new repository secret: `DEV_MIGRATIONS_DB_URL`.** It holds dev's Session pooler connection address with the `postgres` user and its password, because migrations must run as `postgres`. It can change anything in the dev database, which holds made-up data only. The job refuses any address that isn't dev's project ref, and never prints it.
 
 ## Risks
 | Risk | Mitigation |
@@ -78,4 +84,5 @@ None yet.
 - No application code or migration written.
 - Decisions proposed: T1–T5 (coordinator), F1–F7 (Sankar).
 - Flag for architecture.md: the spec's "Proposed architecture changes".
-- Next step: step 0.
+- The coordinator (not Sankar) approved T1–T5, C1–C6 and the plan, on condition of F1–F7, and asked for F4 to be made consistent. F4 now says that only the close-or-extend row goes while a request waits; AC-4, AC-4a, AC-6 and the near-miss check follow. The SQL already did this, so only a comment changed. Tried on the scratch database: the lead kept its first-contact row and lost only close-or-extend.
+- Next step: Sankar answers F1–F7; PR #19 and PR #24 merge; the coordinator says to start.

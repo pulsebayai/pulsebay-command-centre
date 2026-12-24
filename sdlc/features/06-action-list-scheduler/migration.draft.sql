@@ -108,7 +108,8 @@ steps as (
    group by s.proposal_id, s.ref, s.lead_id, s.version_no, s.valid_until),
 contact as (
   select lead_id, min(due_on) as due_on from (select lead_id, due_on from first_contact union all select lead_id, due_on from steps) c group by lead_id),
--- 3. Close or extend, dated from the day the flag went up; left out while a request for more time waits
+-- 3. Close or extend, dated from the day the flag went up; left out while a request for more time waits.
+-- Only this row is left out: the lead's follow-ups and plan steps still show (AC-4a)
 flagged as (
   select ol.id as lead_id,
          greatest(least(n.at_on, (coalesce(ol.last_reply_at, ol.created_at) at time zone 'Asia/Kolkata')::date + cfg.ce_silent), ext.extended_until + 1) as due_on
