@@ -1,8 +1,9 @@
-// E2E environment: spec 00-sdlc-foundations, "API / interfaces" (E2E environment). Tester-owned.
+// E2E environment: spec 00-sdlc-foundations, "API / interfaces" (E2E environment); 00c FR-3.1
+// adds staging. Tester-owned.
 // Read in Node only. The service key is never logged, put in a VITE_* variable,
 // sent to a browser or passed through Playwright's `request` fixture.
 
-export type E2ETarget = "local" | "dev";
+export type E2ETarget = "local" | "dev" | "staging";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -10,13 +11,18 @@ function need(name: string): string {
   return v;
 }
 
-/** local | dev. Anything else means smoke only, so the data-writing projects refuse to run. */
+/** local | dev | staging. Anything else (prod included) means smoke only, so the data-writing projects refuse to run. */
 export function e2eTarget(): E2ETarget {
   const t = process.env.E2E_TARGET;
-  if (t !== "local" && t !== "dev") {
-    throw new Error(`E2E_TARGET is ${t === undefined ? "unset" : JSON.stringify(t)}: the fixtures, auth and e2e projects run only with E2E_TARGET=local or dev (anything else is smoke only)`);
+  if (t !== "local" && t !== "dev" && t !== "staging") {
+    throw new Error(`E2E_TARGET is ${t === undefined ? "unset" : JSON.stringify(t)}: the fixtures, auth and e2e projects run only with E2E_TARGET=local, dev or staging (anything else is smoke only)`);
   }
   return t;
+}
+
+/** The hosted Supabase targets (00c FR-3.1): dev and staging. */
+export function isHostedTarget(t: string | undefined): boolean {
+  return t === "dev" || t === "staging";
 }
 
 export function supabaseUrl(): string {

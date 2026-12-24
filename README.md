@@ -103,15 +103,23 @@ Everyone else is invited from **Team** in the app.
     "Condition": { "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" } } }] }
   ```
 
-**Don't create the Vercel project until 00b.** A new Vercel project deploys every push to `main` straight to production. 00b sets the project up with production auto-deploy turned off, so nothing reaches `cc.pulsebay.in` until a build has passed on staging and Sankar promotes it. The steps below are for then.
+**Vercel.** One project, `pulsebay-cc`, in the `pulsebay-ai` team, built from this repo with **Root directory `web`** and the **Vite** framework preset (set up in 00c; the exact steps are owner step D in `sdlc/features/00c-staging-and-release-path/spec.md`).
 
-**Vercel.** Create one project from this repo with **Root directory `web`** and the **Vite** framework preset. Under **Settings → Environment Variables**, add:
+Vercel builds a Preview for every push, `main` included. The production branch is `vercel-production`: it exists on GitHub at a fixed commit and is never pushed, moved, renamed or deleted. So `main` never deploys to production. Three guards keep Production empty until the R1a promote: the production-gate hook (Claude can't push to that branch or run `vercel --prod`, promote, rollback or alias), `web/vercel.json`'s `git.deploymentEnabled` turned off for `vercel-production`, and the dashboard's **Ignored Build Step**, which cancels every Production build. The project's first deployment, which Vercel always makes Production, was cancelled by that guard.
 
-| Variable | Production | Preview |
+Staging is the Preview of `main`: each commit has its own Preview URL, which the staging regression run tests, and the branch alias `pulsebay-cc-git-main-pulsebay-ai.vercel.app` is the address for people. Staging's Supabase project is changed only from Sankar's own `../pulsebay-cc-staging` folder.
+
+Under **Settings → Environment Variables**:
+
+| Variable | Production (set at R1a) | Preview |
 |---|---|---|
 | `VITE_SUPABASE_URL` | production project URL | staging project URL |
 | `VITE_SUPABASE_ANON_KEY` | production anon key | staging anon key |
 | `VITE_APP_ENV` | `production` | `staging` |
+
+The Production env vars wait for R1a: nothing is set for Production until then.
+
+At R1a release step 6 (`sdlc/releases/README.md`), before the promote, Sankar sets the Ignored Build Step from the guard to **Automatic**, after the Production env vars and the PR that adds the prod Supabase host to the CSP. Production is then reached only by `vercel promote` of the staging-tested `main` Preview, which rebuilds it with the Production env vars.
 
 Add the domains `cc.pulsebay.in` and `onboard.pulsebay.in` to the project. Both go to production.
 
@@ -193,16 +201,19 @@ npm run test:hooks   # production-gate hook and repo config tests (node:test)
 npm run test:db      # tests/run.sh on Postgres 16 at /tmp:5433, with a JUnit file
 npm run build        # production build
 npm run test:e2e     # browser journeys (Playwright); runs in GitHub Actions, which has Docker
+npm run test:e2e:local  # the same journeys on this machine against a throwaway local Supabase stack (needs Docker; never touches supabase/.temp)
 npm run test:smoke   # read-only smoke checks (Playwright)
 ```
 
-Results land in `web/test-results/` and `web/playwright-report/`, which git ignores.
+Results land in `web/test-results/` and `web/playwright-report/`, which git ignores. `npm run test:e2e:local` overwrites `web/dist` with a local-stack build, so run `npm run build` again before `npm run test:smoke` against dev.
 
 ---
 
 ## Nightly regression on dev
 
-The whole browser suite runs against the dev project every night at **02:00 IST** (the workflow `.github/workflows/regression.yml`, scheduled for 20:30 UTC). It builds the app for dev, runs every journey, checks that dev's database matches the migrations, times the leads list and Home, and checks the hosted settings (public sign-up off, email code and authenticator on, the `admin` function, row-level security, and that a sign-in email is accepted). It only ever writes made-up test data to dev, and never touches real people's rows.
+`.github/workflows/regression.yml` has three targets, one lane each: **dev** every night at 02:00 IST; **staging** on Wednesday and Sunday at 03:00 IST (21:30 UTC Tuesday and Saturday), and on demand before every release, against the Vercel Preview of the commit under test; and **prod**, smoke only with no secrets, started only by Sankar at a release. A missing or failed hosted check fails the run.
+
+The whole browser suite runs against the dev project every night at **02:00 IST** (scheduled for 20:30 UTC). It builds the app for dev, runs every journey, checks that dev's database matches the migrations, times the leads list and Home, and checks the hosted settings (public sign-up off, email code and authenticator on, the `admin` function, row-level security, and that a sign-in email is accepted). It only ever writes made-up test data to dev, and never touches real people's rows.
 
 Each run keeps its results for 30 days as the artifact `regression-evidence-dev` (`regression-evidence-dev-attempt-2` and so on for a re-run). **Re-run all jobs** deletes the earlier attempt's results, so download anything you need from them first. Re-run a failed run with `gh run rerun <run ID> --failed` (GitHub's **Re-run failed jobs**), which keeps them. Every attempt's log, which includes the summary table, is kept for 90 days. The run page shows a summary table with a line for each check.
 

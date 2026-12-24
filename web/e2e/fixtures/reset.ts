@@ -21,6 +21,8 @@ export type ResetOptions = {
   /** Defaults to process.env.CI (through guard). */
   ci?: string;
   users?: FixtureUsers;
+  /** E2E_TARGET, passed on to guard() (00c FR-3.2); omitted, guard() applies 00a's rule. */
+  target?: string;
 };
 
 type Db = SupabaseClient;
@@ -39,9 +41,9 @@ function fail(what: string, error: { message: string } | null | undefined): neve
   throw new Error(`Reset: ${what} failed: ${error?.message ?? "no data"}`);
 }
 
-export async function resetFixtures({ supabaseUrl, serviceRoleKey, ci, users = fixtureUsers }: ResetOptions): Promise<void> {
+export async function resetFixtures({ supabaseUrl, serviceRoleKey, ci, users = fixtureUsers, target }: ResetOptions): Promise<void> {
   // Guard first: no client, no fetch before this line.
-  guard({ supabaseUrl, emails: fixtureEmails(users), ci });
+  guard({ supabaseUrl, emails: fixtureEmails(users), ci, target });
   const db = makeServiceClient(supabaseUrl, serviceRoleKey);
 
   // 1. The super fixture is on the bootstrap list (append only; write only on change).

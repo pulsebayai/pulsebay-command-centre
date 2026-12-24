@@ -8,7 +8,9 @@
 // Rules (FR-12), matched anywhere in the command, across &&, ||, ;, |, & and
 // newlines, and inside $(...), backticks, subshells and `bash -c` / `eval`:
 //   R1  git push with a refspec whose destination counts as main: main,
-//       heads/main, refs/heads/main, any refspec with *, the bare : refspec
+//       heads/main, refs/heads/main, any refspec with *, the bare : refspec.
+//       In R1, R1b, R3 and R4 the production branch vercel-production (also
+//       heads/ and refs/heads/) counts exactly like main (00c FR-9)
 //   R1b git -c / --config-env with push.default, remote.*.push, branch.*.merge
 //       (before push) or alias.* (any subcommand); GIT_CONFIG_* variables on
 //       a git command, or set earlier in the same command line; git config
@@ -18,9 +20,11 @@
 //       current branch is main or its upstream is <remote>/main; with no
 //       refspec, also push.default=matching or a remote.<r>.push to main
 //   R4  gh pr merge; gh api paths ending /merge or /merges; GraphQL merge and
-//       ref mutations (inline or -F query=@file); non-GET gh api writes to
-//       git/refs/heads/main, branches/main/**, contents/* unless a body
-//       branch field names a usable branch other than main
+//       ref mutations (inline or -F query=@file), and createRef of a main ref;
+//       non-GET gh api writes to git/refs/heads/main, branches/main/**,
+//       contents/* unless a body branch field names a usable branch other than
+//       main; ref creation (git/refs with ref=refs/heads/main) and a branch
+//       rename to main
 //   R5  vercel / vc with --prod / --production, or promote, rollback, alias
 //   R6  supabase db push, migration repair, functions deploy/delete,
 //       secrets set/unset, unless the allowed-ref condition holds
@@ -31,6 +35,21 @@
 //       allowed ref appears in that psql command
 //   R10 unreadable input (and, in the .sh wrapper, no Node)
 //   R11 supabase link to a missing or non-allowed ref
+//   R12 a prod regression dispatch: gh workflow run (or the workflow
+//       dispatches API, or a gh alias set that expands to one) with a target
+//       field of prod in any form (-f/-F/--field/--raw-field, attached or with
+//       =, quoted inside, upper case), a target value the gate can't read ($,
+//       backticks, quotes, @file), or JSON inputs (--json, --input -) that are
+//       not on the allow-list: a piped echo/printf of one literal word, a
+//       here-string or a quoted-delimiter heredoc, with no $ or backtick, that
+//       parses as JSON with at most one target key (decoded, any case) whose
+//       value is dev or staging; an earlier exec with < blocks; an --input
+//       file blocks, and so does --json/--input - with no pipe, here-string
+//       or heredoc on the gh command itself (F1). Any gh alias set for
+//       workflow run, dispatches or actions/workflows, or whose first word is
+//       workflow or api (F2), and gh alias import, block (00c FR-9, B1-B6)
+//   R4/R12 match full-URL gh api endpoints (https://host/, api/v3/) like paths
+//       (B9); createRef with no literal name and git/refs ref=@file block (B7, B8, F3)
 //
 // "Allowed refs" are the lines of allowed-supabase-refs next to this file.
 // The linked ref is found by walking up from the tracked cwd to the first
@@ -105,6 +124,7 @@ export function parseShell(src) {
         i = eol < n ? eol + 1 : n;
         if (line === h.delim) { bodyEnd = lineStart; break; }
       }
+      h.body = src.slice(bodyStart, bodyEnd);
       if (h.expand) scanSubstitutions(bodyStart, bodyEnd);
     }
   }
@@ -117,15 +137,24 @@ export function parseShell(src) {
     let redirect = false; // the next word is a redirection target
     let heredocNext = null; // the next word is a heredoc delimiter
     let pending = []; // heredocs whose bodies start after the next newline
+    let pipeFrom = null; // the command whose stdout feeds the next command (a | b)
+    let lastCmd = null; // the command the latest endCmd pushed
+    let hereString = false; // the redirection target is a here-string (<<<)
+    let heres = []; // this command's here-string words
+    let cmdHeredocs = []; // this command's heredocs ({ delim, expand, body })
 
     const add = (t) => { word = (word ?? '') + t; };
     const endWord = () => {
       if (word === null) return;
       if (heredocNext) {
-        pending.push({ delim: word, strip: heredocNext.strip, expand: !quoted });
+        const h = { delim: word, strip: heredocNext.strip, expand: !quoted, body: null };
+        pending.push(h);
+        cmdHeredocs.push(h);
         heredocNext = null;
       } else if (redirect) {
+        if (hereString) heres.push(word);
         redirect = false;
+        hereString = false;
       } else {
         words.push(word);
       }
@@ -134,7 +163,15 @@ export function parseShell(src) {
     };
     const endCmd = (at) => {
       endWord();
-      if (words.length) cmds.push({ words, raw: src.slice(start, at) });
+      lastCmd = null;
+      if (words.length) {
+        lastCmd = { words, raw: src.slice(start, at), pipeFrom, heres, heredocs: cmdHeredocs };
+        cmds.push(lastCmd);
+      }
+      pipeFrom = null;
+      heres = [];
+      cmdHeredocs = [];
+      hereString = false;
       words = [];
       redirect = false;
       heredocNext = null;
@@ -190,14 +227,23 @@ export function parseShell(src) {
         redirect = true;
         continue;
       }
-      if (c === ';' || c === '&' || c === '|') { endCmd(i); i++; start = i; continue; }
+      if (c === '|' && src[i + 1] === '|') { endCmd(i); i += 2; start = i; continue; }
+      if (c === '|') {
+        endCmd(i);
+        // A subshell or group ends with no words of its own: its output can't be read.
+        pipeFrom = lastCmd ?? { words: [], raw: '', unknown: true };
+        i += src[i + 1] === '&' ? 2 : 1;
+        start = i;
+        continue;
+      }
+      if (c === ';' || c === '&') { endCmd(i); i++; start = i; continue; }
       if (c === '(') { endCmd(i); i++; parseList(')'); start = i; continue; }
       if (c === ')') { endCmd(i); i++; start = i; continue; } // stray, e.g. a case pattern
       if (c === '<' || c === '>') {
         if (word !== null && !quoted && /^\d+$/.test(word)) word = null; // fd number, as in 2>
         endWord();
         if (src[i + 1] === '(') { i += 2; parseList(')'); continue; } // process substitution
-        if (c === '<' && src[i + 1] === '<' && src[i + 2] === '<') { i += 3; redirect = true; continue; }
+        if (c === '<' && src[i + 1] === '<' && src[i + 2] === '<') { i += 3; redirect = true; hereString = true; continue; }
         if (c === '<' && src[i + 1] === '<') {
           i += 2;
           let strip = false;
@@ -443,12 +489,18 @@ function branchInfo(dir) {
 // Rules. Each check returns a "what" string to block, or null.
 // ---------------------------------------------------------------------------
 
+// 00c FR-9: the production branch counts exactly like main.
+const MAIN_BRANCHES = ['main', 'vercel-production'];
+const MAIN_NAMES = new Set(MAIN_BRANCHES.flatMap((b) => [b, `heads/${b}`, `refs/heads/${b}`]));
+const isMainName = (name) => MAIN_NAMES.has(name);
+const MAIN_ALT = MAIN_BRANCHES.join('|');
+
 // R1: a refspec whose destination counts as main.
 function countsAsMain(refspec) {
   const t = refspec.replace(/^\+/, '');
   if (t === ':' || t.includes('*')) return true; // "matching" and wildcards push main too
   const dst = t.includes(':') ? t.slice(t.lastIndexOf(':') + 1) : t;
-  return dst === 'main' || dst === 'heads/main' || dst === 'refs/heads/main';
+  return isMainName(dst);
 }
 
 // R1b: config keys that can send a push to main.
@@ -545,8 +597,10 @@ function checkGit(args, ctx, assigns) {
   if (noRefspec || pushesHead) {
     const info = branchInfo(dir);
     if (!info.branch) return "a git push where the gate can't tell the current branch, so it might go to main (rule R3)";
-    if (info.branch === 'main') return 'a git push from the main branch, which would update main (rule R3)';
-    if (info.merge === 'refs/heads/main') return `a git push from ${info.branch}, which tracks main, so it would update main (rule R3)`;
+    if (MAIN_BRANCHES.includes(info.branch)) return `a git push from the ${info.branch} branch, which would update ${info.branch} (rule R3)`;
+    if (isMainName(info.merge ?? '') && (info.merge ?? '').startsWith('refs/heads/')) {
+      return `a git push from ${info.branch}, which tracks ${info.merge.slice('refs/heads/'.length)}, so it would update it (rule R3)`;
+    }
     if (noRefspec && info.pushDefault === 'matching') {
       return 'a git push with push.default=matching, which would also push main (rule R3)';
     }
@@ -563,10 +617,158 @@ function checkGit(args, ctx, assigns) {
 // R4: GraphQL mutations that merge or move a branch.
 const GRAPHQL_WRITES = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|updateRefs?|deleteRef|createCommitOnBranch)\b/;
 
-function checkGh(args, ctx) {
+// gh field flags (gh api, gh workflow run): -f/--raw-field send strings, -F/--field typed values.
+const FIELD_FLAGS = new Set(['-f', '-F', '--field', '--raw-field']);
+
+/** One field flag at args[k]: { field, typed, next } (next: the index after it), or null. */
+function readField(args, k) {
+  const a = args[k];
+  if (FIELD_FLAGS.has(a)) return { field: args[k + 1] ?? '', typed: a === '-F' || a === '--field', next: k + 2 };
+  if (a.startsWith('--field=')) return { field: a.slice('--field='.length), typed: true, next: k + 1 };
+  if (a.startsWith('--raw-field=')) return { field: a.slice('--raw-field='.length), typed: false, next: k + 1 };
+  if (/^-[fF]./.test(a)) return { field: a.slice(2), typed: a[1] === 'F', next: k + 1 };
+  return null;
+}
+
+const splitField = (f) => {
+  const eq = f.indexOf('=');
+  return eq === -1 ? [f, ''] : [f.slice(0, eq), f.slice(eq + 1)];
+};
+
+// R12: a target value that is prod, or one the gate can't read (built at run time, quoted
+// inside the word, or read from a file).
+function prodTarget(value) {
+  const t = value.trim().toLowerCase();
+  return t === 'prod' || t === 'production' || value.startsWith('@') || /[$`"']/.test(value);
+}
+
+// R12: "target": "prod" as a JSON key and value pair, with any spacing or escaped quotes.
+const JSON_PROD = /\\*"target\\*"\s*:\s*\\*"\s*prod(uction)?\s*\\*"/i;
+const R12 = (how) => `a prod regression dispatch (${how}); Claude never dispatches prod, Sankar runs prod smoke himself (rule R12)`;
+
+// R12: the target values a JSON dispatch may carry. No target at all is the workflow default (dev).
+const JSON_TARGETS = new Set(['dev', 'staging']);
+
+/** Why JSON text is not an allowed dispatch input, or null (00c B1–B5 allow-list). */
+function jsonTargetProblem(text) {
+  let data;
+  try {
+    data = JSON.parse(text.trim());
+  } catch {
+    return "JSON inputs the gate can't parse";
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'JSON inputs that are not an object';
+  // Every key in the text, decoded (so \u escapes and case variants can't hide a second target).
+  let keys = 0;
+  for (const m of text.matchAll(/"((?:[^"\\]|\\.)*)"\s*:/g)) {
+    let k;
+    try { k = JSON.parse(`"${m[1]}"`); } catch { return "JSON inputs with a key the gate can't read"; }
+    if (k.toLowerCase() === 'target') keys++;
+  }
+  if (keys > 1) return 'JSON inputs with more than one target key';
+  const values = [];
+  const walk = (o) => {
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (k.toLowerCase() === 'target') values.push(v);
+      walk(v);
+    }
+  };
+  walk(data);
+  for (const v of values) if (typeof v !== 'string' || !JSON_TARGETS.has(v)) return `JSON inputs with target ${JSON.stringify(v)}`;
+  return null;
+}
+
+/**
+ * R12: JSON inputs on stdin, as an allow-list (00c B1–B5). Allowed only when every source is
+ * visibly literal: a piped echo (no flags) or printf (no % or \) of one literal word with no $
+ * or backtick; a here-string or a quoted-delimiter heredoc with no $ or backtick; and the text
+ * parses as JSON whose target, if any, is dev or staging. A redirected file, another command, a
+ * subshell or group, or an earlier `exec` with < blocks.
+ */
+function stdinJsonProblem(cmd, ctx, what) {
+  const no = (why) => R12(`${what} with ${why}`);
+  if (JSON_PROD.test(ctx.command)) return no('JSON inputs holding "target": "prod"');
+  if (/(^|[\s;&|({])exec\b[^;&|\n]*</.test(ctx.command)) return no("stdin redirected by an earlier exec, which the gate can't read");
+  if (/(^|[^<])<(?![<(])/.test(cmd.raw.replace(/<<<?/g, '')) || /<\(/.test(cmd.raw)) {
+    return no("JSON inputs from a redirected file or command, which the gate can't read");
+  }
+  const texts = [];
+  if (cmd.pipeFrom) {
+    const from = cmd.pipeFrom.unknown ? [] : unwrap(cmd.pipeFrom.words).words;
+    const prog = from.length ? progName(from[0]) : '';
+    const arg = from[1];
+    if (prog !== 'echo' && prog !== 'printf') return no(`JSON inputs piped from ${prog || 'a subshell or group'}, which the gate can't read`);
+    if (from.length !== 2 || arg.startsWith('-')) return no(`a ${prog} that is not one literal word`);
+    if (/[$`]/.test(cmd.pipeFrom.raw)) return no(`a ${prog} built at run time ($ or a backtick)`);
+    if (prog === 'printf' && /[%\\]/.test(arg)) return no('a printf with a format or an escape');
+    texts.push(arg);
+  }
+  for (const h of cmd.heres ?? []) {
+    if (/[$`]/.test(cmd.raw)) return no('a here-string built at run time ($ or a backtick)');
+    texts.push(h);
+  }
+  for (const h of cmd.heredocs ?? []) {
+    if (h.expand) return no('a heredoc whose delimiter is not quoted');
+    if (/[$`]/.test(h.body ?? '')) return no('a heredoc holding $ or a backtick');
+    texts.push(h.body ?? '');
+  }
+  // F1: no source on the gh command itself (a bare --json, or stdin from an enclosing loop,
+  // function, subshell or shell the gate can't follow).
+  if (!cmd.pipeFrom && !(cmd.heres ?? []).length && !(cmd.heredocs ?? []).length) {
+    return no('no stdin source on the command that the gate can read');
+  }
+  for (const t of texts) {
+    const why = jsonTargetProblem(t);
+    if (why) return no(why);
+  }
+  return null;
+}
+
+// R12: gh workflow run <workflow> with a prod target.
+function checkWorkflowRun(rest, cmd, ctx) {
+  let json = false;
+  for (let k = 0; k < rest.length;) {
+    const f = readField(rest, k);
+    if (f) {
+      const [name, value] = splitField(f.field);
+      if (name.trim().toLowerCase() === 'target' && prodTarget(value)) return R12(`gh workflow run with target=${value}`);
+      if (JSON_PROD.test(value)) return R12('gh workflow run with a field holding "target": "prod"');
+      k = f.next;
+      continue;
+    }
+    if (rest[k] === '--json') json = true;
+    k++;
+  }
+  if (json) return stdinJsonProblem(cmd, ctx, 'gh workflow run --json');
+  return null;
+}
+
+function checkGh(args, ctx, cmd = { raw: '', pipeFrom: null }) {
   const pos = args.filter((a) => !a.startsWith('-'));
   for (let k = 0; k + 1 < pos.length; k++) {
     if (pos[k] === 'pr' && pos[k + 1] === 'merge') return 'merging a pull request with gh pr merge (rule R4)';
+  }
+  // R12: gh workflow run (the first two positionals).
+  const wfAt = args.findIndex((a, k) => a === 'workflow' && args[k + 1] === 'run');
+  if (wfAt !== -1 && !args.slice(0, wfAt).includes('api')) return checkWorkflowRun(args.slice(wfAt + 2), cmd, ctx);
+  // R12 (B6): gh alias import can define anything, unseen.
+  if (pos[0] === 'alias' && pos[1] === 'import') return R12('gh alias import, whose aliases the gate can\'t check');
+  // R12 (gaps G9, B6): gh alias set <name> <expansion>; any workflow run or dispatches alias
+  // blocks whatever its target, since a later call can add the rest.
+  if (pos[0] === 'alias' && pos[1] === 'set' && pos[3] !== undefined) {
+    const expansion = pos[3];
+    // F2: also any alias whose first word is workflow or api (a later call adds the rest).
+    if (/workflow\s+run|dispatches|actions\/workflows/.test(expansion) || /^\s*(workflow|api)(\s|$)/.test(expansion)) {
+      return R12('a gh alias for workflow, api, workflow run or the dispatches API');
+    }
+    if (expansion.startsWith('!')) return analyseScript(expansion.slice(1), ctx, 1);
+    if (args.includes('--shell') || args.includes('-s')) return analyseScript(expansion, ctx, 1);
+    for (const c of parseShell(expansion)) {
+      const what = checkGh(c.words, ctx, c);
+      if (what) return `a gh alias that runs ${what}`;
+    }
+    return null;
   }
   const apiAt = args.indexOf('api');
   if (apiAt === -1) return null;
@@ -578,32 +780,33 @@ function checkGh(args, ctx) {
   }
 
   // Parse gh api: method, endpoint, fields, --input.
-  const FIELD_FLAGS = new Set(['-f', '-F', '--field', '--raw-field']);
-  const VALUE_FLAGS = new Set(['-X', '--method', '-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview', '--input']);
+  const VALUE_FLAGS = new Set(['-X', '--method', '-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview']);
   let method = null;
   let endpoint = null;
   let input = false;
+  let inputFile = null;
   const fields = []; // "name=value" strings
   const typed = []; // per field: true for -F / --field, whose values gh converts
   for (let k = 0; k < apiArgs.length; k++) {
     const a = apiArgs[k];
-    if (FIELD_FLAGS.has(a)) { fields.push(apiArgs[++k] ?? ''); typed.push(a === '-F' || a === '--field'); continue; }
-    if (a.startsWith('--field=')) { fields.push(a.slice('--field='.length)); typed.push(true); continue; }
-    if (a.startsWith('--raw-field=')) { fields.push(a.slice('--raw-field='.length)); typed.push(false); continue; }
-    if (/^-[fF]./.test(a)) { fields.push(a.slice(2)); typed.push(a[1] === 'F'); continue; }
+    const f = readField(apiArgs, k);
+    if (f) { fields.push(f.field); typed.push(f.typed); k = f.next - 1; continue; }
     if (a === '-X' || a === '--method') { method = apiArgs[++k] ?? ''; continue; }
     if (a.startsWith('--method=')) { method = a.slice('--method='.length); continue; }
     if (/^-X./.test(a)) { method = a.slice(2); continue; }
-    if (a === '--input' || a.startsWith('--input=')) { input = true; if (a === '--input') k++; continue; }
+    if (a === '--input') { input = true; inputFile = apiArgs[++k] ?? ''; continue; }
+    if (a.startsWith('--input=')) { input = true; inputFile = a.slice('--input='.length); continue; }
     if (VALUE_FLAGS.has(a)) { k++; continue; }
     if (a.startsWith('-') && a !== '-') continue;
     if (endpoint === null) endpoint = a;
   }
   method = (method || (fields.length || input ? 'POST' : 'GET')).toUpperCase();
-  const ep = (endpoint ?? '').replace(/^\/+/, '');
+  // B9: a full URL (GitHub or an Enterprise host's api/v3) is matched like its path.
+  const ep = (endpoint ?? '').replace(/^https?:\/\/[^/]+\/+/i, '').replace(/^\/+/, '').replace(/^api\/v3\/+/, '');
   const qAt = ep.indexOf('?');
   const epPath = (qAt === -1 ? ep : ep.slice(0, qAt)).replace(/\/+$/, '');
   const epQuery = qAt === -1 ? '' : ep.slice(qAt + 1);
+  const fieldValues = (want) => fields.map((f, k) => [...splitField(f), typed[k]]).filter(([name]) => name === want);
 
   if (epPath === 'graphql') {
     if (input) return "a GitHub GraphQL call with --input, which the gate can't read (rule R4)";
@@ -622,16 +825,52 @@ function checkGh(args, ctx) {
       }
       const m = GRAPHQL_WRITES.exec(text);
       if (m) return `a GitHub GraphQL ${m[1]} mutation, which can change main (rule R4)`;
+      // 00c FR-9 (gaps G1, B7): createRef of a ref that counts as main, or whose name the gate
+      // can't read (not a string literal, or one with $ or a backtick).
+      if (/\bcreateRef\b/.test(text)) {
+        if (new RegExp(`["'](refs/heads/)?(${MAIN_ALT})["'\\\\]`).test(text)) {
+          return 'a GitHub GraphQL createRef of a branch that counts as main (rule R4)';
+        }
+        const names = [...text.matchAll(/\bname\s*:\s*("((?:[^"\\]|\\.)*)"|[^\s,})]*)/g)];
+        // F3: no literal name at all (e.g. createRef(input: $i)) is unreadable too.
+        if (names.length === 0) return "a GitHub GraphQL createRef whose name the gate can't read (rule R4)";
+        for (const m of names) {
+          if (m[2] === undefined || /[$`]/.test(m[2])) return "a GitHub GraphQL createRef whose name the gate can't read (rule R4)";
+        }
+      }
+    }
+    return null;
+  }
+
+  // R12: the workflow dispatches API (any workflow, by file name, path or id).
+  if (method !== 'GET' && /^repos\/[^/]+\/[^/]+\/actions\/workflows\/.+\/dispatches$/.test(epPath)) {
+    for (const [name, value] of fields.map(splitField)) {
+      if (name.replace(/\s+/g, '').toLowerCase() === 'inputs[target]' && prodTarget(value)) return R12(`the dispatches API with inputs[target]=${value}`);
+      if (JSON_PROD.test(value)) return R12('the dispatches API with a field holding "target": "prod"');
+    }
+    if (input) {
+      if (inputFile !== '-') return R12(`the dispatches API with --input ${inputFile || '(none)'}, a file the gate doesn't read`);
+      return stdinJsonProblem(cmd, ctx, 'the dispatches API with --input -');
     }
     return null;
   }
 
   if (method === 'GET') return null;
-  if (/^repos\/[^/]+\/[^/]+\/git\/refs\/heads\/main$/.test(epPath)) {
-    return `a ${method} to main's ref through the GitHub API ("${endpoint}") (rule R4)`;
+  if (new RegExp(`^repos/[^/]+/[^/]+/git/refs/heads/(${MAIN_ALT})$`).test(epPath)) {
+    return `a ${method} to ${epPath.slice(epPath.lastIndexOf('heads/') + 6)}'s ref through the GitHub API ("${endpoint}") (rule R4)`;
   }
-  if (/^repos\/[^/]+\/[^/]+\/branches\/main(\/.*)?$/.test(epPath)) {
+  // 00c FR-9: creating a ref that counts as main.
+  if (/^repos\/[^/]+\/[^/]+\/git\/refs$/.test(epPath)) {
+    if (input) return `a ${method} to git/refs with --input, so the gate can't see the ref (rule R4)`;
+    if (fieldValues('ref').some(([, v]) => isMainName(v) || v.startsWith('@'))) return `creating a branch that counts as main through the GitHub API ("${endpoint}") (rule R4)`;
+  }
+  if (new RegExp(`^repos/[^/]+/[^/]+/branches/(${MAIN_ALT})(/.*)?$`).test(epPath)) {
     return `a ${method} to the main branch through the GitHub API ("${endpoint}") (rule R4)`;
+  }
+  // 00c FR-9 (gap G2): renaming any branch to one that counts as main.
+  if (/^repos\/[^/]+\/[^/]+\/branches\/.+\/rename$/.test(epPath)) {
+    if (input) return `a branch rename with --input, so the gate can't see the new name (rule R4)`;
+    if (fieldValues('new_name').some(([, v]) => isMainName(v) || v.startsWith('@'))) return `renaming a branch to one that counts as main ("${endpoint}") (rule R4)`;
   }
   if (/^repos\/[^/]+\/[^/]+\/contents\/.+/.test(epPath)) {
     if (input) return `a ${method} to repository contents with --input, so the gate can't see the branch (rule R4)`;
@@ -643,7 +882,7 @@ function checkGh(args, ctx) {
       if ((eq === -1 ? f : f.slice(0, eq)) === 'branch') bodyBranches.push({ v: eq === -1 ? '' : f.slice(eq + 1), typed: typed[k] });
     });
     if (bodyBranches.length === 0) return onMain;
-    const unusable = (v) => ['main', 'heads/main', 'refs/heads/main'].includes(v) || v.trim() === '' || v.startsWith('@');
+    const unusable = (v) => isMainName(v) || v.trim() === '' || v.startsWith('@');
     for (const { v, typed: t } of bodyBranches) {
       if (unusable(v)) return onMain;
       if (t && /^(true|false|null|[+-]?\d+)$/.test(v)) return onMain; // gh -F sends these as non-strings
@@ -816,7 +1055,7 @@ function analyseCommand(cmd, ctx, depth) {
     return null;
   }
   if (prog === 'git') return checkGit(args, ctx, assigns);
-  if (prog === 'gh') return checkGh(args, ctx);
+  if (prog === 'gh') return checkGh(args, ctx, cmd);
   if (prog === 'vercel' || prog === 'vc') return checkVercel(args);
   if (prog === 'supabase') return checkSupabase(args, ctx, assigns);
   if (prog === 'psql') return checkPsql(cmd.raw, ctx);
@@ -841,6 +1080,7 @@ function main() {
   // The linked ref is cached per directory, because a cd can change it within one command.
   const linkedCache = new Map();
   const ctx = {
+    command, // the whole command line (R12 reads JSON inputs from it)
     cwd: typeof input.cwd === 'string' && isAbsolute(input.cwd) ? input.cwd : process.cwd(),
     allowed: readAllowedRefs(),
     setVars: new Set(), // names set earlier in this command line (add-only)
