@@ -2070,7 +2070,7 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
 - Next: a full green PR run on this commit, then merge PR 19 and step 10.
 
 #### session · 00c merged; 10a and 10b · 2026-12-24
-- CI run 51535996191 on 03d63d1 was fully green. PR 19 merged as 4d8f745 on Sankar's "Ok to merge" (project chat, 2026-12-24). `main`'s own CI on 4d8f745 is green (51550481067).
+- CI run 51535996191 on 03d63d1 was fully green. PR 19 merged as 4d8f745 on Sankar's "Ok to merge" (the action list thread, 2026-12-24). `main`'s own CI on 4d8f745 is green (51550481067).
 - **10a (V1):** `main` built as a Preview, `vercel-production` is unmoved and its only build was cancelled. `evidence/no-production-2026-12-24.md`, which also says what could not be read.
 - **10b (S3): green.** Run 51550503922, `target=staging` on `main` 4d8f745, attempt 1: 616 passed, 0 failed, skipped or flaky; hosted rows 11 of 11; parity 10 of 10 migrations with 0 differences; speed medians 2,101 / 1,520 ms. Summary: `evidence/staging-51550503922-attempt-1-summary.md`, taken from the job log. AC-1 is met on the `main` SHA.
 - **10d (PR 25):** CLAUDE.md drops the role agents (Sankar, 2026-12-24; shown at the top of the PR body) and names the local e2e command; roadmap, architecture dates and README paths.
