@@ -59,6 +59,11 @@ describe("Overdue by owner (AC-15)", () => {
     expect(list.getByRole("button", { name: /^Overdue/ }).getAttribute("aria-pressed")).toBe("true");
     for (const li of lines("Action list")) expect(textOf(li)).toContain(STAFF_TWO.full_name);
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Action list" }));
+    // Choosing the same person again, from another tab, goes back to their overdue rows
+    await act(async () => { fireEvent.click(list.getByRole("button", { name: /^Today/ })); });
+    await waitFor(() => expect(textOf(card("Action list"))).toContain("Nothing due today."));
+    await act(async () => { fireEvent.click(within(lines("Overdue by owner")[0]).getByRole("button")); });
+    await waitFor(() => expect(lines("Action list").length).toBe(3));
     await act(async () => { fireEvent.click(list.getByRole("button", { name: "Mine" })); });
     await waitFor(() => expect(textOf(card("Action list"))).toContain("Nothing due today."));
     expect(list.queryByRole("button", { name: STAFF_TWO.full_name })).toBeNull();

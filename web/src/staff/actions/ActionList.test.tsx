@@ -139,9 +139,17 @@ describe("order and length (AC-12)", () => {
     await shows(50);
     expect(textOf(rows()[0])).toContain("E2E Action Contact 60");
     await press("Show more");
+    expect(rows().length).toBeGreaterThanOrEqual(50);
     await shows(60);
-    expect(textOf(rows()[59])).toContain("E2E Action Contact 1 ");
+    expect(textOf(rows()[59])).toContain("E2E Action Contact 1,");
     expect(within(list()).queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+  it("stops at 500 and says so, because the server returns at most 1,000 rows and would cut the list silently", async () => {
+    home(Array.from({ length: 520 }, (_, i) => actionRow(i + 1, -1)));
+    await shows(50);
+    for (let n = 100; n <= 500; n += 50) { await press("Show more"); await shows(n); }
+    expect(within(list()).queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(textOf(list())).toContain("Showing the first 500, earliest due first.");
   });
   it("exactly 50: no \"Show more\"", async () => {
     home(Array.from({ length: 50 }, (_, i) => actionRow(i + 1, -1)));
