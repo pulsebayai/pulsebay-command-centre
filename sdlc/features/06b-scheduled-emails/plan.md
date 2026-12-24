@@ -1,5 +1,5 @@
 # Plan: Scheduled emails (06b)
-Spec: ./spec.md · Status: approved (project coordinator, 2026-12-24), on condition of Sankar's answers to F1–F8 and Q1 · Date: 2026-12-24
+Spec: ./spec.md · Status: approved (project coordinator, 2026-12-24), F1–F8 approved by Sankar as recommended (2026-12-24); Q1 still to be answered · Date: 2026-12-24
 Branch: `claude/project-thread-97p2gp`. Locks: schema (needed; 06a holds it today). Architecture: not needed to build.
 
 **Working method.** No role agents: one session does the work. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. Steps 1 to 3 (migration, grants, RLS, secret) also get a recorded red run and a separate security pass.
@@ -37,7 +37,7 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T9 and C1–C6 (2026-12-24), on condition of F1–F8 and Q1. Sankar answers F1–F8 and Q1. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
+- [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T9 and C1–C6 (2026-12-24), on condition of F1–F8 and Q1. Sankar approved F1–F8 (2026-12-24); Q1 is still to be answered. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
 - [x] **0a. "Deploy dev functions", in its own small PR (FR-5, C4's list).** First, because GitHub can start a workflow by hand only once its file is on `main`. Red: script not found; the secrets list names a workflow that doesn't exist. Proof: `npm run test:hooks`, with `tests/tools/update-staging.test.mjs` passing unedited. No migration, so no lock is needed. After the merge, a list-only run on dev proves the token, once Sankar has added it.
 - [ ] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
 - [ ] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
@@ -92,3 +92,4 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - Next step unchanged.
 - Step 0a built on the coordinator's go-ahead, and merged as PR #31 (6a07b53) with every check green. Red first: 20 tests failed on the missing script and workflow; then `test:hooks` 1,130 of 1,130.
 - Not done yet: the list-only run on dev, which needs Sankar's `DEV_FUNCTIONS_TOKEN`. Steps 1 to 12 still wait for F1–F8, Q1 and 06a.
+- Sankar approved all eight functional choices, F1–F8, as recommended (decision card, 16:24 IST). No document change follows from them. Still open: Q1 and 06a.
