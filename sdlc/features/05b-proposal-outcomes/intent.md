@@ -1,5 +1,5 @@
 # Intent: Proposal outcomes (05b)
-Author: Claude (project thread) · Status: draft · Date: 2026-12-24
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24) · Date: 2026-12-24
 Roadmap item: 05b-proposal-outcomes · Release: R1a · Moves product metric: M3 (indirectly, see "Success metrics")
 
 > **About the earlier version.** PR #23 (merged 2026-12-23) records that Sankar approved a 05b intent that day. That file was never pushed, and Sankar confirmed on 2026-12-24 that nothing is left on the Ubuntu machine. This intent is rebuilt from what is on `main`: 05's approved intent (Q5, Q7, Q10), spec (T13, "FR-1 amendment I1") and `ux.md` (approved 2026-12-21), the roadmap row, and PRD v1.2 §6.3. Points that had to be guessed are marked **[Guess]**.

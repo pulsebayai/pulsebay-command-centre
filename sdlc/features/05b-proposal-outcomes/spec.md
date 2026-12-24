@@ -1,5 +1,5 @@
 # Spec: Proposal outcomes (05b)
-Intent: ./intent.md · Status: draft · Date: 2026-12-24
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24) · Date: 2026-12-24
 Base: `../05-proposals/ux.md` (approved 2026-12-21) and `../05-proposals/spec.md` (T13, AC-9, AC-10, AC-U1–U13). Where this file says "as ux §x", that text is the exact copy to build. This file lists only what 05b adds or changes.
 
 ## Decisions

@@ -1,5 +1,5 @@
 # Plan: Proposal outcomes (05b)
-Spec: ./spec.md · Status: draft · Date: 2026-12-24
+Spec: ./spec.md · Status: approved (project coordinator, 2026-12-24) · Date: 2026-12-24
 Branch: `claude/project-thread-rxfou6` (the project thread's branch; the roadmap's `feat/05b-proposal-outcomes` was never pushed). Locks: none needed.
 
 **Working method.** No role agents (Sankar, 2026-12-24): one session does the work. Separation is kept through commits. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. The review in step 7 is a separate pass against `REVIEW.md`.
@@ -28,7 +28,7 @@ None.
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Spec and plan approved; Sankar's OK for P1–P6. Without that OK, steps 1–4 can't go green, because P1–P6 assert the opposite.
+- [x] **0. Go-ahead.** Spec and plan approved; Sankar's OK for P1–P6. Without that OK, steps 1–4 can't go green, because P1–P6 assert the opposite.
 - [ ] **1. Accept and decline.** `AcceptSheet`, `DeclineSheet`, "Accepted" and "Declined" on S-P-SENT, "Mark won" on S-P-ACCEPTED, "Make changes" on S-P-DECLINED, the copy panel for both.
   - The buttons' condition is `status === "sent" && version_no === latest_sent_version_no`, not `is_current` (a later draft makes the sent version non-current).
   - The page's `OpenSheet` type gains `accept`, `decline`, `won`; `doneAndFocus` handles focus.
@@ -65,6 +65,6 @@ None yet.
 - Done: read the SDLC skill, 05's documents, PRD v1.2 §6.3 and the 05a code; wrote intent, spec and plan drafts.
 - Checked: last nightly on `main` green (run 51474625495). Baseline unit tests and typecheck green.
 - Sankar approved changing the six existing tests P1–P6 (decision card, 2026-12-24). No other existing test may change.
-- Blocked / failing: waiting for approval of the three documents.
+- Gates: the project coordinator approved intent, spec and plan, B1–B5 and both guesses, with the control Sankar gave them (2026-12-24). List B1 and B2 in the PR description, because they change UX text Sankar approved. Before the dev dispatch, check that no other run is using dev.
 - Next step: step 1, tests first.
 - Decisions made: B1–B5 in the spec. Nothing to flag for architecture.md.
