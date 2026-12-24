@@ -154,7 +154,7 @@ describe("order and length (AC-12)", () => {
     }
     expect(within(list()).queryByRole("button", { name: "Show more" })).toBeNull();
     expect(textOf(list())).toContain("Showing the first 500, earliest due first.");
-  });
+  }, 20_000); // draws up to 500 rows ten times: about 2 s alone, over the usual 5 s limit on a busy machine
   it("exactly 50: no \"Show more\"", async () => {
     home(Array.from({ length: 50 }, (_, i) => actionRow(i + 1, -1)));
     await shows(50);

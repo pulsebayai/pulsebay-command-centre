@@ -4,7 +4,7 @@ import { Avatar, cx } from "../shared/ui";
 import { Logo } from "../shared/Logo";
 import { useAuth, useMe } from "./auth/AuthContext";
 import { useWaitingForMe } from "./approvals/data";
-import { useActionSummary } from "./actions/data";
+import { useActionSummary, usePageLoaded } from "./actions/data";
 import { plural } from "../shared/format";
 
 const ROLE_LABEL = { super_admin: "Super admin", staff: "Pulsebay staff", landlord: "Landlord" } as const;
@@ -16,7 +16,8 @@ export function Layout() {
   // Requests the viewer may decide (super admins only): the "Approvals" count pill
   const waiting = useWaitingForMe(me.user_id, me.isSuper).data?.waiting ?? 0;
   // The viewer's own overdue and due-today actions: the "Home" count pill. No pill after a failed read, rather than an old number
-  const actions = useActionSummary(!me.isLandlord);
+  const pageLoaded = usePageLoaded();
+  const actions = useActionSummary(!me.isLandlord && pageLoaded);
   const own = actions.isError ? undefined : actions.data?.find((o) => o.owner_id === me.user_id);
   const due = own ? own.overdue + own.today : 0;
   const items: { to: string; label: string; icon: typeof Home; end: boolean; count?: number; about?: string }[] =

@@ -1,4 +1,5 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { must, rpc, supabase } from "../../shared/supabase";
 import { addDays, todayIST } from "../../shared/format";
 
@@ -35,6 +36,17 @@ export const useActionSummary = (enabled: boolean) => useQuery({
   queryKey: ["actions", "summary"], enabled, ...LIVE,
   queryFn: async () => must(await supabase.from("action_summary").select("*")) as ActionCounts[],
 });
+
+const pageReads = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] !== "actions" };
+/** True once the page's own data has loaded, and from then on. The menu count waits for it: worked out from every lead,
+ * the counts cost the database about as much as a page of the leads list, and would slow that list down */
+export function usePageLoaded() {
+  const qc = useQueryClient();
+  const reading = useIsFetching(pageReads);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { if (qc.isFetching(pageReads) === 0) setLoaded(true); }, [qc, reading]);
+  return loaded;
+}
 
 /** The first `limit` rows of one tab, earliest due first, and whether there are more. `owner` null: everyone's */
 export const useActionItems = (owner: string | null, bucket: Bucket, limit: number, enabled: boolean) => useQuery({
