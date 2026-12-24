@@ -13,7 +13,7 @@ import { ActionList, type Whose } from "../actions/ActionList";
 import { OverdueByOwner } from "../actions/OverdueByOwner";
 import { FirstContact } from "../actions/FirstContact";
 import { EmailWarning } from "./EmailWarning";
-import { ownerLabel } from "../actions/data";
+import { ownerLabel, usePageLoaded } from "../actions/data";
 
 const COMING = [
   ["Onboarding & KYC", "Client portal, documents and verification"],
@@ -28,6 +28,8 @@ export function HomePage() {
   const [name, setName] = useState(me.full_name);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
+  // Read here, not in EmailWarning: a parent's effects run after its children have started their reads
+  const pageLoaded = usePageLoaded();
   const [whose, setWhose] = useState<Whose>({ kind: "mine" });
 
   return (
@@ -48,7 +50,7 @@ export function HomePage() {
           </form>
         </Card>
       )}
-      {me.isSuper && <EmailWarning />}
+      {me.isSuper && <EmailWarning ready={pageLoaded} />}
       {!me.isLandlord && <ActionList userId={me.user_id} whose={whose} onWhose={setWhose} />}
       {me.isSuper && <OverdueByOwner onPick={(o) => setWhose({ kind: "picked", id: o.owner_id, name: ownerLabel(o) })} />}
       {!me.isLandlord && <MyLeads userId={me.user_id} />}
