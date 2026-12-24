@@ -97,7 +97,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 ## Steps
 
 ### Step 1 · G1 nightly hardening (FR-4 N1–N4, N7, N8; AC-5) · build days 1–2 · no Sankar action
-- [ ] **1a · tester · `test:`.** Write the G1 files from the Test strategy:
+- [x] **1a · tester · `test:`.** Write the G1 files from the Test strategy:
   - `hosted-gate.test.mjs` and `mask-error.test.mjs` (every case in "FR-4 Nightly hardening");
   - `start-retry.test.mjs`, which runs the real background-start `run:` text from both workflows with a stub `supabase`;
   - in `regression-summary.test.mjs`: the `--hosted-json` cases, the N2 cases from the made-up attempt-1 shape, and FR-10 item 15;
@@ -125,7 +125,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The log entry lists `<action> <tag> <sha> <runs.using>` for every pin (resolved with `gh api`, annotated tags dereferenced).
   - Builder files only. If the background-start block can't be made runnable on its own for `start-retry.test.mjs`, log `Blocked - needs tester` (spec, Test strategy N8).
   - Tests first: 1a.
-- [ ] **1c · verifier · green check.**
+- [x] **1c · verifier · green check.**
   - The local loop; `test:hooks` count read.
   - The N7 Node-24 proof: `gh api repos/<o>/<r>/contents/action.yml?ref=<sha>` for each pinned action, with `runs.using` logged (spec FR-4 N7, gap 9).
   - The 1a assertions are unchanged by 1b (`git diff <1a>..HEAD -- tests/` prints nothing).
@@ -335,7 +335,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - No separate verifier red check: the CSP checker's red check was 6b. 7b plus S1 confirm.
 - [x] **7b · verifier · local green.** The local loop and `npm run test:e2e:local`. Locally `csp` isn't defined, so the only proof of the self-check is S1.
   - Tests first: none (the green check of 7a; the `--list` case red in 7a's body is now green).
-- [ ] **7c · orchestrator · CP2 and S1.**
+- [x] **7c · orchestrator · CP2 and S1.**
   - Push. The push also triggers Vercel's Preview of the branch head.
   - Full green PR run (CP2).
   - Then `gh workflow run regression.yml --ref feat/00c-staging-and-release-path -f target=staging`. Claude may dispatch staging (intent Q4). Hook R12 allows it.
@@ -403,7 +403,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
 ### Step 8 · G7 phase 2 (enforced CSP) and docs (AC-3 enforced, AC-7) · build days 10–11 · **needs Sankar's C1 click-through**
 - [x] **8a · Sankar · C1 click-through.** On the staging alias, with the browser console open, follow FR-6.3's route list (sign in; set up an authenticator on a fresh invite; Home; Leads; one lead; Enquiries; Approvals; Team; each Settings tab). He reports "no CSP message", or pastes the console lines (they hold no secrets). The orchestrator writes `evidence/csp-click-through-<date>.md`. Any CSP line goes to the architect before 8b.
   - Tests first: none (an owner step).
-- [ ] **8b · tester · `test:` (red).** In `repo-config.test.mjs`:
+- [x] **8b · tester · `test:` (red).** In `repo-config.test.mjs`:
   - no workflow sets `E2E_CSP_REPORT_ONLY`;
   - the CSP key is `Content-Security-Policy`;
   - the AC-7 blocks: FR-10 items 10 and 11 (the releases README sentence gone, step 2 names `../pulsebay-cc-staging`, `target=staging` and the Preview URL, step 7 has the `gh workflow run … -f target=prod` command, and the README Vercel section says `vercel-production`);
@@ -451,7 +451,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - The "Must not change" commands.
   - The table goes into the PR body.
   - Tests first: none (evidence). The removed-assertion grep is the check that no existing test was weakened.
-- [ ] **9c · reviewer · Stage 5.** A security pass over:
+- [x] **9c · reviewer · Stage 5.** A security pass over:
   - secret placement in `regression.yml` (FR-1.4) and the `prod-smoke` job;
   - hook R12 and the `vercel-production` mirror, looking for bypasses (a new one gets a hook test and a fix, or a known-debt line);
   - the CSP text;
@@ -466,7 +466,7 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
     - a CSP gap → a planted set in `headers.spec.ts`.
 
     Then the builder fixes it. A docs-only finding needs none.
-- [ ] **9c-fix · Stage 5 I1 with N1 and N2 (architect, 2026-12-23).** See the session-log entry "architect · 00c 9c-fix decisions". Security work: tester first, a separate verifier red check, then the builder.
+- [x] **9c-fix · Stage 5 I1 with N1 and N2 (architect, 2026-12-23).** See the session-log entry "architect · 00c 9c-fix decisions". Security work: tester first, a separate verifier red check, then the builder.
   - **The rule (one, in three places).** A Preview is `https://<label>-pulsebay-ai.vercel.app` with `<label>` matching `[a-z0-9][a-z0-9-]*`, lower case, nothing after the host but an optional `/`. `find-preview.mjs` tests the **raw** `environment_url` against `^https://[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app/?$` and emits `new URL(raw).origin`; `guard.ts` (`isDeployedHostAllowed`, staging) and smoke's prod host rule test the parsed hostname against `^[a-z0-9][a-z0-9-]*-pulsebay-ai\.vercel\.app$`. Every Preview URL this repo has had matches (21 success statuses read 2026-12-23, all `https://pulsebay-<9>-pulsebay-ai.vercel.app`), and so does the `main` alias `pulsebay-cc-git-main-pulsebay-ai.vercel.app`.
   - **Trust:** `find-preview.mjs` ignores any deployment and any status whose `creator.login` isn't exactly `vercel[bot]`, before choosing the newest status (all 21 real ones are `vercel[bot]`).
   - **9c-fix-a · tester · `test:` (red).** Tests first, exactly:
@@ -2050,3 +2050,13 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
 #### orchestrator · 00c session end · 2026-12-23
 - Sankar pushed `20261211000010` to staging from `../pulsebay-cc-staging` and approved the R1b rehearsal for the night. S2b attempt 2 dispatched: run 51391692361 on ad93667, still running at session end (Sankar shut the workstation down), so R1b was not run.
 - Resume: read run 51391692361; if green, copy its summary, verifier S2b check (Preview origin = summary Base URL, `SUMMARY_BASE_URL` in the Summary env); R1b `smoke_only` needs Sankar's OK again (the overnight window has lapsed); then 9d evidence and Sankar's merge.
+
+#### session · 00c 9d S2b attempt 2 checked · 2026-12-24
+- From here the feature is run without the role agents (Sankar, 2026-12-24); the project coordinator approves technical gates. Merges, production and any change to an existing test stay with Sankar.
+- **S2b green.** Run 51391692361 (`target=staging`, a new dispatch, attempt 1) on ad93667, whose code is 80ed601's (`git diff 80ed601..ad93667` is this folder only). 616 passed, 0 failed, skipped or flaky: guards 490, fixtures 1, auth 3, e2e 84, smoke 10, speed-data 1, hosted 11, csp 16. Parity 10 of 10 migrations, 0 differences in 902 object lines and 120 grant lines. Speed medians 1,595 / 1,399 ms. "Hosted-row gate: 11 of 11 rows passed".
+- 9c-fix proved live: "Find the Preview" ends with the origin `https://pulsebay-gr9ydyjyf-pulsebay-ai.vercel.app`, the same as the Summary step's `SUMMARY_BASE_URL` and the summary's Base URL.
+- Summary: `evidence/staging-51391692361-attempt-1-summary.md`. The artifact host is blocked from this workspace, so it was taken from the job log's printed summary, not the artifact. The same extraction on run 51387648925's log is byte-identical to that run's committed artifact copy.
+- PR CI on the branch head ac3a263 is also a full green run (51392362083, 9:41).
+- Ticked 1a, 1c, 7c, 8b, 9c and 9c-fix: each has its PASS entry above, only the box was missed.
+- `main` has not moved since 8f, and its migrations are the branch's.
+- Left in 9d: R1b (`-f target=staging -f smoke_only=true`), which waits for Sankar's OK, then its summary, and Sankar's merge.
