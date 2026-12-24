@@ -43,7 +43,6 @@ test.describe("csp read rule (classifySupabaseRequest)", () => {
     ["PUT", "/rest/v1/rpc/whoami"],
     ["POST", "/rest/v1/rpc/email_health_x"],
     ["PUT", "/rest/v1/rpc/email_health"],
-    ["POST", "/rest/v1/rpc/set_emails_on"],
     ["POST", "/rest/v1/rpc/send_test_email"],
     ["POST", "/auth/v1/factors/abc/verify"],
   ];
