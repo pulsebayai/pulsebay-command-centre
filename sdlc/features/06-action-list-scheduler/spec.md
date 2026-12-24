@@ -45,7 +45,7 @@ Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 d
 
 **AC-13 Everyone.** Choosing "Everyone" lists all owners' rows with the owner's name, plus "(no longer active)" where that applies. Counts follow the choice.
 
-**AC-14 Menu count.** "Home" shows Mine's overdue plus today, refreshed every 2 minutes, on focus and after each save. No pill at 0, while loading, after an error, or for landlords.
+**AC-14 Menu count.** "Home" shows Mine's overdue plus today, refreshed every 2 minutes, on focus and after each save. No pill at 0, while loading, after an error, or for landlords. The count is read only after the page's own data has loaded, so it doesn't slow the page down (added 2026-12-24 after the leads list speed row).
 
 **AC-15 Overdue by owner (super admins).** One line per owner with late items: name, "{n} late", and the oldest due date, most first. Choosing one shows that owner's Overdue rows in the action list. Empty: "Nothing is more than 3 working days late." (the number comes from the setting).
 
