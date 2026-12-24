@@ -25,7 +25,7 @@ Logic errors, edge cases and regressions, plus:
 - **Secrets:** `secrets.*` appear only in `.github/workflows/regression.yml`, never in `ci.yml`, never in a `VITE_*` variable, the browser bundle, a trace or a log. The service key stays in the Node test process and never goes through Playwright's `request` fixture.
 - **Fixtures:** `.test`-only emails (`@example.test`) and made-up names. No regulated data: Aadhaar in any form, PAN, GSTIN, CIN or bank details of real people or firms, KYC documents, real customer or lead names and contacts. The app never sends email to `.test` addresses.
 - **Logs** carry no sensitive content.
-- **Production gate:** `.claude/hooks/**` and `.claude/settings.json` are not weakened; nothing pushes to `main`, merges, deploys, or runs `supabase db push` against staging or prod.
+- **Production gate:** `.claude/hooks/**` and `.claude/settings.json` are not weakened; nothing pushes to `main`, merges except through the gate's one checked form (CLAUDE.md, Merging), deploys, or runs `supabase db push` against staging or prod.
 
 ## Compliance
 - **Matches the spec and plan:** every change traces to an FR or a plan step; files outside `plan.md` "Files that change" are Important unless logged under "Deviations from plan".

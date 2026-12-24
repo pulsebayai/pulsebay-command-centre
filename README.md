@@ -334,7 +334,7 @@ To release: run `supabase db push --remote`. The function hasn't changed.
 
 ## Releasing a change
 
-1. **Every change goes through a pull request.** It is merged only when its `all-green` check is green, and Sankar does the merge.
+1. **Every change goes through a pull request.** It is merged only when every check on its latest commit is green and its review is clean. Claude or Sankar does the merge (Sankar, 2026-12-24). Merging puts nothing live.
 2. **Merging to `main` is not a release.** There is no production project yet. From 00b, production is reached only by `vercel promote` after the release gate (see `sdlc/releases/README.md`).
 3. **Migrations reach staging and prod only when Sankar runs `supabase db push --remote` for that project** (see "Updating Supabase from Terminal" above). Migrations are additive and safe to run twice. Never edit one once it has run on a hosted project; add a new one.
 4. **`admin` function changes** are deployed to each project as part of the release.
