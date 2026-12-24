@@ -39,15 +39,15 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 
 - [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T9 and C1–C6 (2026-12-24), on condition of F1–F8 and Q1. Sankar approved F1–F8 (2026-12-24); Q1: yes, all staff use `@pulsebay.in`. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
 - [x] **0a. "Deploy dev functions", in its own small PR (FR-5, C4's list).** First, because GitHub can start a workflow by hand only once its file is on `main`. Red: script not found; the secrets list names a workflow that doesn't exist. Proof: `npm run test:hooks`, with `tests/tools/update-staging.test.mjs` passing unedited. No migration, so no lock is needed. After the merge, a list-only run on dev proves the token, once Sankar has added it.
-- [ ] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
-- [ ] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
-- [ ] **3. Claiming, finishing and the super-admin functions (AC-13 to AC-16, AC-19, AC-20).** C2. Red: `function claim_emails does not exist`. Proof: as step 2.
-- [ ] **4. The email text (AC-7 to AC-11).** Red: `render.ts` not found. Proof: `node --test tests/tools/mailer-render.test.mjs`. Screenshots of both emails at desktop and 390 px go to the coordinator.
-- [ ] **5. The mailer (AC-14, AC-16, AC-17).** Red: `send.ts` not found. Every SES answer in AC-14 has a case, and so do AC-23's two refusals, with a fake SES. Proof: `node --test tests/tools/mailer-send.test.mjs`.
-- [ ] **6. Emails tab (AC-18 to AC-20).** The `SettingsPage` characterization test comes first. Red: no "Emails" tab. Proof: `npx vitest run src/staff/settings`.
-- [ ] **7. Home warning (AC-21).** Red: no warning. Proof: `npx vitest run src/staff/pages`; 06a's cases pass unedited.
-- [ ] **8. Hosted checks (AC-22, AC-23, C4's rows).** Red: 11 rows where 13 are expected. Proof: `npm run test:hooks`.
-- [ ] **9. e2e and the full suite (C5, C6).** Two tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
+- [x] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
+- [x] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
+- [x] **3. Claiming, finishing and the super-admin functions (AC-13 to AC-16, AC-19, AC-20).** C2. Red: `function claim_emails does not exist`. Proof: as step 2.
+- [x] **4. The email text (AC-7 to AC-11).** Red: `render.ts` not found. Proof: `node --test tests/tools/mailer-render.test.mjs`. Screenshots of both emails at desktop and 390 px go to the coordinator.
+- [x] **5. The mailer (AC-14, AC-16, AC-17).** Red: `send.ts` not found. Every SES answer in AC-14 has a case, and so do AC-23's two refusals, with a fake SES. Proof: `node --test tests/tools/mailer-send.test.mjs`.
+- [x] **6. Emails tab (AC-18 to AC-20).** The `SettingsPage` characterization test comes first. Red: no "Emails" tab. Proof: `npx vitest run src/staff/settings`.
+- [x] **7. Home warning (AC-21).** Red: no warning. Proof: `npx vitest run src/staff/pages`; 06a's cases pass unedited.
+- [x] **8. Hosted checks (AC-22, AC-23, C4's rows).** Red: 11 rows where 13 are expected. Proof: `npm run test:hooks`.
+- [x] **9. e2e and the full suite (C5, C6).** Two tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
 - [ ] **10. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration, the secret and the mailer. Fixes test first. The PR carries the AC → test → result table. CI green in about 10 minutes, or explained.
 - [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions" (both from the branch, box ticked), then the dev regression from the branch. Both new rows must pass, with AC-23's two refused sends and one accepted send in the evidence. Copy the summary to `evidence/`.
 - [ ] **12. Merge and close.** Merge as `CLAUDE.md`'s "Merging" rule says (Sankar's standing OK, 2026-12-24): every check green on the latest commit, the review clean, and its one exact command. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free, a new item for the end of Supabase's old `anon` and `service_role` keys) and the spec's architecture changes. Tell the coordinator that 06c can start, and that Sankar can run "Update staging" (spec, owner step 4). Claude never starts that workflow; Claude then dispatches the staging regression.
@@ -77,6 +77,11 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 ## Deviations from plan
 - Step 0a: besides the token check, the two small helpers that name the repository's functions and read `functions list` also moved to `scripts/hosted-migrations.mjs`, so they aren't copied. Update staging behaves as before; its tests pass unedited.
 
+- Claiming: the mailer claims one email at a time, up to 20 a run, not 20 at once. If it stops midway, only one email is left unconfirmed.
+- C4's row lists: the same 11 names also sit in `tests/tools/playwright-projects.test.mjs` and `tests/hooks/fixtures/regression-fr1.yml`, so those two change with `repo-config.test.mjs`, equally strictly.
+- e2e: the switch is opened and cancelled, not used. A local stack's address is refused, and C6 forbids turning it on in a hosted project. The switch itself is covered by `tests/emails.sql` and `Emails.test.tsx`.
+- AC-22's first row needs the job to have run once, so it can pass on dev and staging only after the first morning (08:30 IST) after the migration. Step 11 is timed for that.
+
 ## Session log
 ### 2026-12-24
 - Done: read the SDLC skill, PRD v1.2 (§7.5, §9.2, §11, §13, §14), the technical design, 06a's documents and its built migration (PR #28), 04's and 05's notes for 06, the `admin` function, the workflows and the DB test set-up. Wrote intent, spec and plan.
@@ -93,3 +98,7 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - Step 0a built on the coordinator's go-ahead, and merged as PR #31 (6a07b53) with every check green. Red first: 20 tests failed on the missing script and workflow; then `test:hooks` 1,130 of 1,130.
 - Not done yet: the list-only run on dev, which needs Sankar's `DEV_FUNCTIONS_TOKEN`. Steps 1 to 12 still wait for F1–F8, Q1 and 06a.
 - Sankar approved all eight functional choices, F1–F8, as recommended (decision card, 16:24 IST). He also answered Q1: all staff will sign in with an `@pulsebay.in` address, so nobody needs to be added to the allowed list. No design change follows. Only 06a is still awaited before step 1.
+- The coordinator said to start at 21:20 IST: 06a (PR #28) is merged and proven on dev. Steps 1 to 9 built, tests first. **The migration file is written and tested but not pushed**, because the 06a thread hasn't released the schema lock yet (its dev run from `main` is still going).
+- Red runs: DB, `email_outbox` missing and two `service_role` functions missing; mailer, 20 and 37 tests on missing files; web, `Emails.tsx` missing, six tabs where seven are expected, no warning; rows, 7 tests on 11 where 13 are expected.
+- Green: 1,096 DB checks, every migration twice, two-session races included; browser tests (`emails.spec.ts`, `action-list.spec.ts`) on a real local Supabase stack.
+- On that stack, with real `pg_cron` 1.6.4, `pg_net` 0.20.4 and Vault 0.3.2: the job queued, started the real mailer through `pg_net`, and the mailer claimed and recorded the result. No Amazon key was present, so nothing was sent and the record says `no_ses_key`, as designed. SES itself is still unproven until step 11.
