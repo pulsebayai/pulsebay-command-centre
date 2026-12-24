@@ -9,6 +9,9 @@ export const supabase = createClient(url ?? "http://localhost", key ?? "missing"
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
 });
 
+/** This environment's Supabase project. The database's email job is given it, since a database can't know its own address */
+export const SUPABASE_URL = url;
+
 /** dev | staging | production */
 export const APP_ENV = (import.meta.env.VITE_APP_ENV as string) || "dev";
 

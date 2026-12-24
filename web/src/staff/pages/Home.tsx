@@ -12,6 +12,7 @@ import { useMe } from "../auth/AuthContext";
 import { ActionList, type Whose } from "../actions/ActionList";
 import { OverdueByOwner } from "../actions/OverdueByOwner";
 import { FirstContact } from "../actions/FirstContact";
+import { EmailWarning } from "./EmailWarning";
 import { ownerLabel } from "../actions/data";
 
 const COMING = [
@@ -47,6 +48,7 @@ export function HomePage() {
           </form>
         </Card>
       )}
+      {me.isSuper && <EmailWarning />}
       {!me.isLandlord && <ActionList userId={me.user_id} whose={whose} onWhose={setWhose} />}
       {me.isSuper && <OverdueByOwner onPick={(o) => setWhose({ kind: "picked", id: o.owner_id, name: ownerLabel(o) })} />}
       {!me.isLandlord && <MyLeads userId={me.user_id} />}
