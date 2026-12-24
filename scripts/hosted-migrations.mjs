@@ -1,7 +1,10 @@
-// Shared by push-dev-migrations.mjs and update-staging.mjs: checks a hosted project's database
-// address and runs the Supabase CLI. It names no project itself; each caller passes its own
-// fixed ref. Node built-ins only.
+// Shared by push-dev-migrations.mjs, deploy-dev-functions.mjs and update-staging.mjs: checks a
+// hosted project's database address or functions token, and runs the Supabase CLI. It names no
+// project itself; each caller passes its own fixed ref. Node built-ins only.
 import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { maskError } from "./mask-error.mjs";
 
 /**
@@ -68,4 +71,25 @@ export function pushMigrations({ url, hide }, flags, env) {
   console.log(safe);
   const files = Array.isArray(answer?.migrations) ? answer.migrations.filter((f) => /^\d+_[\w-]+\.sql$/.test(f)) : [];
   return { ok, upToDate: answer?.upToDate === true, files };
+}
+
+const FUNCTIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "supabase", "functions");
+
+/** Supabase's limited tokens start with sbp_fc; an old one reaches every project of the account. */
+export function isLimitedToken(token) {
+  return /^sbp_fc[A-Za-z0-9_]{20,}$/.test(token);
+}
+
+/** The names of the edge functions in this commit, sorted. */
+export function repoFunctions() {
+  return readdirSync(FUNCTIONS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && /^[A-Za-z][\w-]*$/.test(d.name) && existsSync(join(FUNCTIONS_DIR, d.name, "index.ts")))
+    .map((d) => d.name)
+    .sort();
+}
+
+/** A project's functions, from `functions list`'s answer, as a Map of name → { status, version }; null when unreadable. */
+export function readFunctionList({ ok, answer }) {
+  if (!ok || !Array.isArray(answer?.functions)) return null;
+  return new Map(answer.functions.map((f) => [String(f.slug), { status: String(f.status), version: Number(f.version) }]));
 }

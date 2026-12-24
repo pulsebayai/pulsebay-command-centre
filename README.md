@@ -305,6 +305,16 @@ The **Migrate dev** workflow (`.github/workflows/migrate-dev.yml`) applies a bra
 
 **To run it:** **Actions → Migrate dev → Run workflow**, and choose the branch. With **apply** off, it only lists what dev is missing. With it on, it applies them and checks that none is left. It waits if a dev regression run is in progress.
 
+### Deploying edge functions to dev from GitHub
+
+The **Deploy dev functions** workflow (`.github/workflows/deploy-dev-functions.yml`) puts a branch's edge functions (the small programs that run on Supabase) on dev, with no Terminal or Supabase login. It can only reach dev, and it never deletes a function.
+
+**Set-up (Sankar, once).** Never paste the token into a chat with Claude.
+1. In Supabase, signed in with the account that owns dev, open [Access Tokens](https://supabase.com/dashboard/account/tokens) and generate a new token named `github-dev-functions`. Limit it to the project **pulsebay-cc-dev** and to one permission, **Edge Functions: Read and write**. If it asks for an expiry date, choose the longest and tell Claude the date.
+2. Copy the token (it starts with `sbp_fc`). On GitHub, open [repository secrets](https://github.com/pulsebayai/pulsebay-command-centre/settings/secrets/actions) and choose **New repository secret**. Name: `DEV_FUNCTIONS_TOKEN`. Value: the token.
+
+**To run it:** **Actions → Deploy dev functions → Run workflow**, and choose the branch. With **apply** off, it only lists what dev has. With it on, it deploys every function in the branch and checks that each is running. Choose a branch that is up to date with `main`, or an older function could replace a newer one. It waits if a dev regression run is in progress.
+
 ### Updating staging from GitHub
 
 The **Update staging** workflow brings the staging Supabase project up to the latest `main`: first the database changes (migrations), then the edge functions. Only Sankar starts it. It can't reach dev or production, and it stops before connecting if a saved secret is missing or belongs to another project.
