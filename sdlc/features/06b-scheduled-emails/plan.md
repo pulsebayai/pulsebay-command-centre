@@ -81,6 +81,7 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - C4's row lists: the same 11 names also sit in `tests/tools/playwright-projects.test.mjs` and `tests/hooks/fixtures/regression-fr1.yml`, so those two change with `repo-config.test.mjs`, equally strictly.
 - e2e: the switch is opened and cancelled, not used. A local stack's address is refused, and C6 forbids turning it on in a hosted project. The switch itself is covered by `tests/emails.sql` and `Emails.test.tsx`.
 - AC-22's first row needs the job to have run once, so it can pass on dev and staging only after the first morning (08:30 IST) after the migration. Step 11 is timed for that.
+- **C7, approved by the coordinator (2026-12-24, under Sankar's delegation of technical and regression decisions):** `SuperCards.test.tsx` line 102, from 06a, expected `first_contact_by_location` to be the only database function Home calls. AC-21's warning adds `email_health` for super admins. The test now compares only the calls to `first_contact_by_location`: still exactly one, with `p_days` 30. It no longer notices an unrelated new call on Home. This departs from step 7's "06a's cases pass unedited"; the alternative, a view made only to avoid the call, would have shaped the design around the test.
 
 ## Session log
 ### 2026-12-24
@@ -102,3 +103,5 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - Red runs: DB, `email_outbox` missing and two `service_role` functions missing; mailer, 20 and 37 tests on missing files; web, `Emails.tsx` missing, six tabs where seven are expected, no warning; rows, 7 tests on 11 where 13 are expected.
 - Green: 1,096 DB checks, every migration twice, two-session races included; browser tests (`emails.spec.ts`, `action-list.spec.ts`) on a real local Supabase stack.
 - On that stack, with real `pg_cron` 1.6.4, `pg_net` 0.20.4 and Vault 0.3.2: the job queued, started the real mailer through `pg_net`, and the mailer claimed and recorded the result. No Amazon key was present, so nothing was sent and the record says `no_ses_key`, as designed. SES itself is still unproven until step 11.
+- `npm test`: 917 of 918 passed, the one failure being C7's test; after C7 that file was run again and passes. `test:hooks` 1,187 of 1,187; lint, typecheck and build clean.
+- Own review, three passes over the branch and the unpushed migration: no Important finding. Accepted nit: `send_test_email` lets a super admin name any Supabase project address without a fresh code, so the mailer's secret could be sent there. It only starts the mailer; it can't claim, read or address an email.
