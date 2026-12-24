@@ -98,7 +98,7 @@ test("declined: a reason and a note; the lead stays open and \"Make changes\" is
   await button(actions(page, "Sent"), "Declined").click();
   const sheet = dialog(page, "Mark as declined");
   await expect(sheet).toContainText("Pick a reason.");
-  await sheet.getByLabel("Why", { exact: true }).selectOption(LOST_REASON);
+  await sheet.getByRole("combobox", { name: "Why", exact: true }).selectOption(LOST_REASON);
   await expect(button(sheet, "Mark as declined")).toBeDisabled();
   await sheet.getByLabel("Note", { exact: true }).fill("E2E they picked another place");
   await button(sheet, "Mark as declined").click();
