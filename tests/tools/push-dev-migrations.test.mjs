@@ -137,6 +137,14 @@ describe("push-dev-migrations: preview, apply and check", () => {
     }
   });
 
+  test("every call asks for JSON, because outside a coding agent CLI 3.5.0 answers in text, without upToDate", () => {
+    const asText = 'case "$*" in *"--output-format json"*) echo \'{"upToDate":true}\' ;; *) echo "Remote database is up to date." ;; esac';
+    const r = run(url(), ["--apply"], asText);
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.calls.length, 3);
+    for (const c of r.calls) assert.match(c, /--output-format json/);
+  });
+
   test("a failed preview stops before the push", () => {
     const r = run(url(), ["--apply"], "echo nope >&2; exit 1");
     assert.equal(r.status, 1);
