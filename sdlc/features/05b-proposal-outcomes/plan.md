@@ -1,0 +1,69 @@
+# Plan: Proposal outcomes (05b)
+Spec: ./spec.md · Status: draft · Date: 2026-12-24
+Branch: `claude/project-thread-rxfou6` (the project thread's branch; the roadmap's `feat/05b-proposal-outcomes` was never pushed). Locks: none needed.
+
+**Working method.** No role agents (Sankar, 2026-12-24): one session does the work. Separation is kept through commits. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. The review in step 7 is a separate pass against `REVIEW.md`.
+
+## Files that change
+| Path | New/mod | Why | Step |
+|---|---|---|---|
+| `web/src/staff/proposals/data.ts` | mod | FR-1 hooks | 1, 5 |
+| `web/src/staff/proposals/outcomes.tsx` | new | three sheets | 1, 2 |
+| `web/src/staff/proposals/sheets.tsx` | mod | export `codedOf`, `Refusal`, `useRereadClose` | 1 |
+| `web/src/staff/proposals/ProposalPage.tsx` | mod | actions, sheets, copy panel, AC-10 | 1, 2, 3 |
+| `web/src/staff/proposals/ProposalEditor.tsx` | mod | "Discard", re-priced note | 2, 6 |
+| `web/src/staff/proposals/AcceptedStrip.tsx` | new | S-L-ACCEPTED | 4 |
+| `web/src/staff/proposals/ProposalsCard.tsx`, `status.tsx` | mod | AC-10 on the card | 3 |
+| `web/src/staff/leads/LeadDetail.tsx` | mod | exports, strip | 1, 4 |
+| `web/src/staff/pages/Home.tsx` | mod | AC-12 | 5 |
+| `web/src/staff/proposals/outcomes.test.tsx` | new | tests | 1–4, 6 |
+| `ProposalPage.test.tsx`, `ProposalsCard.test.tsx` | mod | P1–P6 only | 1–4 |
+| `web/src/staff/pages/Home.test.tsx` | mod | new `describe` only | 5 |
+| `web/e2e/specs/proposals-outcomes.spec.ts` | new | e2e | 7 |
+| `sdlc/features/05b-proposal-outcomes/**` | new | documents, evidence | all |
+
+## Migrations
+None.
+
+## Steps
+"Proof" always includes lint and typecheck with 0 errors.
+
+- [ ] **0. Go-ahead.** Spec and plan approved; Sankar's OK for P1–P6. Without that OK, steps 1–4 can't go green, because P1–P6 assert the opposite.
+- [ ] **1. Accept and decline.** `AcceptSheet`, `DeclineSheet`, "Accepted" and "Declined" on S-P-SENT, "Mark won" on S-P-ACCEPTED, "Make changes" on S-P-DECLINED, the copy panel for both.
+  - The buttons' condition is `status === "sent" && version_no === latest_sent_version_no`, not `is_current` (a later draft makes the sent version non-current).
+  - The page's `OpenSheet` type gains `accept`, `decline`, `won`; `doneAndFocus` handles focus.
+  - Red: `outcomes.test.tsx` can't import `./outcomes`; P2–P4 fail on the missing buttons. Proof: `npx vitest run src/staff/proposals`.
+- [ ] **2. Discard.** `DiscardSheet`; the editor takes an `onDiscard` prop and shows the button only on a saved draft; the panel button per B3. After discarding a later version, re-read the versions, then navigate to `/versions/{m}` with `{ focus: "h1" }`, as `MakeChangesSheet` does.
+  - Red: no "Discard" button (P1 and new cases). Proof: as step 1.
+- [ ] **3. Later version of an accepted proposal (AC-10).** In `ProposalView`, `send_blocker === "accepted"` picks the read-only view; `StatusPanel` replaces the panel after the status switch, as `unsentClosed` does; card line and badge.
+  - Red: P5 and new cases find "Draft". Proof: as step 1.
+- [ ] **4. Accepted strip (AC-11).** Red: P6 and new cases. Proof: `npx vitest run src/staff/proposals src/staff/leads`.
+- [ ] **5. Home rows (AC-12).** Red: new cases find "Approved by" without the proposal. Proof: `npx vitest run src/staff/pages`; every existing Home case passes unedited.
+- [ ] **6. Re-priced note (AC-13).** Reads the source version's lines and the new lines' tariffs only when `version_no > 1` and `updated_at === created_at`. Red: no `status` note. Proof: `npx vitest run src/staff/proposals`.
+- [ ] **7. e2e, full suite, review.** Write the five e2e tests and check they are red against `main`'s app where a local stack is available, else record the reason. Then every command in `CLAUDE.md`, the three review passes, and fixes test-first. Open the PR with the AC → test → result table. CI must be green, under 10 minutes or explained.
+- [ ] **8. Dev proof.** Dispatch the dev regression from the branch (the new e2e must hold on dev's data). Copy both run summaries to `evidence/`.
+- [ ] **9. Merge and close.** Sankar merges. Then a docs PR on `main`: roadmap 05b shipped, final session log. Tell 06a's thread that Home is free.
+
+## Risks
+| Risk | Mitigation |
+|---|---|
+| Buttons keyed on the wrong field hide "Accepted" when a later draft exists (most likely mistake) | AC-1 has its own case, plus the fifth e2e test |
+| `ProposalPage` importing `LeadDetail` pulls the lead page into its chunk or makes an import cycle | `LeadDetail` imports only `ProposalsCard` and `data`, so there is no cycle; check the build's chunk sizes. If it grows noticeably, move `WonSheet` to its own file as a logged deviation |
+| Unsaved edits are lost when discarding a draft | Intended; the sheet says it can't be brought back |
+| Existing tests break beyond P1–P6 | Stop and ask; never edit them |
+
+**Rollback:** revert the merge commit. There is no schema change, and recorded outcomes stay valid because 05a's screens already show them.
+
+## Proof of done
+Every AC maps to a test in the spec's table and passes; baseline on 2026-12-24 at `1f7b52e`: 739 unit tests pass and typecheck is clean. The full regression suite is green in CI and on dev; no existing test changed except P1–P6.
+
+## Deviations from plan
+None yet.
+
+## Session log
+### 2026-12-24
+- Done: read the SDLC skill, 05's documents, PRD v1.2 §6.3 and the 05a code; wrote intent, spec and plan drafts.
+- Checked: last nightly on `main` green (run 51474625495). Baseline unit tests and typecheck green.
+- Blocked / failing: waiting for approval of the three documents, and for Sankar's OK on P1–P6.
+- Next step: step 1, tests first.
+- Decisions made: B1–B5 in the spec. Nothing to flag for architecture.md.
