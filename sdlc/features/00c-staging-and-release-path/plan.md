@@ -2060,3 +2060,11 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
 - Ticked 1a, 1c, 7c, 8b, 9c and 9c-fix: each has its PASS entry above, only the box was missed.
 - `main` has not moved since 8f, and its migrations are the branch's.
 - Left in 9d: R1b (`-f target=staging -f smoke_only=true`), which waits for Sankar's OK, then its summary, and Sankar's merge.
+
+#### session · 00c 9d R1b green · 2026-12-24
+- Sankar OK'd the window on a decision card in the project thread. **R1b green.** Run 51535208171 (`target=staging`, `smoke_only=true`), attempt 1, on 3d8b57d (code = 80ed601's), Preview `pulsebay-az7ind9oa-pulsebay-ai.vercel.app`.
+- 9 passed, 1 skipped (`/portal`, not served on prod). "Row counts: 0 rows created or removed (10 tables)". The enforced security headers test passed.
+- setup-cli, the reference start and wait, and "Parity manifests" show as skipped; no step's env shows a `*_PARITY_DB_URL`; the smoke step's env holds no secret.
+- Summary: `evidence/staging-51535208171-attempt-1-summary.md`, taken from the job log as for S2b.
+- Merge authority (Sankar, 2026-12-24, project chat): "Any technical , ci, regression, architect decisions, dont come to me, whatever you recommend please go ahead, i approve it. Only come to me for any functional decision making." The coordinator reads this as covering merges to `main` once the full checks are green and the review is clean. Production and real data still go to Sankar.
+- Next: a full green PR run on this commit, then merge PR 19 and step 10.
