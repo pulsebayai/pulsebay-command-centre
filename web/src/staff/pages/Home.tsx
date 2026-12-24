@@ -88,7 +88,7 @@ function MyLeads({ userId }: { userId: string }) {
       {leads.isError ? (
         <div className="space-y-2">
           <ErrorNote error="Couldn't load your leads." />
-          <Button variant="quiet" className="h-9" onClick={() => void leads.refetch()}>Try again</Button>
+          <Button variant="quiet" className="h-11 md:h-9" onClick={() => void leads.refetch()}>Try again</Button>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
