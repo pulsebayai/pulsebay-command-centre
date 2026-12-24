@@ -1,8 +1,8 @@
 # Spec: Scheduled emails (06b)
-Intent: ./intent.md · Status: draft · Date: 2026-12-24
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), on condition of Sankar's answers to F1–F8 and Q1 · Date: 2026-12-24
 
 ## Decisions
-Technical choices for the coordinator. T1 and T2 depart from earlier documents.
+Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 depart from earlier documents.
 
 | # | Decision | Why | Cost |
 |---|---|---|---|
@@ -59,6 +59,7 @@ Technical choices for the coordinator. T1 and T2 depart from earlier documents.
 
 **Dev and staging**
 - **AC-22 Hosted checks.** Two new rows in the dev and staging regression: "Hosted: email job ran" (last successful run under 26 hours ago) and "Hosted: test email accepted by SES" (a test to Amazon's mailbox reaches "sent" within 90 seconds). Neither reaches a person.
+- **AC-23 The AWS lock is real.** In the same hosted check, before its accepted send, the mailer tries two sends that the key's policy must refuse: from another `@mail.pulsebay.in` address to Amazon's test mailbox, and from the right address to `nobody@example.com`. Both must come back 403 (access denied). Any other answer fails the row as "policy_open". These two run only for the hosted check, never for a person's test or a scheduled email.
 
 ## Functional requirements
 - **FR-1 Migration** `<date>000012_scheduled_emails.sql`: the data model below; extensions `pg_cron`, `pg_net` and `supabase_vault`; the Vault secret `mailer_secret` (random, made only if absent); the job `emails-tick`, `*/5 3-6 * * *` UTC. The function itself keeps to 09:00–12:00 IST. If scheduling isn't possible the migration fails, so no environment can lack the job without anyone knowing.
@@ -166,18 +167,18 @@ The footer says "You get this on working days when something is due." With only 
 | 4, 15 | DB, two real sessions | `tests/emails-race.sh` (new) |
 | 7–9 (figures) | DB, against 06a's views and a hand-worked example | `tests/emails.sql` |
 | 7–11 (text) | tool | `tests/tools/mailer-render.test.mjs` (new) |
-| 14, 16, 17 (mailer) | tool, with a fake SES | `tests/tools/mailer-send.test.mjs` (new) |
+| 14, 16, 17, 23 (mailer) | tool, with a fake SES | `tests/tools/mailer-send.test.mjs` (new) |
 | 18–21 | unit | `Emails.test.tsx`, `EmailWarning.test.tsx`, `SettingsPage.test.tsx` (new), `Home.test.tsx` |
 | 18, 19 | e2e | `web/e2e/specs/emails.spec.ts` (new, two tests) |
-| 22 | hosted | `web/e2e/hosted/emails.spec.ts` (new) |
+| 22, 23 | hosted | `web/e2e/hosted/emails.spec.ts` (new) |
 
-- **No test sends to a person.** Only AC-22 reaches SES, and it goes to Amazon's test mailbox. The mailer tests fail if a real network call is attempted.
+- **No test sends to a person.** Only AC-22 and AC-23 reach SES. The accepted send goes to Amazon's test mailbox. The made-up address in AC-23 is refused by AWS, and `example.com` is reserved and belongs to nobody. The mailer tests fail if a real network call is attempted.
 - **Any weekday, any hour:** `emails_due` takes the time as an argument, so Sundays, holidays and 08:59/09:00/12:00 are all tested whenever the suite runs.
 - **What CI's Postgres can't prove:** it has no `pg_cron`, `pg_net` or Vault, so the shim gets small stand-ins. The e2e job applies the same migration to a real Supabase stack, and AC-22 proves the whole path on dev and staging.
 - All join the regression suite. None is safe for prod smoke.
 - **Action texts exist twice**, on Home and in the mailer, because the mailer is deployed on its own. A test compares them rule by rule.
 
-### Changes to existing tests (for the coordinator)
+### Changes to existing tests (approved by the project coordinator, 2026-12-24)
 | # | File | Today | Becomes |
 |---|---|---|---|
 | C1 | `tests/shim.sql` | no scheduler, HTTP or Vault | stand-ins added; nothing removed |
@@ -225,13 +226,13 @@ Applied at close-out by whoever holds the architecture lock:
 2. **Email rule:** every app email goes through `email_outbox`. The table refuses made-up addresses.
 3. **Decision log:** T1 to T9.
 4. **Known debt:** close "No code guard against emailing `.test` addresses" and "2,000 speed-test leads". Add: action texts in two places; no bounce handling.
-5. **Known debt, not caused by 06b:** Supabase's documentation says the old `anon` and `service_role` keys will be deprecated in early 2027. The app, the `admin` function and the test harness all use them, so moving needs its own roadmap item.
+5. **Known debt, not caused by 06b:** Supabase's documentation says the old `anon` and `service_role` keys will be deprecated in early 2027. The app, the `admin` function and the test harness all use them, so moving needs its own roadmap item. The close-out PR adds that item (coordinator, 2026-12-24).
 
 ## Risks & areas of concern
 - **The email repeats a mistake in 06a's rules.** The digest shows whatever the list shows. 06a's near-miss tests are the control.
 - **The job stops without anyone noticing in production,** where no nightly runs. AC-21's warning covers it when a super admin opens Home, and so does a missing Monday summary.
 - **"Sent" means that SES accepted it,** not that it was read or avoided spam. The staging checklist looks in a real inbox.
-- **Staging has no agreed route for migrations or functions** now that the Ubuntu machine isn't used. 06a has the same gap. It should be settled once, for both, before the staging run.
+- **Staging has no agreed route for migrations or functions** now that the Ubuntu machine isn't used. 06a has the same gap. The coordinator has passed it to the staging thread (2026-12-24).
 - **After 06b merges, the staging regression stays red** until staging has the migration, the mailer and its key.
 
 ## Out of scope

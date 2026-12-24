@@ -1,5 +1,5 @@
 # Intent: Scheduled emails (06b)
-Author: Claude (project thread) · Status: draft · Date: 2026-12-24
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-24), on condition of Sankar's answers to F1–F8 and Q1 · Date: 2026-12-24
 Roadmap item: 06b-scheduled-emails · Release: R1a · Moves product metrics: M2, M3
 
 ## Problem

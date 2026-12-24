@@ -1,5 +1,5 @@
 # Plan: Scheduled emails (06b)
-Spec: ./spec.md · Status: draft · Date: 2026-12-24
+Spec: ./spec.md · Status: approved (project coordinator, 2026-12-24), on condition of Sankar's answers to F1–F8 and Q1 · Date: 2026-12-24
 Branch: `claude/project-thread-97p2gp`. Locks: schema (needed; 06a holds it today). Architecture: not needed to build.
 
 **Working method.** No role agents: one session does the work. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. Steps 1 to 3 (migration, grants, RLS, secret) also get a recorded red run and a separate security pass.
@@ -34,19 +34,19 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Coordinator approves intent, spec, plan, T1–T9 and C1–C6. Sankar answers F1–F8 and Q1. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
+- [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T9 and C1–C6 (2026-12-24), on condition of F1–F8 and Q1. Sankar answers F1–F8 and Q1. PR #28 is merged, proven on dev, and the schema lock is passed to 06b. Merge `main` and run every command in `CLAUDE.md` for a baseline.
 - [ ] **1. The record and its guards (AC-12, AC-17).** Table, constraint, policies, guard trigger, C1, C3. Red: `relation "email_outbox" does not exist`. Proof: `npm run test:db`, every migration twice.
 - [ ] **2. Who, when and what (AC-1 to AC-10, figures).** `emails_due`, `email_payload`, `queue_scheduled_emails`, `emails_tick`, the job. Red: `function emails_due does not exist`. Near misses: 08:59 and 12:00, a Sunday, a Monday holiday, someone with only "this week" items, a super admin whose only waiting request is their own, a disabled owner. Proof: as step 1, plus the two-session race.
 - [ ] **3. Claiming, finishing and the super-admin functions (AC-13 to AC-16, AC-19, AC-20).** C2. Red: `function claim_emails does not exist`. Proof: as step 2.
 - [ ] **4. The email text (AC-7 to AC-11).** Red: `render.ts` not found. Proof: `node --test tests/tools/mailer-render.test.mjs`. Screenshots of both emails at desktop and 390 px go to the coordinator.
-- [ ] **5. The mailer (AC-14, AC-16, AC-17).** Red: `send.ts` not found. Every SES answer in AC-14 has a case, with a fake SES. Proof: `node --test tests/tools/mailer-send.test.mjs`.
+- [ ] **5. The mailer (AC-14, AC-16, AC-17).** Red: `send.ts` not found. Every SES answer in AC-14 has a case, and so do AC-23's two refusals, with a fake SES. Proof: `node --test tests/tools/mailer-send.test.mjs`.
 - [ ] **6. Emails tab (AC-18 to AC-20).** The `SettingsPage` characterization test comes first. Red: no "Emails" tab. Proof: `npx vitest run src/staff/settings`.
 - [ ] **7. Home warning (AC-21).** Red: no warning. Proof: `npx vitest run src/staff/pages`; 06a's cases pass unedited.
 - [ ] **8. Workflows and hosted checks (AC-22, C4).** Red: 11 rows where 13 are expected; no deploy workflow. Proof: `npm run test:hooks`.
 - [ ] **9. e2e and the full suite (C5, C6).** Two tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
 - [ ] **10. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration, the secret and the mailer. Fixes test first. The PR carries the AC → test → result table. CI green in about 10 minutes, or explained.
-- [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions", then the dev regression from the branch. Both new rows must pass. Copy the summary to `evidence/`.
-- [ ] **12. Merge and close.** Merge under Sankar's standing OK (2026-12-24), once every check passes and the review is clean. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06c can start.
+- [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions", then the dev regression from the branch. Both new rows must pass, with AC-23's two refused sends and one accepted send in the evidence. Copy the summary to `evidence/`.
+- [ ] **12. Merge and close.** Merge under Sankar's standing OK (2026-12-24), once every check passes and the review is clean. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free, a new item for the end of Supabase's old `anon` and `service_role` keys) and the spec's architecture changes. Tell the coordinator that 06c can start.
 
 Turning emails on in production is Sankar's step at the R1a release, not part of this plan.
 
@@ -81,4 +81,5 @@ None yet.
 - No application code or migration written. No email sent.
 - Decisions proposed: T1–T9 and C1–C6 (coordinator), F1–F8 and Q1 (Sankar).
 - Flag for architecture.md: the spec's "Proposed architecture changes", including the end of Supabase's old API keys in early 2027.
-- Next step: the coordinator's review, then wait for 06a and the schema lock.
+- The coordinator (not Sankar) approved T1–T9, C1–C6 and the plan, on condition of F1–F8 and Q1. It asked for the AWS policy to be proven by refused sends as well as an accepted one (now AC-23), and for the old-keys item in the close-out.
+- Next step: Sankar's answers on F1–F8 and Q1. Code waits until the coordinator says that 06a has merged, passed on dev and released the schema lock.
