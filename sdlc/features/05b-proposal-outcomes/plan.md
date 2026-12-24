@@ -64,6 +64,7 @@ None yet.
 ### 2026-12-24
 - Done: read the SDLC skill, 05's documents, PRD v1.2 §6.3 and the 05a code; wrote intent, spec and plan drafts.
 - Checked: last nightly on `main` green (run 51474625495). Baseline unit tests and typecheck green.
-- Blocked / failing: waiting for approval of the three documents, and for Sankar's OK on P1–P6.
+- Sankar approved changing the six existing tests P1–P6 (decision card, 2026-12-24). No other existing test may change.
+- Blocked / failing: waiting for approval of the three documents.
 - Next step: step 1, tests first.
 - Decisions made: B1–B5 in the spec. Nothing to flag for architecture.md.

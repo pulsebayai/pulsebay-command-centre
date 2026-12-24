@@ -108,7 +108,7 @@ Copy and states: ux §3 (S-L-ACCEPTED), §4.6, §6.2, §6.3, §7.2–§7.5, §8,
 - e2e set-up goes through 05a's helpers (`makeRunLead`, `createDraftAs`, `proposalScope`), which respect each environment's minimum term. Five tests, to protect the 10-minute CI target: accept through to the strip and WonSheet (cancelled); decline; discard; the phone sizes of the three sheets; accept with a later draft, then discard it.
 - All join the regression suite. None is smoke-safe: they write data.
 
-### Changes to existing tests (needs Sankar's OK)
+### Changes to existing tests (approved by Sankar, 2026-12-24)
 05a wrote these as placeholders asserting that 05b's controls are absent; `05-proposals/ux.md` §15.1 plans their replacement with Sankar's OK. Each is turned into a check that the control is present. None is deleted.
 
 | # | File | Case | Becomes |
