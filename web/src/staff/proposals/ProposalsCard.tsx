@@ -94,7 +94,7 @@ function ProposalRow({ latest: v, versions, requests }: { latest: ProposalVersio
   return (
     <li className="px-4 py-3 text-sm space-y-1">
       <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
-        <VersionBadge status={v.status} />
+        <VersionBadge status={v.status} ready={v.send_blocker !== "accepted"} />
         <Link to={`/proposals/${v.proposal_id}`} className="font-medium text-pulse hover:underline">{v.ref} · Version {v.version_no}</Link>
       </div>
       {/* Lines 2 and 3 appear together once the location names are read (or the read failed: no names then) */}
@@ -113,6 +113,10 @@ function Line3({ v, requests }: { v: ProposalVersionRow; requests: ApprovalRow[]
   const items = useRefItems();
   const req = requests.find((r) => r.id === v.request_id);
   const draftLine = `Draft by ${v.prepared_by_name ?? ""} · last saved ${fmtDateTime(v.updated_at)}`;
+  // Accepted is final for the proposal: whatever stage this later version reached, it can never be sent (05b AC-10)
+  if (v.send_blocker === "accepted") return (
+    <p className="text-ink-3">Version {v.latest_sent_version_no} was accepted, so version {v.version_no} can't be sent.</p>
+  );
   let text: string | null = null;
   switch (v.status) {
     case "draft":
