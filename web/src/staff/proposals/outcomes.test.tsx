@@ -1,4 +1,4 @@
-// Proposal outcomes (feature 05b; spec 05b AC-1 to AC-10, AC-14, AC-15; 05's ux §6.2, §7.2-§7.4). Rendered as the
+// Proposal outcomes (feature 05b; spec 05b AC-1 to AC-10, AC-13 to AC-15; 05's ux §6.2, §7.2-§7.5). Rendered as the
 // proposal page on the fake PostgREST, so every case goes through the page's own buttons. The lead page's strip and
 // card line are in AcceptedStrip.test.tsx; Home's rows in Home.test.tsx.
 //
@@ -20,7 +20,7 @@ import type { ProposalLineRow, ProposalVersionRow } from "./data";
 import { fakePostgrest, type FakeAnswer, type FakeRow } from "../../fixtures/postgrest";
 import { PEOPLE, STAFF, STAFF_TWO, SUPER_A, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 import {
-  ED_LEAD, LOCATION_ROWS, P, REQ1, SERVICE_ROWS, V1, V2, carriedPair, edLead, edLine, priceList, tariffRows,
+  ED_LEAD, LAKESIDE, LOCATION_ROWS, P, REQ1, SERVICE_ROWS, T_HD_H, T_HD_L, V1, V2, carriedPair, edLead, edLine, priceList, tariffRows,
 } from "../../fixtures/proposal-editor";
 import {
   LOST_REASONS, PAGE_SETTINGS, acceptedVersion, acceptedWithLaterDraft, approvedFrozen, approvedReq, belowLine, closedReq,
@@ -28,6 +28,7 @@ import {
   rejectedReq, rejectedVersion, replacedAfterSent, sentVersion, voidedReq, voidedVersion, waitingReq, waitingVersion,
   withdrawnReq, withdrawnVersion,
 } from "../../fixtures/proposal-page";
+import { fmtDate } from "../../shared/format";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.style.overflow = ""; });
 
@@ -53,7 +54,9 @@ const BANNED = ["reserved for you", "booked", "held for", "blocked for", "confir
 function Where() { return <output data-testid="where">{useLocation().pathname}</output>; }
 const where = () => screen.getByTestId("where").textContent;
 
-type Opts = { versions: ProposalVersionRow[]; lines?: ProposalLineRow[]; requests?: FakeRow[]; me?: Person; lead?: Lead; rpc?: Rpc };
+type Opts = { versions: ProposalVersionRow[]; lines?: ProposalLineRow[]; requests?: FakeRow[]; me?: Person; lead?: Lead; rpc?: Rpc;
+  /** Reads whose URL holds this text answer 500 */
+  failRead?: string };
 
 function open(o: Opts, path = `/proposals/${P}`) {
   const tables: Tables = {
@@ -65,7 +68,7 @@ function open(o: Opts, path = `/proposals/${P}`) {
     lead_activities: [], lead_extension_state: [], ref_items: asRows(REASONS), aggregators: [],
   };
   const rpc = o.rpc ?? (() => ok());
-  const fake = fakePostgrest({ url: SUPABASE_URL, tables, rpc: (fn, a) => rpc(fn, (a ?? {}) as Record<string, unknown>, tables) });
+  const fake = fakePostgrest({ url: SUPABASE_URL, tables, fail: (r) => (o.failRead && r.url.href.includes(o.failRead) ? uncoded : undefined), rpc: (fn, a) => rpc(fn, (a ?? {}) as Record<string, unknown>, tables) });
   vi.stubGlobal("fetch", fake.fetch);
   renderSignedIn(
     <>
@@ -526,5 +529,76 @@ describe("a later version of an accepted proposal (AC-10, S-P-ACCEPTED-LATER)", 
     open({ lead: lostLead(), versions: [{ ...v1, lead_stage: "lost" }, { ...v2, ...LOST }] });
     await heading("This lead is closed");
     expect(screen.queryByRole("heading", { name: "Version 1 was accepted" })).toBeNull();
+  });
+});
+
+// =============================================================================================
+describe("S-ED-REPRICED: the changed-tariff note on a new version's draft (AC-13)", () => {
+  const OLD_H = uid(6471);
+  const OLD_L = uid(6472);
+  const MADE = "2026-12-23T05:00:00+00:00";
+  const CLOSING = "Lines that were at tariff now show today's price; check the others before saving.";
+  const hot = (over: Partial<ProposalLineRow>) => edLine({ price_paise: 380000, tariff_paise: 380000, ...over });
+  const lake = (over: Partial<ProposalLineRow>) => edLine({ position: 2, location_id: LAKESIDE, location_name: "E2E Lakeside Centre", ...over });
+  /** Version 1 (sent, or as given) priced on old tariffs; version 2 as "Make changes" made it, never saved */
+  const pair = (v2: Partial<ProposalVersionRow> = {}, v1: Partial<ProposalVersionRow> = {}) => {
+    const [a, b] = replacedAfterSent();
+    return [{ ...a, ...v1 }, { ...b, created_at: MADE, updated_at: MADE, ...v2 }];
+  };
+  const LINES = [hot({ id: uid(6481), version_id: V1, tariff_id: OLD_H }), edLine({ id: uid(6482), version_id: V2, tariff_id: T_HD_H })];
+  const editor = async () => (await heading("What you're offering")).closest("section") as HTMLElement;
+  const note = (s: HTMLElement) => within(s).queryByRole("status");
+
+  it("one changed tariff: the service, the location and the new tariff's date, then what to check", async () => {
+    open({ versions: pair(), lines: LINES });
+    const s = await editor();
+    await waitFor(() => expect(note(s)).not.toBeNull());
+    expect(textOf(note(s)!)).toBe(`The tariff for E2E Hot Desk at E2E Harbour Centre changed on ${fmtDate("2026-04-01")}. ${CLOSING}`);
+    expect(s.querySelector("h2")!.nextElementSibling).toBe(note(s));
+  });
+
+  it("two changed tariffs: one sentence each, the closing sentence once", async () => {
+    open({ versions: pair(), lines: [...LINES,
+      lake({ id: uid(6483), version_id: V1, tariff_id: OLD_L }), lake({ id: uid(6484), version_id: V2, tariff_id: T_HD_L })] });
+    const s = await editor();
+    await waitFor(() => expect(note(s)).not.toBeNull());
+    const at = (loc: string) => `The tariff for E2E Hot Desk at ${loc} changed on ${fmtDate("2026-04-01")}.`;
+    expect(textOf(note(s)!)).toBe(`${at("E2E Harbour Centre")} ${at("E2E Lakeside Centre")} ${CLOSING}`);
+  });
+
+  it("compares with the highest lower version that wasn't discarded", async () => {
+    const V3 = uid(6473);
+    const [v1, v2] = pair();
+    const rows = [{ ...v1, current_version_no: 3 },
+      { ...v2, status: "discarded" as const, discarded_at: MADE, is_current: false, current_version_no: 3 },
+      { ...v2, id: V3, version_no: 3, current_version_no: 3 }];
+    // Version 2 was already on today's tariff, so comparing with it would show nothing
+    open({ versions: rows, lines: [...LINES, edLine({ id: uid(6485), version_id: V3, tariff_id: T_HD_H })] });
+    const s = await editor();
+    await waitFor(() => expect(note(s)).not.toBeNull());
+  });
+
+  it("no note: same tariffs, a draft already saved, or version 1", async () => {
+    const same = [{ ...LINES[0], tariff_id: T_HD_H }, LINES[1]];
+    for (const o of [
+      { versions: pair(), lines: same },
+      { versions: pair({ updated_at: "2026-12-23T06:00:00+00:00" }), lines: LINES },
+      { versions: [draftAtTariff({ created_at: MADE, updated_at: MADE })], lines: [LINES[0]] },
+    ]) {
+      open(o);
+      const s = await editor(); await settle();
+      expect(note(s)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("either extra read fails: no note, and the builder works", async () => {
+    for (const bad of [`/proposal_lines?select=*&version_id=eq.${V1}`, "/tariffs?"]) {
+      open({ versions: pair(), lines: LINES, failRead: bad });
+      const s = await editor(); await settle();
+      expect(note(s)).toBeNull();
+      expect(screen.getByRole("button", { name: "Save draft" })).toBeTruthy();
+      cleanup();
+    }
   });
 });
