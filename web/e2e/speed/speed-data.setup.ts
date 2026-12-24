@@ -20,7 +20,7 @@
 // (append-only history); the run-scope teardown passes them by the FR-6 speed-lead rule.
 import { expect, test as setup } from "@playwright/test";
 import { fixtureUsers } from "../fixtures/users";
-import { e2eTarget } from "../helpers/env";
+import { e2eTarget, isHostedTarget } from "../helpers/env";
 import { rest, rpcAs, savedAccessToken } from "../helpers/rest";
 import { service } from "../helpers/service";
 import { missingNumbers, SPEED_LEAD_COUNT, speedCompany, speedFollowup, speedNumber } from "../helpers/speed";
@@ -74,7 +74,7 @@ async function firstCode(token: string, path: string, what: string): Promise<str
 }
 
 setup("speed data: 2,000 speed leads, each with one activity", async () => {
-  expect(e2eTarget(), "the speed data is written only on dev").toBe("dev");
+  expect(isHostedTarget(e2eTarget()), "the speed data is written only on dev or staging").toBe(true);
   const token = savedAccessToken("staff");
 
   const owner = await service().from("staff_users").select("user_id").eq("email", fixtureUsers.speed.email).maybeSingle();

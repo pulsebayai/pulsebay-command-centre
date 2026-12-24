@@ -1,0 +1,17 @@
+{
+  "_comment": "One GitHub deployment status, in the shape of the REST API docs' example body (List deployment statuses). Every value is made up; find-preview.test.mjs overrides id, state, environment_url and created_at per case.",
+  "url": "https://api.github.com/repos/example-owner/example-repo/deployments/1001/statuses/3001",
+  "id": 3001,
+  "node_id": "DES_kwDOAAAAAA0001",
+  "state": "success",
+  "creator": { "login": "vercel[bot]", "id": 2001, "type": "Bot" },
+  "description": "Deployment has completed",
+  "environment": "Preview",
+  "target_url": "https://example.test/deployment-log",
+  "log_url": "https://example.test/deployment-log",
+  "created_at": "2026-12-21T10:02:00Z",
+  "updated_at": "2026-12-21T10:02:00Z",
+  "deployment_url": "https://api.github.com/repos/example-owner/example-repo/deployments/1001",
+  "repository_url": "https://api.github.com/repos/example-owner/example-repo",
+  "environment_url": "https://pulsebay-cc-git-feat-example-branch-example-team.vercel.app"
+}

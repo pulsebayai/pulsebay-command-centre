@@ -11,6 +11,14 @@ export type Recorded = { status: number; body: unknown };
 export type CheckResult = { pass: boolean; message: string };
 export type RlsInput = { anon: Recorded; landlord: Partial<Record<string, Recorded>>; staff: Recorded };
 
+/**
+ * 00c FR-3.7: the SMTP row sends a real sign-in email, so it runs only against dev or staging
+ * (each has its own regression account); anything else throws exactly this message.
+ */
+export function assertSmtpTarget(target: string | undefined): void {
+  if (target !== "dev" && target !== "staging") throw new Error("SMTP check runs only against dev or staging");
+}
+
 /** The six FR-8 hosted row names, in FR-8 order (hosted/hosted.spec.ts titles). */
 export const HOSTED_ROW_TITLES = [
   "Hosted: public sign-up off",

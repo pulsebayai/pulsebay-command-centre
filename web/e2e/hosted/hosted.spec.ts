@@ -14,6 +14,7 @@
 import { test } from "@playwright/test";
 import { anonKey, supabaseUrl } from "../helpers/env";
 import {
+  assertSmtpTarget,
   checkAdminDeployed,
   checkEmailCodeOn,
   checkOtpAccepted,
@@ -102,7 +103,8 @@ test(RLS_REAL_TOKENS, async () => {
 });
 
 test(SMTP_ACCEPTED, async () => {
-  // Belt and braces: the hosted project exists only on dev, and only dev has OTP_EMAIL's account.
-  if (process.env.E2E_TARGET !== "dev") throw new Error("SMTP check runs only against dev");
+  assertSmtpTarget(process.env.E2E_TARGET);
+  // Belt and braces (00c FR-3.7): the hosted project exists only on dev and staging, and only
+  // they have OTP_EMAIL's account.
   report(checkOtpAccepted(await call("POST", "/auth/v1/otp", { json: { email: OTP_EMAIL, create_user: false } })));
 });
