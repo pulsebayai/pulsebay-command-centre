@@ -11,7 +11,7 @@
 #   - prod: dispatch only, the prod-smoke job, which reads no secret at all.
 # One expression decides the target (00c FR-1.1); scheduled runs have no inputs, so it falls
 # back on the cron, then 'dev'. No other spelling of the target is allowed.
-# This is the only workflow that reads secrets. Every read uses one selection rule (00c FR-1.4:
+# Only this workflow and migrate-dev.yml (its own one dev secret) read secrets. Every read here uses one selection rule (00c FR-1.4:
 # the DEV_ secret on dev, the STAGING_ secret on staging, else empty)
 # in a step's env, never at workflow or job level, in the build or in any VITE_* variable except
 # the dev build's URL and anon key (the staging guards build has fixed dummy values, no secret). The service key is only in the E2E tests and row-count steps;
