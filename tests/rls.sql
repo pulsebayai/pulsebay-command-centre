@@ -44,7 +44,7 @@ select id, 'call', 'no_answer', 'E2E RLS activity' from public.leads where email
 insert into public.short_term_enquiries (name, email, note) values ('E2E RLS Enquirer', 'rls-enquiry@example.test', 'E2E RLS enquiry');
 
 -- Row counts of every matrix relation as the caller sees them (security invoker: RLS applies to
--- the caller). The 19 RLS tables, then the three security_invoker views.
+-- the caller). The 19 RLS tables, then the six security_invoker views.
 create function public._rls_counts() returns jsonb language plpgsql as $$
 declare r text; out jsonb := '{}';
 begin
@@ -53,7 +53,8 @@ begin
                            'operating_entities','location_billing_models','landlords','landlord_locations',
                            'services','tariffs','ref_items','aggregators','holidays',
                            'leads','lead_activities','short_term_enquiries',
-                           'lead_overview','current_tariffs','current_billing_models'] loop
+                           'lead_overview','current_tariffs','current_billing_models',
+                           'action_items','action_summary','lead_first_contact'] loop
     execute format('select jsonb_set($1, array[%L], to_jsonb((select count(*) from public.%I)))', r, r) into out using out;
   end loop;
   return out;
@@ -106,10 +107,10 @@ begin
 end $$;
 
 -- ── 1. Who sees what (characterization: green before FR-11's migration and unchanged after) ──
-select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 22
+select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 25
           and (select bool_and(expected > 0) from rls_expect
                 where persona in ('aal2 landlord', 'aal2 disabled staff') and rule <> 'no row'),
-          'who sees what: all 22 relations hold rows, and the landlord and the disabled staff member each own rows to see'
+          'who sees what: all 25 relations hold rows, and the landlord and the disabled staff member each own rows to see'
           || coalesce(' (empty: ' || (select string_agg(rel, ', ' order by rel) from rls_all where n = 0) || ')', ''));
 
 select set_config('request.jwt.claims', '', false);

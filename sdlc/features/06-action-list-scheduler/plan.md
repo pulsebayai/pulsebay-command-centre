@@ -32,14 +32,14 @@ One: `<date>000011_action_list.sql`, from `migration.draft.sql`. The date is set
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T5 and C1–C6 (2026-12-24), on condition of F1–F7. Sankar approved F1–F7 (2026-12-24). The coordinator says to start. PR #19 and PR #24 are merged; merge `main` into this branch and run every command in `CLAUDE.md` for a baseline.
-- [ ] **1. The list in the database (AC-1 to AC-11, AC-20).** Write `tests/action-list.sql` first. Red: `relation "action_items" does not exist`. Then copy the draft migration's views and `add_working_days`. Proof: `npm run test:db`, at least 897 plus the new checks, every migration twice.
-- [ ] **2. The two functions (AC-11, AC-16's figures, AC-17's refusals).** Red: `function set_lead_check_back does not exist`. The first-contact figures are checked against a hand-worked set of eight leads. Proof: as step 1.
-- [ ] **3. The action list card (AC-12, AC-13, AC-18).** Hooks, card, `useAction`, "Your leads" error state, C1–C5. Red: no "Action list" heading. Proof: `npx vitest run src/staff/actions src/staff/pages`.
-- [ ] **4. Menu count and Settings texts (AC-14, FR-4).** Write the `Followups` characterization test before touching it. Red: no pill; old texts. Proof: `npx vitest run src/staff/Layout.test.tsx src/staff/settings`; every existing Layout case passes unedited.
-- [ ] **5. Super admins' cards (AC-15, AC-16).** Red: no "Overdue by owner" heading. Proof: `npx vitest run src/staff/actions src/staff/pages`.
-- [ ] **6. Change check-back (AC-17).** Red: no "Change check-back" button. Proof: `npx vitest run src/staff/leads`.
-- [ ] **7. e2e and full suite (AC-19).** Four tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
+- [x] **0. Go-ahead.** Coordinator approved intent, spec, plan, T1–T5 and C1–C6 (2026-12-24), on condition of F1–F7. Sankar approved F1–F7 (2026-12-24). The coordinator says to start. PR #19 and PR #24 are merged; merge `main` into this branch and run every command in `CLAUDE.md` for a baseline.
+- [x] **1. The list in the database (AC-1 to AC-11, AC-20).** Write `tests/action-list.sql` first. Red: `relation "action_items" does not exist`. Then copy the draft migration's views and `add_working_days`. Proof: `npm run test:db`, at least 897 plus the new checks, every migration twice.
+- [x] **2. The two functions (AC-11, AC-16's figures, AC-17's refusals).** Red: `function set_lead_check_back does not exist`. The first-contact figures are checked against a hand-worked set of eight leads. Proof: as step 1.
+- [x] **3. The action list card (AC-12, AC-13, AC-18).** Hooks, card, `useAction`, "Your leads" error state, C1–C5. Red: no "Action list" heading. Proof: `npx vitest run src/staff/actions src/staff/pages`.
+- [x] **4. Menu count and Settings texts (AC-14, FR-4).** Write the `Followups` characterization test before touching it. Red: no pill; old texts. Proof: `npx vitest run src/staff/Layout.test.tsx src/staff/settings`; every existing Layout case passes unedited.
+- [x] **5. Super admins' cards (AC-15, AC-16).** Red: no "Overdue by owner" heading. Proof: `npx vitest run src/staff/actions src/staff/pages`.
+- [x] **6. Change check-back (AC-17).** Red: no "Change check-back" button. Proof: `npx vitest run src/staff/leads`.
+- [x] **7. e2e and full suite (AC-19).** Four tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
 - [ ] **8. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration; fixes test first. Open the PR with the AC → test → result table. CI green, under 10 minutes or explained.
 - [ ] **9. Dev proof.** Dispatching the regression alone isn't enough: dev needs the migration first (see "Getting the migration onto dev"). Then dispatch, and copy both run summaries to `evidence/`.
 - [ ] **10. Merge and close.** Sankar's explicit OK to merge. After the first green dev run from `main`: a docs PR with the roadmap (06a shipped, schema lock free) and the spec's architecture changes. Tell the coordinator that 06b can start.
@@ -76,6 +76,8 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 
 ## Deviations from plan
 - The dev migration job's PR also carries these approved documents: work is pushed only to this feature's branch, so they share one PR. The branch restarts from `main` after it merges.
+- C7, approved by the coordinator during the build: the staff menu check in `leads-flag.spec.ts` compares accessible names, because Home now carries a number. Same order and count. Reason in the spec.
+- `OverdueByOwner` and `FirstContact` share one test file, `SuperCards.test.tsx`; made-up rows are in `web/src/fixtures/actions.ts`, and `fixtures/postgrest.ts` gained two filters.
 
 ## Session log
 ### 2026-12-24
@@ -88,3 +90,8 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 - Sankar approved F1–F7 as recommended (decision card, 08:32 UTC).
 - Next step: PR #19 and PR #24 merge; the coordinator says to start.
 - The dev-only migration job (after PR #19 merged): tests first, then `migrate-dev.yml` and its script. Preview is the default; `apply` pushes and then checks. For architecture.md at close-out (the lock isn't 06a's): migrations may reach dev through this job as well as by `supabase db push --remote`, and a second workflow now reads one secret, `DEV_MIGRATIONS_DB_URL`.
+- Steps 1 to 7 built, tests first, after PR #24 merged. Local results: DB 990 passed, 0 failed (72 of them new; migrations twice, both race scripts, parity manifest); hook and tool tests 977 passed; lint, typecheck and build clean. Unit: 871 of 872 in the full run; the other, a new test, timed out under load and passes in its file's re-run (24 of 24) after a cheaper lookup, same assertions.
+- Local e2e: 588 passed, the four new journeys among them. Two guard tests failed only because this machine's browser folder didn't match the pinned version; both pass with that set right. `team.spec.ts` step 1 failed when the `admin` function returned an error, so its 5 later steps didn't run. This branch doesn't change that function; cause found: the function's container couldn't download `@supabase/supabase-js` because it doesn't trust this cloud workspace's network certificate. With the certificate mounted at `/etc/ssl/certs/ca-certificates.crt` it starts and answers 401 "Sign in first." as it should. So it is the workspace, not the code. The PR's own e2e run must still show it green.
+- Review, three passes with a security pass on the migration, done by the thread itself, not a separate reviewer: views are `security_invoker`, nothing granted to `anon` or `service_role`, both functions check permission first. No Important finding. One Nit fixed: "Try again" under "Your leads" is 44 px on phones.
+- Merging: Sankar chose "PR 26 and later ones" (card, 2026-12-24 09:21 UTC): once all checks pass and the review is clean, Claude merges. Production and functional choices still go to him.
+- Next step: merge PR #26, restart the branch from `main`, open the action list's PR (step 8), then the dev push (step 9), which needs the `DEV_MIGRATIONS_DB_URL` secret.
