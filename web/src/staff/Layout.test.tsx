@@ -21,6 +21,7 @@ vi.hoisted(() => {
 
 import { Layout } from "./Layout";
 import type { Person } from "./leads/data";
+import { actionRow, summaryOf } from "../fixtures/actions";
 import { fakePostgrest, type FakeRow } from "../fixtures/postgrest";
 import { LANDLORD, STAFF, STAFF_TWO, SUPER_A, SUPER_B, approvalRow, decidedRow, renderSignedIn, textOf } from "../fixtures/signed-in";
 
@@ -125,5 +126,45 @@ describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6
       expect(r.params).toContainEqual(["status", "eq.waiting"]);
       expect(r.params).toContainEqual(["requested_by", `neq.${SUPER_A.user_id}`]);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// 06a AC-14: "Home" shows how many of the viewer's own actions are overdue or due today.
+describe("the count on Home (06a AC-14)", () => {
+  function withActions(me: Person, items: FakeRow[], down = false) {
+    const fake = fakePostgrest({ url: SUPABASE_URL, tables: { approval_overview: [], action_summary: summaryOf(items) },
+      fail: (r) => (down && r.path.endsWith("/action_summary") ? { status: 500, body: { code: "XX000", details: null, hint: null, message: "E2E down" } } : undefined) });
+    vi.stubGlobal("fetch", fake.fetch);
+    renderSignedIn(<Layout />, { me, path: "/", route: "/" });
+    return fake;
+  }
+  const homeLink = () => within(screen.getByRole("navigation")).getByRole("link", { name: "Home" });
+  const describedBy = () => { const id = homeLink().getAttribute("aria-describedby"); return id ? textOf(document.getElementById(id)!) : null; };
+
+  it("overdue plus today, the viewer's own only; the link's name stays \"Home\" and its description says the number", async () => {
+    withActions(STAFF, [actionRow(1, -2), actionRow(2, -1), actionRow(3, 0), actionRow(4, 3), actionRow(5, -1, { owner_id: STAFF_TWO.user_id })]);
+    await vi.waitFor(() => expect(textOf(homeLink()).replace(/\s+/g, "")).toBe("Home3"));
+    expect(describedBy()).toBe("3 actions due");
+    expectNav(["Home", "Leads", "Enquiries", "Settings"], ["/", "/leads", "/enquiries", "/settings"]);
+  });
+  it("one: \"1 action due\"", async () => {
+    withActions(STAFF, [actionRow(1, 0)]);
+    await vi.waitFor(() => expect(describedBy()).toBe("1 action due"));
+  });
+  for (const [name, items, down] of [["only later work", [actionRow(4, 3)], false], ["a failed read", [actionRow(1, -1)], true]] as const) {
+    it(`${name}: no pill and no description`, async () => {
+      const fake = withActions(STAFF, [...items], down);
+      await vi.waitFor(() => expect(fake.to("action_summary").length).toBeGreaterThan(0));
+      await settle();
+      expect(textOf(homeLink())).toBe("Home");
+      expect(describedBy()).toBeNull();
+    });
+  }
+  it("a landlord: nothing is read", async () => {
+    const fake = withActions(LANDLORD, [actionRow(1, -1)]);
+    await settle();
+    expect(fake.to("action_summary")).toEqual([]);
+    expect(textOf(homeLink())).toBe("Home");
   });
 });
