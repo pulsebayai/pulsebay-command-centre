@@ -169,7 +169,10 @@ test.describe("staff", () => {
   test("the staff nav is exactly Home, Leads, Enquiries, Settings", async ({ page }) => {
     await page.goto("/");
     await expectHome(page);
-    await expect(page.getByRole("navigation").getByRole("link")).toHaveText([...T.staffNav]);
+    // Accessible names, not raw text: "Home" also shows the viewer's action count, which its name leaves out (06a C7)
+    const links = page.getByRole("navigation").getByRole("link");
+    await expect(links).toHaveCount(T.staffNav.length);
+    for (const [i, name] of T.staffNav.entries()) await expect(links.nth(i)).toHaveAccessibleName(name);
   });
 
   test("a flagged lead closes as Lost with a reason and no approval step", async ({ page }) => {
