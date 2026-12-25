@@ -48,8 +48,8 @@ One. Its date is set when step 1 starts, after 06a's. It isn't pushed to dev bef
 - [x] **7. Home warning (AC-21).** Red: no warning. Proof: `npx vitest run src/staff/pages`; 06a's cases pass unedited.
 - [x] **8. Hosted checks (AC-22, AC-23, C4's rows).** Red: 11 rows where 13 are expected. Proof: `npm run test:hooks`.
 - [x] **9. e2e and the full suite (C5, C6).** Two tests, then every command in `CLAUDE.md`. e2e runs in CI if no local stack can start.
-- [ ] **10. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration, the secret and the mailer. Fixes test first. The PR carries the AC → test → result table. CI green in about 10 minutes, or explained.
-- [ ] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions" (both from the branch, box ticked), then the dev regression from the branch. Both new rows must pass, with AC-23's two refused sends and one accepted send in the evidence. Copy the summary to `evidence/`.
+- [x] **10. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration, the secret and the mailer. Fixes test first. The PR carries the AC → test → result table. CI green in about 10 minutes, or explained.
+- [x] **11. Dev proof.** Needs owner steps 1 to 3 and `DEV_MIGRATIONS_DB_URL`. Run "Migrate dev", then "Deploy dev functions" (both from the branch, box ticked), then the dev regression from the branch. Both new rows must pass, with AC-23's two refused sends and one accepted send in the evidence. Copy the summary to `evidence/`.
 - [ ] **12. Merge and close.** Merge as `CLAUDE.md`'s "Merging" rule says (Sankar's standing OK, 2026-12-24): every check green on the latest commit, the review clean, and its one exact command. After the first green dev run from `main`: a docs PR with the roadmap (06b shipped, schema lock free, a new item for the end of Supabase's old `anon` and `service_role` keys) and the spec's architecture changes. Tell the coordinator that 06c can start, and that Sankar can run "Update staging" (spec, owner step 4). Claude never starts that workflow; Claude then dispatches the staging regression.
 
 Turning emails on in production is Sankar's step at the R1a release, not part of this plan.
@@ -138,3 +138,7 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
   - [Likely] An accepted code makes the app reload every query on the page (`AuthContext.tsx`, `invalidateQueries()`), so the save competes with that burst. On a slow dev it can pass 10 s. This isn't new in 06b.
   - Follow-up for its own item: let the save go before the reload, or reload less. The test stays as it is.
 - One more dev run, now that both failures have been looked into.
+- Dev regression 51750660951 (f5f7e61): **640 passed, 0 failed, 13 of 13 hosted rows**; leads list 2,395 ms, Home 1,450 ms. PR #34 merged (ff0d764, 13:35 IST) with every check green, no review comment and `main` unmoved.
+- The approvals failure has its own thread and fix (PR #39).
+- Schema lock passed to 06c (coordinator, 2026-12-25). This PR updates the roadmap and architecture.md.
+- Still to come: the dev regression from `main` once PR #39 is in, "Update staging" (Sankar), then the staging regression.
