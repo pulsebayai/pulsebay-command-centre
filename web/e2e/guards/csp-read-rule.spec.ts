@@ -12,6 +12,7 @@ test.describe("csp read rule (classifySupabaseRequest)", () => {
   const allowed: Array<[string, string]> = [
     ["POST", "/rest/v1/rpc/whoami"],
     ["POST", "/rest/v1/rpc/first_contact_by_location"],
+    ["POST", "/rest/v1/rpc/email_health"],
     ["POST", "/auth/v1/token?grant_type=refresh_token"],
     ["GET", "/rest/v1/lead_overview?select=id&order=id.asc&limit=1"],
     ["HEAD", "/rest/v1/approval_overview?select=id"],
@@ -44,6 +45,9 @@ test.describe("csp read rule (classifySupabaseRequest)", () => {
     ["POST", "/rest/v1/rpc/first_contact_by_location_x"],
     ["POST", "/rest/v1/rpc/first_contact_by_location?x=1"],
     ["PUT", "/rest/v1/rpc/first_contact_by_location"],
+    ["POST", "/rest/v1/rpc/email_health_x"],
+    ["PUT", "/rest/v1/rpc/email_health"],
+    ["POST", "/rest/v1/rpc/send_test_email"],
     ["POST", "/auth/v1/factors/abc/verify"],
   ];
   for (const [method, p] of flagged) {
