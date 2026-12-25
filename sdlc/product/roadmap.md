@@ -1,5 +1,5 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-24 · Architecture lock: free (released by 00c, 2026-12-24) · Schema lock: free (released by 06a, 2026-12-24)
+Updated: 2026-12-25 · Architecture lock: free (used by 06b's close-out, 2026-12-25) · Schema lock: 06c (passed on by 06b, 2026-12-25)
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -13,9 +13,10 @@ Updated: 2026-12-24 · Architecture lock: free (released by 00c, 2026-12-24) · 
 | 05a | proposals | Proposal builder from tariffs: versions, validity, availability note, below-tariff approval through 04, copy text and printable page, mark sent (lead moves to Proposal sent, follow-up plan starts), make changes; the whole proposals migration, outcome and discard functions included (their screens in 05b) | M3 | 04 | new proposal tables (schema lock); leads stage; lead page; approvals cards; Home "Coming" card | no | — | R1a | shipped (merged 2026-12-23; dev proof green, run 51269164799) |
 | 05b | proposal-outcomes | Accepted and declined sheets, discard, Home "My requests" proposal rows, accepted strip; no migration | M3 | 05a | lead page, proposal page, Home | no | — | R1a | shipped (merged 2026-12-24, PR #24; dev proof green, run 51552413451) |
 | 06a | action-list-scheduler | Action list on Home (Overdue, Today, This week): every R1a timed rule as action items (first contact, proposal days 2/5/10/20, close or extend, check-backs, proposal expiry), super admins' "Overdue by owner", in-app count, first-contact figure by location, `add_working_days` cap; no email, no pg_cron | M2, M3 | 05a (05b may run alongside; both touch Home, 05b merges first) | action-list views and functions, settings; Home | no | — | R1a | shipped (merged 2026-12-24, PR #28 and #32; dev proof green, run 51624173303) |
-| 06b | scheduled-emails | SES outbox with templates and a send record, `.test` guard and non-prod allow-list, sender function, pg_cron and pg_net, daily digest at 09:00 IST, Monday summary to Sankar and Raja, nightly hosted checks; owner set-up per environment | M2, M3 | 06a | outbox (schema lock), settings, `regression.yml` | no (pg_cron, pg_net, SES already in the design) | — | R1a | planned |
+| 06b | scheduled-emails | SES outbox with templates and a send record, `.test` guard and non-prod allow-list, sender function, pg_cron and pg_net, daily digest at 09:00 IST, Monday summary to Sankar and Raja, nightly hosted checks; owner set-up per environment | M2, M3 | 06a | outbox (schema lock), settings, `regression.yml` | no (pg_cron, pg_net, SES already in the design) | — | R1a | shipped (merged 2026-12-25, PR #34; dev proof green, run 51750660951) |
 | 06c | instant-emails | Approval requested and decided emails; "Send by email" for proposals (how it was sent recorded) | M3 | 06b | outbox, proposal page (small migration, schema lock) | no | — | R1a | planned |
 | 07 | converted-leads-import | Import the Converted Leads sheet with a dry run and duplicate report; make the sheet read-only | M4 | 03 (00 for the checks) | leads; import screen; **`lead_overview` column freeze: an architect decision is needed before 07 adds any lead column (architecture.md known debt)** | no | — | R1a | planned |
+| 08 | supabase-new-keys | Move the app, the `admin` function, the workflows and the test harness from Supabase's old `anon` and `service_role` keys to the new ones, before Supabase retires the old ones (early 2027, by its documentation) | — | — | `shared/supabase.ts`, edge functions, workflows, e2e harness, secrets per environment | yes | — | to be decided | planned |
 
 Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, proposals awaiting reply, won and lost, conversion, lost reasons, attempts per staff member; not in §14.2's R1a list; 06a builds only the first-contact figure, Sankar 2026-12-23) · error monitoring (Sentry or similar, prod included; decide before R1b; moved out of 00c on 2026-12-11) · R1b customers, onboarding and KYC (S3, portal, Hub link) · R1c subscriptions, agreements and activation · R1d invoices, landlords, Customer 360 and exit · Phase 2 (Zoho sync, PDFs, commission reports).
 
@@ -30,7 +31,7 @@ Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, prop
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
-- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b and 06a shipped to dev).
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 07. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b, 06a and 06b shipped to dev).
 - R1b — Customers, onboarding and KYC · Status: planned
 - R1c — Subscriptions, agreements and activation · Status: planned
 - R1d — Invoices, landlords, Customer 360 and exit · Status: planned
