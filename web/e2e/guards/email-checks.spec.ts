@@ -65,7 +65,7 @@ test.describe("the sample proposal", () => {
     const r = checkTestSent(row("failed", "MessageRejected"), undefined, "proposal");
     expect(r.pass).toBe(false);
     expect(r.message).toContain("MessageRejected");
-    expect(r.message).toContain("is hello@pulsebay.in, which gets the bounces, verified in Amazon SES?");
+    expect(r.message).toContain("is the proposal_bounce_to address verified in Amazon SES?");
   });
   test("a key that allows too much is still said first", () => {
     expect(checkTestSent(row("failed", "policy_open"), undefined, "proposal").message).toContain("policy_open");

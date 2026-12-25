@@ -2,7 +2,7 @@
 // Tester-owned. Every name, address and note is made up. Refusals are told apart by the database's hint, so each one
 // here has a message that no screen contains.
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { Route, Routes } from "react-router-dom";
 
 const SUPABASE_URL = "https://proposal-email-fake.example.test";
@@ -22,6 +22,8 @@ import { ED_LEAD, P, SERVICE_ROWS, V1, edLead, edLine, priceList, tariffRows } f
 import { LOST_REASONS, PAGE_SETTINGS, RICH_LOCATIONS, RICH_PROPOSAL_LOCATIONS, day, draftAtTariff, sentVersion, waitingVersion } from "../../fixtures/proposal-page";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.style.overflow = ""; });
+// A toast clears itself after 3 seconds; the page must still exist then, whichever test showed the last one
+afterAll(() => new Promise((r) => setTimeout(r, 3_100)));
 
 type Tables = Record<string, FakeRow[]>;
 type Rpc = (fn: string, args: Record<string, unknown>, t: Tables) => FakeAnswer | Promise<FakeAnswer>;

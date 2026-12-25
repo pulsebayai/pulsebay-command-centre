@@ -39,7 +39,7 @@ export function checkTestSent(row: SentRow | undefined, appUrl?: unknown, sample
   if (row.reason === "no_ses_key") return bad("no_ses_key: SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY aren't set for this project's functions");
   if (row.reason === "bad_content") return bad(`bad_content: the email couldn't be put together; the app_url setting is ${JSON.stringify(appUrl ?? null)}`);
   if (sample === "proposal" && row.status === "failed" && row.reason !== "too_late") {
-    return bad(`the sample proposal ended as "failed" (${row.reason ?? "no reason"}): is hello@pulsebay.in, which gets the bounces, verified in Amazon SES?`);
+    return bad(`the sample proposal ended as "failed" (${row.reason ?? "no reason"}): is the proposal_bounce_to address verified in Amazon SES?`);
   }
   return bad(`the test email ended as "${row.status}" (${row.reason ?? "no reason"})`);
 }
