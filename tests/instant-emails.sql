@@ -480,7 +480,7 @@ select _ie_is(_ie_test('super', 'proposal', 'true'), 'not refused', 'AC-26: the 
 select _ie_is((select concat_ws(' ', to_email, payload ->> 'probe', payload #>> '{reply_to,0}', payload ->> 'bounce_to') from public.email_outbox where kind = 'test' and to_email like 'success@%'), 'success@simulator.amazonses.com true hello@pulsebay.in hello@pulsebay.in',
               'AC-26: with the reply and bounce addresses');
 select _ie_is((select string_agg(f, ', ') from unnest(array['select email_approval_payload(''approval_requested'', gen_random_uuid(), gen_random_uuid())', 'select email_client_payload(gen_random_uuid(), gen_random_uuid(), ''x'')', 'select call_mailer()',
-                 'select queue_proposal_email(gen_random_uuid(), ''a@b.in'', ''x'')', 'select email_kind_on(''test'')', 'select client_address_allowed(''a@b.in'')', 'select version_still_offered(gen_random_uuid())', 'select email_sample(''proposal'')',
+                 'select queue_proposal_email(gen_random_uuid(), ''a@b.in'', ''a@b.in'', ''x'')', 'select email_kind_on(''test'')', 'select client_address_allowed(''a@b.in'')', 'select version_still_offered(gen_random_uuid())', 'select email_sample(''proposal'')',
                  'update public.proposal_versions set sent_how = ''paper''', 'insert into public.email_outbox (kind) values (''proposal'')']) f where _ie_as('super', f, 'fresh') not like '42501%'), null,
               'AC-25: a browser can''t run the inner functions, build an email or write a record');
 
