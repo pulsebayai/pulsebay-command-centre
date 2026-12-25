@@ -183,6 +183,17 @@ describe("mailer render: safe text and privacy (AC-10, AC-11)", () => {
     assert.ok(!m.html.includes(`${APP}//`));
   });
 
+  test("a laptop's own address is accepted, as dev uses one; nothing that only looks like it is", async () => {
+    for (const app of ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost"]) {
+      const { html, text } = await render(digest({ overdue: part(1) }), app);
+      assert.ok(html.includes(`href="${app}/leads/`), app);
+      assert.ok(text.includes(`${app}/leads/`), app);
+    }
+    for (const bad of ["http://localhost.example.test", "http://localhost:5173.example.test", "http://localhost@x.example.test", "http://localhost:", "http://127.0.0.2:5173", 'http://localhost:5173/"><b>']) {
+      await assert.rejects(async () => render(digest({ overdue: part(1) }), bad), /app address/, bad);
+    }
+  });
+
   test("an id that isn't an id is refused", async () => {
     await assert.rejects(async () => render(digest({ overdue: { n: 1, rows: [row({ lead_id: 'x" onclick="' })] } })), /id/);
   });

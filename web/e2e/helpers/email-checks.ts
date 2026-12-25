@@ -28,12 +28,13 @@ export type SentRow = { status: string; reason: string | null; to_email: string 
 export const isFinished = (r: SentRow | undefined) => r !== undefined && r.status !== "queued" && r.status !== "sending";
 
 /** The record of the test to Amazon's mailbox. The mailer sends it only after AWS has refused the two sends of AC-23 */
-export function checkTestSent(row: SentRow | undefined): CheckResult {
+export function checkTestSent(row: SentRow | undefined, appUrl?: unknown): CheckResult {
   if (!row) return bad("the test email has no record");
   if (!row.to_email.endsWith(SES_TEST_DOMAIN)) return bad("the test email wasn't addressed to Amazon's test mailbox");
   if (row.status === "sent") return ok("the key was refused another sender and an outside address, then SES accepted the test email");
   if (!isFinished(row)) return bad(`still "${row.status}" after ${SEND_WAIT_SECONDS} seconds: is the mailer function deployed?`);
   if (row.reason === "policy_open") return bad("policy_open: the AWS key could send from another address, or to an outside one");
   if (row.reason === "no_ses_key") return bad("no_ses_key: SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY aren't set for this project's functions");
+  if (row.reason === "bad_content") return bad(`bad_content: the email couldn't be put together; the app_url setting is ${JSON.stringify(appUrl ?? null)}`);
   return bad(`the test email ended as "${row.status}" (${row.reason ?? "no reason"})`);
 }

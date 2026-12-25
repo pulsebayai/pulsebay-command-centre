@@ -50,6 +50,13 @@ test.describe("checkTestSent", () => {
   });
 });
 
+test("an email that couldn't be put together: names the app's address, the first thing to check", () => {
+  const r = checkTestSent(row("failed", "bad_content"), "http://localhost:5173");
+  expect(r.pass).toBe(false);
+  expect(r.message).toContain('the app_url setting is "http://localhost:5173"');
+  expect(checkTestSent(row("failed", "bad_content")).message).toContain("the app_url setting is null");
+});
+
 test("C6: nothing under e2e turns scheduled emails on, or writes that setting", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith("email-checks.spec.ts"));

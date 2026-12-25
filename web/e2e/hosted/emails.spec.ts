@@ -29,5 +29,6 @@ test(TEST_ACCEPTED, async () => {
     await new Promise((r) => setTimeout(r, 2_000));
     row = await read();
   }
-  report(checkTestSent(row));
+  const appUrl = row?.reason === "bad_content" ? ((await rest(token, "settings?select=value&key=eq.app_url")).body as { value: unknown }[])[0]?.value : undefined;
+  report(checkTestSent(row, appUrl));
 });
