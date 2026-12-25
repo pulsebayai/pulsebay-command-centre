@@ -218,6 +218,14 @@ describe("verify fails, and names the reason", () => {
     assert.equal(failed(await broken("do $$ declare p record; begin select * into p from pg_policies where tablename = 'leads' limit 1; execute format('drop policy %I on public.leads', p.policyname); end $$;")), "D3");
   });
 
+  test("a changed rule inside a view or a constraint", async () => {
+    const view = await broken("do $$ begin execute replace('create or replace view public.action_summary as ' || pg_get_viewdef('public.action_summary'::regclass), '''overdue''', '''late'''); end $$;");
+    assert.equal(failed(view), "D3");
+    assert.match(detail(view, "D3"), /view action_summary/);
+    const limit = await broken("alter table proposal_versions drop constraint proposal_version_no_unique; alter table proposal_versions add constraint proposal_version_no_unique unique (proposal_id, version_no, id);");
+    assert.match(detail(limit, "D3"), /constraint proposal_versions.proposal_version_no_unique/);
+  });
+
   test("history that can be edited", async () => {
     assert.equal(failed(await broken("alter table audit_events disable trigger audit_events_append_only;")), "D3 D4");
   });
