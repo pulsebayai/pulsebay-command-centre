@@ -75,6 +75,8 @@ const T = {
   print: "Print or save as PDF",
   markSent: "Mark as sent",
   markSheet: "Mark as sent",
+  how: "How did you send it?",
+  sentHow: "Sent by WhatsApp",
   sent: "Sent",
   makeChanges: "Make changes",
   startV2: "Start version 2",
@@ -417,12 +419,16 @@ function journey(j: Journey): void {
       await expect(sheet).toBeVisible();
       if (staffPhone) {
         await expectNoSideScroll(page, "the Mark as sent sheet");
-        await expectAllTouchTargets(page, sheet, "the Mark as sent sheet", [T.markSent, T.cancel, T.close]);
+        await expectAllTouchTargets(page, sheet, "the Mark as sent sheet", ["Email", "WhatsApp", "On paper", "Other", T.markSent, T.cancel, T.close]);
       }
+      // 06c AC-17: a choice comes first, and the page then says how it went
+      await expect(sheet.getByRole("button", { name: T.markSent, exact: true })).toBeDisabled();
+      await sheet.getByRole("group", { name: T.how, exact: true }).getByRole("button", { name: "WhatsApp", exact: true }).click();
       await sheet.getByRole("button", { name: T.markSent, exact: true }).click();
       await expect(toast(page, `Marked as sent. Next follow-up ${await pageFmtDate(page, next)}.`)).toBeVisible();
       await expect(dialog(page, T.markSheet)).toHaveCount(0);
       await expect(h2(page, T.sent)).toBeVisible();
+      await expect(card(page, T.sent).getByText(T.sentHow, { exact: true })).toBeVisible();
       expect((await versionRow(proposalId, 1)).status).toBe("sent");
 
       await openLead(page);

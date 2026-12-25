@@ -244,8 +244,8 @@ describe("mutations: rpc names, exact args, PROPOSAL_REFRESH (FR-2)", () => {
       args: { p_proposal: PROPOSAL }, answer: pid(6203) },
     { name: "useRequestProposalApproval", fn: "request_proposal_approval", run: (d) => () => d.useRequestProposalApproval({}) as never,
       args: { p_version: VERSION, p_reason: "E2E reason: a two-year term" }, answer: pid(7202) },
-    { name: "useMarkProposalSent", fn: "mark_proposal_sent", run: (d) => () => d.useMarkProposalSent({}) as never,
-      args: { p_version: VERSION, p_valid_until: "2027-01-20", p_note: "E2E note: sent by email" }, answer: null },
+    { name: "useMarkProposalSent", fn: "record_proposal_sent", run: (d) => () => d.useMarkProposalSent({}) as never,
+      args: { p_version: VERSION, p_valid_until: "2027-01-20", p_how: "email", p_note: "E2E note: sent by email" }, answer: null },
   ];
 
   for (const c of cases) {
