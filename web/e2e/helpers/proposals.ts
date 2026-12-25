@@ -35,12 +35,12 @@ export const spaceLine = (validUntilText: string) =>
 export const pct = (tariff: number, price: number) => String(Math.round((Math.abs(tariff - price) / tariff) * 1000) / 10);
 
 /** A plain run-tagged lead owned by the staff fixture, made with the staff token; optionally with a requirement. */
-export async function makeRunLead(suffix: string, contact: string, req?: Requirement): Promise<RunLead> {
+export async function makeRunLead(suffix: string, contact: string, req?: Requirement, nextFollowup = addDays(todayIST(), 1)): Promise<RunLead> {
   const token = savedAccessToken("staff");
   const company = runCompany(suffix);
   const id = await rpcAs<string>(token, "create_lead", {
     p: {
-      kind: "new", contact_name: contact, company, source: "website", next_followup: addDays(todayIST(), 1),
+      kind: "new", contact_name: contact, company, source: "website", next_followup: nextFollowup,
       ...(req ? { location_ids: [req.location_id], service_codes: req.service_codes, seats: req.seats } : {}),
     },
     p_duplicates_checked: false,
