@@ -232,15 +232,227 @@ begin
   insert into settings (key, value) values (v_key, v_new) on conflict (key) do update set value = excluded.value, updated_at = now();
 end $$;
 
+-- ── How each version was sent ──
+-- app: by email from here. Null when it isn't sent, or was sent before this release
+alter table public.proposal_versions add column if not exists sent_how text;
+alter table public.proposal_versions drop constraint if exists proposal_version_sent_how;
+alter table public.proposal_versions add constraint proposal_version_sent_how
+  check (sent_how is null or (sent_at is not null and sent_how in ('app', 'email', 'whatsapp', 'paper', 'other')));
+
+-- 05's guard, with sent_how written once
+create or replace function public.proposal_version_guard() returns trigger
+language plpgsql as $$
+declare
+  c_life text[] := array['frozen_at', 'sent_at', 'sent_by', 'sent_on', 'valid_until', 'followup_days', 'approval_id',
+                         'outcome', 'outcome_at', 'outcome_by', 'outcome_reason', 'outcome_detail', 'outcome_note',
+                         'discarded_at', 'discarded_by', 'discard_reason', 'sent_how'];
+begin
+  if tg_op in ('DELETE', 'TRUNCATE') then
+    raise exception 'Proposal versions are kept. Discard a draft instead.' using errcode = '42501';
+  end if;
+  if (new.id, new.proposal_id, new.version_no, new.created_by, new.created_at)
+     is distinct from (old.id, old.proposal_id, old.version_no, old.created_by, old.created_at) then
+    raise exception 'A version''s proposal, number and author can''t change.' using errcode = '42501';
+  end if;
+  if old.discarded_at is not null and to_jsonb(new) is distinct from to_jsonb(old) then
+    raise exception 'This version was discarded, so it can''t change.' using errcode = '42501';
+  end if;
+  if old.frozen_at is not null and ((to_jsonb(new) - c_life) is distinct from (to_jsonb(old) - c_life)
+                                    or new.frozen_at is distinct from old.frozen_at) then
+    raise exception 'This version was sent for approval or sent, so it can''t be changed. Start a new version.' using errcode = '42501';
+  end if;
+  if old.sent_at is not null and (new.sent_at, new.sent_by, new.sent_on, new.valid_until, new.followup_days, new.approval_id)
+       is distinct from (old.sent_at, old.sent_by, old.sent_on, old.valid_until, old.followup_days, old.approval_id) then
+    raise exception 'This version was already sent.' using errcode = '42501';
+  end if;
+  if old.sent_how is not null and new.sent_how is distinct from old.sent_how then
+    raise exception 'How this version was sent was already recorded.' using errcode = '42501';
+  end if;
+  if old.outcome is not null and (new.outcome, new.outcome_at, new.outcome_by, new.outcome_reason, new.outcome_detail, new.outcome_note)
+       is distinct from (old.outcome, old.outcome_at, old.outcome_by, old.outcome_reason, old.outcome_detail, old.outcome_note) then
+    raise exception 'This version''s outcome was already recorded.' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+-- "Mark as sent" with the way it went
+create or replace function public.record_proposal_sent(p_version uuid, p_valid_until date, p_how text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can send proposals.');
+  perform require(p_how in ('email', 'whatsapp', 'paper', 'other'), 'Choose how you sent it.');
+  perform mark_proposal_sent(p_version, p_valid_until, p_note);
+  update proposal_versions set sent_how = p_how where id = p_version;
+end $$;
+
+-- ── A proposal to the client ──
+-- Built here from the saved version, never by the browser. The wording is in the mailer, and a test compares it with
+-- "Copy text" (web/src/staff/proposals/text.ts). No tariff comparison, approval or lead reference is in it
+create or replace function public.email_client_payload(p_version uuid, p_sender uuid, p_note text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('kind', 'proposal', 'note', coalesce(trim(p_note), ''), 'ref', p.ref, 'version_no', v.version_no, 'sent_on', v.sent_on, 'valid_until', v.valid_until,
+           'contact', l.contact_name, 'company', l.company, 'person', staff_name(v.created_by),
+           'deposit_paise', v.deposit_paise, 'notice_months', v.notice_months, 'term_months', v.term_months, 'availability_note', v.availability_note, 'terms_text', v.terms_text,
+           'monthly_paise', t.monthly, 'gst_paise', t.gst, 'total_paise', t.monthly + t.gst, 'lines', t.lines,
+           'locations', (select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'address', c.address, 'amenities', to_jsonb(c.amenities), 'maps_url', c.maps_url, 'photos_url', c.photos_url) order by c.id)
+                           from locations c where c.id in (select location_id from proposal_lines where version_id = v.id)),
+           -- replies reach the person who sent it as well as the shared inbox
+           'reply_to', (select jsonb_agg(a order by a = 'hello@pulsebay.in') from (select 'hello@pulsebay.in' as a
+                          union select lower(trim(email)) from staff_users where user_id = p_sender and not is_made_up_address(email)) x),
+           'bounce_to', (select value from settings where key = 'proposal_bounce_to'))
+    from proposal_versions v join proposals p on p.id = v.proposal_id join leads l on l.id = p.lead_id
+   cross join lateral (select sum(n.monthly_paise) as monthly, sum(n.gst_paise) as gst,
+                              jsonb_agg(jsonb_build_object('service_name', n.service_name, 'location_id', n.location_id, 'location_name', n.location_name, 'per', n.per, 'quantity', n.quantity,
+                                'price_paise', n.price_paise, 'monthly_paise', n.monthly_paise, 'gst_percent', n.gst_percent) order by n.position) as lines
+                         from proposal_lines n where n.version_id = v.id) t
+   where v.id = p_version
+$$;
+
+-- The address is the lead's own, read by the caller under the lead's lock. p_seen is what the person saw: compared, never used
+create or replace function public.queue_proposal_email(p_version uuid, p_to text, p_seen text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_payload jsonb; v_n int;
+begin
+  if p_to = '' then perform refuse('no_client_email', 'This lead has no email address. Add it to the lead first.'); end if;
+  if length(p_to) > 254 or p_to !~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]+@[a-z0-9-]+([.][a-z0-9-]+)+$' then
+    perform refuse('no_client_email', 'The lead''s email isn''t one complete address. Correct it on the lead first.');
+  end if;
+  if p_to is distinct from lower(trim(p_seen)) then
+    perform refuse('client_email_changed', format('The lead''s email is now %s. Check it before sending.', p_to));
+  end if;
+  if is_made_up_address(p_to) then perform refuse('test_address', 'The lead has a made-up address, so nothing can be sent to it.'); end if;
+  if not client_address_allowed(p_to) then
+    perform refuse('not_allowed', 'Proposal emails only go to Pulsebay addresses at the moment. A super admin can change this in Settings.');
+  end if;
+  select count(*) + 1 into v_n from email_outbox where about_id = p_version;
+  v_payload := email_client_payload(p_version, auth.uid(), p_note);
+  perform require(v_payload is not null, 'The email couldn''t be made.');
+  insert into email_outbox (kind, key, about_id, for_day, user_id, to_email, payload, counts, status)
+  values ('proposal', 'proposal:' || p_version || ':' || v_n, p_version, today_ist(), auth.uid(), p_to, v_payload, email_counts(v_payload), 'queued');
+  perform call_mailer();
+end $$;
+
+create or replace function public.client_note_text(p_note text) returns text
+language sql immutable as $$ select case when coalesce(trim(p_note), '') <> '' then ' Note to the client: ' || trim(p_note) else '' end $$;
+
+-- Sends and marks sent in one step. mark_proposal_sent holds every rule about what may be sent
+create or replace function public.email_proposal(p_version uuid, p_valid_until date, p_to_seen text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v proposal_versions; v_to text;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can send proposals.');
+  if not email_kind_on('proposal') then perform refuse('emails_off', 'Sending proposals by email is switched off. Copy the text instead.'); end if;
+  perform require(length(trim(coalesce(p_note, ''))) <= 500, 'Keep the note under 500 characters.');
+  v := proposal_lock(p_version);
+  select lower(trim(l.email)) into v_to from leads l join proposals p on p.lead_id = l.id where p.id = v.proposal_id;
+  perform mark_proposal_sent(p_version, p_valid_until, format('Emailed to %s.%s', left(v_to, 254), client_note_text(p_note)));
+  update proposal_versions set sent_how = 'app' where id = p_version;
+  perform queue_proposal_email(p_version, v_to, p_to_seen, p_note);
+end $$;
+
+-- The same version once more: nothing about the sending or the follow-up plan changes
+create or replace function public.email_proposal_again(p_version uuid, p_to_seen text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v proposal_versions; pr proposals; v_to text; v_n int;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can send proposals.');
+  if not email_kind_on('proposal') then perform refuse('emails_off', 'Sending proposals by email is switched off. Copy the text instead.'); end if;
+  perform require(length(trim(coalesce(p_note, ''))) <= 500, 'Keep the note under 500 characters.');
+  v := proposal_lock(p_version);
+  if not version_still_offered(p_version) then
+    perform refuse('overtaken', case when v.sent_at is null then 'This version hasn''t been sent yet.'
+                                     when v.outcome is not null then 'The client''s answer is already recorded, so it can''t be emailed again.'
+                                     when v.valid_until < today_ist() then 'This version has expired. Send a new version.'
+                                     else 'A newer version was sent, so this one can''t be emailed again.' end);
+  end if;
+  if exists (select 1 from email_outbox where about_id = p_version and status in ('queued', 'sending')) then
+    perform refuse('email_on_its_way', 'An email with this version is still on its way.');
+  end if;
+  select count(*) into v_n from email_outbox where about_id = p_version;
+  if v_n >= 5 then perform refuse('too_many_emails', 'This version was already emailed 5 times. Contact the client another way.'); end if;
+  select * into pr from proposals where id = v.proposal_id;
+  select lower(trim(email)) into v_to from leads where id = pr.lead_id;
+  perform queue_proposal_email(p_version, v_to, p_to_seen, p_note);
+  perform lead_note(pr.lead_id, format('Proposal %s, version %s emailed%s to %s.%s', pr.ref, v.version_no, case when v_n > 0 then ' again' else '' end, v_to, client_note_text(p_note)));
+end $$;
+
+-- What the proposal page and the sender's Home show. On tables only: no view is built on another feature's view.
+-- problem: the client may not have it, and it can still be emailed again
+drop view if exists public.proposal_email_state;
+create view public.proposal_email_state with (security_invoker = true) as
+select v.id, v.proposal_id, p.ref, v.version_no, v.sent_how, n.emails, e.to_email, e.user_id as sender_id, coalesce(nullif(s.full_name, ''), s.email) as sender_name,
+       e.status, e.reason, e.created_at as queued_at, e.finished_at,
+       o.offered and n.emails < 5 and coalesce(e.status not in ('queued', 'sending'), true) as can_email_again,
+       o.offered and n.emails < 5 and coalesce(e.status in ('failed', 'unsure', 'skipped'), false) as problem
+  from public.proposal_versions v
+  join public.proposals p on p.id = v.proposal_id
+  join public.leads l on l.id = p.lead_id
+  cross join lateral (select count(*)::int as emails from public.email_outbox x where x.about_id = v.id) n
+  left join lateral (select x.* from public.email_outbox x where x.about_id = v.id order by x.created_at desc, x.key desc limit 1) e on true
+  left join public.staff_users s on s.user_id = e.user_id
+  cross join lateral (select v.outcome is null and v.valid_until >= public.today_ist() and public.is_open_stage(l.stage)
+                             and not exists (select 1 from public.proposal_versions y where y.proposal_id = v.proposal_id and y.sent_at is not null and y.version_no > v.version_no) as offered) o
+ where v.sent_at is not null;
+
+-- ── Test emails: made-up content with a real email's fields ──
+create or replace function public.email_sample(p_kind text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case p_kind
+    when 'proposal' then jsonb_build_object('kind', 'proposal', 'note', 'Good to meet you today. This is a sample note.', 'ref', 'PR-00000', 'version_no', 1, 'sent_on', today_ist(), 'valid_until', today_ist() + 30,
+      'contact', 'Example Person', 'company', 'Example Co', 'person', 'Example Sender', 'deposit_paise', 4200000, 'notice_months', 2, 'term_months', 11, 'availability_note', '', 'terms_text', 'Sample terms.',
+      'monthly_paise', 4200000, 'gst_paise', 756000, 'total_paise', 4956000,
+      'lines', jsonb_build_array(jsonb_build_object('service_name', 'Custom space', 'location_id', 'example', 'location_name', 'Example Location', 'per', 'seat', 'quantity', 12, 'price_paise', 350000, 'monthly_paise', 4200000, 'gst_percent', 18)),
+      'locations', jsonb_build_array(jsonb_build_object('id', 'example', 'name', 'Example Location', 'address', '1 Example Street', 'amenities', jsonb_build_array('Wi-Fi', 'Parking'), 'maps_url', null, 'photos_url', null)),
+      'reply_to', jsonb_build_array('hello@pulsebay.in'), 'bounce_to', (select value from settings where key = 'proposal_bounce_to'))
+    when 'approval_requested' then a || jsonb_build_object('kind', p_kind, 'person', 'Example Staff', 'reason', '12 seats for 11 months',
+      'terms', jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('service', 'Custom space', 'location', 'Example Location', 'per', 'seat', 'period', 'month', 'quantity', 12, 'tariff_paise', 400000, 'requested_paise', 350000))))
+    when 'approval_decided' then a || jsonb_build_object('kind', p_kind, 'person', 'Example Admin', 'reason', 'Good term', 'decision', 'approved', 'ready', true)
+  end
+  from (select jsonb_build_object('name', '', 'hour', extract(hour from now() at time zone 'Asia/Kolkata')::int, 'ref', 'AP-00000', 'type', 'price_exception',
+          'lead_id', '00000000-0000-0000-0000-000000000000', 'lead_ref', 'LD-00000', 'contact', 'Example Person', 'company', 'Example Co',
+          'proposal_id', '00000000-0000-0000-0000-000000000000', 'proposal_ref', 'PR-00000', 'version_no', 1, 'extend_until', null) as a) x
+$$;
+
+create or replace function public.send_test_email(p_kind text, p_project_url text, p_simulator boolean default false) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_url text; v_to text; v_payload jsonb; v_id uuid := gen_random_uuid(); v_day date := public.today_ist();
+begin
+  perform require(public.is_super(), 'Only a super admin can send a test email.');
+  perform require(coalesce(p_kind in ('daily_digest', 'monday_summary', 'approval_requested', 'approval_decided', 'proposal'), false), 'Choose which email to test.');
+  v_url := mailer_url_for(p_project_url);
+  v_to := case when p_simulator then 'success@simulator.amazonses.com' else (select lower(trim(email)) from staff_users where user_id = auth.uid()) end;
+  if is_made_up_address(v_to) then perform refuse('test_address', 'Your account has a made-up address, so nothing can be sent to it.'); end if;
+  if not address_allowed(v_to) then perform refuse('not_allowed', 'Your address isn''t on the allowed list for emails.'); end if;
+  perform pg_advisory_xact_lock(hashtext('test_email:' || auth.uid()));
+  if (select count(*) from email_outbox where kind = 'test' and user_id = auth.uid() and for_day = v_day) >= 20 then
+    perform refuse('too_many_tests', 'You''ve sent 20 test emails today. Try again tomorrow.');
+  end if;
+  if p_kind in ('daily_digest', 'monday_summary') then v_payload := email_payload(p_kind, auth.uid());
+  else
+    v_payload := email_sample(p_kind);
+    if v_payload ? 'name' then v_payload := v_payload || jsonb_build_object('name', (select split_part(trim(full_name), ' ', 1) from staff_users where user_id = auth.uid())); end if;
+  end if;
+  v_payload := v_payload || '{"test": true}' || case when p_simulator then '{"probe": true}'::jsonb else '{}' end;
+  insert into email_outbox (id, kind, key, for_day, user_id, to_email, payload, counts, status)
+  values (v_id, 'test', 'test:' || v_id, v_day, auth.uid(), v_to, v_payload, email_counts(v_payload), 'queued');
+  perform start_mailer(v_url);
+  return v_id;
+end $$;
+
 -- ── Access ──
 drop policy if exists email_outbox_proposals_read on public.email_outbox;
 create policy email_outbox_proposals_read on public.email_outbox for select to authenticated
   using (kind = 'proposal' and (select public.is_staff()));
 
 revoke all on function public.email_kind_on(text), public.client_address_allowed(text), public.version_still_offered(uuid),
-  public.call_mailer(), public.email_approval_payload(text, uuid, uuid), public.queue_approval_email(), public.set_instant_emails(text, text, text, text)
+  public.call_mailer(), public.email_approval_payload(text, uuid, uuid), public.queue_approval_email(), public.set_instant_emails(text, text, text, text),
+  public.record_proposal_sent(uuid, date, text, text), public.email_client_payload(uuid, uuid, text), public.queue_proposal_email(uuid, text, text, text),
+  public.client_note_text(text), public.email_proposal(uuid, date, text, text), public.email_proposal_again(uuid, text, text), public.email_sample(text)
   from public, anon, authenticated, service_role;
-grant execute on function public.set_instant_emails(text, text, text, text) to authenticated;
+grant execute on function public.set_instant_emails(text, text, text, text), public.record_proposal_sent(uuid, date, text, text),
+  public.email_proposal(uuid, date, text, text), public.email_proposal_again(uuid, text, text) to authenticated;
+revoke all on public.proposal_email_state from anon, authenticated, service_role;
+grant select on public.proposal_email_state to authenticated;
 
 do $$ begin perform cron.schedule('emails-tick', '*/5 * * * *', 'select public.emails_tick()'); end $$;
 
