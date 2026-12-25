@@ -44,7 +44,7 @@ One. Its date is set when step 1 starts, after 06b's. It isn't pushed to dev bef
 - [x] **8. Home warning (AC-16).** Red: no warning. Proof: `npx vitest run src/staff/pages`, existing cases unedited.
 - [x] **9. Settings (AC-22 to AC-24).** Red: no "Approval emails" card. Proof: `npx vitest run src/staff/settings`, existing cases unedited.
 - [x] **10. Hosted row, e2e and the full suite (AC-26, C3 to C5).** Red: 13 rows where 14 are expected. Proof: every command in `CLAUDE.md`; e2e in CI if no local stack can start.
-- [ ] **11. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration and the mailer: can anyone make Pulsebay's address say something that wasn't approved, or reach someone it shouldn't? Fixes test first. The PR carries the AC → test → result table.
+- [x] **11. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration and the mailer: can anyone make Pulsebay's address say something that wasn't approved, or reach someone it shouldn't? Fixes test first. The PR carries the AC → test → result table.
 - [ ] **12. Dev proof.** Needs owner step 1. Run "Migrate dev" and "Deploy dev functions", then the dev regression from the branch: 14 of 14 rows. Start after the 02:00 IST nightly and merge before the next one, or the nightly on `main` fails its parity check. Copy the summary to `evidence/`.
 - [ ] **13. Merge and close.** As `CLAUDE.md`'s "Merging" rule. After the first green dev run from `main`: a docs PR with the roadmap (06c shipped, schema lock free) and the spec's architecture changes. Ask Sankar to run "Update staging", then dispatch the staging regression.
 
@@ -75,6 +75,8 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - **AC-7, unsaved changes:** "Send by email" shows but can't be pressed, like "Copy text" and "Mark as sent" beside it, so the panel doesn't jump while someone types.
 - **AC-14's label** is "Email it to the client" on a version that was never emailed from here, and "Email it again" after that.
 - **AC-10, `client_email_changed`:** the sheet stays open with the new address, and a second press sends to it. Every other refusal leaves only "Close".
+- **"Mark as sent" is an outline button** when "Send by email" is offered, so the panel has one main button.
+- **"Not sent: overtaken" reads** "Not sent: the proposal was out of date by then".
 - **`web/src/fixtures/postgrest.ts`** (not in the files table) learned `alias:column->>key` in a select, for the records' reference.
 
 ## Session log
@@ -103,3 +105,12 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - **Step 8, the warning on Home.** Red: 8 of 9 (no link; the check is never asked). The ninth, a landlord sees nothing, was already true. Built: all pass, `Home.test.tsx` and `EmailWarning.test.tsx` unedited.
 - **Step 9, Settings.** Red: 12 of 43, each for a missing card, button or reference. Three "reads as words" cases already passed, because step 7 added those words. Built: 53 pass; 06b's cases unedited, only the shared set-up gained a `settings` option.
 - **Step 10, the hosted row, e2e and README.** Red: 4 of 148 hook and tool tests: 13 rows in the workflow where 14 are expected. C5's two files are both test files, so they changed together. Built: 148 pass. Home and Settings make no new database function call on load (the new reads are GETs), so `web/e2e/csp/read-rule.ts` needs no new line.
+- **Local e2e, whole suite** (Docker, Supabase images from Docker Hub): 626 passed, 1 failed, 5 not run after it. The failure is `team.spec.ts` step 1, known in this workspace since 06a (the `admin` function's container can't fetch its package here). The pull request's run covers it.
+- **The new screens on a real local stack** (a throwaway script, not kept): with proposal emails set to Clients by SQL, a draft was emailed from the page. The version became sent with `sent_how = app`, the record was queued with the note, "Sending…" turned into the result by itself, "Email it again" warned about two copies, and Home showed the warning. Seen at 1280 and 390 px with no sideways scroll. No email could leave: the stack has no mailer address.
+- **Step 11, review** in `REVIEW.md`'s three passes, over the whole diff, with a security pass on the migration and the mailer.
+  - *Security, no Important finding.* A browser can choose only the version, the date and a note of up to 500 characters: the address is read under the lead's lock and the content is built from the saved version. The mailer's kinds, the switch and the address are checked when queueing and when claiming. The builders, the trigger function and the address checks have no grants. Staff read `proposal` records only, landlords none.
+  - *Accepted:* a staff member can change a lead's email and send a ready proposal there, as F3 approved. The lead's history, the audit log and the record name them, and 5 emails per version is the limit.
+  - *Bugs, fixed:* a real address in the e2e helpers (the hygiene check found it); a toast outliving its test page; a warning on Home whose icon sat on its own line on a phone; a reason too long for the records on a desktop; two main buttons in one panel.
+  - *Nits, left:* the Sent panel still says "marked it sent" for a version emailed from here, above "Emailed to …"; the draft panel's sentence still names only copy and print.
+  - *Compliance:* no `build:` commit touches a test path and no `test:` commit touches source. The only existing tests changed are C1 to C5.
+- After the review: lint and typecheck 0 errors, unit 1,019 passed, hooks 1,244 passed, build exit 0, database 1,221 passed (migration unchanged since). One unit run under heavy load failed `Layout.test.tsx` "a landlord: nothing is read"; it passed alone and in the next full run, and this branch doesn't touch it.
