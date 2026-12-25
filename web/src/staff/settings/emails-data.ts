@@ -3,9 +3,9 @@ import { must, rpc, supabase } from "../../shared/supabase";
 import { addDays, todayIST } from "../../shared/format";
 
 export type EmailKind = "daily_digest" | "monday_summary" | "approval_requested" | "approval_decided" | "proposal" | "test";
-/** One email_outbox row, without its content: that can name leads, and nothing here shows it */
+/** One email_outbox row, without its content: that can name leads, and nothing here shows it. `ref`: an approval's or a proposal's */
 export type EmailRecord = {
-  id: string; kind: EmailKind; for_day: string; user_id: string | null; to_email: string;
+  id: string; kind: EmailKind; ref: string | null; for_day: string; user_id: string | null; to_email: string;
   status: "queued" | "sending" | "sent" | "failed" | "unsure" | "skipped";
   reason: string | null; attempts: number; created_at: string; finished_at: string | null;
 };
@@ -29,7 +29,7 @@ export const useEmailRecords = () => useQuery({
   queryKey: ["emails", "records"], staleTime: 0, refetchOnWindowFocus: true,
   refetchInterval: (q) => ((q.state.data ?? []).some((r) => r.kind === "test" && unfinished(r) && !stale(r, Date.now())) ? 3_000 : 60_000),
   queryFn: async () => must(await supabase.from("email_outbox")
-    .select("id,kind,for_day,user_id,to_email,status,reason,attempts,created_at,finished_at")
+    .select("id,kind,ref:counts->>ref,for_day,user_id,to_email,status,reason,attempts,created_at,finished_at")
     .gte("for_day", addDays(todayIST(), 1 - DAYS))
     .order("for_day", { ascending: false }).order("created_at", { ascending: false }).order("id").limit(MOST)) as EmailRecord[],
 });
