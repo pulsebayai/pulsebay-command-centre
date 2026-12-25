@@ -29,14 +29,15 @@ const sql = (name, text) => exec("psql", ["-XqAt", "-v", "ON_ERROR_STOP=1"], nam
 const drop = (name) => sql("postgres", `drop database if exists ${name} with (force);`);
 const create = (name, template) => { made.add(name); drop(name); sql("postgres", `create database ${name}${template ? ` template ${template}` : ""};`); };
 
-/** An empty hosted-like project: the shim, and Supabase's authenticator table. */
+/** An empty hosted-like project: the shim, Supabase's authenticator table, and where pg_net keeps answers. */
 function project(name) {
   create(name);
   sql(name, `do $$ declare r text; begin foreach r in array array['anon','authenticated','service_role','supabase_auth_admin'] loop
     if not exists (select 1 from pg_roles where rolname = r) then execute format('create role %I nologin', r); end if; end loop; end $$;`);
   sql(name, readFileSync(join(REPO, "tests", "shim.sql"), "utf8").replace(/^create role.*$/gm, ""));
   sql(name, `create table auth.mfa_factors (id uuid primary key, user_id uuid references auth.users on delete cascade, friendly_name text,
-    factor_type text not null, status text not null, created_at timestamptz not null, updated_at timestamptz not null, secret text);`);
+    factor_type text not null, status text not null, created_at timestamptz not null, updated_at timestamptz not null, secret text);
+    create table net._http_response (id bigint, status_code int, created timestamptz not null default now());`);
 }
 /** Stands in for `supabase db push`. */
 const push = (name) => () => {
@@ -248,6 +249,8 @@ describe("verify fails, and names the reason", () => {
   test("a call that left the database", async () => {
     const r = await broken("select net.http_post(url := 'https://example.test');");
     assert.equal(failed(r), "D5");
+    // pg_net empties its queue as it sends, so a call that has gone shows only as an answer
+    assert.equal(failed(await broken("insert into net._http_response values (1, 200);")), "D5");
   });
 
   test("an email in the queue", async () => {
