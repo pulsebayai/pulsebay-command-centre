@@ -41,9 +41,10 @@ function id(value: string | null): string {
   return value as string;
 }
 
+/** Where the links go: an https address, or this computer's own, which dev uses */
 function origin(app: unknown): string {
   const o = String(app ?? "").replace(/\/$/, "");
-  if (!/^https:\/\/[a-z0-9.-]+$/i.test(o)) throw new Error("the app address is missing or wrong");
+  if (!/^(https:\/\/[a-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/i.test(o)) throw new Error("the app address is missing or wrong");
   return o;
 }
 
