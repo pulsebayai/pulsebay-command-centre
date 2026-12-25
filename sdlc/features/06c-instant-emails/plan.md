@@ -34,16 +34,16 @@ One. Its date is set when step 1 starts, after 06b's. It isn't pushed to dev bef
 "Proof" always includes lint and typecheck with 0 errors.
 
 - [x] **0. Go-ahead.** Coordinator: intent, spec, plan, T1–T9, C1–C5. Sankar: F1–F7 and Q1. 06b merged, proven on dev, schema lock passed to 06c. Merge `main`, compare 06b's merged functions with the ones the spec replaces, and run every command in `CLAUDE.md` for a baseline.
-- [ ] **1. The record (AC-19, AC-20, AC-25, table part).** Kinds, `about_id`, the outbox guard, the staff policy, settings keys, C2. Red: `column "about_id" does not exist`; staff see 0 proposal rows. Near misses: staff reading a digest row, a landlord, `aal1`. Proof: `npm run test:db`, every migration twice.
-- [ ] **2. The job, claiming and the warning (AC-3, AC-15, AC-18, AC-20, AC-21).** Replace `emails_tick`, `claim_emails` and `email_warning`; the all-day schedule; C1. Red: an instant email queued at 15:00 fails as `too_late`. Proof: `npm run test:db`, with 06b's other checks unedited.
-- [ ] **3. Approval emails (AC-1, AC-2, AC-4 to AC-6, content).** Trigger, content and switch function. Red: no record after a request. Near misses: the asker is a super admin, a disabled super admin, switch off, the mailer call broken, the content broken. Proof: as step 2; 04's checks and race pass unedited.
-- [ ] **4. Sending and "how" (AC-9 to AC-11, AC-14, AC-17, AC-19).** `sent_how`, the version guard, `record_proposal_sent`, `email_proposal`, `email_proposal_again`, the view, the race. Red: `function email_proposal does not exist`. Each refusal is followed by a check that the version, lead and outbox are unchanged. Proof: as step 2; 05's checks and race pass unedited.
-- [ ] **5. The three emails (AC-2, AC-4, AC-12, FR-2, FR-4).** Red: `unknown kind of email`. Proof: `node --test tests/tools/mailer-*.test.mjs` and the wording test. Screenshots at desktop and 390 px go to the coordinator.
-- [ ] **6. "How did you send it?" (AC-17, C4).** Red: no such group in the sheet. Proof: `npx vitest run src/staff/proposals`.
-- [ ] **7. "Send by email" (AC-7, AC-8, AC-10, AC-13, AC-14).** Red: no such button. Proof: as step 6, with `ProposalPage.test.tsx` unedited, because its settings have the switch off.
-- [ ] **8. Home warning (AC-16).** Red: no warning. Proof: `npx vitest run src/staff/pages`, existing cases unedited.
-- [ ] **9. Settings (AC-22 to AC-24).** Red: no "Approval emails" card. Proof: `npx vitest run src/staff/settings`, existing cases unedited.
-- [ ] **10. Hosted row, e2e and the full suite (AC-26, C3 to C5).** Red: 13 rows where 14 are expected. Proof: every command in `CLAUDE.md`; e2e in CI if no local stack can start.
+- [x] **1. The record (AC-19, AC-20, AC-25, table part).** Kinds, `about_id`, the outbox guard, the staff policy, settings keys, C2. Red: `column "about_id" does not exist`; staff see 0 proposal rows. Near misses: staff reading a digest row, a landlord, `aal1`. Proof: `npm run test:db`, every migration twice.
+- [x] **2. The job, claiming and the warning (AC-3, AC-15, AC-18, AC-20, AC-21).** Replace `emails_tick`, `claim_emails` and `email_warning`; the all-day schedule; C1. Red: an instant email queued at 15:00 fails as `too_late`. Proof: `npm run test:db`, with 06b's other checks unedited.
+- [x] **3. Approval emails (AC-1, AC-2, AC-4 to AC-6, content).** Trigger, content and switch function. Red: no record after a request. Near misses: the asker is a super admin, a disabled super admin, switch off, the mailer call broken, the content broken. Proof: as step 2; 04's checks and race pass unedited.
+- [x] **4. Sending and "how" (AC-9 to AC-11, AC-14, AC-17, AC-19).** `sent_how`, the version guard, `record_proposal_sent`, `email_proposal`, `email_proposal_again`, the view, the race. Red: `function email_proposal does not exist`. Each refusal is followed by a check that the version, lead and outbox are unchanged. Proof: as step 2; 05's checks and race pass unedited.
+- [x] **5. The three emails (AC-2, AC-4, AC-12, FR-2, FR-4).** Red: `unknown kind of email`. Proof: `node --test tests/tools/mailer-*.test.mjs` and the wording test. Screenshots at desktop and 390 px go to the coordinator.
+- [x] **6. "How did you send it?" (AC-17, C4).** Red: no such group in the sheet. Proof: `npx vitest run src/staff/proposals`.
+- [x] **7. "Send by email" (AC-7, AC-8, AC-10, AC-13, AC-14).** Red: no such button. Proof: as step 6, with `ProposalPage.test.tsx` unedited, because its settings have the switch off.
+- [x] **8. Home warning (AC-16).** Red: no warning. Proof: `npx vitest run src/staff/pages`, existing cases unedited.
+- [x] **9. Settings (AC-22 to AC-24).** Red: no "Approval emails" card. Proof: `npx vitest run src/staff/settings`, existing cases unedited.
+- [x] **10. Hosted row, e2e and the full suite (AC-26, C3 to C5).** Red: 13 rows where 14 are expected. Proof: every command in `CLAUDE.md`; e2e in CI if no local stack can start.
 - [ ] **11. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration and the mailer: can anyone make Pulsebay's address say something that wasn't approved, or reach someone it shouldn't? Fixes test first. The PR carries the AC → test → result table.
 - [ ] **12. Dev proof.** Needs owner step 1. Run "Migrate dev" and "Deploy dev functions", then the dev regression from the branch: 14 of 14 rows. Start after the 02:00 IST nightly and merge before the next one, or the nightly on `main` fails its parity check. Copy the summary to `evidence/`.
 - [ ] **13. Merge and close.** As `CLAUDE.md`'s "Merging" rule. After the first green dev run from `main`: a docs PR with the roadmap (06c shipped, schema lock free) and the spec's architecture changes. Ask Sankar to run "Update staging", then dispatch the staging regression.
@@ -68,6 +68,14 @@ Turning the switches on in production is Sankar's step at the R1a release, not p
 Every AC maps to a passing test in the spec's table; the full regression is green in CI and on dev with 14 hosted rows; no existing test changed except C1–C5; Sankar has seen all three emails in a real inbox (before R1a).
 
 ## Deviations from plan
+- **Home's 06b warning (AC-21)** counts a failed instant email on the day it ended, as it does a failed digest.
+- **`problem` (AC-16) also covers "skipped"**, when the version can still be emailed: an email stopped by the switch needs the sender's attention as much as a failed one. The warning's words differ: "didn't reach Amazon", "may not have reached Amazon" or "wasn't emailed".
+- **Extra refusal codes** for "Email it again": `overtaken`, `email_on_its_way`, `too_many_emails`. An expired version also counts as overtaken.
+- **A proposal still goes if its sender's account is disabled** in the minutes before it is sent. The client was promised it, and the version is already marked sent.
+- **AC-7, unsaved changes:** "Send by email" shows but can't be pressed, like "Copy text" and "Mark as sent" beside it, so the panel doesn't jump while someone types.
+- **AC-14's label** is "Email it to the client" on a version that was never emailed from here, and "Email it again" after that.
+- **AC-10, `client_email_changed`:** the sheet stays open with the new address, and a second press sends to it. Every other refusal leaves only "Close".
+- **`web/src/fixtures/postgrest.ts`** (not in the files table) learned `alias:column->>key` in a select, for the records' reference.
 
 ## Session log
 ### 2026-12-25
@@ -84,3 +92,14 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - Sankar answered Q1 (decision card, 2026-12-25): `hello@pulsebay.in` is read every working day. No design change.
 - **Step 0, go-ahead.** 06b merged (PR 34, `ff0d764`) after a fully green dev run, and the coordinator passed the schema lock to 06c and said to build. `main` merged into this branch. Nothing outside `sdlc/` changed between `a9b0edd`, which the spec was written against, and `main`, so the spec stands as written.
 - Baseline on the merged code: lint and typecheck 0 errors; unit tests, build and hook tests (1,223) pass; database 1,096 passed, every migration twice. E2e was not run here: the code is the same as `main`, and PR 34's checks were green on it.
+- **Step 1, the record.** Red: `column "about_id" of relation "email_outbox" does not exist`, and no staff policy. Built: 1,103 database checks pass, every migration twice.
+- **Step 2, the job, claiming and the warning.** Red: an instant email ended `too_late` at any hour, nothing was claimed, and the job still had 06b's schedule. Built: 1,124 pass. 06b's checks are unedited except C1.
+- **Step 3, approval emails.** Red: no record after a request, and `set_instant_emails` missing. Built: 1,153 pass; 04's checks and race unedited.
+- **Step 4, sending and "how".** Red: `sent_how`, `record_proposal_sent`, `email_proposal`, `email_proposal_again` and `proposal_email_state` missing. Built: 1,221 pass; 05's checks and race unedited. `proposal_email_state` takes about 3 ms for one proposal, and for one sender's problems, with 2,400 emails (limit 10 ms).
+- Corrections to my own new tests, each in its own `test:` commit: a query can't see its own claim, an alias clash, the race's proposal looked up in a query of its own, and the payload's lines in order. No assertion was loosened.
+- **Step 5, the three emails.** Red: `unknown kind of email`, and `effect` and `emailText` missing (17 of 81 mailer tests, 17 of 17 wording tests). Built: all pass. Screenshots at 900 and 390 px sent to the coordinator.
+- **Step 6, "How did you send it?".** Red: 27 of 533, each for no group named "How did you send it?", no "Sent by …" words, or a call to `mark_proposal_sent` instead of `record_proposal_sent`. Built: 533 pass.
+- **Step 7, "Send by email".** Red: 39 of 47: no "Send by email", no status line, no "Email it again". The other 8 are step 6's, and the cases where the page must stay as it was. Built: all pass, `ProposalPage.test.tsx` unedited.
+- **Step 8, the warning on Home.** Red: 8 of 9 (no link; the check is never asked). The ninth, a landlord sees nothing, was already true. Built: all pass, `Home.test.tsx` and `EmailWarning.test.tsx` unedited.
+- **Step 9, Settings.** Red: 12 of 43, each for a missing card, button or reference. Three "reads as words" cases already passed, because step 7 added those words. Built: 53 pass; 06b's cases unedited, only the shared set-up gained a `settings` option.
+- **Step 10, the hosted row, e2e and README.** Red: 4 of 148 hook and tool tests: 13 rows in the workflow where 14 are expected. C5's two files are both test files, so they changed together. Built: 148 pass. Home and Settings make no new database function call on load (the new reads are GETs), so `web/e2e/csp/read-rule.ts` needs no new line.
