@@ -187,7 +187,8 @@ select _ie_is(_ie_states(array['digest', 'asked', 'answered', 'pulled', 'gone', 
               'AC-3, AC-18, AC-20: overtaken, for someone who can''t decide, off the list or too late: closed, each with its reason');
 rollback to claims;
 select _ie_set('proposal_emails', '"team"');
-select _ie_is(_ie_claim() || '; ' || _ie_states(array['p_ok', 'p_team', 'asked']), 'proposal client-team@pulsebay.in; p_ok skipped not_allowed, p_team sending, asked queued',
+select _ie_is(_ie_claim(), 'proposal client-team@pulsebay.in', 'AC-20: at "Pulsebay addresses only", only those go');
+select _ie_is(_ie_states(array['p_ok', 'p_team', 'asked']), 'p_ok skipped not_allowed, p_team sending, asked queued',
               'AC-20: at "Pulsebay addresses only", a client''s address is refused just before sending too');
 rollback to claims;
 select _ie_set('proposal_emails', '"clients"');
