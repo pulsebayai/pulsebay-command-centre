@@ -15,15 +15,14 @@ fail() { echo "ERROR:  FAIL instant emails race: $1"; exit 1; }
 wait_for() { for _ in $(seq 100); do [ "$(sql -c "$1" 2>/dev/null)" = 1 ] && return 0; sleep 0.1; done; return 1; }
 
 as() { echo "select set_config('request.jwt.claims', jsonb_build_object('sub', user_id, 'aal', 'aal2')::text, false) from public.staff_users where email = '$1';"; }
-version=$(sql <<SQL | tail -1
+sql <<SQL > /dev/null || fail "the proposal for the race could not be made"
 $(as pp-staff@example.test)
 insert into public.leads (contact_name, company, email, source, owner_id, next_followup)
 select 'E2E Race Contact', 'E2E Race Co', 'client-race@ie-client.in', 'website', user_id, public.today_ist() + 1 from public.staff_users where email = 'pp-staff@example.test';
-select v.id from public.proposal_versions v where v.proposal_id = (select public.create_proposal(l.id, jsonb_build_object('availability_note', '', 'lines', jsonb_build_array(jsonb_build_object(
-  'service_code', 'pp_seat', 'location_id', (select id from public.locations where code = 'PPX1'), 'quantity', 2, 'price_paise', null)))) from public.leads l where l.email = 'client-race@ie-client.in');
+select public.create_proposal(l.id, jsonb_build_object('availability_note', '', 'lines', jsonb_build_array(jsonb_build_object(
+  'service_code', 'pp_seat', 'location_id', (select id from public.locations where code = 'PPX1'), 'quantity', 2, 'price_paise', null)))) from public.leads l where l.email = 'client-race@ie-client.in';
 SQL
-)
-[ -n "$version" ] || version=$(sql -c "select v.id from public.proposal_versions v join public.proposals p on p.id = v.proposal_id join public.leads l on l.id = p.lead_id where l.email = 'client-race@ie-client.in'")
+version=$(sql -c "select v.id from public.proposal_versions v join public.proposals p on p.id = v.proposal_id join public.leads l on l.id = p.lead_id where l.email = 'client-race@ie-client.in'")
 [ -n "$version" ] || fail "the proposal for the race could not be made"
 sql -c "update public.settings set value = '\"clients\"' where key = 'proposal_emails'" || fail "the switch could not be set"
 send="select public.email_proposal('$version', null, 'client-race@ie-client.in', null);"
