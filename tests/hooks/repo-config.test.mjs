@@ -3237,3 +3237,49 @@ describe('00c Stage 5 N2: one Preview host rule in find-preview.mjs, guard.ts an
     flagged('const ok = /pulsebay-ai\\.vercel\\.app$/.test(host);\n', 'the suffix without its leading hyphen');
   });
 });
+
+// ---------------------------------------------------------------------------
+// The page text of failed browser tests (scripts/failed-pages.mjs) reaches the log of a failed dev
+// run only: never a staging or prod run (their output stays as it was), and with no secret in the
+// step. Its hiding and size rules are in tests/tools/failed-pages.test.mjs.
+// ---------------------------------------------------------------------------
+const FAILED_PAGES_RUN = 'node scripts/failed-pages.mjs --target "$TARGET" --results web/test-results/e2e/results.json';
+function failedPagesProblems(text) {
+  const problems = [];
+  const steps = stepBlocks(jobLines(text, 'regression'));
+  const uses = steps.filter((s) => s.includes('failed-pages.mjs'));
+  if (uses.length !== 1 || codeOnly(text).split('failed-pages.mjs').length !== 2) return [`${uses.length} failed-pages steps in the regression job (expected 1, and none elsewhere)`];
+  if (runOf(uses[0]).trim() !== FAILED_PAGES_RUN) problems.push(`the step runs ${JSON.stringify(runOf(uses[0]).trim())}`);
+  if (childOf(uses[0].split('\n'), 'env') || /\bsecrets\./.test(uses[0])) problems.push('the step has an env or reads a secret');
+  for (const [label, run] of Object.entries(RUNS)) {
+    if (expectedTarget(run) === 'prod') continue;
+    for (const failed of [false, true]) {
+      const running = runningSteps(text, 'regression', run, { failed });
+      const at = running.findIndex((s) => s.run.includes('failed-pages.mjs'));
+      const wanted = failed && expectedTarget(run) === 'dev';
+      if ((at >= 0) !== wanted) problems.push(`${label}, ${failed ? 'failed' : 'green'}: the step ${at >= 0 ? 'runs' : 'does not run'}`);
+    }
+  }
+  if (steps.indexOf(uses[0]) < steps.findIndex((s) => stepName(s) === 'E2E tests')) problems.push('the step is before E2E tests');
+  return problems;
+}
+
+describe('regression.yml: the page text of failed browser tests, dev only', () => {
+  test('one step after E2E tests, on failed dev runs only, with no secret', () => {
+    assert.deepStrictEqual(failedPagesProblems(readRepoFile(REGRESSION_YML)), []);
+  });
+
+  test('negative controls: staging too, on green runs, a secret, and no step are each flagged', () => {
+    const text = readRepoFile(REGRESSION_YML);
+    const edit = (from, to) => {
+      const out = editStep(text, 'regression', (b) => b.includes('failed-pages.mjs'), (b) => b.map((l) => l.replace(from, to)));
+      assert.ok(out && out !== text, `mutation anchor not found: ${from}`);
+      return out;
+    };
+    const flagged = (t, what) => assert.ok(failedPagesProblems(t).length > 0, `not flagged: ${what}`);
+    flagged(edit(" && env.TARGET == 'dev'", ''), 'every target');
+    flagged(edit('failure()', 'always()'), 'green runs');
+    flagged(edit(/^(\s*)run: .*$/, '$&\n$1env:\n$1  KEY: ${{ secrets.DEV_SUPABASE_ANON_KEY }}'), 'a secret');
+    flagged(edit('failed-pages.mjs', 'other.mjs'), 'no step');
+  });
+});
