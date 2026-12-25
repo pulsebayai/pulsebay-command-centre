@@ -217,6 +217,8 @@ The whole browser suite runs against the dev project every night at **02:00 IST*
 
 Each run keeps its results for 30 days as the artifact `regression-evidence-dev` (`regression-evidence-dev-attempt-2` and so on for a re-run). **Re-run all jobs** deletes the earlier attempt's results, so download anything you need from them first. Re-run a failed run with `gh run rerun <run ID> --failed` (GitHub's **Re-run failed jobs**), which keeps them. Every attempt's log, which includes the summary table, is kept for 90 days. The run page shows a summary table with a line for each check.
 
+When a browser test fails on dev, the step **Page text of failed tests** in the run's log shows what was on the page, for up to 5 tests. Codes, keys, web addresses and real email addresses are hidden. Staging and prod runs don't have it.
+
 Only one regression run against dev happens at a time. If one is running, the next one waits, but only one run can wait: a newer waiting run replaces an older waiting one, which then shows as cancelled and sends no failure email. So don't start a run by hand against dev close to 02:00 IST, or the nightly run (or yours) may be dropped.
 
 ### Running it by hand
