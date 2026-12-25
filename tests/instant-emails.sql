@@ -317,4 +317,171 @@ select _ie_is(_ie_switch('super', 'approvals', 'off'), 'not refused', 'AC-22: an
 select _ie_req('after', 'one');
 select _ie_is(_ie_about(_ie_k('after')), 'none', 'AC-1: switched off, nothing is recorded again');
 
+-- ── 4. How a proposal was sent (AC-17) ────────────────────────────────────────────────
+update public.staff_users set status = 'active' where email = 'ie-two@pulsebay.in';
+create function public._ie_v(p text) returns public.proposal_versions language sql stable as $$ select * from public.proposal_versions where id = public._ie_k(p) $$;
+-- Everything that sending changes, so that a refusal can be shown to change nothing
+create function public._ie_print(p text) returns text language sql stable as $$
+  select md5(concat_ws('|', v::text, l::text, (select count(*) from public.email_outbox), (select count(*) from public.lead_activities), (select count(*) from net.http_request_queue),
+                       (select string_agg(a::text, ',' order by a.id) from public.approval_requests a where a.target_id = v.proposal_id)))
+    from public.proposal_versions v join public.proposals pr on pr.id = v.proposal_id join public.leads l on l.id = pr.lead_id where v.id = public._ie_k(p) $$;
+-- A statement about a version, as someone: the refusal, and whether anything changed. %L is the version
+create function public._ie_try(p_who text, p text, p_sql text, p_level text default 'aal2') returns text language plpgsql as $$
+declare a text := _ie_print(p); r text;
+begin
+  r := _ie_as(p_who, format(p_sql, _ie_k(p)), p_level);
+  return r || case when _ie_print(p) = a then ', unchanged' else ', changed' end;
+end $$;
+select _ie_prop('how_' || n, 'client-how-' || n || '@ie-client.in') from unnest(array['email', 'whatsapp', 'paper', 'other', 'old']) n;
+select _ie_is(concat_ws('; ', _ie_try('one', 'how_email', 'select record_proposal_sent(%L, null, null, null)'), _ie_try('one', 'how_email', 'select record_proposal_sent(%L, null, ''app'', null)'),
+                        _ie_try('one', 'how_email', 'select record_proposal_sent(%L, null, ''fax'', null)'), _ie_try('landlord', 'how_email', 'select record_proposal_sent(%L, null, ''email'', null)'),
+                        _ie_try('one', 'how_email', 'select record_proposal_sent(%L, null, ''email'', null)', 'aal1'), _ie_try('one', 'how_email', 'select record_proposal_sent(%L, public.today_ist(), ''email'', null)')),
+              '42501, unchanged; 42501, unchanged; 42501, unchanged; 42501, unchanged; 42501, unchanged; 42501 date_out_of_range, unchanged',
+              'AC-17: one of the four ways has to be chosen, "app" isn''t one of them, and every rule of marking it sent still holds');
+select _ie_is((select string_agg(_ie_try('one', 'how_' || n, 'select record_proposal_sent(%L, null, ' || quote_literal(n) || ', ''E2E note'')'), ', ') from unnest(array['email', 'whatsapp', 'paper', 'other']) n),
+              'not refused, changed, not refused, changed, not refused, changed, not refused, changed', 'AC-17: marked as sent by email, WhatsApp, on paper or another way');
+select _ie_is((select string_agg((_ie_v('how_' || n)).sent_how || ' ' || ((_ie_v('how_' || n)).sent_at is not null), ', ') from unnest(array['email', 'whatsapp', 'paper', 'other']) n),
+              'email true, whatsapp true, paper true, other true', 'AC-17: and each version says so');
+select _ie_is(_ie_err(format('update public.proposal_versions set sent_how = ''paper'' where id = %L', _ie_k('how_email'))) || ', ' || _ie_err(format('update public.proposal_versions set sent_how = null where id = %L', _ie_k('how_email')))
+              || ', ' || _ie_err(format('update public.proposal_versions set sent_how = ''paper'' where id = %L', _ie_k('how_old'))), '42501, 42501, 23514', 'AC-17: it is written once, and only on a sent version');
+select _ie_is(_ie_as('one', format('select mark_proposal_sent(%L, null, null)', _ie_k('how_old'))) || ' ' || coalesce((_ie_v('how_old')).sent_how, 'nothing'), 'not refused nothing',
+              'a browser tab from before the release can still mark a version sent; it says nothing about how');
+
+-- ── 5. Send by email (AC-9 to AC-11, AC-19, AC-20, AC-25) ─────────────────────────────
+select _ie_prop('send', 'client-send@ie-client.in'), _ie_prop('twin', 'client-twin@ie-client.in'), _ie_prop('low', 'client-low@ie-client.in', 350000), _ie_prop('no_mail', ''),
+       _ie_prop('two_mails', 'a@ie-client.in,b@ie-client.in'), _ie_prop('made_up', 'client@example.test'), _ie_prop('shut', 'client-shut@ie-client.in'), _ie_prop('mine', 'client-mine@pulsebay.in');
+update public.leads set stage = 'won' where id = (select lead_id from public.proposals where id = (_ie_v('shut')).proposal_id);
+create function public._ie_send(p_who text, p text, p_seen text, p_note text default 'null', p_until text default 'null', p_level text default 'aal2') returns text language sql as
+  $$ select public._ie_try(p_who, p, format('select email_proposal(%%L, %s, %L, %s)', p_until, p_seen, p_note), p_level) $$;
+select _ie_is(_ie_send('one', 'send', 'client-send@ie-client.in'), '42501 emails_off, unchanged', 'AC-10: switched off, nothing can be sent');
+select _ie_is(_ie_switch('super', 'proposals', 'team') || ', ' || _ie_send('one', 'send', 'client-send@ie-client.in') || ', ' || _ie_send('one', 'mine', 'client-mine@pulsebay.in'),
+              'not refused, 42501 not_allowed, unchanged, not refused, changed', 'AC-10, AC-20: at "Pulsebay addresses only", a client is refused and a Pulsebay address is not');
+select _ie_is(_ie_switch('super', 'proposals', 'clients'), 'not refused', 'AC-22: a super admin opens it to clients');
+select _ie_is(concat_ws('; ', _ie_send('landlord', 'send', 'client-send@ie-client.in'), _ie_send('one', 'send', 'client-send@ie-client.in', 'null', 'null', 'aal1'), _ie_send('gone', 'send', 'client-send@ie-client.in')),
+              '42501, unchanged; 42501, unchanged; 42501, unchanged', 'AC-25: not a landlord, half signed-in or disabled person');
+select _ie_is(concat_ws('; ', _ie_send('one', 'send', 'other@ie-client.in'), _ie_send('one', 'send', null), _ie_send('one', 'no_mail', ''), _ie_send('one', 'no_mail', 'other@ie-client.in'), _ie_send('one', 'two_mails', 'a@ie-client.in,b@ie-client.in'),
+                        _ie_send('one', 'made_up', 'client@example.test')),
+              '42501 client_email_changed, unchanged; 42501 client_email_changed, unchanged; 42501 no_client_email, unchanged; 42501 no_client_email, unchanged; 42501 no_client_email, unchanged; 42501 test_address, unchanged',
+              'AC-10, AC-11: only the lead''s own saved address, and only if it is one real address the person has seen');
+select _ie_is(concat_ws('; ', _ie_send('one', 'low', 'client-low@ie-client.in'), _ie_send('one', 'shut', 'client-shut@ie-client.in'), _ie_send('one', 'how_email', 'client-how-email@ie-client.in'),
+                        _ie_send('one', 'send', 'client-send@ie-client.in', 'null', 'public.today_ist()'), _ie_send('one', 'send', 'client-send@ie-client.in', 'repeat(''x'', 501)')),
+              '42501 approval_needed, unchanged; 42501 lead_closed, unchanged; 42501 already_sent, unchanged; 42501 date_out_of_range, unchanged; 42501, unchanged',
+              'AC-10: marking as sent''s refusals hold: below tariff without an approval, a closed lead, already sent, a wrong date; and the note is at most 500 characters');
+savepoint unsent;
+create or replace function public.email_client_payload(p_version uuid, p_sender uuid, p_note text) returns jsonb language plpgsql as $$ begin raise exception 'E2E broken content'; end $$;
+select _ie_is(_ie_send('one', 'send', 'client-send@ie-client.in'), 'P0001, unchanged', 'AC-9: if the email can''t be made, nothing is marked sent');
+rollback to unsent;
+alter function net.http_post(text, jsonb, jsonb, jsonb, integer) rename to http_post_away;
+select _ie_is(_ie_send('one', 'send', 'client-send@ie-client.in'), 'not refused, changed', 'if the mailer can''t be called, it is still sent');
+select _ie_is(_ie_about(_ie_k('send')), 'proposal client-send queued', 'and the email waits for the job');
+rollback to unsent;
+delete from net.http_request_queue;
+select _ie_is(_ie_send('two', 'send', ' Client-Send@ie-client.in ', '''E2E hello from us'''), 'not refused, changed', 'AC-9: any staff member sends a ready version');
+select _ie_is(_ie_as('two', format('select mark_proposal_sent(%L, null, ''E2E twin'')', _ie_k('twin'))), 'not refused', 'and a twin is marked sent by hand');
+create function public._ie_facts(p text) returns text language sql stable as $$
+  select concat_ws(' ', v.sent_by = public._ie_u('two'), v.sent_on - public.today_ist(), v.valid_until - v.sent_on, v.followup_days, v.frozen_at is not null, l.stage, l.next_followup - v.sent_on)
+    from public.proposal_versions v join public.proposals pr on pr.id = v.proposal_id join public.leads l on l.id = pr.lead_id where v.id = public._ie_k(p) $$;
+select _ie_is(_ie_facts('send'), _ie_facts('twin'), 'AC-9, M3: sent, valid until, the follow-up plan, the stage and the next follow-up are exactly as when marked by hand');
+select _ie_is((_ie_v('send')).sent_how, 'app', 'AC-9: and it says it went from the app');
+select _ie_is((select concat_ws(' ', status, to_email, user_id = _ie_u('two'), key = 'proposal:' || about_id || ':1', counts ->> 'ref' like 'PR-%') from public.email_outbox where about_id = _ie_k('send')),
+              'queued client-send@ie-client.in t t t', 'AC-9: one record, to the lead''s address, from the sender');
+select _ie_is(_ie_calls(), '1', 'AC-9: and the mailer is called at once');
+select _ie_is((select a.note like '%marked sent%Emailed to client-send@ie-client.in. Note to the client: E2E hello from us' from public.lead_activities a join public.proposals p on p.lead_id = a.lead_id
+                where p.id = (_ie_v('send')).proposal_id order by a.at desc, a.id desc limit 1)::text, 'true', 'AC-9: the lead''s history has the address and the note');
+select _ie_is((select (o.payload - array['lines', 'locations'] = jsonb_build_object('kind', 'proposal', 'note', 'E2E hello from us', 'ref', p.ref, 'version_no', 1, 'sent_on', public.today_ist(), 'valid_until', v.valid_until, 'contact', 'E2E Instant send',
+                 'company', 'E2E Instant Co', 'person', 'Ieone Example', 'deposit_paise', 4800000, 'notice_months', v.notice_months, 'term_months', null, 'availability_note', '', 'terms_text', v.terms_text,
+                 'monthly_paise', 4800000, 'gst_paise', o2.gst_paise, 'total_paise', o2.total_paise, 'reply_to', jsonb_build_array('ie-two@pulsebay.in', 'hello@pulsebay.in'), 'bounce_to', 'hello@pulsebay.in'))::text
+                 from public.email_outbox o join public.proposal_versions v on v.id = o.about_id join public.proposals p on p.id = v.proposal_id join public.proposal_version_overview o2 on o2.id = v.id where o.about_id = _ie_k('send')),
+              'true', 'AC-12: the email holds the saved version''s facts, the note, and where replies and bounces go');
+select _ie_is((select string_agg(k, ',' order by k) from public.email_outbox o, jsonb_object_keys(o.payload #> '{lines,0}') k where o.about_id = _ie_k('send')) || '; ' ||
+              (select string_agg(k, ',' order by k) from public.email_outbox o, jsonb_object_keys(o.payload #> '{locations,0}') k where o.about_id = _ie_k('send')),
+              'gst_percent,location_id,location_name,monthly_paise,per,price_paise,quantity,service_name; address,amenities,id,maps_url,name,photos_url', 'AC-12: a line and a location hold these fields and no tariff, manager or phone');
+select _ie_is(_ie_send('one', 'send', 'client-send@ie-client.in'), '42501 already_sent, unchanged', 'AC-19: a second press gets already_sent');
+select _ie_as('one', format('select request_proposal_approval(%L, ''E2E low price'')', _ie_k('low')));
+select _ie_is(_ie_send('one', 'low', 'client-low@ie-client.in'), '42501 approval_waiting_exists, unchanged', 'AC-10: nor while the approval waits');
+select _ie_as('boss', format('select decide_approval(%L, ''approved'', ''Good term'')', _ie_req_of('low')), 'fresh');
+savepoint approved;
+update public.approval_requests set voided_at = now(), void_reason = 'E2E cancelled' where id = _ie_req_of('low');
+select _ie_is(_ie_send('one', 'low', 'client-low@ie-client.in'), '42501 approval_needed, unchanged', 'AC-10: nor when the approval was cancelled');
+rollback to approved;
+select _ie_is(_ie_send('one', 'low', 'client-low@ie-client.in'), 'not refused, changed', 'AC-9: an approved price goes');
+select _ie_is(((_ie_v('low')).approval_id = _ie_req_of('low'))::text, 'true', 'AC-9: under its approval');
+
+-- ── 6. Email it again, and what the page shows (AC-13 to AC-16, AC-25) ────────────────
+create function public._ie_again(p_who text, p text, p_seen text, p_note text default 'null', p_level text default 'aal2') returns text language sql as
+  $$ select public._ie_try(p_who, p, format('select email_proposal_again(%%L, %L, %s)', p_seen, p_note), p_level) $$;
+create function public._ie_shows(p text, p_who text default 'one') returns text language sql as
+  $$ select public._ie_get(p_who, format('select concat_ws('' '', sent_how, emails, split_part(to_email, ''@'', 1), sender_name, status, reason, can_email_again, problem) from public.proposal_email_state where id = %L', public._ie_k(p))) $$;
+create function public._ie_end(p text, p_status text, p_reason text) returns void language sql as
+  $$ update public.email_outbox set status = p_status, reason = p_reason, payload = null, finished_at = now() where about_id = public._ie_k(p) and status in ('queued', 'sending') $$;
+select _ie_is(_ie_shows('send'), 'app 1 client-send Ietwo Example queued f f', 'AC-13: the page can say to whom, from whom and that it is waiting');
+select _ie_is(coalesce(_ie_shows('send', 'landlord'), 'nothing') || ', ' || coalesce(_ie_shows('twin'), 'nothing') || ', ' || coalesce(_ie_shows('tariff'), 'nothing'), 'nothing, 0 t f, nothing',
+              'AC-25: a landlord sees none; a version marked by hand has no email; an unsent one isn''t listed');
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in'), '42501 email_on_its_way, unchanged', 'AC-14: not while one is on its way');
+select _ie_end('send', 'sent', null);
+select _ie_is(_ie_shows('send'), 'app 1 client-send Ietwo Example sent t f', 'AC-14: once accepted it can be emailed again, and there is no problem');
+select _ie_is(concat_ws('; ', _ie_again('landlord', 'send', 'client-send@ie-client.in'), _ie_again('one', 'send', 'client-send@ie-client.in', 'null', 'aal1'), _ie_again('one', 'send', 'other@ie-client.in'), _ie_again('one', 'tariff', 'client-tariff@ie-client.in'),
+                        _ie_again('one', 'closed', 'client-closed@ie-client.in'), _ie_again('one', 'declined', 'client-declined@ie-client.in'), _ie_again('one', 'newer', 'client-newer@ie-client.in'),
+                        _ie_again('one', 'expired', 'client-expired@ie-client.in'), _ie_again('one', 'send', 'client-send@ie-client.in', 'repeat(''x'', 501)')),
+              '42501, unchanged; 42501, unchanged; 42501 client_email_changed, unchanged; 42501 overtaken, unchanged; 42501 lead_closed, unchanged; 42501 overtaken, unchanged; 42501 overtaken, unchanged; 42501 overtaken, unchanged; 42501, unchanged',
+              'AC-14: not by a landlord or half signed-in, to another address, or for a version that is unsent, on a closed lead, answered, replaced or expired');
+savepoint again;
+select _ie_set('proposal_emails', '"off"');
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in'), '42501 emails_off, unchanged', 'AC-14: nor when switched off');
+rollback to again;
+create temp table ie_before on commit drop as select v::text v, l::text l from public.proposal_versions v join public.proposals p on p.id = v.proposal_id join public.leads l on l.id = p.lead_id where v.id = _ie_k('send');
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in', '''E2E once more'''), 'not refused, changed', 'AC-14: emailed again, by anyone on the team');
+select _ie_is((select ((select v::text from public.proposal_versions v where v.id = _ie_k('send')) = b.v and (select l::text from public.leads l join public.proposals p on p.lead_id = l.id where p.id = (_ie_v('send')).proposal_id) = b.l)::text from ie_before b),
+              'true', 'AC-14: the sent date, the version and the lead''s follow-up don''t change');
+select _ie_is((select string_agg(split_part(key, ':', 3) || ' ' || status || ' ' || (user_id = _ie_u('one')), ', ' order by key) from public.email_outbox where about_id = _ie_k('send')) || '; ' || _ie_shows('send'), '1 sent false, 2 queued true; app 2 client-send Ieone Example queued f f',
+              'AC-14: a second record; the page shows the last');
+select _ie_is((select a.note like '%emailed again to client-send@ie-client.in. Note to the client: E2E once more' from public.lead_activities a join public.proposals p on p.lead_id = a.lead_id where p.id = (_ie_v('send')).proposal_id
+                and a.note like '%once more%')::text, 'true', 'AC-14: and the lead''s history says so');
+select _ie_end('send', 'failed', 'MessageRejected');
+select _ie_is(_ie_shows('send'), 'app 2 client-send Ieone Example failed MessageRejected t t', 'AC-16: the last one failed: a problem');
+savepoint problem;
+update public.leads set stage = 'won' where id = (select lead_id from public.proposals where id = (_ie_v('send')).proposal_id);
+select _ie_is(_ie_shows('send'), 'app 2 client-send Ieone Example failed MessageRejected f f', 'AC-16: not once the lead is closed');
+rollback to problem;
+select _ie_as('one', format('select record_proposal_outcome(%L, ''accepted'', null, null, ''E2E said yes'')', _ie_k('send')));
+select _ie_is(_ie_shows('send'), 'app 2 client-send Ieone Example failed MessageRejected f f', 'AC-16: nor once an outcome is recorded');
+rollback to problem;
+alter table public.proposal_versions disable trigger user;
+update public.proposal_versions set sent_on = public.today_ist() - 5, valid_until = public.today_ist() - 1 where id = _ie_k('send');
+select _ie_is(_ie_shows('send'), 'app 2 client-send Ieone Example failed MessageRejected f f', 'AC-16: nor once it has expired');
+rollback to problem;
+select _ie_as('one', format('select start_proposal_version(%L)', (_ie_v('send')).proposal_id));
+select _ie_is(_ie_shows('send'), 'app 2 client-send Ieone Example failed MessageRejected t t', 'AC-16: a newer draft doesn''t clear it');
+select _ie_as('one', format('select record_proposal_sent(id, null, ''paper'', null) from public.proposal_versions where version_no = 2 and proposal_id = %L', (_ie_v('send')).proposal_id));
+select _ie_is(_ie_shows('send'), 'app 2 client-send Ieone Example failed MessageRejected f f', 'AC-16: a newer sent version does');
+rollback to problem;
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in'), 'not refused, changed', 'a third'), _ie_end('send', 'unsure', 'no_answer');
+select _ie_is(_ie_shows('send'), 'app 3 client-send Ieone Example unsure no_answer t t', 'AC-16: not confirmed is a problem too');
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in'), 'not refused, changed', 'a fourth'), _ie_end('send', 'skipped', 'not_allowed');
+select _ie_is(_ie_shows('send'), 'app 4 client-send Ieone Example skipped not_allowed t t', 'AC-16: and so is one that was held back');
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in'), 'not refused, changed', 'a fifth'), _ie_end('send', 'failed', 'x');
+select _ie_is(_ie_again('one', 'send', 'client-send@ie-client.in') || '; ' || _ie_shows('send'), '42501 too_many_emails, unchanged; app 5 client-send Ieone Example failed x f f', 'AC-14: at most 5 emails per version');
+select _ie_is(_ie_again('one', 'twin', 'client-twin@ie-client.in'), 'not refused, changed', 'AC-14: a version marked sent by hand can be emailed too');
+select _ie_is(_ie_shows('twin'), '1 client-twin Ieone Example queued f f', 'AC-14: its way of sending stays as it was');
+
+-- ── 7. Test emails (AC-23) and who can call what (AC-25) ──────────────────────────────
+create function public._ie_test(p text, p_kind text, p_sim text default 'false') returns text language sql as
+  $$ select public._ie_as(p, format('select send_test_email(%L, ''https://abcdefghijklmnopqrst.supabase.co'', %s)', p_kind, p_sim)) $$;
+select _ie_set('approval_emails_on', 'false'), _ie_set('proposal_emails', '"off"');
+select _ie_is(_ie_test('one', 'proposal') || ', ' || _ie_test('super', 'other'), '42501, 42501', 'AC-23: super admins only, and only the known kinds');
+select _ie_is(concat_ws(', ', _ie_test('super', 'approval_requested'), _ie_test('super', 'approval_decided'), _ie_test('super', 'proposal'), _ie_test('super', 'daily_digest')), 'not refused, not refused, not refused, not refused', 'AC-23: a test of each new kind, with the switches off');
+select _ie_is((select string_agg(concat_ws(' ', payload ->> 'kind', payload ->> 'test', to_email, status, counts ->> 'ref'), ', ' order by payload ->> 'kind') from public.email_outbox where kind = 'test' and status = 'queued' and payload ->> 'kind' <> 'daily_digest'),
+              'approval_decided true ie-super@pulsebay.in queued AP-00000, approval_requested true ie-super@pulsebay.in queued AP-00000, proposal true ie-super@pulsebay.in queued PR-00000', 'AC-23: made-up content, to the caller only');
+select _ie_is((select (array(select k from jsonb_object_keys(t.payload - 'test') k order by 1) = array(select k from jsonb_object_keys(email_client_payload(_ie_k('twin'), _ie_u('one'), 'x')) k order by 1))::text
+                 from public.email_outbox t where t.kind = 'test' and t.status = 'queued' and t.payload ->> 'kind' = 'proposal'), 'true', 'AC-23: the sample proposal has exactly a real one''s fields');
+select _ie_is((select string_agg((array(select k from jsonb_object_keys(t.payload - 'test') k order by 1) = array(select k from jsonb_object_keys(email_approval_payload(t.payload ->> 'kind', _ie_req_of('low'), _ie_u('one'))) k order by 1))::text, ',')
+                 from public.email_outbox t where t.kind = 'test' and t.status = 'queued' and t.payload ->> 'kind' like 'approval%'), 'true,true', 'AC-23: and so do the sample approval emails');
+select _ie_is(_ie_test('super', 'proposal', 'true'), 'not refused', 'AC-26: the hosted check sends the sample proposal to Amazon''s test mailbox');
+select _ie_is((select concat_ws(' ', to_email, payload ->> 'probe', payload #>> '{reply_to,0}', payload ->> 'bounce_to') from public.email_outbox where kind = 'test' and to_email like 'success@%'), 'success@simulator.amazonses.com true hello@pulsebay.in hello@pulsebay.in',
+              'AC-26: with the reply and bounce addresses');
+select _ie_is((select string_agg(f, ', ') from unnest(array['select email_approval_payload(''approval_requested'', gen_random_uuid(), gen_random_uuid())', 'select email_client_payload(gen_random_uuid(), gen_random_uuid(), ''x'')', 'select call_mailer()',
+                 'select queue_proposal_email(gen_random_uuid(), ''a@b.in'', ''x'')', 'select email_kind_on(''test'')', 'select client_address_allowed(''a@b.in'')', 'select version_still_offered(gen_random_uuid())', 'select email_sample(''proposal'')',
+                 'update public.proposal_versions set sent_how = ''paper''', 'insert into public.email_outbox (kind) values (''proposal'')']) f where _ie_as('super', f, 'fresh') not like '42501%'), null,
+              'AC-25: a browser can''t run the inner functions, build an email or write a record');
+
 rollback;

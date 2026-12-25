@@ -43,6 +43,11 @@ insert into public.lead_activities (lead_id, kind, outcome, note)
 select id, 'call', 'no_answer', 'E2E RLS activity' from public.leads where email = 'rls-lead@example.test';
 insert into public.email_outbox (kind, key, for_day, user_id, to_email, status, reason, finished_at)
 select 'daily_digest', 'e2e-rls', public.today_ist(), user_id, email, 'skipped', 'test_address', now() from public.staff_users where email = 'rls-staff@example.test';
+-- 06c: a sent proposal version, for proposal_email_state
+with p as (insert into public.proposals (lead_id, created_by)
+           select l.id, l.owner_id from public.leads l where l.email = 'rls-lead@example.test' returning id, created_by)
+insert into public.proposal_versions (proposal_id, version_no, created_by, frozen_at, sent_at, sent_by, sent_on, valid_until, followup_days)
+select id, 1, created_by, now(), now(), created_by, public.today_ist(), public.today_ist() + 30, '{2,5}' from p;
 -- 06c: staff see the records of proposal emails, and no other kind
 insert into public.email_outbox (kind, key, about_id, for_day, user_id, to_email, status, reason, finished_at)
 select 'proposal', 'e2e-rls-proposal', gen_random_uuid(), public.today_ist(), user_id, 'rls-lead@example.test', 'skipped', 'test_address', now()
@@ -50,7 +55,7 @@ select 'proposal', 'e2e-rls-proposal', gen_random_uuid(), public.today_ist(), us
 insert into public.short_term_enquiries (name, email, note) values ('E2E RLS Enquirer', 'rls-enquiry@example.test', 'E2E RLS enquiry');
 
 -- Row counts of every matrix relation as the caller sees them (security invoker: RLS applies to
--- the caller). The 20 RLS tables, then the six security_invoker views.
+-- the caller). The 20 RLS tables, then the seven security_invoker views.
 create function public._rls_counts() returns jsonb language plpgsql as $$
 declare r text; out jsonb := '{}';
 begin
@@ -60,7 +65,7 @@ begin
                            'services','tariffs','ref_items','aggregators','holidays',
                            'leads','lead_activities','short_term_enquiries','email_outbox',
                            'lead_overview','current_tariffs','current_billing_models',
-                           'action_items','action_summary','lead_first_contact'] loop
+                           'action_items','action_summary','lead_first_contact','proposal_email_state'] loop
     execute format('select jsonb_set($1, array[%L], to_jsonb((select count(*) from public.%I)))', r, r) into out using out;
   end loop;
   return out;
@@ -115,10 +120,10 @@ begin
 end $$;
 
 -- ── 1. Who sees what (characterization: green before FR-11's migration and unchanged after) ──
-select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 26
+select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 27
           and (select bool_and(expected > 0) from rls_expect
                 where persona in ('aal2 landlord', 'aal2 disabled staff') and rule <> 'no row'),
-          'who sees what: all 26 relations hold rows, and the landlord and the disabled staff member each own rows to see'
+          'who sees what: all 27 relations hold rows, and the landlord and the disabled staff member each own rows to see'
           || coalesce(' (empty: ' || (select string_agg(rel, ', ' order by rel) from rls_all where n = 0) || ')', ''));
 
 select set_config('request.jwt.claims', '', false);
