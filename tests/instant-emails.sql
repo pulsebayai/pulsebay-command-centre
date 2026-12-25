@@ -218,4 +218,103 @@ select _ie_is(_ie_warn('2027-03-17'), 'true', 'but the next day''s');
 alter table public.email_outbox enable trigger email_outbox_guard;
 rollback to claims;
 
+-- ── 3. Approval emails (AC-1 to AC-6, AC-19, AC-22) ───────────────────────────────────
+create function public._ie_switch(p text, p_what text, p_value text, p_level text default 'fresh', p_reason text default 'E2E switch', p_url text default 'https://abcdefghijklmnopqrst.supabase.co') returns text language sql as
+  $$ select public._ie_as(p, format('select set_instant_emails(%L, %L, %L, %L)', p_what, p_value, p_url, p_reason), p_level) $$;
+create function public._ie_about(p_id uuid) returns text language sql stable as
+  $$ select coalesce(string_agg(concat_ws(' ', kind, split_part(to_email, '@', 1), status, reason), ', ' order by kind, to_email), 'none') from public.email_outbox where about_id = p_id $$;
+select _ie_req('before', 'one');
+select _ie_is(_ie_about(_ie_k('before')), 'none', 'AC-1: with the switch off, a request records nothing');
+select _ie_is(concat_ws(', ', _ie_switch('one', 'approvals', 'on'), _ie_switch('super', 'approvals', 'on', 'aal2'), _ie_switch('super', 'approvals', 'on', 'fresh', ' '), _ie_switch('super', 'approvals', 'team'),
+                        _ie_switch('super', 'proposals', 'on'), _ie_switch('super', 'other', 'on'), _ie_switch('super', 'approvals', null), _ie_switch('super', 'approvals', 'off'),
+                        _ie_switch('super', 'approvals', 'on', 'fresh', 'E2E switch', 'https://evil.example')),
+              '42501, 42501 code_not_fresh, 42501, 42501, 42501, 42501, 42501, 42501, 42501',
+              'AC-22: super admins only, with a fresh code, a reason, a known switch and position, a real change and the project''s own address');
+select _ie_set('mailer_url', 'null');
+select _ie_is(_ie_switch('super', 'approvals', 'on'), 'not refused', 'AC-22: a super admin turns approval emails on');
+select _ie_is((select string_agg(key || ' ' || (value #>> '{}'), ', ' order by key) from public.settings where key in ('approval_emails_on', 'proposal_emails', 'mailer_url', 'emails_on')),
+              'approval_emails_on true, emails_on false, mailer_url https://abcdefghijklmnopqrst.supabase.co/functions/v1/mailer, proposal_emails off', 'AC-22: only that switch changes, and the mailer''s address is saved');
+select _ie_is((select concat_ws(' ', before ->> 'value', after ->> 'value', reason, actor = _ie_u('super')) from public.audit_events where entity = 'settings' and entity_id = 'approval_emails_on' order by id desc limit 1),
+              'false true E2E switch t', 'AC-22: the audit log has who, what and why');
+select _ie_is(_ie_about(_ie_k('before')), 'none', 'AC-1: turning it on sends nothing for older requests');
+
+-- Asked: a real request from the proposal page, below tariff
+delete from net.http_request_queue;
+select _ie_prop(n, 'client-' || n || '@ie-client.in', 350000) from unnest(array['price', 'tariff', 'no']) n;
+select _ie_is(_ie_as('one', format('select request_proposal_approval(%L, ''12 seats for 11 months'')', _ie_k('price'))), 'not refused', 'a price exception is asked for');
+create function public._ie_req_of(p text) returns uuid language sql stable as
+  $$ select r.id from public.approval_requests r join public.proposal_versions v on v.proposal_id = r.target_id and v.version_no = r.target_version where v.id = public._ie_k(p) $$;
+select _ie_is(_ie_about(_ie_req_of('price')) || '; ' || _ie_calls(), 'approval_requested ie-boss queued, approval_requested ie-super queued; 1', 'AC-1: each active super admin gets one email, and the mailer is called once');
+select _ie_is((select string_agg((key = 'approval_requested:' || about_id || ':' || user_id)::text, ',') from public.email_outbox where about_id = _ie_req_of('price')), 'true,true', 'AC-19: one per request and person');
+select _ie_is((select (o.payload - 'terms' = jsonb_build_object('kind', 'approval_requested', 'name', 'Ieboss', 'hour', extract(hour from now() at time zone 'Asia/Kolkata')::int, 'ref', r.ref, 'type', 'price_exception', 'person', 'Ieone Example',
+                 'reason', '12 seats for 11 months', 'lead_id', l.id, 'lead_ref', l.ref, 'contact', 'E2E Instant price', 'company', 'E2E Instant Co', 'proposal_id', p.id, 'proposal_ref', p.ref, 'version_no', 1,
+                 'extend_until', null))::text || ' ' || (o.payload -> 'terms' = r.terms) || ' ' || (o.counts = jsonb_build_object('ref', r.ref))
+                 from public.email_outbox o join public.approval_requests r on r.id = o.about_id join public.leads l on l.id = r.lead_id join public.proposals p on p.id = r.target_id
+                where o.about_id = _ie_req_of('price') and o.user_id = _ie_u('boss')), 'true true true', 'AC-2: who asked, what, for which lead and proposal, the effect and the reason; the reference is kept');
+select _ie_req('boss_asks', 'boss'), _ie_req('extra', 'one');
+select _ie_is(_ie_about(_ie_k('boss_asks')), 'approval_requested ie-super queued', 'AC-1: a super admin who asks gets none, because they can''t decide it');
+select _ie_is((select concat_ws(' ', payload ->> 'type', (payload ->> 'extend_until')::date - public.today_ist(), payload -> 'terms', payload -> 'proposal_id') from public.email_outbox where about_id = _ie_k('extra') and user_id = _ie_u('boss')),
+              'lead_extension 9 {} null', 'AC-2: an extension says the date asked for, and has no proposal');
+savepoint asked;
+insert into auth.users (email) values ('ie-made-up@example.test'), ('ie-outside@gmail.com');
+insert into public.staff_users (user_id, email, full_name, role) select id, email, 'E2E Instant Other', 'super_admin' from auth.users where email in ('ie-made-up@example.test', 'ie-outside@gmail.com');
+select _ie_req('odd', 'one');
+select _ie_is(_ie_about(_ie_k('odd')), 'approval_requested ie-boss queued, approval_requested ie-made-up skipped test_address, approval_requested ie-outside skipped not_allowed, approval_requested ie-super queued',
+              'AC-20: a made-up address, or one off the list, is recorded as skipped');
+rollback to asked;
+
+-- Decided
+select _ie_is(_ie_as('boss', format('select decide_approval(%L, ''approved'', ''Good term'')', _ie_req_of('price')), 'fresh'), 'not refused', 'it is approved');
+select _ie_is(_ie_about(_ie_req_of('price')), 'approval_decided ie-one queued, approval_requested ie-boss queued, approval_requested ie-super queued', 'AC-4: the person who asked gets one email');
+select _ie_is((select (o.payload = jsonb_build_object('kind', 'approval_decided', 'name', 'Ieone', 'hour', extract(hour from now() at time zone 'Asia/Kolkata')::int, 'ref', r.ref, 'type', 'price_exception', 'decision', 'approved', 'person', 'Ieboss Example',
+                 'reason', 'Good term', 'lead_id', l.id, 'lead_ref', l.ref, 'contact', 'E2E Instant price', 'company', 'E2E Instant Co', 'proposal_id', p.id, 'proposal_ref', p.ref, 'version_no', 1,
+                 'extend_until', null, 'ready', true))::text || ' ' || (o.key = 'approval_decided:' || r.id)
+                 from public.email_outbox o join public.approval_requests r on r.id = o.about_id join public.leads l on l.id = r.lead_id join public.proposals p on p.id = r.target_id
+                where o.about_id = _ie_req_of('price') and o.kind = 'approval_decided'), 'true true', 'AC-4: the answer, who, why, and that it is ready to send');
+select _ie_claim();
+select _ie_is((select string_agg(status || ' ' || reason, ', ') from public.email_outbox where about_id = _ie_req_of('price') and kind = 'approval_requested'), 'skipped no_longer_waiting, skipped no_longer_waiting', 'AC-3: decided before the first emails went: they are not sent');
+select _ie_as('one', format('select request_proposal_approval(%L, ''E2E asked before a new price'')', _ie_k('tariff'))), _ie_as('one', format('select request_proposal_approval(%L, ''E2E too low'')', _ie_k('no')));
+savepoint new_price;
+insert into public.tariffs (service_code, location_id, unit, price_paise, deposit_kind, deposit_months, min_commitment_months, min_quantity, effective_from, reason)
+select 'ie_seat', id, 'month', 390000, 'months', 1.0, 0, 1, public.today_ist(), 'E2E Instant new price' from public.locations where code = 'IEX1';
+select _ie_as('boss', format('select decide_approval(%L, ''approved'', ''Good term'')', _ie_req_of('tariff')), 'fresh');
+select _ie_is((select concat_ws(' ', payload ->> 'decision', payload ->> 'ready') from public.email_outbox where about_id = _ie_req_of('tariff') and kind = 'approval_decided'), 'approved false', 'AC-4: approved but stopped by a new tariff: it doesn''t say ready');
+rollback to new_price;
+select _ie_as('super', format('select decide_approval(%L, ''rejected'', ''Too low'')', _ie_req_of('no')), 'fresh');
+select _ie_is((select concat_ws(' ', payload ->> 'decision', payload ->> 'person', payload ->> 'reason', payload ->> 'ready') from public.email_outbox where about_id = _ie_req_of('no') and kind = 'approval_decided'), 'rejected Iesuper Example Too low false', 'AC-4: a rejection too, with its reason');
+select _ie_as('boss', format('select decide_approval(%L, ''approved'', ''More time'')', _ie_k('extra')), 'fresh');
+select _ie_is((select concat_ws(' ', payload ->> 'type', payload ->> 'ready', payload -> 'proposal_id') from public.email_outbox where about_id = _ie_k('extra') and kind = 'approval_decided'), 'lead_extension false null', 'AC-4: an extension is never "ready to send"');
+select _ie_req('leaver', 'two'), _ie_req('pulled_back', 'one'), _ie_req('won', 'one');
+update public.staff_users set status = 'disabled' where email = 'ie-two@pulsebay.in';
+select _ie_as('boss', format('select decide_approval(%L, ''approved'', ''More time'')', _ie_k('leaver')), 'fresh'), _ie_as('one', format('select withdraw_approval(%L, ''E2E not needed'')', _ie_k('pulled_back')));
+update public.leads set stage = 'won' where id = (select lead_id from public.approval_requests where id = _ie_k('won'));
+update public.staff_users set status = 'active' where email = 'ie-two@pulsebay.in';
+select _ie_is((select string_agg(n || ' ' || (select decision from public.approval_requests where id = _ie_k(n)) || ' ' || (select count(*) from public.email_outbox where about_id = _ie_k(n) and kind = 'approval_decided'), ', ')
+                 from unnest(array['leaver', 'pulled_back', 'won']) n), 'leaver approved 0, pulled_back withdrawn 0, won no_longer_needed 0', 'AC-4, AC-5: nothing for someone who left, a withdrawn request or a closed one');
+update public.approval_requests set voided_at = now(), void_reason = 'E2E cancelled' where id = _ie_req_of('price');
+select _ie_is((select count(*)::text from public.email_outbox where about_id = _ie_req_of('price')), '3', 'AC-5: nothing when an approval is cancelled');
+select _ie_is((select string_agg(x, ',') from unnest(array['98765', 'ie-client', 'example.test']) x where exists (select 1 from public.email_outbox where kind like 'approval%' and payload::text like '%' || x || '%')), null,
+              'an approval email holds no phone number and no email address');
+
+-- Never in the way (AC-6)
+savepoint broken;
+alter function net.http_post(text, jsonb, jsonb, jsonb, integer) rename to http_post_away;
+select _ie_req('no_call', 'one');
+select _ie_is(_ie_as('boss', format('select decide_approval(%L, ''approved'', ''More time'')', _ie_k('no_call')), 'fresh'), 'not refused',
+              'AC-6: when the mailer can''t be called, the request and the decision still succeed');
+select _ie_is(_ie_about(_ie_k('no_call')), 'approval_decided ie-one queued, approval_requested ie-boss queued, approval_requested ie-super queued', 'AC-6: and the emails wait for the job');
+rollback to broken;
+create or replace function public.email_approval_payload(p_kind text, p_request uuid, p_user uuid) returns jsonb language plpgsql as $$ begin raise exception 'E2E broken content'; end $$;
+select _ie_req('no_content', 'one');
+select _ie_is(_ie_about(_ie_k('no_content')) || ' ' || (select bool_and(counts ->> 'ref' like 'AP-%') from public.email_outbox where about_id = _ie_k('no_content')),
+              'approval_requested ie-boss failed content_error, approval_requested ie-super failed content_error true', 'AC-6: when the content can''t be made, the request is saved, and the record says what failed');
+rollback to broken;
+create or replace function public.address_allowed(p_email text) returns boolean language plpgsql as $$ begin raise exception 'E2E broken queue'; end $$;
+select _ie_req('no_queue', 'one');
+select _ie_is((select count(*)::text from public.approval_requests where id = _ie_k('no_queue')) || ' ' || _ie_about(_ie_k('no_queue')), '1 none', 'AC-6: even when nothing can be recorded, the request is saved');
+rollback to broken;
+select _ie_is(_ie_switch('super', 'approvals', 'off'), 'not refused', 'AC-22: and off again');
+select _ie_req('after', 'one');
+select _ie_is(_ie_about(_ie_k('after')), 'none', 'AC-1: switched off, nothing is recorded again');
+
 rollback;
