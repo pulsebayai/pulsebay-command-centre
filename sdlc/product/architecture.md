@@ -1,5 +1,5 @@
 # Architecture: Pulsebay Command Centre
-Status: approved · Updated: 2026-12-25
+Status: approved · Updated: 2026-12-26
 Detail lives in the PRD v1.2 and the technical design (Claude Docs, Pulsebay Coworking project; see `docs/README.md`). This file holds the rules every session needs.
 
 ## Stack (as built)
@@ -103,6 +103,13 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 
 **Test paths** (tester only; builder never edits): `tests/**`, `web/e2e/**`, `web/src/**/*.test.ts(x)`, `**/fixtures/**`. `web/e2e/playwright.config.ts`, `tests/db-junit.mjs`, `tests/hooks/**` and `tests/tools/**` are tester-owned.
 
+## Rules waiting for 1b
+Agreed while planning the restore test (09). 1b's spec takes each of these up as an acceptance criterion.
+1. **Deletions in the file backup (G1).** The copy to the backup account includes delete markers, and the backup removes a version 90 days after it was deleted or replaced. A mistaken delete can be undone for 90 days, and a deletion the law requires completes by itself.
+2. **Encrypted fields must survive the loss of the main account's key (G3).** Each encrypted field's data key is wrapped twice, with the main account's key and with the backup account's key. AWS keys can't be exported, so without this a restored database couldn't show bank or ID numbers. Settle it before the first such field is stored.
+3. **The backup account is used only for restores**, and any delete there raises an alert (G2).
+4. **A database copy in the locked bucket** is decided in 1b (G5): Supabase keeps daily backups for 7 days only, and deleting the project deletes them.
+
 ## Known debt & fragile areas
 | Area | Risk | Coverage | Rule |
 |---|---|---|---|
@@ -195,3 +202,4 @@ Regression is the whole suite: lint, typecheck, unit, DB/security, e2e and build
 | 2026-12-24 | One address rule in every environment (`@pulsebay.in` only for scheduled emails), and a second limit in AWS on the dev and staging key | No "is this production?" switch to get wrong; a code mistake there still can't reach a client | 06b (T3, T4) |
 | 2026-12-24 | The database makes the mailer's secret itself and keeps it in Vault; the mailer reads only its own database's queue; SES's web API with `aws4fetch`, its own retries off | Nobody handles the secret; a restored copy of a project can't send anything; the library's retries could send twice | 06b (T5, T6, T8) |
 | 2026-12-24 | Edge functions reach dev through one workflow, Deploy dev functions, which Claude may start: list by default, a Supabase token limited to dev | The Ubuntu machine is no longer used; staging and prod are unchanged | 06b (T9) |
+| 2026-12-26 | Restore test: a hand-started workflow (`restore-test.yml`) that runs only against the project named in `scripts/restore-test.mjs`; dev, staging, production and any other address are refused, and with no project named everything is refused. Its steps are rehearsed on every PR in the `db` job | A test that damages a database must not be able to reach a real one | 09 |
