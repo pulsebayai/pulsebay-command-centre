@@ -97,6 +97,8 @@ describe("failed-pages: what it hides", () => {
     ["the authenticator key outside a code element", `- text: key ${KEY}`, [KEY]],
     ["a password box", '- textbox "Password": hunter2', ["hunter2"]],
     ["name and value pairs", '- text: "password: hunter2 token=abc123 api key: zz9"', ["hunter2", "abc123", "zz9"]],
+    ["a named token, and a Bearer header", '- text: "refresh_token=v1.abc Bearer abc.def"', ["v1.abc", "abc.def"]],
+    ["a box with no name", '- textbox:\n  - text: "1234"', ["1234"]],
     ["a session token", "- text: eyJhbGciOiJI.eyJzdWIiOiJ4.c2lnbmF0dXJl", ["eyJ", "c2lnbmF0dXJl"]],
     ["a Supabase key", "- text: sb_secret_a1b2c3", ["a1b2c3"]],
     ["a long random string", "- text: Zk3-9fQ_x7Lm2Pq8Rt5Vw1", ["Zk3-9fQ", "Vw1"]],
@@ -147,6 +149,12 @@ describe("failed-pages: how much it prints", () => {
     const out = pageOf(`- text: ${"ab ".repeat(62)}123456 ${"cd ".repeat(100)}`);
     const line = out.split("\n").find((l) => l.includes("ab ab"));
     assert.ok(line.length <= 210, `${line.length} characters`);
+    assert.doesNotMatch(out, /123/);
+  });
+
+  test("a very long line is read in well under 10 seconds, and nothing of a secret is left where it is cut", () => {
+    const out = pageOf(`- text: ${"a.".repeat(50_000)}\n- text: ${`${"x".repeat(30)} `.repeat(64)}y 12345678\n- textbox "${"\\\\x".repeat(50_000)}\n- text: after`);
+    assert.match(out, /- text: after/);
     assert.doesNotMatch(out, /123/);
   });
 
