@@ -265,6 +265,13 @@ jobs:
           E2E_EXPECT_VERCEL_HEADERS: ${{ env.TARGET == 'staging' && '1' || '' }}
         run: npm run test:e2e
 
+      # Dev only, and only after a failure: the text of the page each failed browser test was on,
+      # with codes, keys and addresses hidden and the size capped. It reads files only, holds no
+      # secret and always exits 0. Staging and prod output stays as it was.
+      - name: Page text of failed tests
+        if: ${{ failure() && env.TARGET == 'dev' }}
+        run: node scripts/failed-pages.mjs --target "$TARGET" --results web/test-results/e2e/results.json
+
       # The prod-smoke job's smoke step against the Preview, with no secret.
       - name: Smoke under prod rules
         if: ${{ env.TARGET == 'staging' && inputs.smoke_only }}
