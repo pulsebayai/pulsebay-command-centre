@@ -133,7 +133,7 @@ Once you've set it up, the database and the `admin` function can be updated from
 ```bash
 brew install supabase/tap/supabase            # install the Supabase command-line tool
 supabase login                                # sign in with the account that owns the project
-cd ~/Documents/pulsebay-command-centre        # go to the project folder
+cd ~/projects/pulsebay-command-centre        # go to the project folder
 supabase link --project-ref <project-ref>     # dev: jaqwsprupfztbsondmpc
 ```
 If a project's migrations were first run by pasting them into the SQL editor, record them once, so they aren't run again:
@@ -143,7 +143,7 @@ supabase migration repair --status applied <timestamp> <timestamp> --remote
 
 **Each update:**
 ```bash
-cd ~/Documents/pulsebay-command-centre        # go to the project folder
+cd ~/projects/pulsebay-command-centre        # go to the project folder
 git checkout <branch>                         # main, or the pull request's branch to try it first
 git pull                                      # download the latest changes
 supabase migration list --remote              # see which migrations the project hasn't had yet
@@ -222,7 +222,7 @@ Only one regression run against dev happens at a time. If one is running, the ne
 ### Running it by hand
 
 ```bash
-cd ~/Documents/pulsebay-command-centre                                   # the project folder
+cd ~/projects/pulsebay-command-centre                                   # the project folder
 git switch main                                                          # or the branch you want to test
 git pull                                                                 # bring it up to date
 gh workflow run regression.yml --ref main -f target=dev                  # start a run against dev
@@ -232,7 +232,7 @@ gh run list -w regression.yml -L 3                                       # see i
 To check that the failure email reaches you, start a run that fails on purpose at its first step, before it reads any secret or code:
 
 ```bash
-cd ~/Documents/pulsebay-command-centre                                   # the project folder
+cd ~/projects/pulsebay-command-centre                                   # the project folder
 gh workflow run regression.yml --ref main -f target=dev -f prove_failure_email=true   # fails on purpose
 ```
 
@@ -243,7 +243,7 @@ If dev has paused (free projects pause after about a week with no use), the run 
 - **Turn the emails on (once):** on github.com, your profile picture → **Settings → Notifications → System → Actions**: tick **Email**, and choose **Only notify for failed workflows**.
 - **Nightly runs** email the person who last changed the `cron:` line in `regression.yml`. Sankar's merge of the 00b pull request makes him that person. If someone else later edits that line, the emails go to them instead. To see who it is now:
   ```bash
-  cd ~/Documents/pulsebay-command-centre                                 # the project folder
+  cd ~/projects/pulsebay-command-centre                                 # the project folder
   git log -L '/cron:/,+1:.github/workflows/regression.yml' --format='%an %ad'   # who last changed the schedule
   ```
 - **Runs started by hand** email the person who started them.
@@ -254,7 +254,7 @@ Never paste a password, key or connection address into a chat with Claude.
 
 **1. Bring dev's database up to date.** When a feature adds a migration, run it on dev from that feature's branch only after its Stage 5 review has passed, only if that feature holds the schema lock, and before the next regression run. Wait for the review because once a migration has run on a hosted project its file can never be edited:
 ```bash
-cd ~/Documents/pulsebay-command-centre        # the project folder
+cd ~/projects/pulsebay-command-centre        # the project folder
 git switch <branch>                           # the feature's branch
 git pull                                      # bring it up to date
 supabase link --project-ref jaqwsprupfztbsondmpc   # dev
@@ -283,7 +283,7 @@ Or do it without a Terminal: see "Applying migrations to dev from GitHub" below.
    ```
 3. In dev's dashboard, **Connect → Session pooler**: copy the connection address. Change the user to `parity_reader.jaqwsprupfztbsondmpc`, put the password in, and add `?sslmode=require` at the end. Then save it as a GitHub secret (it asks for the value, so it never lands in your Terminal history):
    ```bash
-   cd ~/Documents/pulsebay-command-centre    # the project folder
+   cd ~/projects/pulsebay-command-centre    # the project folder
    gh secret set DEV_PARITY_DB_URL           # paste the address when asked
    ```
 
@@ -342,7 +342,7 @@ It waits if a staging test run is in progress.
 
 The repo is private, so its Actions time counts against the account's monthly allowance. A nightly run can take up to 40 minutes (its time limit), so the nightly alone can use up to about 1,200 minutes a month, on top of the checks on every pull request. To see what's been used, and what's included: on github.com, the `pulsebayai` organisation → **Settings → Billing and licensing → Usage**, filtered to Actions. To see how long recent runs took:
 ```bash
-cd ~/Documents/pulsebay-command-centre                                   # the project folder
+cd ~/projects/pulsebay-command-centre                                   # the project folder
 gh run list -w regression.yml -L 10 --json createdAt,updatedAt,conclusion   # start and end of each run
 ```
 

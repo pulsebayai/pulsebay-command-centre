@@ -14,26 +14,18 @@ Determined by branch: a branch containing `<NN-slug>` (default `feat/<NN-slug>`)
 - `cd web && npm test` → all pass
 - `cd web && npm run test:hooks` → all pass (at least 300 tests)
 - `cd web && npm run test:db` → ≥ 897 passed, ending with "every migration ran a second time without error" (Postgres 16. Runs locally in a throwaway Docker container: `docker run -d --rm --name pb-cctest -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 postgres:16`, then `PGHOST=127.0.0.1 PGPORT=5433 npm run test:db`; also in CI)
-- `cd web && npm run test:e2e` → all pass (CI for now: the local Supabase stack doesn't start while `supabase/.temp` pins dev's versions; fixing that is 00c)
+- `cd web && npm run test:e2e:local` → all pass (where Docker is available; CI runs `npm run test:e2e` on every PR)
 - `cd web && npm run build` → exits 0
 
-## Role orchestration
-- **All roles run on Opus 5.5** (`.claude/agents/`, added in 00).
-- **Who writes what:**
-  - Planner: intent, plan.
-  - Architect: spec technical sections, architecture.md, locks.
-  - Designer: UX flows and states.
-  - Tester: tests first, fixtures.
-  - Builder: code and migrations for approved steps only.
-  - Verifier and reviewer: read-only.
-- **The builder never edits test paths** (`tests/**`, `web/e2e/**`, `web/src/**/*.test.ts(x)`, `**/fixtures/**`), and the tester never edits source.
-- **Retries:** at most 3 builder fix attempts per step, then log `Blocked - needs <role>`.
+## How the work is run (no role agents)
+- **The role agents are not used** (Sankar, 2026-12-24). One session does a feature's steps; don't start the `sdlc-*` agents or the role hand-offs in the SDLC skill. The files in `.claude/agents/` stay in the repo, unused.
+- **The project coordinator** approves specs, plans and technical gates. Functional decisions and production still go to Sankar. Merges follow the Merging rule below.
+- **Tests first:** the failing test goes in its own `test:` commit, before the code that makes it pass. A code commit never touches a test path (`tests/**`, `web/e2e/**`, `web/src/**/*.test.ts(x)`, `**/fixtures/**`), and a test commit never touches source.
+- **Red check:** record the exact failure messages in the session log. For security rules, RLS, grants, migrations, money and sign-in, also confirm that each new test fails for its stated reason and no other before writing the code.
+- **Review:** before a PR is marked ready, review the full diff against `REVIEW.md` in its three passes, and fix or log every finding.
+- **Retries:** at most 3 fix attempts per step, then log `Blocked - needs <decision>`.
 - **Handoff:** the plan.md session log.
-- **Pace (Sankar, 2026-12-09):**
-  - Group related steps: one tester, one builder and one verifier pass per group.
-  - Verifiers check in-between steps with the full local loop. A full green GitHub PR run is needed only at checkpoints: before a dev dispatch, before the reviewer, and before merge.
-  - Low-risk steps need no separate verifier red check; the tester's exact red messages are enough, and the green check confirms them. Security rules, RLS, grants, migrations, money and sign-in keep the separate red check and the reviewer's security review.
-  - Push in batches at checkpoints to save Actions minutes.
+- **Pace:** run the full local loop between steps. A full green GitHub PR run is needed only at checkpoints: before a dev dispatch, before the review, and before merge. Push in batches at checkpoints to save Actions minutes.
 
 ## Rules
 - Follow the AI-Native SDLC session start and end routines. Stop at the gates that need Sankar: functional (product) decisions, and anything on staging or prod. Technical, test and CI gates are pre-approved (Sankar, 2026-12-08): decide, log the reason in the session log, and carry on.
