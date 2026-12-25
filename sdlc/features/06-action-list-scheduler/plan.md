@@ -117,3 +117,8 @@ Every AC maps to a passing test in the spec's table; the full regression suite i
 - Next step: merge, then one staging run on `main`.
 - PR #35 merged at f2a5798b6a1e5b5db8e05b7531397b9c6caeba2f. Staging regression from `main` on it (run 51637383826) is green: 629 passed, 11 of 11 hosted rows, leads list 1,740 ms, Home 1,442 ms. `evidence/S-main-51637383826-summary.md`; the failed run before it: `evidence/S-main-51632278372-attempt-1-summary.md`.
 - Next step: the architecture changes, once 00c's PR #25 merges.
+
+### 2026-12-25
+- The scheduled dev run on f2a5798 is green (run 51694285822; summary in 00c's `evidence/`): leads list 2,181 ms, Home 2,204 ms.
+- PR #25 merged and freed the architecture lock. The spec's architecture changes are in `architecture.md`, plus three notes from the build: the Migrate dev route, the unreliable leads list speed row on dev, and the staging-only read rule.
+- 06a has no open work. Next: 06b.
