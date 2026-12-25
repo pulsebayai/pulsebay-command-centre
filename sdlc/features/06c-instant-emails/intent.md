@@ -1,5 +1,5 @@
 # Intent: Instant emails (06c)
-Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 and Q1 (Sankar) · Date: 2026-12-25
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 (Sankar); Q1 answered: yes · Date: 2026-12-25
 Roadmap item: 06c-instant-emails · Release: R1a · Moves product metrics: M3 (and "no below-tariff price goes out without approval", product.md)
 
 ## Problem
@@ -59,4 +59,4 @@ Functional choices for Sankar. The spec is written to the recommendations.
 | F6 | **If Amazon refuses a proposal email after staff press Send, is the proposal still "Sent"?** | Yes. The follow-up plan runs, and the sender sees a red warning on the proposal and on Home until it is sent again. | It counts as sent only once Amazon accepts it. More exact, but the version hangs between "ready" and "sent" for up to two hours. About 2 days more. |
 | F7 | **When staff mark a proposal as sent themselves, must they say how?** | Yes: Email, WhatsApp, On paper or Other. One extra tap. | Optional. Some versions would stay "not recorded". |
 
-**One fact is needed from Sankar (Q1):** does someone read `hello@pulsebay.in` every working day? Bounces go there, and a bounced proposal means the client never saw it. If nobody does, name another address.
+**One fact is needed from Sankar (Q1):** does someone read `hello@pulsebay.in` every working day? Bounces go there, and a bounced proposal means the client never saw it. If nobody does, name another address. **Answer (Sankar, 2026-12-25): yes, it is read daily.**
