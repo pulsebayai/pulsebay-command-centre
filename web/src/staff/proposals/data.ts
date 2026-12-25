@@ -158,6 +158,13 @@ export const useProposalEmailState = (v: Pick<ProposalVersionRow, "id" | "sent_a
   queryFn: async () => (must(await supabase.from("proposal_email_state").select("*").eq("id", v.id)) as ProposalEmailState[])[0] ?? null,
 });
 
+/** The proposals this person emailed that may not have arrived and can still be emailed again, newest first */
+export const useProposalEmailProblems = (userId: string, enabled: boolean) => useQuery({
+  queryKey: ["proposals", "email-problems", userId], enabled, staleTime: 0, refetchInterval: 120_000, refetchOnWindowFocus: true,
+  queryFn: async () => must(await supabase.from("proposal_email_state").select("*").eq("sender_id", userId).eq("problem", true)
+    .order("queued_at", { ascending: false }).limit(20)) as ProposalEmailState[],
+});
+
 type Opts = { done?: string; onDone?: () => void };
 
 export function useCreateProposal(opts: Opts) {
