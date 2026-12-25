@@ -137,6 +137,19 @@ export const useProposalTariffs = (ids: string[]) => useQuery({
     .in("id", ids)) as ProposalTariff[],
 });
 
+/** How a sent version went out ("app" is Command Centre's own email), and its last email */
+export type ProposalEmailState = {
+  id: string; proposal_id: string; ref: string; version_no: number; sent_how: SentHow | "app" | null; emails: number;
+  to_email: string | null; sender_id: string | null; sender_name: string | null;
+  status: "queued" | "sending" | "sent" | "failed" | "unsure" | "skipped" | null; reason: string | null;
+  queued_at: string | null; finished_at: string | null; can_email_again: boolean; problem: boolean;
+};
+
+export const useProposalEmailState = (v: Pick<ProposalVersionRow, "id" | "sent_at">) => useQuery({
+  queryKey: ["proposals", "email-state", v.id], enabled: !!v.sent_at,
+  queryFn: async () => (must(await supabase.from("proposal_email_state").select("*").eq("id", v.id)) as ProposalEmailState[])[0] ?? null,
+});
+
 type Opts = { done?: string; onDone?: () => void };
 
 export function useCreateProposal(opts: Opts) {
@@ -160,9 +173,12 @@ export function useRequestProposalApproval(opts: Opts) {
     (a) => rpc<string>("request_proposal_approval", a), { ...opts, refresh: PROPOSAL_REFRESH });
 }
 
+/** How a version that staff sent themselves went out */
+export type SentHow = "email" | "whatsapp" | "paper" | "other";
+
 export function useMarkProposalSent(opts: Opts) {
-  return useAction<{ p_version: string; p_valid_until: string; p_note: string }>(
-    (a) => rpc("mark_proposal_sent", a), { ...opts, refresh: PROPOSAL_REFRESH });
+  return useAction<{ p_version: string; p_valid_until: string; p_how: SentHow; p_note: string }>(
+    (a) => rpc("record_proposal_sent", a), { ...opts, refresh: PROPOSAL_REFRESH });
 }
 
 /** Accepted, or declined with a lost reason (and its detail, when the reason needs one). Written once. */

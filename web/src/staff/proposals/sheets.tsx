@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { addDays, fmtDate, rupees, todayIST } from "../../shared/format";
 import { RpcError } from "../../shared/supabase";
-import { Button, ErrorNote, Field, Input, Sheet, Textarea } from "../../shared/ui";
+import { Button, ErrorNote, Field, Input, Pills, Sheet, Textarea } from "../../shared/ui";
 import { CommercialEffect } from "../approvals/CommercialEffect";
 import { deciders } from "../approvals/data";
 import { TimeText } from "../approvals/status";
@@ -11,7 +11,7 @@ import { useMe } from "../auth/AuthContext";
 import { useLead, usePeople } from "../leads/data";
 import { useSettings } from "../settings/data";
 import {
-  PROPOSAL_REFRESH, useMarkProposalSent, useRequestProposalApproval, useStartProposalVersion, type ProposalVersionRow,
+  PROPOSAL_REFRESH, useMarkProposalSent, useRequestProposalApproval, useStartProposalVersion, type ProposalVersionRow, type SentHow,
 } from "./data";
 
 /**
@@ -126,6 +126,10 @@ function planDays(value: unknown): number[] {
   return days.length ? days : DEFAULT_PLAN;
 }
 
+const HOW: { value: SentHow; label: string }[] = [
+  { value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "paper", label: "On paper" }, { value: "other", label: "Other" },
+];
+
 /**
  * ux §7.1: `validUntil` is the send panel's date (read-only here). `onDateReset` runs when the database refused the
  * date (`date_out_of_range`), as the sheet closes, so the panel goes back to its default.
@@ -136,6 +140,7 @@ export function MarkSentSheet({ version: v, validUntil, onClose, onDone, onDateR
   const settings = useSettings();
   const lead = useLead(v.lead_id);
   const [note, setNote] = useState("");
+  const [how, setHow] = useState<SentHow | null>(null);
   const today = todayIST();
   const plan = planDays(settings.data?.followup_days_after_proposal).map((d) => addDays(today, d));
   const send = useMarkProposalSent({ done: `Marked as sent. Next follow-up ${fmtDate(plan[0])}.`, onDone: onDone ?? onClose });
@@ -150,8 +155,8 @@ export function MarkSentSheet({ version: v, validUntil, onClose, onDone, onDateR
       footer={coded
         ? <Button variant="outline" onClick={close}>Close</Button>
         : <><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button busy={send.isPending}
-            onClick={() => send.mutate({ p_version: v.id, p_valid_until: validUntil, p_note: note })}>Mark as sent</Button></>}>
+          <Button busy={send.isPending} disabled={!how}
+            onClick={() => { if (how) send.mutate({ p_version: v.id, p_valid_until: validUntil, p_how: how, p_note: note }); }}>Mark as sent</Button></>}>
       <div className="space-y-4">
         <p className="text-sm text-ink-2">Do this once you've sent version {n} to {v.lead_contact_name || v.lead_company || "the client"} yourself, by email, WhatsApp or on paper.</p>
         <div className={summaryCls}>
@@ -173,10 +178,14 @@ export function MarkSentSheet({ version: v, validUntil, onClose, onDone, onDateR
         {coded
           ? <Refusal error={coded} />
           : <>
+            <Field label="How did you send it?">
+              <Pills options={HOW} value={how} onChange={(h) => { if (!send.isPending) setHow(h); }} />
+            </Field>
             <Field label="Note (optional)">
               <Input value={note} readOnly={send.isPending} onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. Sent by email to the founder; they'll reply after Monday's meeting" />
             </Field>
+            {!how && <p className="text-sm text-ink-2">Choose how you sent it to mark it sent.</p>}
             {send.error && <ErrorNote error="Couldn't mark it sent. Check your connection and try again." />}
           </>}
       </div>

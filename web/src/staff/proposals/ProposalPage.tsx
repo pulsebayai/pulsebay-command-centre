@@ -16,6 +16,7 @@ import {
 } from "./data";
 import { Labelled, NoProposalAccess, ProposalEditor, ProposalHeader, useLeaveGuard } from "./ProposalEditor";
 import { AcceptSheet, DeclineSheet, DiscardSheet } from "./outcomes";
+import { EmailStatus } from "./email";
 import { AskProposalSheet, CopyFallbackSheet, MakeChangesSheet, MarkSentSheet } from "./sheets";
 import { LineResult } from "./status";
 import { proposalText } from "./text";
@@ -545,6 +546,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
         {p.badge}
       </div>
       <p className="text-sm text-ink-2">{p.body}</p>
+      {v.sent_at && <EmailStatus version={v} />}
       {closed && !unsentClosed && <p className="text-sm text-ink-2">{CLOSED_LINE}</p>}
       {actions.length > 0 && (
         <div role="group" aria-labelledby={headingId} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">{actions}</div>
