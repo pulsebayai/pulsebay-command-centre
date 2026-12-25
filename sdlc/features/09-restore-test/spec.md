@@ -22,6 +22,8 @@ Then, inside the database: `prepare` refuses a project that already has tables o
 **FR-2 The snapshot.** One line per table in `public` (row count and content hash), one each for sign-in users, authenticator set-up and the mailer's Vault secret (hash only), and the parity manifest's schema lines. All data lines come from one repeatable-read transaction. No row content is stored or printed.
 - **Sequences are compared on their own.** Postgres writes sequence values ahead by up to 32, so a restore can skip up to 32 numbers. Equal or at most 32 ahead passes; behind fails, because a reference could then be used twice.
 
+- **Views and constraints are compared without brackets, spaces and `AS name`.** The rehearsal showed that a restore from a dump rewrites them that way (`action_items` and `proposal_version_amounts`), with the same meaning. A view's column names and types are still compared exactly, in the manifest's column lines.
+
 **FR-3 A still database (point 2).** Scheduled jobs stay on, because FR-4 needs them. The test shows that they write nothing: `damage` takes the snapshot again and stops unless it equals baseline 1. The probe runs the app's own `emails_tick()` every minute, so this holds for the real job's code and not only for its 09:00 to 12:00 window.
 - `damage` asks for the backup's time from the dashboard and stops unless it is after baseline 1 and less than 24 hours old.
 - `verify` proves the same from the data: baseline 1 must be in the restored database, and the damage mark must not.
@@ -50,5 +52,5 @@ Then, inside the database: `prepare` refuses a project that already has tables o
 
 ## What this can't show
 - The rehearsal in CI uses a dump on a plain Postgres 16. Supabase's own restore, its scheduler and its users table are tested only on the drill project (S3).
-- Emails stay off, as they are by default. The runbook covers restoring while they are on.
+- Emails stay off, as they are by default, so D5 shows that the jobs restart without sending, not how a morning's digest behaves. The runbook covers restoring while they are on.
 - D3 compares with the schema before the damage, not with the reference stack; the nightly run does that on dev.

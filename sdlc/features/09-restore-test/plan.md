@@ -17,9 +17,9 @@ Locks: none needed. No migration. Files changed by PR 41 (06c) are avoided, so t
 | `sdlc/features/09-restore-test/**` | new | documents |
 
 ## Steps
-- [ ] 1. Failing tests: target check, workflow, rehearsal.
-- [ ] 2. Scripts and SQL until they pass.
-- [ ] 3. Workflow, CI step, `REVIEW.md`, runbook.
+- [x] 1. Failing tests: target check, workflow, rehearsal.
+- [x] 2. Scripts and SQL until they pass.
+- [x] 3. Workflow, CI step, `REVIEW.md`, runbook.
 - [ ] 4. Full local loop, review in three passes, PR, merge when green.
 - [ ] 5. Documents PR: roadmap item 09, architecture notes, G1 and G3 for 1b.
 
@@ -29,6 +29,13 @@ S3 to S5 of the intent are not part of this plan.
 Revert the merge. Nothing else depends on it.
 
 ## Deviations from plan
-None.
+- FR-2's rule for views and constraints was added after the first rehearsal (session log).
 
 ## Session log
+
+**2026-12-25 — steps 1 to 3.**
+- Red, before any code: `tests/tools/restore-test.test.mjs` 32 of 32 failed ("scripts/restore-test/target.mjs does not exist" 25, "scripts/restore-test.mjs does not exist" 4, "restore-test.yml does not exist" 2, one failing suite line); `tests/restore/rehearsal.test.mjs` failed to load (`Cannot find module …/restore-test/steps.mjs`); the list of workflows that may read secrets failed on `restore-test.yml`.
+- First rehearsal: D3 failed on `view action_items` and `constraint proposal_version_amounts`. Compared the texts before and after: a dump and restore drops spare brackets and names unnamed columns in a union; a second round changes nothing more. The comparison ignores exactly that. The test was right to fail and wasn't changed; a case for a really changed view and constraint was added.
+- D4 first failed for two mistakes of mine: the new lead was looked up in the statement that made it, and a sequence behind stopped the check with an error in place of a failed row. Both fixed in the code.
+- Green: rehearsal 27 of 27 in about 17 s, also with 06c's migration (PR 41) added; hooks and tools 1,255; DB 1,096; unit tests, lint, typecheck and build pass. e2e runs in CI (no local stack here).
+- Not shown yet: anything on Supabase itself. That is S3, which waits for the coordinator.
