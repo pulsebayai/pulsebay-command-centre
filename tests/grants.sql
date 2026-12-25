@@ -48,19 +48,20 @@ select _t(s is null, 'service_role has no privilege on any sequence in public'
                      || case when s is null then '' else ' (found: ' || s || ')' end)
 from found;
 
--- ── 3. service_role executes exactly the two invite functions (direct grants) ──
+-- ── 3. service_role executes exactly the two invite functions and the mailer's two (06b) (direct grants) ──
 with have as (
   select p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as f
   from pg_proc p
   join pg_namespace n on n.oid = p.pronamespace
   cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
   where n.nspname = 'public' and a.grantee = 'service_role'::regrole and a.privilege_type = 'EXECUTE'),
-want(f) as (values ('apply_staff_invite(uuid, text)'), ('apply_invite_for_existing(text)')),
+want(f) as (values ('apply_staff_invite(uuid, text)'), ('apply_invite_for_existing(text)'),
+  ('claim_emails(text, integer)'), ('finish_email(text, uuid, text, text, text)')),
 d as (
   select (select string_agg(f, ', ' order by f) from (select f from have except select f from want) x) as extra,
          (select string_agg(f, ', ' order by f) from (select f from want except select f from have) y) as missing)
 select _t(extra is null and missing is null,
-          'service_role can execute exactly apply_staff_invite(uuid, text) and apply_invite_for_existing(text) in public'
+          'service_role can execute exactly apply_staff_invite, apply_invite_for_existing, claim_emails and finish_email in public'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;

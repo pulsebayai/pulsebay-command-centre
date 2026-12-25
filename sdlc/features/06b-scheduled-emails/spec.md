@@ -1,5 +1,5 @@
 # Spec: Scheduled emails (06b)
-Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), on condition of Sankar's answers to F1–F8 and Q1 · Date: 2026-12-24
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-24), F1–F8 approved by Sankar as recommended (2026-12-24); Q1 answered: yes · Date: 2026-12-24
 
 ## Decisions
 Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 depart from earlier documents.
@@ -59,7 +59,7 @@ Technical choices, approved by the project coordinator (2026-12-24). T1 and T2 d
 
 **Dev and staging**
 - **AC-22 Hosted checks.** Two new rows in the dev and staging regression: "Hosted: email job ran" (last successful run under 26 hours ago) and "Hosted: test email accepted by SES" (a test to Amazon's mailbox reaches "sent" within 90 seconds). Neither reaches a person.
-- **AC-23 The AWS lock is real.** In the same hosted check, before its accepted send, the mailer tries two sends that the key's policy must refuse: from another `@mail.pulsebay.in` address to Amazon's test mailbox, and from the right address to `nobody@example.com`. Both must come back 403 (access denied). Any other answer fails the row as "policy_open". These two run only for the hosted check, never for a person's test or a scheduled email.
+- **AC-23 The AWS lock is real.** In the same hosted check, before its accepted send, the mailer tries two sends that the key's policy must refuse: from another `@mail.pulsebay.in` address to Amazon's test mailbox, and from the right address to `nobody@example.com`. Both must come back 403 (access denied). If Amazon accepts one, the row fails as "policy_open"; any other answer fails it as "unproven_" and Amazon's error name, because a wrong key needs a different fix (C9). These two run only for the hosted check, never for a person's test or a scheduled email.
 
 ## Functional requirements
 - **FR-1 Migration** `<date>000012_scheduled_emails.sql`: the data model below; extensions `pg_cron`, `pg_net` and `supabase_vault`; the Vault secret `mailer_secret` (random, made only if absent); the job `emails-tick`, `*/5 3-6 * * *` UTC. The function itself keeps to 09:00–12:00 IST. If scheduling isn't possible the migration fails, so no environment can lack the job without anyone knowing.

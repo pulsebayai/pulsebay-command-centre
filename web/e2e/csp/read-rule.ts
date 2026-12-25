@@ -10,6 +10,8 @@
 //                                                           sends RPCs as POST)
 //       POST /rest/v1/rpc/first_contact_by_location       (06a: a `stable` read on a super admin's
 //                                                           Home; Postgres refuses a write in it)
+//       POST /rest/v1/rpc/email_health                    (06b C8: a `stable` read for super admins, on Home and
+//                                                           Settings → Emails; Postgres refuses a write in it)
 //       POST /auth/v1/token?grant_type=refresh_token      (supabase-js refreshing the saved session)
 //   - `rest` is true for every request under /rest/v1 (the "at least one per test" rule).
 // Requests on any other origin are ignored.
@@ -22,6 +24,7 @@ const READ_METHODS = new Set(["GET", "HEAD"]);
 const ALLOWED_NON_READS = new Set([
   "POST /rest/v1/rpc/whoami",
   "POST /rest/v1/rpc/first_contact_by_location",
+  "POST /rest/v1/rpc/email_health",
   "POST /auth/v1/token?grant_type=refresh_token",
 ]);
 

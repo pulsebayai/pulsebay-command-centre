@@ -15,7 +15,8 @@
 //     guards/csp-read-rule.spec.ts): every request must be a GET or HEAD (HEAD: the approvals
 //     badge count), except exactly POST /rest/v1/rpc/whoami (a `stable` read the app makes on
 //     every page; supabase-js sends RPCs as POST), POST /rest/v1/rpc/first_contact_by_location (a
-//     `stable` read on a super admin's Home) and POST /auth/v1/token?grant_type=refresh_token
+//     `stable` read on a super admin's Home), POST /rest/v1/rpc/email_health (a `stable` read on a
+//     super admin's Home and Emails tab) and POST /auth/v1/token?grant_type=refresh_token
 //     (the session refresh); anything under /functions/v1 is flagged whatever the method. It must
 //     also see at least one /rest/v1 request, so it can't pass by watching the wrong origin.
 //
@@ -53,8 +54,9 @@ const T = {
   settings: "Settings",
 } as const;
 
-/** SettingsPage.tsx TABS, in order. */
+/** SettingsPage.tsx TABS, in order. "Emails" is for super admins only (06b AC-18). */
 const SETTINGS_TABS = ["tariffs", "locations", "billing", "lists", "follow-ups", "landlords"].map((s) => `/settings/${s}`);
+const tabsFor = (role: string) => (role === "super" ? [...SETTINGS_TABS, "/settings/emails"] : SETTINGS_TABS);
 
 type RestWatch = { seen: string[]; writes: string[] };
 
@@ -83,7 +85,7 @@ const test = base.extend<{ cspConsole: string[]; restWatch: RestWatch; cspListen
       const origin = new URL(supabaseUrl()).origin;
       const watch = watchRest(context, origin);
       await use(watch);
-      expect(watch.writes, `csp is read-only: only GET/HEAD (plus POST /rest/v1/rpc/whoami, POST /rest/v1/rpc/first_contact_by_location and POST /auth/v1/token?grant_type=refresh_token) and nothing under /functions/v1 on ${origin}`).toEqual([]);
+      expect(watch.writes, `csp is read-only: only GET/HEAD (plus POST /rest/v1/rpc/whoami, POST /rest/v1/rpc/first_contact_by_location, POST /rest/v1/rpc/email_health and POST /auth/v1/token?grant_type=refresh_token) and nothing under /functions/v1 on ${origin}`).toEqual([]);
       expect(watch.seen.length, `the read-only watcher saw the app's /rest/v1 requests on ${origin}`).toBeGreaterThan(0);
     },
     { auto: true },
@@ -209,7 +211,7 @@ for (const role of ["super", "staff"] as const satisfies readonly RoleKey[]) {
         .getByRole("main")
         .getByRole("link")
         .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? "").filter((h) => h.startsWith("/settings/")));
-      expect(hrefs, "the settings tab links").toEqual(SETTINGS_TABS);
+      expect(hrefs, "the settings tab links").toEqual(tabsFor(role));
       for (const href of hrefs) {
         await open(page, href, h1(T.settings));
         await expect(page).toHaveURL(new URL(href, page.url()).href);

@@ -267,6 +267,8 @@ jobs:
           --hosted-row "Hosted: admin function deployed"
           --hosted-row "Hosted: RLS with real tokens"
           --hosted-row "Hosted: SMTP sign-in email accepted"
+          --hosted-row "Hosted: email job ran"
+          --hosted-row "Hosted: test email accepted by SES"
 
       - name: Summary (smoke only)
         if: ${{ always() && env.TARGET == 'staging' && inputs.smoke_only }}
@@ -293,7 +295,7 @@ jobs:
 
       - name: Hosted-row gate
         if: ${{ always() && !(env.TARGET == 'staging' && inputs.smoke_only) }}
-        run: node scripts/hosted-gate.mjs --file web/test-results/hosted-rows.json --expect 11
+        run: node scripts/hosted-gate.mjs --file web/test-results/hosted-rows.json --expect 13
 
   prod-smoke:
     name: prod-smoke
