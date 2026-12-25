@@ -168,12 +168,19 @@ describe("mailer: the AWS lock check (AC-23)", () => {
     assert.deepEqual(result(r), [["id-1", "sent", null]]);
     for (const s of r.sent.slice(0, 2)) assert.ok(!JSON.stringify(s.body).includes("Secret"), "a client's name in a check that should be refused");
   });
-  const other = { accepted: OK, "refused for another reason": () => json(400, {}, { "x-amzn-errortype": "MessageRejected" }), "a wrong key": () => json(403, {}, { "x-amzn-errortype": "InvalidClientTokenId" }), "no answer": () => { throw new Error("x"); } };
-  for (const [name, answer] of Object.entries(other)) for (const which of [1, 2]) {
-    test(`check ${which} ${name}: failed as policy_open, and nothing more is sent`, async () => {
+  // The key is too open only when AWS accepts a send; any other answer is named, because each needs a different fix (C9)
+  const other = {
+    accepted: [OK, "policy_open"],
+    "refused for another reason": [() => json(400, {}, { "x-amzn-errortype": "MessageRejected" }), "unproven_MessageRejected"],
+    "a wrong key": [() => json(403, {}, { "x-amzn-errortype": "InvalidClientTokenId" }), "unproven_InvalidClientTokenId"],
+    "no answer": [() => { throw new Error("x"); }, "unproven_no_answer"],
+    "a very long name": [() => json(403, {}, { "x-amzn-errortype": "E".repeat(60) }), `unproven_${"E".repeat(51)}`],
+  };
+  for (const [name, [answer, reason]] of Object.entries(other)) for (const which of [1, 2]) {
+    test(`check ${which} ${name}: failed as ${reason.slice(0, 40)}, and nothing more is sent`, async () => {
       const r = await run({ queue: [probe()], ses: (n) => (n === which ? answer() : DENIED()) });
       assert.equal(r.sent.length, which);
-      assert.deepEqual(result(r), [["id-1", "failed", "policy_open"]]);
+      assert.deepEqual(result(r), [["id-1", "failed", reason]]);
     });
   }
   test("never for a person's email, even if the content asks for it", async () => {
