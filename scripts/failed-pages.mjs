@@ -10,8 +10,8 @@
 // - A failed expect saves the page that check was looking at. Any other failure (a click that timed
 //   out) saves the first open page, which in a test with two signed-in people may be the other
 //   person's; the output says which of the two it is.
-// - Hidden (over-hiding is accepted; leaking is not): what is typed in code, key, password and token
-//   boxes, <code> elements (the authenticator key), runs of 6 or more digits, tokens and long random
+// - Hidden (over-hiding is accepted; leaking is not): what is typed in code, key, password, token
+//   and unnamed boxes, <code> elements (the authenticator key), runs of 6 or more digits, tokens and long random
 //   strings, web addresses, link queries, hosts and IPs, and any email that isn't @example.test.
 // - At most 5 tests, 120 lines a page and 200 characters a line. Open dialogs and alerts are kept
 //   first, then the end of the page (where messages appear), then the top.
@@ -23,6 +23,7 @@ const MAX_TESTS = 5;
 const MAX_LINES = 120;
 const TAIL_LINES = 40;
 const MAX_CHARS = 200;
+const MAX_RAW_CHARS = 2000; // a longer line is cut at a space before hiding, so the patterns stay fast
 const HIDDEN = "<hidden>";
 
 // ---------- hiding ----------
@@ -37,7 +38,8 @@ function maskText(line) {
     line
       .replace(/(\/url:\s*"?[^\s"?#]*)[?#][^\s"]*/g, `$1?${HIDDEN}`)
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"]*/gi, HIDDEN)
-      .replace(/\b(password|secret|token|api[ _-]?key|otp|code)(\s*[:=]\s*)[^\s"',]+/gi, `$1$2${HIDDEN}`)
+      .replace(/\b(bearer)(\s+)[^\s"',]+/gi, `$1$2${HIDDEN}`)
+      .replace(/(password|secret|token|api[ _-]?key|otp|code)(\s*[:=]\s*)[^\s"',]+/gi, `$1$2${HIDDEN}`)
       .replace(/eyJ[\w-]*(?:\.[\w-]*)*/g, HIDDEN)
       .replace(/\bsb_[\w-]+/g, HIDDEN),
   )
@@ -53,7 +55,7 @@ function readPage(page) {
   let secretIndent = -1; // inside a secret box or a <code> element: everything deeper is hidden
   let importantIndent = -1;
   // eslint-disable-next-line no-control-regex
-  const lines = page.replace(/\u001b\[[0-9;]*m/g, "").split(/\r?\n/).map((l) => l.replace(/[\u0000-\u001f\u007f-\u009f]/g, " "));
+  const lines = page.replace(/\u001b\[[0-9;]*m/g, "").split(/\r?\n/).map((l) => l.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")).map(shorten);
   return lines.map((line) => {
     const indent = line.length - line.trimStart().length;
     if (indent <= secretIndent) secretIndent = -1;
@@ -63,12 +65,18 @@ function readPage(page) {
     const important = importantIndent >= 0;
     if (secretIndent >= 0) return { text: `${" ".repeat(indent)}- ${HIDDEN}`, important };
     let text = line;
-    if (role === "code" || (INPUT_ROLES.includes(role) && SECRET_NAME_RE.test(name))) {
+    if (role === "code" || (INPUT_ROLES.includes(role) && (!name || SECRET_NAME_RE.test(name)))) {
       secretIndent = indent;
       if (value) text = `${line.slice(0, line.length - value.length)}${HIDDEN}`;
     }
     return { text: cut(maskText(text).replace(/##\[/g, "## [")), important };
   });
+}
+/** Cuts a very long line at its last space, so a secret at the cut is dropped whole. */
+function shorten(line) {
+  if (line.length <= MAX_RAW_CHARS) return line;
+  const head = line.slice(0, MAX_RAW_CHARS);
+  return `${head.slice(0, head.lastIndexOf(" ") + 1)}…`;
 }
 const cut = (s) => (s.length > MAX_CHARS ? `${s.slice(0, MAX_CHARS - 1)}…` : s);
 
