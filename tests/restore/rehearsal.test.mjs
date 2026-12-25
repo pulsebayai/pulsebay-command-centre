@@ -3,12 +3,11 @@
 // It calls the steps directly, on databases named rt_*, which it makes and drops itself. The
 // command can't be pointed here: it accepts only the drill project (tests/tools/restore-test.test.mjs).
 // tests/shim.sql stands in for Supabase, with no scheduler, so runJobs() does what pg_cron would.
-// The restore is pg_dump and pg_restore; "copies" for the failure cases are template databases.
+// The restore is a pg_dump read back by psql, stopping at any error; "copies" for the failure cases are template databases.
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,7 +16,6 @@ const REF = "drilldrilldrilldrill";
 const base = { ...process.env, PGHOST: process.env.PGHOST ?? "/tmp", PGPORT: process.env.PGPORT ?? "5433", PGUSER: "postgres", PGOPTIONS: "-c client_min_messages=warning" };
 const db = (name, ref = REF) => ({ ref, hide: [], env: { ...base, PGDATABASE: name } });
 const steps = await import("../../scripts/restore-test/steps.mjs");
-const work = mkdtempSync(join(tmpdir(), "rehearsal-"));
 const made = new Set();
 
 function exec(cmd, args, name, input) {
@@ -58,6 +56,7 @@ const verify = (name, extra = {}) => steps.verify(db(name), { code, restoreStart
 const failed = (result) => result.checks.filter((c) => !c.ok).map((c) => c.id).join(" ");
 const detail = (result, id) => result.checks.find((c) => c.id === id).detail;
 
+let backup;           // the dump, as SQL
 let code;             // printed by damage
 let backupAt;         // when the "daily backup" (the dump) was taken
 let restoreStartedAt;
@@ -70,7 +69,6 @@ before(async () => {
 });
 after(() => {
   for (const name of made) drop(name);
-  rmSync(work, { recursive: true, force: true });
 });
 
 describe("prepare", () => {
@@ -140,7 +138,7 @@ describe("the whole test", () => {
   test("the scheduled jobs write nothing: they run, the snapshot stays the same, and damage goes ahead", async () => {
     runJobs("rt_main");
     await pause(20);
-    exec("pg_dump", ["-Fc", "-f", join(work, "backup.dump"), "rt_main"], "rt_main");
+    backup = exec("pg_dump", ["rt_main"], "rt_main");
     backupAt = iso();
     create("rt_backup", "rt_main");
     const leads = sql("rt_main", "select count(*) from leads;");
@@ -162,7 +160,8 @@ describe("the whole test", () => {
   test("after the restore, D1 to D7 all pass", async () => {
     drop("rt_main");
     sql("postgres", "create database rt_main;");
-    exec("pg_restore", ["--exit-on-error", "-d", "rt_main", join(work, "backup.dump")], "rt_main");
+    // A newer pg_dump than the server (18 on CI's runner, 16 in its database) sets one option the server doesn't have
+    sql("rt_main", backup.replace(/^SET transaction_timeout = 0;$/m, ""));
     create("rt_restored", "rt_main");
     await pause(20);
     runJobs("rt_main");
