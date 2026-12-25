@@ -20,8 +20,8 @@ Locks: none needed. No migration. Files changed by PR 41 (06c) are avoided, so t
 - [x] 1. Failing tests: target check, workflow, rehearsal.
 - [x] 2. Scripts and SQL until they pass.
 - [x] 3. Workflow, CI step, `REVIEW.md`, runbook.
-- [ ] 4. Full local loop, review in three passes, PR, merge when green.
-- [ ] 5. Documents PR: roadmap item 09, architecture notes, G1 and G3 for 1b.
+- [x] 4. Full local loop, review in three passes, PR, merge when green.
+- [x] 5. Documents PR: roadmap item 09, architecture notes, G1 and G3 for 1b.
 
 S3 to S5 of the intent are not part of this plan.
 
@@ -46,3 +46,5 @@ Revert the merge. Nothing else depends on it.
 - Compliance: none. No migration and no file of PR 41. Two existing files outside `sdlc/` changed besides `ci.yml`: the list of workflows that may read a secret, in the test and in `REVIEW.md`, both in the plan.
 - First CI run (51839025732): the `db` job failed in the rehearsal, not in the restore test's own code. The runner's `pg_dump` is version 18 and its database 16, and `pg_restore` stopped at `unrecognized configuration parameter "transaction_timeout"`. The rehearsal now reads the dump back as SQL without that one line, and still stops at any error.
 - **2026-12-26 (IST), CI on 23c0069:** `web` and `db` (with the restore rehearsal) green; `e2e` 623 passed, 3 failed in `action-list.spec.ts` (06a's tests, not this feature's code). Cause: the run started on a Saturday in India. The test leads' follow-up was tomorrow (Sunday) and the first contact was due on Monday, so by 06a's rule the list showed both rows (`Expected: 1, Received: 2`). The coordinator approved one change to test data: `makeRunLead` takes an optional follow-up date, and `action-list.spec.ts` sets it 14 days ahead for its own leads. The list reaches 6 days ahead, so the two rows can't both show. No check changed; other callers keep tomorrow's date; no other browser test reads the action list.
+- **2026-12-26 (IST), S1 and S2 merged:** PR 42, merge `b6ac6dd`. CI run on `9e9aa67`: every check green, `e2e` 626 passed, including the three action list tests on a Saturday; `db` green with the restore rehearsal. Close-out documents: roadmap item 09, and "Rules waiting for 1b" in architecture.md (G1, G2, G3, G5).
+- **Handoff:** nothing has run on Supabase yet. S3 to S5 (temporary project, the test itself, evidence) wait for the coordinator. The first step of S3 is a pull request that names the temporary project in `DRILL_REF`; until then the workflow refuses every address. The file test waits for the owner's answer on its timing (F1).
