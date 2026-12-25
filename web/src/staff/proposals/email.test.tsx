@@ -267,7 +267,7 @@ describe("what happened to it (AC-13)", () => {
     ["too late", { status: "failed", reason: "too_late" }, "Failed: it didn't go within 3 hours"],
     ["refused by Amazon", { status: "failed", reason: "MessageRejected" }, "Failed: Amazon SES refused it (MessageRejected)"],
     ["not confirmed", { status: "unsure" }, "Not confirmed: it may or may not have arrived"],
-    ["overtaken", { status: "skipped", reason: "overtaken" }, "Not sent: the lead, the client's answer or a newer version changed first"],
+    ["overtaken", { status: "skipped", reason: "overtaken" }, "Not sent: the proposal was out of date by then"],
     ["not allowed", { status: "skipped", reason: "not_allowed" }, "Not sent: this address isn't on the allowed list"],
   ])("%s", async (_, over, words) => {
     show(over);

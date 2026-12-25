@@ -293,7 +293,7 @@ describe("06c AC-24: the records of instant emails", () => {
   });
   it.each([
     [{ kind: "approval_requested", status: "skipped", reason: "no_longer_waiting" }, "Not sent: the request was no longer waiting"],
-    [{ kind: "proposal", status: "skipped", reason: "overtaken" }, "Not sent: the lead, the client's answer or a newer version changed first"],
+    [{ kind: "proposal", status: "skipped", reason: "overtaken" }, "Not sent: the proposal was out of date by then"],
     [{ kind: "proposal", status: "failed", reason: "too_late" }, "Failed: it didn't go within 3 hours"],
   ])("%o reads as words", async (over, words) => {
     await tab({ settings: SWITCHES, rows: [record(1, over)] });
