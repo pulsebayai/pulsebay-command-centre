@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { rpc, supabase } from "../../shared/supabase";
+import { claims, rpc, supabase } from "../../shared/supabase";
 
 export type Role = "super_admin" | "staff" | "landlord";
 export type Me =
@@ -13,18 +13,26 @@ export type AuthValue = { session: Session | null; loading: boolean; me: Me | un
 export const AuthCtx = createContext<AuthValue>(null as unknown as AuthValue);
 export const useAuth = () => useContext(AuthCtx);
 
+/** Both sessions are the same person's and past the second step, so the database shows them the same rows */
+const sameAccess = (a: Session | null, b: Session | null) =>
+  !!a && !!b && a.user.id === b.user.id && claims(a.access_token)?.aal === "aal2" && claims(b.access_token)?.aal === "aal2";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const last = useRef<Session | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
+    const keep = (s: Session | null) => { last.current = s; setSession(s); };
+    supabase.auth.getSession().then(({ data }) => { keep(data.session); setLoading(false); });
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
+      const before = last.current;
+      keep(s);
       if (event === "SIGNED_OUT") qc.clear();
-      // A new code (sign-in, authenticator) changes what the database lets us see
-      if (event === "SIGNED_IN" || event === "MFA_CHALLENGE_VERIFIED") qc.invalidateQueries();
+      // Finishing sign-in changes what the database lets us see. A fresh code for a sensitive action doesn't
+      // (only that action checks it), and reloading then would put every read on the page ahead of its save
+      if (event === "SIGNED_IN" || (event === "MFA_CHALLENGE_VERIFIED" && !sameAccess(before, s))) qc.invalidateQueries();
     });
     return () => data.subscription.unsubscribe();
   }, [qc]);
