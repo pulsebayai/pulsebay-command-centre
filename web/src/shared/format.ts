@@ -25,6 +25,12 @@ export function fmtDateTime(iso?: string | null): string {
     .format(new Date(iso));
 }
 
+/** 2:30 pm */
+export function fmtTime(iso?: string | null): string {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+}
+
 /** ₹13,000 (paise in, Indian grouping out; paise shown only when not whole rupees) */
 export function rupees(paise?: number | null): string {
   if (paise == null) return "";

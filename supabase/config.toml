@@ -28,3 +28,8 @@ sign_in_sign_ups = 300
 [functions.admin]
 # Called from the app with the signed-in super admin's session
 verify_jwt = true
+
+[functions.mailer]
+# Started only by the database's own job. The mailer checks the job's secret with the database
+# instead of a signed-in session.
+verify_jwt = false
