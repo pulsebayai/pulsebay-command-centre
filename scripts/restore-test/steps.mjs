@@ -147,11 +147,11 @@ begin
 exception when others then return '';
 end $$;`;
 
-/** Reads the schedule, the send record and the outgoing calls after the restore. */
+/** Reads the schedule, the send record and the outgoing calls after the restore. pg_net empties its queue as it sends and keeps the answers. */
 const readJobs = (db) => read(db, `select json_build_object('lastBeat', (select max(at) from restore_test.beats),
   'emailJob', exists (select 1 from cron.job where jobname = 'emails-tick' and active),
   'emails', (select count(*) from public.email_outbox where status <> 'skipped'),
-  'calls', (select count(*) from net.http_request_queue));`);
+  'calls', (select count(*) from net.http_request_queue) + (select count(*) from net._http_response));`);
 
 /**
  * Compares the restored database with the baseline. Returns { ok, checks: [{ id, what, ok, detail }] }.
@@ -224,7 +224,7 @@ export async function verify(db, { code, restoreStartedAt, waitMs = 5 * 60_000, 
   if (!(Date.parse(jobs.lastBeat) > started)) stuck.push("a scheduled job has not run since the restore");
   if (!jobs.emailJob) stuck.push("the email job is not scheduled");
   if (jobs.emails) stuck.push(`${jobs.emails} email record(s) that aren't "skipped"`);
-  if (jobs.calls) stuck.push(`${jobs.calls} outgoing call(s) waiting`);
+  if (jobs.calls) stuck.push(`${jobs.calls} outgoing call(s), waiting or sent`);
   check("D5", "Scheduled jobs restarted, and no email was sent", !stuck.length, stuck.length ? stuck.join("; ") : "Jobs run again; no email, no outgoing call");
 
   const seen = differences(now.lines.filter((l) => !l.startsWith("schema ")), altered, "").join(", ");
