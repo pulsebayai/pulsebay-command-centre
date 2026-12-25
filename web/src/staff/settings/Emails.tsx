@@ -7,7 +7,8 @@ import { usePeople } from "../leads/data";
 import { useAction } from "./data";
 import { DAYS, MOST, resultText, useEmailHealth, useEmailRecords, type EmailKind } from "./emails-data";
 
-const KIND: Record<EmailKind, string> = { daily_digest: "Daily digest", monday_summary: "Monday summary", test: "Test email" };
+const KIND: Record<EmailKind, string> = { daily_digest: "Daily digest", monday_summary: "Monday summary",
+  approval_requested: "Approval needed", approval_decided: "Approval decided", proposal: "Proposal", test: "Test email" };
 
 /** Super admins only (SettingsPage doesn't offer the tab to anyone else, and the database refuses them) */
 export function EmailsTab() {

@@ -64,7 +64,7 @@ export function useRereadClose(onClose: () => void, before?: () => void) {
   };
 }
 
-const summaryCls = "rounded-xl bg-mist p-3 space-y-2 text-sm";
+export const summaryCls = "rounded-xl bg-mist p-3 space-y-2 text-sm";
 
 /** "a", "a and b", "a, b and c" for nodes */
 function joinNodes(items: ReactNode[]): ReactNode {
@@ -126,6 +126,34 @@ function planDays(value: unknown): number[] {
   return days.length ? days : DEFAULT_PLAN;
 }
 
+/** The follow-up dates that sending today would plan */
+export function useFollowupPlan(): string[] {
+  const settings = useSettings();
+  return planDays(settings.data?.followup_days_after_proposal).map((d) => addDays(todayIST(), d));
+}
+
+/** What sending this version changes, whether staff sent it themselves or Command Centre emails it */
+export function WhatHappensNext({ version: v }: { version: ProposalVersionRow }) {
+  const settings = useSettings();
+  const lead = useLead(v.lead_id);
+  const plan = useFollowupPlan();
+  const n = v.version_no;
+  const earlier = v.latest_sent_version_no !== null && v.latest_sent_version_no !== n ? v.latest_sent_version_no : null;
+  const current = lead.data?.next_followup ?? null;
+  if (!settings.data || lead.isPending) return null;
+  return (
+    <div className="space-y-1 text-sm">
+      <p className="font-medium text-ink">What happens next</p>
+      <ul className="list-disc pl-5 space-y-1 text-ink-2">
+        <li>The lead moves to Proposal sent.</li>
+        <li>Follow-ups are planned for {joinNodes(plan.map((d) => <TimeText key={d} iso={d} />))}. The next follow-up changes{current ? <> from <TimeText iso={current} /></> : ""} to <TimeText iso={plan[0]} />.</li>
+        <li>Version {n} can't be changed after this. Any change starts version {n + 1}.</li>
+        {earlier !== null && <li>Version {earlier} is replaced, and its follow-up plan stops.</li>}
+      </ul>
+    </div>
+  );
+}
+
 const HOW: { value: SentHow; label: string }[] = [
   { value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "paper", label: "On paper" }, { value: "other", label: "Other" },
 ];
@@ -137,19 +165,13 @@ const HOW: { value: SentHow; label: string }[] = [
 export function MarkSentSheet({ version: v, validUntil, onClose, onDone, onDateReset }: {
   version: ProposalVersionRow; validUntil: string; onClose: () => void; onDone?: () => void; onDateReset?: () => void;
 }) {
-  const settings = useSettings();
-  const lead = useLead(v.lead_id);
+  const plan = useFollowupPlan();
   const [note, setNote] = useState("");
   const [how, setHow] = useState<SentHow | null>(null);
-  const today = todayIST();
-  const plan = planDays(settings.data?.followup_days_after_proposal).map((d) => addDays(today, d));
   const send = useMarkProposalSent({ done: `Marked as sent. Next follow-up ${fmtDate(plan[0])}.`, onDone: onDone ?? onClose });
   const coded = codedOf(send.error);
   const close = useRereadClose(onClose, coded?.hint === "date_out_of_range" ? onDateReset : undefined);
   const n = v.version_no;
-  const earlier = v.latest_sent_version_no !== null && v.latest_sent_version_no !== n ? v.latest_sent_version_no : null;
-  const current = lead.data?.next_followup ?? null;
-  const ready = !!settings.data && !lead.isPending;
   return (
     <Sheet open onClose={coded ? close : onClose} title="Mark as sent" busy={send.isPending}
       footer={coded
@@ -164,17 +186,7 @@ export function MarkSentSheet({ version: v, validUntil, onClose, onDone, onDateR
           <p>{rupees(Number(v.monthly_paise))} a month + GST</p>
           <p>Prices valid until <TimeText iso={validUntil} /></p>
         </div>
-        {ready && (
-          <div className="space-y-1 text-sm">
-            <p className="font-medium text-ink">What happens next</p>
-            <ul className="list-disc pl-5 space-y-1 text-ink-2">
-              <li>The lead moves to Proposal sent.</li>
-              <li>Follow-ups are planned for {joinNodes(plan.map((d) => <TimeText key={d} iso={d} />))}. The next follow-up changes{current ? <> from <TimeText iso={current} /></> : ""} to <TimeText iso={plan[0]} />.</li>
-              <li>Version {n} can't be changed after this. Any change starts version {n + 1}.</li>
-              {earlier !== null && <li>Version {earlier} is replaced, and its follow-up plan stops.</li>}
-            </ul>
-          </div>
-        )}
+        <WhatHappensNext version={v} />
         {coded
           ? <Refusal error={coded} />
           : <>

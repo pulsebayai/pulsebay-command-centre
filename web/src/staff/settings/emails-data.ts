@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { must, rpc, supabase } from "../../shared/supabase";
 import { addDays, todayIST } from "../../shared/format";
 
-export type EmailKind = "daily_digest" | "monday_summary" | "test";
+export type EmailKind = "daily_digest" | "monday_summary" | "approval_requested" | "approval_decided" | "proposal" | "test";
 /** One email_outbox row, without its content: that can name leads, and nothing here shows it */
 export type EmailRecord = {
   id: string; kind: EmailKind; for_day: string; user_id: string | null; to_email: string;
@@ -16,7 +16,7 @@ export const DAYS = 14;
 export const MOST = 900;
 const TEST_MINUTES = 10;
 const unfinished = (r: EmailRecord) => r.status === "queued" || r.status === "sending";
-const stale = (r: EmailRecord, now: number) => now - Date.parse(r.created_at) > TEST_MINUTES * 60_000;
+const stale = (r: Pick<EmailRecord, "created_at">, now: number) => now - Date.parse(r.created_at) > TEST_MINUTES * 60_000;
 
 /** Super admins only: the database refuses everyone else */
 export const useEmailHealth = (enabled = true) => useQuery({
@@ -38,17 +38,21 @@ export type Tone = "green" | "grey" | "amber" | "red";
 const UNSURE: [string, Tone] = ["Not confirmed: it may or may not have arrived", "amber"];
 const SKIPPED: Record<string, string> = {
   nothing_due: "nothing due", not_allowed: "this address isn't on the allowed list", test_address: "this is a made-up address",
-  inactive: "this person no longer has access",
+  inactive: "this person no longer has access", no_longer_waiting: "the request was no longer waiting",
+  overtaken: "the lead, the client's answer or a newer version changed first",
 };
 const FAILED: Record<string, string> = {
   bad_content: "the email couldn't be put together", content_error: "the email couldn't be put together",
   no_ses_key: "the Amazon key isn't set up", policy_open: "the Amazon key allows more than it should",
 };
 
+const INSTANT: EmailKind[] = ["approval_requested", "approval_decided", "proposal"];
+
 /** What happened, in words. A test's 10 minutes are counted here, because the job that closes emails doesn't run in the afternoon */
-export function resultText(r: EmailRecord, now: number): [string, Tone] {
+export function resultText(r: Pick<EmailRecord, "kind" | "status" | "reason" | "attempts" | "created_at">, now: number): [string, Tone] {
   const test = r.kind === "test";
-  const late = test ? "Failed: it didn't go within 10 minutes" : "Failed: too late in the day";
+  const late = test ? "Failed: it didn't go within 10 minutes"
+    : INSTANT.includes(r.kind) ? "Failed: it didn't go within 3 hours" : "Failed: too late in the day";
   switch (r.status) {
     case "sent": return ["Sent", "green"];
     case "queued":

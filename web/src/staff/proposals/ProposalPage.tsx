@@ -11,15 +11,14 @@ import { useLead, useLeadExtension, usePeople, type Stage } from "../leads/data"
 import { WonSheet, waitingProposalRequests } from "../leads/LeadDetail";
 import { useRefItems, useSettings } from "../settings/data";
 import {
-  usePriceList, useProposal, useProposalLines, useProposalLocations, useProposalTariffs,
+  usePriceList, useProposal, useProposalLines, useProposalTariffs,
   type PriceListRow, type ProposalLineRow, type ProposalStatus, type ProposalVersionRow,
 } from "./data";
 import { Labelled, NoProposalAccess, ProposalEditor, ProposalHeader, useLeaveGuard } from "./ProposalEditor";
 import { AcceptSheet, DeclineSheet, DiscardSheet } from "./outcomes";
-import { EmailStatus } from "./email";
+import { EmailButton, EmailStatus, SendByEmailSheet, useClientText, useProposalEmailsOn } from "./email";
 import { AskProposalSheet, CopyFallbackSheet, MakeChangesSheet, MarkSentSheet } from "./sheets";
 import { LineResult } from "./status";
-import { proposalText } from "./text";
 
 /** The status words of ux §0.1, for the version pills */
 const WORD: Record<ProposalStatus, string> = {
@@ -38,8 +37,6 @@ const VALIDITY_CEILING = 120;
 
 const num = (v: unknown, fallback: number) => { const n = Number(v); return v !== null && v !== "" && Number.isFinite(n) ? n : fallback; };
 const days = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86_400_000);
-/** The India calendar date of a timestamp (YYYY-MM-DD) */
-const istDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
 const findRow = (prices: PriceListRow[], l: { location_id: string; service_code: string }) =>
   prices.find((r) => r.location_id === l.location_id && r.service_code === l.service_code);
 const upperFirst = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -57,13 +54,14 @@ function joinNodes(items: ReactNode[]): ReactNode {
  *  panel change and the builder starting again after a save. */
 type OpenSheet =
   | { kind: "ask" | "changes" | "accept" | "decline" | "discard" | "won"; versionId: string }
-  | { kind: "mark"; versionId: string; validUntil: string }
+  | { kind: "mark" | "email"; versionId: string; validUntil: string }
+  | { kind: "again"; versionId: string; title: string }
   | { kind: "withdraw"; versionId: string; request: ApprovalRow };
 
 type PageActions = {
   open: (s: OpenSheet) => void;
   /** After mark sent, withdraw, an outcome or a discard, focus moves to the status panel heading once the version's status has changed (AC-U3) */
-  focusAfter: { versionId: string; from: ProposalStatus } | null;
+  focusAfter: { versionId: string; from: ProposalStatus | null } | null;
   clearFocus: () => void;
   /** The send panel's picked valid-until date (null = the default) */
   picked: { versionId: string; date: string } | null;
@@ -158,6 +156,15 @@ function ProposalView() {
       {sheet && sv && sheet.kind === "mark" && (
         <MarkSentSheet version={sv} validUntil={sheet.validUntil} onClose={close} onDone={doneAndFocus}
           onDateReset={() => setPicked(null)} />
+      )}
+      {sheet && sv && sheet.kind === "email" && (
+        <SendByEmailSheet version={sv} validUntil={sheet.validUntil} title="Send by email" onClose={close} onDone={doneAndFocus}
+          onDateReset={() => setPicked(null)} />
+      )}
+      {sheet && sv && sheet.kind === "again" && (
+        // Emailing a sent version again leaves its status as it is, so the heading takes focus without waiting for a change
+        <SendByEmailSheet version={sv} title={sheet.title} onClose={close}
+          onDone={() => { setFocusAfter({ versionId: sv.id, from: null }); close(); }} />
       )}
       {sheet && sv && sheet.kind === "changes" && <MakeChangesSheet version={sv} onClose={close} />}
       {sheet && sv && sheet.kind === "withdraw" && <WithdrawSheet request={sheet.request} onClose={close} onDone={doneAndFocus} />}
@@ -546,7 +553,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
         {p.badge}
       </div>
       <p className="text-sm text-ink-2">{p.body}</p>
-      {v.sent_at && <EmailStatus version={v} />}
+      {v.sent_at && <EmailStatus version={v} onAgain={(title) => page.open({ kind: "again", versionId: v.id, title })} />}
       {closed && !unsentClosed && <p className="text-sm text-ink-2">{CLOSED_LINE}</p>}
       {actions.length > 0 && (
         <div role="group" aria-labelledby={headingId} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">{actions}</div>
@@ -580,18 +587,6 @@ function SendArea({ version: v, lines, unsaved }: { version: ProposalVersionRow;
   if (v.send_blocker === null) return <SendPanel version={v} lines={lines} unsaved={unsaved} />;
   if (LINE_BLOCKERS.includes(v.send_blocker)) return <BlockedNote version={v} lines={lines} />;
   return null;
-}
-
-/** The client text for this version (ux §10.1): the saved version and lines, the page's valid-until date */
-function useClientText(v: ProposalVersionRow, lines: ProposalLineRow[]) {
-  const ids = [...new Set(lines.map((l) => l.location_id))].sort();
-  const locations = useProposalLocations(ids);
-  const ready = ids.length === 0 || !!locations.data;
-  const text = (validUntil: string) => proposalText({
-    version: v, lines, contactName: v.lead_contact_name, company: v.lead_company, locations: locations.data ?? [],
-    preparerName: v.prepared_by_name ?? "", validUntil, datePrepared: istDate(v.created_at),
-  });
-  return { ready, text };
 }
 
 /** "Copy text": the clipboard, else S-CT-FALLBACK. Records nothing (ux §6.3). */
@@ -636,6 +631,7 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
   const client = useClientText(v, lines);
   const base = useId();
   const page = useContext(PageContext);
+  const emails = useProposalEmailsOn();
   const picked = page.picked?.versionId === v.id ? page.picked.date : null;
   if (!settings.data || !client.ready) return null;
   const validity = num(settings.data.proposal_validity_days, 30);
@@ -660,7 +656,9 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
           </Labelled>
         </li>
         <li>
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            {emails && <EmailButton version={v} label="Send by email" primary disabled={off}
+              onOpen={() => page.open({ kind: "email", versionId: v.id, validUntil: date })} />}
             <CopyButton text={() => client.text(date)} disabled={off} />
             <PrintLink href={`/proposals/${v.proposal_id}/versions/${v.version_no}/print?valid_until=${date}`} label="Print or save as PDF" disabled={off} />
           </div>
