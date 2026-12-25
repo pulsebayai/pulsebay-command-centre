@@ -1,0 +1,48 @@
+# Plan: Database restore test (09, steps S1 and S2)
+Spec: ./spec.md · Status: approved by the project coordinator, 2026-12-25 · Branch: `claude/project-thread-18nwv0`
+Locks: none needed. No migration. Files changed by PR 41 (06c) are avoided, so the steps live in the runbook and not in `README.md`.
+
+## Files that change
+| Path | New/mod | Why |
+|---|---|---|
+| `scripts/restore-test.mjs` | new | the command, the drill project's ref |
+| `scripts/restore-test/{target,steps}.mjs` | new | target check; prepare, damage, verify |
+| `scripts/restore-test/{snapshot,made-up-data,damage}.sql` | new | SQL they run |
+| `.github/workflows/restore-test.yml` | new | the workflow |
+| `.github/workflows/ci.yml` | mod | the rehearsal, in the `db` job |
+| `tests/tools/restore-test.test.mjs` | new | AC-1, AC-6 |
+| `tests/restore/rehearsal.mjs` | new | AC-2 to AC-5, on a throwaway local Postgres |
+| `tests/tools/push-dev-migrations.test.mjs`, `REVIEW.md` | mod | the lists of workflows that may read a secret |
+| `sdlc/releases/restore-runbook.md` | new | owner's steps and the restore runbook |
+| `sdlc/features/09-restore-test/**` | new | documents |
+
+## Steps
+- [x] 1. Failing tests: target check, workflow, rehearsal.
+- [x] 2. Scripts and SQL until they pass.
+- [x] 3. Workflow, CI step, `REVIEW.md`, runbook.
+- [ ] 4. Full local loop, review in three passes, PR, merge when green.
+- [ ] 5. Documents PR: roadmap item 09, architecture notes, G1 and G3 for 1b.
+
+S3 to S5 of the intent are not part of this plan.
+
+## Rollback
+Revert the merge. Nothing else depends on it.
+
+## Deviations from plan
+- FR-2's rule for views and constraints was added after the first rehearsal (session log).
+
+## Session log
+
+**2026-12-25 — steps 1 to 3.**
+- Red, before any code: `tests/tools/restore-test.test.mjs` 32 of 32 failed ("scripts/restore-test/target.mjs does not exist" 25, "scripts/restore-test.mjs does not exist" 4, "restore-test.yml does not exist" 2, and one that reads the missing script); `tests/restore/rehearsal.test.mjs` failed to load (`Cannot find module …/restore-test/steps.mjs`); the list of workflows that may read secrets failed on `restore-test.yml`.
+- First rehearsal: D3 failed on `view action_items` and `constraint proposal_version_amounts`. Compared the texts before and after: a dump and restore drops spare brackets and names unnamed columns in a union; a second round changes nothing more. The comparison ignores exactly that. The test was right to fail and wasn't changed; a case for a really changed view and constraint was added.
+- D4 first failed for two mistakes of mine: the new lead was looked up in the statement that made it, and a sequence behind stopped the check with an error in place of a failed row. Both fixed in the code.
+- Green: rehearsal 27 of 27 in about 17 s, also with 06c's migration (PR 41) added; hooks and tools 1,255; DB 1,096; unit tests, lint, typecheck and build pass. e2e runs in CI (no local stack here).
+- Not shown yet: anything on Supabase itself. That is S3, which waits for the coordinator.
+
+**2026-12-25 — step 4, review of PR 42 against `REVIEW.md`.**
+- Bugs: one Important finding. D5 counted only pg_net's queue, which empties as calls are sent, so a call that had gone would have passed. Red: the new case gave `'' !== 'D5'`. Fixed: the answers pg_net keeps are counted too.
+- Security: none open. The address is checked before `psql` or the CLI starts, the password reaches `psql` through its environment, and inputs reach the shell as quoted variables. Until production's address is in `web/vercel.json`, production is protected by the fixed `DRILL_REF` and by `prepare` refusing a project that isn't empty.
+- Compliance: none. No migration and no file of PR 41. Two existing files outside `sdlc/` changed besides `ci.yml`: the list of workflows that may read a secret, in the test and in `REVIEW.md`, both in the plan.
+- First CI run (51839025732): the `db` job failed in the rehearsal, not in the restore test's own code. The runner's `pg_dump` is version 18 and its database 16, and `pg_restore` stopped at `unrecognized configuration parameter "transaction_timeout"`. The rehearsal now reads the dump back as SQL without that one line, and still stops at any error.
+- **2026-12-26 (IST), CI on 23c0069:** `web` and `db` (with the restore rehearsal) green; `e2e` 623 passed, 3 failed in `action-list.spec.ts` (06a's tests, not this feature's code). Cause: the run started on a Saturday in India. The test leads' follow-up was tomorrow (Sunday) and the first contact was due on Monday, so by 06a's rule the list showed both rows (`Expected: 1, Received: 2`). The coordinator approved one change to test data: `makeRunLead` takes an optional follow-up date, and `action-list.spec.ts` sets it 14 days ahead for its own leads. The list reaches 6 days ahead, so the two rows can't both show. No check changed; other callers keep tomorrow's date; no other browser test reads the action list.

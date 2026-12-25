@@ -139,6 +139,14 @@ jobs:
           PGPORT: "5432"
         run: node tests/db-junit.mjs --out web/test-results/db/junit.xml
 
+      # 09: the database restore test, rehearsed on databases it makes and drops itself.
+      - name: Restore rehearsal
+        if: ${{ !cancelled() }}
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+        run: node --test --test-reporter=spec tests/restore/rehearsal.test.mjs
+
       - name: Upload results-db
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
