@@ -1,0 +1,62 @@
+# The database restore test (09): proves that a Supabase backup brings everything back.
+# It works on one temporary project with made-up data. scripts/restore-test.mjs names that project
+# and refuses every other address; while it names none, every run is refused.
+# Started by hand, three times: prepare, then (after a backup) damage, then (after the restore)
+# verify. sdlc/releases/restore-runbook.md has the owner's steps in between.
+name: Restore test
+
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: Which step to run
+        required: true
+        type: choice
+        options: [prepare, damage, verify]
+      backup_taken_at:
+        description: "damage: when the backup was taken, such as 2026-12-27T02:10:00+05:30"
+        required: false
+        type: string
+      damage_code:
+        description: "verify: the code that the damage run printed"
+        required: false
+        type: string
+      restore_started_at:
+        description: "verify: when Restore was pressed, such as 2026-12-27T11:00:00+05:30"
+        required: false
+        type: string
+
+concurrency:
+  group: restore-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  restore-test:
+    name: restore-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22.x
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13  # v3.2.0
+        with:
+          version: 3.5.0
+
+      # The only step that sees the secret.
+      - name: Run the step
+        env:
+          DRILL_DB_URL: ${{ secrets.DRILL_DB_URL }}
+          STEP: ${{ inputs.step }}
+          BACKUP_TAKEN_AT: ${{ inputs.backup_taken_at }}
+          DAMAGE_CODE: ${{ inputs.damage_code }}
+          RESTORE_STARTED_AT: ${{ inputs.restore_started_at }}
+        run: node scripts/restore-test.mjs "$STEP"

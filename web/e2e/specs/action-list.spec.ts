@@ -17,7 +17,9 @@ type Tab = "Overdue" | "Today" | "This week";
 const TABS: Tab[] = ["Overdue", "Today", "This week"];
 const leads: RunLead[] = [];
 async function newLead(label: string): Promise<RunLead> {
-  const l = await makeRunLead(`actions ${label}`, `E2E Actions ${label}`);
+  // The list reaches 6 days ahead, so a follow-up 14 days out never shows beside the first contact, whatever the day,
+  // the holidays or the first-contact setting. With tomorrow's date both show on a Saturday or the day before a holiday.
+  const l = await makeRunLead(`actions ${label}`, `E2E Actions ${label}`, undefined, addDays(todayIST(), 14));
   leads.push(l);
   return l;
 }
