@@ -33,7 +33,7 @@ One. Its date is set when step 1 starts, after 06b's. It isn't pushed to dev bef
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Coordinator: intent, spec, plan, T1–T9, C1–C5. Sankar: F1–F7 and Q1. 06b merged, proven on dev, schema lock passed to 06c. Merge `main`, compare 06b's merged functions with the ones the spec replaces, and run every command in `CLAUDE.md` for a baseline.
+- [x] **0. Go-ahead.** Coordinator: intent, spec, plan, T1–T9, C1–C5. Sankar: F1–F7 and Q1. 06b merged, proven on dev, schema lock passed to 06c. Merge `main`, compare 06b's merged functions with the ones the spec replaces, and run every command in `CLAUDE.md` for a baseline.
 - [ ] **1. The record (AC-19, AC-20, AC-25, table part).** Kinds, `about_id`, the outbox guard, the staff policy, settings keys, C2. Red: `column "about_id" does not exist`; staff see 0 proposal rows. Near misses: staff reading a digest row, a landlord, `aal1`. Proof: `npm run test:db`, every migration twice.
 - [ ] **2. The job, claiming and the warning (AC-3, AC-15, AC-18, AC-20, AC-21).** Replace `emails_tick`, `claim_emails` and `email_warning`; the all-day schedule; C1. Red: an instant email queued at 15:00 fails as `too_late`. Proof: `npm run test:db`, with 06b's other checks unedited.
 - [ ] **3. Approval emails (AC-1, AC-2, AC-4 to AC-6, content).** Trigger, content and switch function. Red: no record after a request. Near misses: the asker is a super admin, a disabled super admin, switch off, the mailer call broken, the content broken. Proof: as step 2; 04's checks and race pass unedited.
@@ -82,3 +82,5 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - Code still waits: 06b hasn't merged and holds the schema lock.
 - Sankar approved F1–F7, all as recommended (decision card, 2026-12-25), so C4 stands. Only 06b is still awaited before step 0 can finish.
 - Sankar answered Q1 (decision card, 2026-12-25): `hello@pulsebay.in` is read every working day. No design change.
+- **Step 0, go-ahead.** 06b merged (PR 34, `ff0d764`) after a fully green dev run, and the coordinator passed the schema lock to 06c and said to build. `main` merged into this branch. Nothing outside `sdlc/` changed between `a9b0edd`, which the spec was written against, and `main`, so the spec stands as written.
+- Baseline on the merged code: lint and typecheck 0 errors; unit tests, build and hook tests (1,223) pass; database 1,096 passed, every migration twice. E2e was not run here: the code is the same as `main`, and PR 34's checks were green on it.
