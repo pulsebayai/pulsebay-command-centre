@@ -134,13 +134,113 @@ language sql stable security definer set search_path = public as $$
                  and not exists (select 1 from email_outbox where for_day = t.day and kind in ('daily_digest', 'monday_summary')) from t)
 $$;
 
+-- ── Queueing an instant email ──
+-- The figures kept after the content is wiped. An instant email keeps its reference
+create or replace function public.email_counts(p jsonb) returns jsonb
+language sql immutable as $$
+  select case when p ->> 'kind' = 'daily_digest' then jsonb_build_object('overdue', p #> '{overdue,n}', 'today', p #> '{today,n}', 'week', p -> 'week', 'approvals', p -> 'approvals')
+    when p ->> 'kind' in ('approval_requested', 'approval_decided', 'proposal') then jsonb_build_object('ref', p -> 'ref')
+    else jsonb_build_object('late', (select coalesce(sum((o ->> 'n')::int), 0) from jsonb_array_elements(p -> 'late') o), 'in_time', p #> '{first_contact,in_time}',
+                            'counted', p #> '{first_contact,counted}', 'approvals', p #> '{approvals,n}', 'failed_emails', p -> 'failed_emails') end
+$$;
+
+-- pg_net starts the call after this transaction commits. If the call can't be made, the job picks the email up
+create or replace function public.call_mailer() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform start_mailer((select value #>> '{}' from settings where key = 'mailer_url'));
+exception when others then
+  raise warning 'The mailer could not be called (%).', sqlstate;
+end $$;
+
+-- ── Approval emails ──
+create or replace function public.email_approval_payload(p_kind text, p_request uuid, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare r approval_requests; v_asked boolean := p_kind = 'approval_requested'; v jsonb;
+begin
+  select * into r from approval_requests where id = p_request;
+  select jsonb_build_object('kind', p_kind, 'name', (select split_part(trim(full_name), ' ', 1) from staff_users where user_id = p_user),
+           'hour', extract(hour from now() at time zone 'Asia/Kolkata')::int, 'ref', r.ref, 'type', r.type,
+           'person', staff_name(case when v_asked then r.requested_by else r.decided_by end), 'reason', case when v_asked then r.reason else r.decision_reason end,
+           'lead_id', l.id, 'lead_ref', l.ref, 'contact', l.contact_name, 'company', l.company,
+           'proposal_id', p.id, 'proposal_ref', p.ref, 'version_no', r.target_version, 'extend_until', r.extend_until)
+    into v from (select 1) one left join leads l on l.id = r.lead_id left join proposals p on r.target_type = 'proposal_version' and p.id = r.target_id;
+  if v_asked then return v || jsonb_build_object('terms', r.terms); end if;
+  return v || jsonb_build_object('decision', r.decision, 'ready', r.decision = 'approved' and exists (
+    select 1 from proposal_version_overview o where r.target_type = 'proposal_version' and o.proposal_id = r.target_id and o.version_no = r.target_version and o.send_blocker is null));
+end $$;
+
+-- An email must never stand in the way of a request or a decision, so every part catches its own faults
+create or replace function public.queue_approval_email() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare u staff_users; v_kind text; v_payload jsonb; v_status text; v_reason text; v_asked boolean := tg_op = 'INSERT';
+begin
+  v_kind := case when v_asked then 'approval_requested' else 'approval_decided' end;
+  begin
+    if not email_kind_on(v_kind) then return null; end if;
+    for u in select * from staff_users s where s.status = 'active'
+                and case when v_asked then s.role = 'super_admin' and s.user_id <> new.requested_by
+                         else s.role in ('super_admin', 'staff') and s.user_id = new.requested_by end order by s.email loop
+      v_payload := null; v_status := 'skipped'; v_reason := null;
+      if is_made_up_address(u.email) then v_reason := 'test_address';
+      elsif not address_allowed(lower(trim(u.email))) then v_reason := 'not_allowed';
+      else
+        begin
+          v_payload := email_approval_payload(v_kind, new.id, u.user_id); v_status := 'queued';
+        exception when others then
+          v_status := 'failed'; v_reason := 'content_error';
+        end;
+      end if;
+      insert into email_outbox (kind, key, about_id, for_day, user_id, to_email, payload, counts, status, reason, finished_at)
+      values (v_kind, concat_ws(':', v_kind, new.id, case when v_asked then u.user_id end), new.id, today_ist(), u.user_id, lower(trim(u.email)), v_payload,
+              jsonb_build_object('ref', new.ref), v_status, v_reason, case when v_status <> 'queued' then now() end)
+      on conflict (key) do nothing;
+    end loop;
+  exception when others then
+    raise warning 'An approval email could not be recorded (%).', sqlstate;
+    return null;
+  end;
+  perform call_mailer();
+  return null;
+end $$;
+drop trigger if exists approval_requests_queue_asked on public.approval_requests;
+create trigger approval_requests_queue_asked after insert on public.approval_requests
+  for each row when (new.decision is null) execute function public.queue_approval_email();
+-- Its name sorts after 05's trigger on the same change, which runs first
+drop trigger if exists approval_requests_queue_decided on public.approval_requests;
+create trigger approval_requests_queue_decided after update of decision on public.approval_requests
+  for each row when (old.decision is null and new.decision in ('approved', 'rejected')) execute function public.queue_approval_email();
+
+-- ── Super admins: the two switches ──
+-- approvals: off or on. proposals: off, team (Pulsebay addresses only) or clients
+create or replace function public.set_instant_emails(p_what text, p_value text, p_project_url text, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_key text; v_new jsonb;
+begin
+  perform require(public.is_super(), 'Only a super admin can change which emails are sent.');
+  if not public.mfa_fresh(10) then perform refuse('code_not_fresh', 'Enter your authenticator code again to continue.'); end if;
+  perform need_reason(p_reason);
+  if p_what = 'approvals' and p_value in ('off', 'on') then v_key := 'approval_emails_on'; v_new := to_jsonb(p_value = 'on');
+  elsif p_what = 'proposals' and p_value in ('off', 'team', 'clients') then v_key := 'proposal_emails'; v_new := to_jsonb(p_value);
+  end if;
+  perform require(v_key is not null, 'Choose which emails to change, and one of their settings.');
+  perform require(v_new is distinct from (select value from settings where key = v_key), 'That is already the setting.');
+  if p_value <> 'off' then
+    insert into settings (key, value) values ('mailer_url', to_jsonb(mailer_url_for(p_project_url)))
+    on conflict (key) do update set value = excluded.value, updated_at = now() where settings.value is distinct from excluded.value;
+  end if;
+  insert into settings (key, value) values (v_key, v_new) on conflict (key) do update set value = excluded.value, updated_at = now();
+end $$;
+
 -- ── Access ──
 drop policy if exists email_outbox_proposals_read on public.email_outbox;
 create policy email_outbox_proposals_read on public.email_outbox for select to authenticated
   using (kind = 'proposal' and (select public.is_staff()));
 
-revoke all on function public.email_kind_on(text), public.client_address_allowed(text), public.version_still_offered(uuid)
+revoke all on function public.email_kind_on(text), public.client_address_allowed(text), public.version_still_offered(uuid),
+  public.call_mailer(), public.email_approval_payload(text, uuid, uuid), public.queue_approval_email(), public.set_instant_emails(text, text, text, text)
   from public, anon, authenticated, service_role;
+grant execute on function public.set_instant_emails(text, text, text, text) to authenticated;
 
 do $$ begin perform cron.schedule('emails-tick', '*/5 * * * *', 'select public.emails_tick()'); end $$;
 
