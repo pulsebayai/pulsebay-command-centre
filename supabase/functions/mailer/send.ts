@@ -86,14 +86,18 @@ async function ask(ses: NonNullable<Deps["ses"]>, from: string, to: string, mail
   return { result: status >= 400 && status < 500 ? "failed" : "unsure", code, status };
 }
 
-/** Two sends the key's AWS policy must refuse (AC-23). Any other answer means the policy is open, or unproven. */
-async function lockHolds(ses: NonNullable<Deps["ses"]>): Promise<boolean> {
+/**
+ * Two sends the key's AWS policy must refuse (AC-23): null when it refused both. An accepted send means the policy is
+ * open. Any other answer, such as a wrong key, proves nothing about it, so the reason names that answer.
+ */
+async function lockProblem(ses: NonNullable<Deps["ses"]>): Promise<string | null> {
   const check = { subject: "Policy check", html: "<p>Policy check</p>", text: "Policy check" };
   for (const [from, to] of [["Pulsebay <policy-check@mail.pulsebay.in>", SIMULATOR], [FROM, "nobody@example.com"]]) {
     const r = await ask(ses, from, to, check);
-    if (r.status !== 403 || !r.code?.startsWith("AccessDenied")) return false;
+    if (r.result === "sent") return "policy_open";
+    if (r.status !== 403 || !r.code?.startsWith("AccessDenied")) return `unproven_${r.code}`.slice(0, 60);
   }
-  return true;
+  return null;
 }
 
 async function send(e: Email, ses: Deps["ses"]): Promise<Result> {
@@ -105,7 +109,10 @@ async function send(e: Email, ses: Deps["ses"]): Promise<Result> {
   }
   if (!ses) return { result: "retry", code: "no_ses_key" };
   // Only the hosted check's own email, which goes to Amazon's test mailbox, ever runs the two extra sends
-  if (e.kind === "test" && e.payload.probe && e.to_email === SIMULATOR && !(await lockHolds(ses))) return { result: "failed", code: "policy_open" };
+  if (e.kind === "test" && e.payload.probe && e.to_email === SIMULATOR) {
+    const problem = await lockProblem(ses);
+    if (problem) return { result: "failed", code: problem };
+  }
   return ask(ses, FROM, e.to_email, mail);
 }
 
