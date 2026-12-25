@@ -111,3 +111,11 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - 06a released the schema lock (dev run 51624173303 on c02a6c6 green, checked on GitHub). `main` merged. The email check on Home now waits for the page's own data, test first. The migration is pushed; next is the PR.
 - PR #34 opened; every check green on af40589. Sankar added the Amazon key and `DEV_FUNCTIONS_TOKEN` (2026-12-24, 22:24 IST). The token works: list-only run 51629104540. The key is proven only by the first test send.
 - Step 11 is planned for 25 December from 08:00 IST: after the 02:00 nightly, so its parity check on `main` doesn't fail, and with the 08:30 job run in time for the new hosted row.
+
+### 2026-12-25
+- Step 11 started after the 02:00 nightly (51694285822, green). `main` merged in; PR #34 green on 1bc0733. Migrate dev: preview 51709826532 listed only 06b's file, apply 51709947145 left nothing waiting. Deploy dev functions: 51710133423 put `admin` and `mailer` on dev.
+- Dev regression 51714497480 (1bc0733): 638 passed, 1 failed, 12 of 13 hosted rows. Parity clean, the email job ran, leads list 2,229 ms, Home 1,723 ms. **Failed: "Hosted: test email accepted by SES", `bad_content`**, so the mailer couldn't put the email together and never asked Amazon. Summary in `evidence/`.
+- Likely cause, not confirmed because the workspace can't read dev: `render.ts` accepted only an https app address, and dev's `app_url` is set by hand to the laptop address (README, "Starting data"). Red: "a laptop's own address is accepted" failed with "the app address is missing or wrong". Fix: `http://localhost` and `http://127.0.0.1`, with or without a port, are accepted; everything the existing test refuses is still refused. The hosted row now names `app_url` on `bad_content`, so a different cause would show in the next run.
+- Checks: `test:hooks` 1,188 of 1,188; lint and typecheck clean; guards 516 of 518. The two failures need a browser that a child process can't find in this workspace; both passed in run 51714497480 and run again on the PR.
+- Reviewed the diff against REVIEW.md: no finding. The address comes only from the owner-set `app_url`, and only links use it.
+- Next: PR green, deploy the functions to dev again, dev regression again, then merge.
