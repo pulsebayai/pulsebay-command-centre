@@ -1,5 +1,5 @@
 # Intent: Instant emails (06c)
-Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 (Sankar); Q1 answered: yes · Date: 2026-12-25
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-25), F1–F7 approved by Sankar as recommended (2026-12-25); Q1 answered: yes · Date: 2026-12-25
 Roadmap item: 06c-instant-emails · Release: R1a · Moves product metrics: M3 (and "no below-tariff price goes out without approval", product.md)
 
 ## Problem
@@ -47,7 +47,7 @@ Roadmap item: 06c-instant-emails · Release: R1a · Moves product metrics: M3 (a
 - Reminders to clients. WhatsApp (PRD: not provided). Approval types from later releases, which will use the same emails.
 
 ## Open questions
-Functional choices for Sankar. The spec is written to the recommendations.
+Functional choices, approved by Sankar as recommended (2026-12-25).
 
 | # | Question | Recommendation | The alternative |
 |---|---|---|---|

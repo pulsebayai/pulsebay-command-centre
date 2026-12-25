@@ -1,5 +1,5 @@
 # Spec: Instant emails (06c)
-Intent: ./intent.md · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 (Sankar); Q1 answered: yes · Date: 2026-12-25
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-25), F1–F7 approved by Sankar as recommended (2026-12-25); Q1 answered: yes · Date: 2026-12-25
 Written against 06b's branch at `a9b0edd` (PR #34, not merged). Re-check "Existing code affected" when 06b has merged.
 
 ## Decisions
