@@ -214,3 +214,138 @@ describe("mailer render: a test email (AC-20)", () => {
     await assert.rejects(async () => render({ kind: "other" }), /kind/);
   });
 });
+
+// ── 06c: approval needed, approval decided, and a proposal to a client ──
+const LINES = [{ service: "Custom space", location: "Example Location", per: "seat", period: "month", quantity: 12, tariff_paise: 400000, requested_paise: 350000 }];
+const asked = (o = {}) => ({
+  kind: "approval_requested", name: "Raja", hour: 14, ref: "AP-00012", type: "price_exception", person: "Asha Example", reason: "12 seats for 11 months",
+  lead_id: LEAD, lead_ref: "LD-00012", contact: "Example Person", company: "Example Co", proposal_id: PROPOSAL, proposal_ref: "PR-00012", version_no: 1, extend_until: null,
+  terms: { lines: LINES }, ...o,
+});
+const decided = (o = {}) => {
+  const { terms: _, ...rest } = asked();
+  return { ...rest, kind: "approval_decided", name: "Asha", person: "Raja Example", reason: "Good term", decision: "approved", ready: true, ...o };
+};
+const EXTENSION = { type: "lead_extension", proposal_id: null, proposal_ref: null, version_no: null, extend_until: "2027-01-20" };
+const proposal = (o = {}) => ({
+  kind: "proposal", note: "", ref: "PR-00012", version_no: 2, sent_on: "2026-12-25", valid_until: "2027-01-24", contact: "Example Person", company: "Example Co", person: "Asha Example",
+  deposit_paise: 4200000, notice_months: 2, term_months: 11, availability_note: "", terms_text: "", monthly_paise: 4200000, gst_paise: 756000, total_paise: 4956000,
+  lines: [{ service_name: "Custom space", location_id: "a", location_name: "Example Location", per: "seat", quantity: 12, price_paise: 350000, monthly_paise: 4200000, gst_percent: 18 }],
+  locations: [{ id: "a", name: "Example Location", address: "1 Example Street", amenities: ["Wi-Fi"], maps_url: "https://maps.example.test/a", photos_url: null }],
+  reply_to: ["asha@pulsebay.in", "hello@pulsebay.in"], bounce_to: "hello@pulsebay.in", ...o,
+});
+
+describe("mailer render: approval needed (06c AC-2)", () => {
+  test("who asks, what, for which client and proposal, the effect, the reason and one button", async () => {
+    const m = await render(asked());
+    assert.equal(m.subject, "Approval needed: price exception (AP-00012)");
+    for (const f of ["Good afternoon Raja,", "Asha Example asks you to approve a price exception.", "Example Person, Example Co (LD-00012) · Proposal PR-00012, version 1",
+      "Custom space at Example Location: Tariff ₹4,000 per seat a month → Requested ₹3,500 per seat a month",
+      "₹500 less per seat a month · 12.5% below tariff · ₹6,000 less a month across 12 seats", "Reason: “12 seats for 11 months”", "Open approvals"]) says(m, f);
+    assert.ok(m.html.includes(`href="${APP}/approvals"`) && m.text.includes(`${APP}/approvals`));
+  });
+  test("each type has its own subject and words; an extension says the date asked for", async () => {
+    const cases = [
+      ["deposit_change", { terms: { deposit: { tariff_paise: 800000, requested_paise: 400000 } } }, "Approval needed: deposit change (AP-00012)", "asks you to approve a deposit change.", "Deposit: Tariff ₹8,000 → Requested ₹4,000"],
+      ["notice_change", { terms: { notice: { tariff_months: 2, requested_months: 1 } } }, "Approval needed: notice period (AP-00012)", "asks you to approve a shorter notice period.", "Notice: Tariff 2 months → Requested 1 month"],
+      ["lead_extension", { ...EXTENSION, terms: {} }, "Approval needed: lead extension (AP-00012)", "asks you to approve a lead extension.", "More time until 20 Jan 2027"],
+    ];
+    for (const [type, o, subject, words, fact] of cases) {
+      const m = await render(asked({ ...o, type }));
+      assert.equal(m.subject, subject);
+      says(m, words); says(m, fact);
+      assert.equal(m.text.includes("Proposal"), type !== "lead_extension");
+    }
+  });
+  test("the greeting follows the hour in India", async () => {
+    for (const [hour, words] of [[0, "Good morning"], [11, "Good morning"], [12, "Good afternoon"], [16, "Good afternoon"], [17, "Good evening"], [23, "Good evening"]]) says(await render(asked({ hour })), `${words} Raja,`);
+  });
+  test("several lines have an overall line, before the deposit", async () => {
+    const m = await render(asked({ terms: { lines: [...LINES, { ...LINES[0], service: "Cabin", per: "cabin", quantity: 1, requested_paise: 400000 }], deposit: { tariff_paise: 800000, requested_paise: 400000 } } }));
+    says(m, "At tariff");
+    assert.ok(m.text.indexOf("Overall: ₹6,000 less a month than tariff (11.5%)") > 0 && m.text.indexOf("Overall:") < m.text.indexOf("Deposit:"));
+  });
+});
+
+describe("mailer render: approval decided (06c AC-4)", () => {
+  test("approved: who, why, that it is ready, and the way to the proposal", async () => {
+    const m = await render(decided());
+    assert.equal(m.subject, "Approved: price exception (AP-00012)");
+    for (const f of ["Good afternoon Asha,", "Raja Example approved your request for proposal PR-00012, version 1.", "Example Person, Example Co (LD-00012)", "Reason: “Good term”", "It’s ready to send.", "Open the proposal"]) says(m, f);
+    assert.ok(m.html.includes(`href="${APP}/proposals/${PROPOSAL}/versions/1"`));
+  });
+  test("approved but not ready, and rejected, don't say ready", async () => {
+    assert.ok(!(await render(decided({ ready: false }))).text.includes("ready to send"));
+    const m = await render(decided({ decision: "rejected", ready: false, reason: "Too low" }));
+    assert.equal(m.subject, "Rejected: price exception (AP-00012)");
+    says(m, "Raja Example rejected your request for proposal PR-00012, version 1.");
+    assert.ok(!m.text.includes("ready to send"));
+  });
+  test("an extension opens the lead", async () => {
+    const m = await render(decided({ ...EXTENSION, ready: false }));
+    says(m, "Raja Example approved your request for more time until 20 Jan 2027."); says(m, "Open the lead");
+    assert.ok(m.html.includes(`href="${APP}/leads/${LEAD}"`));
+  });
+});
+
+describe("mailer render: a proposal to a client (06c AC-12)", () => {
+  test("the saved facts in Copy text's words; the wording test in web/ compares every case", async () => {
+    const m = await render(proposal());
+    assert.equal(m.subject, "Proposal PR-00012 from Pulsebay");
+    for (const f of ["Hello Example Person,", "Thank you for your interest in Pulsebay. Here is our proposal for Example Co.", "Proposal PR-00012, version 2 · 25 Dec 2026", "Example Location", "1 Example Street", "Amenities: Wi-Fi",
+      "Custom space: 12 seats at ₹3,500 per seat a month = ₹42,000 a month", "Monthly total: ₹42,000 + GST ₹7,560 at 18% = ₹49,560 a month", "Security deposit: ₹42,000", "Notice period: 2 months", "Minimum term: 11 months",
+      "Prices are valid until 24 Jan 2027.", "Asha Example"]) says(m, f);
+    assert.ok(m.html.includes('href="https://maps.example.test/a"') && m.text.includes("Map: https://maps.example.test/a"));
+  });
+  test("the note comes after the greeting, with its line breaks", async () => {
+    const m = await render(proposal({ note: "Good to meet you.\nSee you on Monday." }));
+    assert.ok(m.text.startsWith("Hello Example Person,\n\nGood to meet you.\nSee you on Monday.\n\nThank you for"), m.text);
+    assert.match(m.html, /Good to meet you\.<br>\s*See you on Monday\./);
+  });
+  test("nothing from inside: no Command Centre, no link to it, no tariff, approval or lead", async () => {
+    const m = await render(proposal({ approval: "AP-1", lead_ref: "LD-00099", tariff_paise: 999900 }));
+    for (const t of [m.subject, m.html, m.text]) assert.ok(!/command centre|cc\.example|tariff|approv|LD-|9,999/i.test(t), t);
+  });
+  test("it needs no app address, because it has no link to the app", async () => {
+    assert.equal((await render(proposal(), null)).subject, "Proposal PR-00012 from Pulsebay");
+    await assert.rejects(async () => render(asked(), null));
+  });
+  test("a map or photo link that isn't https is left out", async () => {
+    const at = (o) => proposal({ locations: [{ ...proposal().locations[0], ...o }] });
+    for (const bad of ["http://maps.example.test/a", "javascript:alert(1)", "https://a.example.test/ x", 'https://a.example.test/"onclick="x', "data:text/html,x"]) {
+      const m = await render(at({ maps_url: bad, photos_url: bad }));
+      assert.ok(!/Map:|Photos:|javascript|onclick|http:/.test(m.html + m.text), bad);
+    }
+  });
+});
+
+describe("mailer render: typed text in the instant emails can't break out", () => {
+  const nasty = `<img src=x onerror=alert(1)>"'&\u0000\u2028`;
+  test("every typed field is escaped in HTML", async () => {
+    const at = { ...proposal().locations[0], name: nasty, address: nasty, amenities: [nasty] };
+    const mails = [
+      await render(asked({ name: nasty, person: nasty, reason: nasty, contact: nasty, company: nasty, terms: { lines: [{ ...LINES[0], service: nasty, location: nasty, per: nasty, period: nasty }] } })),
+      await render(decided({ name: nasty, person: nasty, reason: nasty, contact: nasty, company: nasty })),
+      await render(proposal({ note: nasty, contact: nasty, company: nasty, person: nasty, availability_note: nasty, terms_text: nasty, locations: [at], lines: [{ ...proposal().lines[0], service_name: nasty, per: nasty }] })),
+    ];
+    // deno-lint-ignore no-control-regex
+    for (const m of mails) { assert.ok(!m.html.includes("<img"), m.html); assert.ok(!/[\u0000\u2028]/.test(m.html + m.text + m.subject)); }
+  });
+  test("a name can't add a line to the text version or to the subject", async () => {
+    for (const m of [await render(asked({ person: "A\r\nReason: “fake”", contact: "B\nC" })), await render(proposal({ contact: "A\r\nTotal: free" }))]) {
+      assert.ok(!/^(Reason: “fake”|C|Total: free)/m.test(m.text), m.text);
+      assert.ok(!/[\r\n]/.test(m.subject));
+    }
+  });
+  test("a test email says so", async () => {
+    for (const p of [asked(), decided(), proposal()]) {
+      const m = await render({ ...p, test: true });
+      assert.match(m.subject, /^Test: /); says(m, "This is a test email.");
+    }
+  });
+  test("a broken id, date or amount is an error, not an email", async () => {
+    for (const p of [decided({ proposal_id: "x" }), proposal({ valid_until: null }), proposal({ total_paise: null }), proposal({ lines: [] }), proposal({ lines: null }), asked({ type: "other" }), decided({ decision: null })]) {
+      await assert.rejects(async () => render(p), undefined, JSON.stringify(p).slice(0, 80));
+    }
+  });
+});
