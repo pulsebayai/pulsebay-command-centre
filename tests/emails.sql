@@ -337,7 +337,7 @@ select _em_set('emails_on', 'false');
 select _em_is(_em_warn('2027-03-22', '10:00'), 'false', 'AC-21: switched off: no warning about missing records');
 
 -- ── 8. The job itself, and deleted accounts ───────────────────────────────────────────
-select _em_is((select string_agg(concat_ws(' ', jobname, schedule, command), ';') from cron.job), 'emails-tick */5 3-6 * * * select public.emails_tick()', 'FR-1: one job, every 5 minutes, 08:30 to 12:25 India time');
+select _em_is((select string_agg(concat_ws(' ', jobname, schedule, command), ';') from cron.job), 'emails-tick */5 * * * * select public.emails_tick()', 'FR-1: one job, every 5 minutes, all day (06c)');
 insert into cron.job_run_details (jobid, status, start_time, end_time)
 select jobid, 'succeeded', now() - d * interval '1 day', now() - d * interval '1 day' from cron.job, unnest(array[1, 29, 31]) d;
 insert into cron.job_run_details (jobid, status, start_time, end_time) values (-1, 'succeeded', now() - interval '99 days', now() - interval '99 days');
