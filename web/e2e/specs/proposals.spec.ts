@@ -414,6 +414,9 @@ function journey(j: Journey): void {
       const page = await staff(browser, baseURL);
       const next = addDays(todayIST(), firstDay);
       await openProposal(page);
+      await expect(card(page, T.sendThis).getByRole("button", { name: T.markSent, exact: true })).toBeVisible();
+      // 06c AC-7: proposal emails are off here, so the page offers none
+      await expect(card(page, T.sendThis).getByRole("button", { name: "Send by email", exact: true })).toHaveCount(0);
       await card(page, T.sendThis).getByRole("button", { name: T.markSent, exact: true }).click();
       const sheet = dialog(page, T.markSheet);
       await expect(sheet).toBeVisible();
