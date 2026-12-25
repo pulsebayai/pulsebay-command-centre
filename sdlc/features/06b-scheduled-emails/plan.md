@@ -130,3 +130,11 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
   - Unlikely: a code used at the edge of its 30 seconds. By the timings, "Confirm" was pressed about 8 s into the window, and the helper never reuses a code.
   - 06b's job ticked at 04:05:00 UTC, about a second before the step began. Unlikely to be the cause: with emails off it touches only `email_outbox`, `settings` and its own run history, never leads or approvals, and tests running across the 04:10:00 tick passed.
   - The page's state at the failure is in the run's artifact (`regression-evidence-dev`, `error-context.md` and `trace.zip`, kept 30 days). This workspace's network can't download it.
+- Sankar found that the limiting policy had never been created. He made it, and saved a new key in dev and staging (12:55 IST). `main` with PR #38 merged in; `test:hooks` 1,223 of 1,223; PR green on a9b0edd. `mailer` on dev is unchanged since 6f1a544.
+- Dev regression 51748666964 (a9b0edd): **all 13 hosted rows green**. Amazon refused both sends it should refuse, then accepted the test email (AC-22, AC-23). One failure, 4 not run after it: the approvals journey at 1280 × 800, step 2, the same as in 51720953127.
+- The page text (PR #38) shows what happened: the code was accepted ("Confirm it's you" had closed), "Reject request" was still saving, and there was no error. So the save hadn't finished within the 10 seconds that also cover checking the code.
+  - Not 06b: its job last ran at 06:55 UTC, 47 minutes earlier, and nothing in 06b loads on `/approvals`.
+  - Dev was slow at the time. The next three tests took 14.1, 17.6 and 14.4 s; the last two took 9.9 and 8.9 s in the last nightly (51694285822). Over the whole run dev wasn't slower: 537 s for the 100 tests common to six runs, against 443 to 558 s in the others.
+  - [Likely] An accepted code makes the app reload every query on the page (`AuthContext.tsx`, `invalidateQueries()`), so the save competes with that burst. On a slow dev it can pass 10 s. This isn't new in 06b.
+  - Follow-up for its own item: let the save go before the reload, or reload less. The test stays as it is.
+- One more dev run, now that both failures have been looked into.
