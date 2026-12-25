@@ -15,10 +15,12 @@ export function ProposalEmailWarning({ userId, ready }: { userId: string; ready:
     <div role="status" className="mb-4 rounded-xl bg-[#FCECE8] text-[#A0301B] px-3 py-1 text-sm">
       <ul>
         {problems.data.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-x-2">
-            <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-            <span className="py-2">Proposal {s.ref} {what(s)}.</span>
-            <Link to={`/proposals/${s.proposal_id}/versions/${s.version_no}`} className="min-h-11 inline-flex items-center font-semibold underline">Open proposal {s.ref}</Link>
+          <li key={s.id} className="flex gap-x-2">
+            <AlertCircle className="mt-2.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-x-2">
+              <span className="py-2">Proposal {s.ref} {what(s)}.</span>
+              <Link to={`/proposals/${s.proposal_id}/versions/${s.version_no}`} className="min-h-11 inline-flex items-center font-semibold underline">Open proposal {s.ref}</Link>
+            </div>
           </li>
         ))}
       </ul>

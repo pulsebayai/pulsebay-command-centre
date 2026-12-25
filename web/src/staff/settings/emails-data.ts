@@ -39,7 +39,7 @@ const UNSURE: [string, Tone] = ["Not confirmed: it may or may not have arrived",
 const SKIPPED: Record<string, string> = {
   nothing_due: "nothing due", not_allowed: "this address isn't on the allowed list", test_address: "this is a made-up address",
   inactive: "this person no longer has access", no_longer_waiting: "the request was no longer waiting",
-  overtaken: "the lead, the client's answer or a newer version changed first",
+  overtaken: "the proposal was out of date by then",
 };
 const FAILED: Record<string, string> = {
   bad_content: "the email couldn't be put together", content_error: "the email couldn't be put together",

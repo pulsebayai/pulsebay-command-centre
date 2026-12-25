@@ -665,7 +665,7 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
         </li>
         <li>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Button disabled={off} onClick={() => page.open({ kind: "mark", versionId: v.id, validUntil: date })}>Mark as sent</Button>
+            <Button variant={emails ? "outline" : "primary"} disabled={off} onClick={() => page.open({ kind: "mark", versionId: v.id, validUntil: date })}>Mark as sent</Button>
             <span className="text-sm text-ink-2">Do this after you've sent it yourself.</span>
           </div>
         </li>

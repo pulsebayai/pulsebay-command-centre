@@ -376,7 +376,7 @@ On working days at 9:00 am, everyone with something overdue or due today gets th
 | Failed: too late in the day | it was still waiting at 12 noon |
 | Failed: it didn't go within 3 hours | the same, for an approval or proposal email |
 | Not sent: the request was no longer waiting | it was decided, withdrawn or closed before the email went |
-| Not sent: the lead, the client's answer or a newer version changed first | the proposal was out of date before the email went |
+| Not sent: the proposal was out of date by then | the lead closed, the client answered or a newer version was sent before the email went |
 | Not confirmed | Amazon's answer never came. It may have arrived, so it is not sent again |
 
 The regression on dev and staging checks that the job ran in the last hour and that Amazon accepts a test and a sample proposal to its own test mailbox.
