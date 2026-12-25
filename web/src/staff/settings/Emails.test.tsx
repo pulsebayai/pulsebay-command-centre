@@ -24,17 +24,23 @@ const record = (n: number, over: FakeRow = {}): FakeRow => ({
   attempts: 1, created_at: minutesAgo(30), finished_at: minutesAgo(29), payload: null, ...over,
 });
 
-type Options = { on?: boolean; rows?: FakeRow[]; rpc?: (fn: string) => FakeAnswer | undefined; broken?: () => boolean; fresh?: () => Promise<void> };
-async function tab({ on = true, rows = [], rpc, broken, fresh = async () => {} }: Options = {}) {
+type Options = { on?: boolean; rows?: FakeRow[]; rpc?: (fn: string) => FakeAnswer | undefined; broken?: () => boolean; fresh?: () => Promise<void>; settings?: Record<string, unknown> };
+async function tab({ on = true, rows = [], rpc, broken, fresh = async () => {}, settings }: Options = {}) {
   const calls: [string, unknown][] = [];
   const health = { on, warning: false, last_run_at: null };
+  const stored = Object.entries(settings ?? {}).map(([key, value]) => ({ key, value }) as FakeRow);
   const fake = fakePostgrest({
     url: SUPABASE_URL,
-    tables: { email_outbox: rows, staff_users: PEOPLE as unknown as FakeRow[] },
+    tables: { email_outbox: rows, staff_users: PEOPLE as unknown as FakeRow[], ...(settings && { settings: stored }) },
     rpc: (fn, args) => {
       if (fn !== "email_health") calls.push([fn, args]);
       const answer = rpc?.(fn);
       if (answer) return answer;
+      if (fn === "set_instant_emails") {
+        const a = args as { p_what: string; p_value: string };
+        const key = a.p_what === "approvals" ? "approval_emails_on" : "proposal_emails";
+        stored.find((r) => r.key === key)!.value = a.p_what === "approvals" ? a.p_value === "on" : a.p_value;
+      }
       if (fn === "set_emails_on") health.on = (args as { p_on: boolean }).p_on;
       return { status: 200, body: fn === "email_health" ? { ...health } : null };
     },
@@ -172,5 +178,125 @@ describe("AC-20: a test email", () => {
     await tab({ rpc: (fn) => (fn === "send_test_email" ? { status: 403, body: { code: "42501", hint: "too_many_tests", message: "You've sent 20 test emails today. Try again tomorrow." } } : undefined) });
     await click("Send me a test email");
     await waitFor(() => expect(textOf(document.body)).toContain("You've sent 20 test emails today. Try again tomorrow."));
+  });
+});
+
+// ── 06c: approval emails and proposal emails ──
+const SWITCHES = { approval_emails_on: false, proposal_emails: "off" };
+/** The Card holding the h2 `name` */
+async function card(name: string): Promise<HTMLElement> {
+  const h = await screen.findByRole("heading", { level: 2, name });
+  return h.closest("section") as HTMLElement;
+}
+const reason = (sheet: HTMLElement, text = "E2E reason") => act(async () => { fireEvent.change(within(sheet).getByLabelText(/^Reason/), { target: { value: text } }); });
+
+describe("06c AC-22: the approval emails switch", () => {
+  it("turning on needs a reason and a fresh code, and names this project", async () => {
+    const fresh = vi.fn(async () => {});
+    const { calls } = await tab({ settings: SWITCHES, fresh });
+    const c = await card("Approval emails");
+    expect(textOf(c)).toContain("Approval emails are off. Requests still show on Approvals.");
+    await click("Turn on approval emails", c);
+    const sheet = screen.getByRole("dialog", { name: "Turn on approval emails" });
+    expect((within(sheet).getByRole("button", { name: "Turn on" }) as HTMLButtonElement).disabled).toBe(true);
+    await reason(sheet);
+    await click("Turn on", sheet);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fresh).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([["set_instant_emails", { p_what: "approvals", p_value: "on", p_project_url: SUPABASE_URL, p_reason: "E2E reason" }]]);
+    await waitFor(() => expect(textOf(c)).toContain("Approval emails are on."));
+  });
+  it("turning off", async () => {
+    const { calls } = await tab({ settings: { ...SWITCHES, approval_emails_on: true } });
+    await click("Turn off approval emails", await card("Approval emails"));
+    const sheet = screen.getByRole("dialog", { name: "Turn off approval emails" });
+    await reason(sheet);
+    await click("Turn off", sheet);
+    await waitFor(() => expect(calls).toEqual([["set_instant_emails", { p_what: "approvals", p_value: "off", p_project_url: SUPABASE_URL, p_reason: "E2E reason" }]]));
+  });
+  it("a refusal stays on the sheet, in the database's words", async () => {
+    await tab({ settings: SWITCHES, rpc: (fn) => (fn === "set_instant_emails" ? { status: 403, body: { code: "42501", message: "Emails can only be sent from a hosted Supabase project." } } : undefined) });
+    await click("Turn on approval emails");
+    const sheet = screen.getByRole("dialog");
+    await reason(sheet);
+    await click("Turn on", sheet);
+    await waitFor(() => expect(textOf(screen.getByRole("dialog"))).toContain("Emails can only be sent from a hosted Supabase project."));
+  });
+});
+
+describe("06c AC-22: proposal emails to clients", () => {
+  it.each([["off", "Off. Nobody can send a proposal from here."], ["team", "Pulsebay addresses only. Proposals can be sent to Pulsebay's own addresses, to try it out."],
+    ["clients", "Clients. Anyone on the team can email a ready proposal to a client."]])("%s reads as words", async (value, words) => {
+    await tab({ settings: { ...SWITCHES, proposal_emails: value } });
+    expect(textOf(await card("Proposal emails to clients"))).toContain(words);
+  });
+  it("moving to Clients says what it allows; it needs another choice, a reason and a fresh code", async () => {
+    const fresh = vi.fn(async () => {});
+    const { calls } = await tab({ settings: SWITCHES, fresh });
+    await click("Change proposal emails");
+    const sheet = screen.getByRole("dialog", { name: "Change proposal emails" });
+    const save = () => within(sheet).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    const choices = within(sheet).getByRole("group", { name: "Who can be emailed" });
+    expect(within(choices).getAllByRole("button").map(textOf)).toEqual(["Off", "Pulsebay addresses only", "Clients"]);
+    expect(within(choices).getByRole("button", { pressed: true }).textContent).toBe("Off");
+    await reason(sheet);
+    expect(save().disabled).toBe(true);
+    expect(textOf(sheet)).not.toContain("Anyone on the team can then email");
+    await click("Clients", choices);
+    expect(textOf(sheet)).toContain("Anyone on the team can then email a ready proposal to a client.");
+    await reason(sheet, "");
+    expect(save().disabled).toBe(true);
+    await reason(sheet);
+    await click("Save", sheet);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fresh).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([["set_instant_emails", { p_what: "proposals", p_value: "clients", p_project_url: SUPABASE_URL, p_reason: "E2E reason" }]]);
+    await waitFor(async () => expect(textOf(await card("Proposal emails to clients"))).toContain("Clients. Anyone on the team"));
+  });
+  it("a failed read claims nothing about either switch, and can be tried again", async () => {
+    await tab();
+    expect(await screen.findByText("Couldn't check the approval and proposal emails.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /approval emails|proposal emails/ })).toBeNull();
+  });
+});
+
+describe("06c AC-23: the three new test emails", () => {
+  it.each([["Approval needed", "approval_requested"], ["Approval decided", "approval_decided"], ["Proposal", "proposal"]])("%s goes to the caller, with every switch off", async (label, kind) => {
+    const { calls } = await tab({ on: false, settings: SWITCHES });
+    const c = await card("Test email");
+    await click(label, c);
+    expect(textOf(c)).toContain("Made-up content");
+    await click("Send me a test email", c);
+    await waitFor(() => expect(calls).toEqual([["send_test_email", { p_kind: kind, p_project_url: SUPABASE_URL }]]));
+  });
+});
+
+describe("06c AC-24: the records of instant emails", () => {
+  it("an approval shows its reference; a proposal shows the client's address, its reference and who sent it", async () => {
+    const { fake } = await tab({ settings: SWITCHES, rows: [
+      record(1, { kind: "approval_requested", ref: "AP-00012", user_id: SUPER_A.user_id, to_email: SUPER_A.email, created_at: minutesAgo(1) }),
+      record(2, { kind: "approval_decided", ref: "AP-00011", created_at: minutesAgo(2) }),
+      record(3, { kind: "proposal", ref: "PR-00041", to_email: "client@example.test", created_at: minutesAgo(3) }),
+    ] });
+    const [asked, decided, proposal] = await items(3);
+    expect(asked).toContain(SUPER_A.full_name);
+    expect(asked).toContain("Approval needed, AP-00012");
+    expect(decided).toContain("Approval decided, AP-00011");
+    expect(proposal).toContain("client@example.test");
+    expect(proposal).toContain(`Proposal PR-00041, sent by ${STAFF.full_name}`);
+    // The reference is kept beside the content, which is still never asked for
+    for (const r of fake.requests.filter((x) => x.path.endsWith("/email_outbox"))) {
+      expect(r.url.searchParams.get("select")).toContain("ref:counts->>ref");
+      expect(r.url.searchParams.get("select")).not.toMatch(/\*|payload/);
+    }
+  });
+  it.each([
+    [{ kind: "approval_requested", status: "skipped", reason: "no_longer_waiting" }, "Not sent: the request was no longer waiting"],
+    [{ kind: "proposal", status: "skipped", reason: "overtaken" }, "Not sent: the lead, the client's answer or a newer version changed first"],
+    [{ kind: "proposal", status: "failed", reason: "too_late" }, "Failed: it didn't go within 3 hours"],
+  ])("%o reads as words", async (over, words) => {
+    await tab({ settings: SWITCHES, rows: [record(1, over)] });
+    expect((await items(1))[0]).toContain(words);
   });
 });
