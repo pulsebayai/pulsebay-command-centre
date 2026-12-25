@@ -512,11 +512,11 @@ None. The `parity_reader` role on staging is created by hand in owner step C, as
   - Tests first: none (hosted evidence for AC-2; 2a's hook cases are the PR-level test).
 - [x] **10b · orchestrator, then verifier · S3 (AC-1 as literally written).** Same migration precondition as 7c: if `main` holds migrations that staging doesn't (for example 05 merged first), Sankar runs the staging update sequence first. Dispatch `target=staging` on `main`. The Preview is the merge commit's, so "Tested commit" is the `main` SHA. The verifier checks every AC-1 condition, and the summary goes in the docs PR. Later scheduled runs (Wednesday and Sunday, 03:00 IST) are then the standing evidence.
   - Tests first: none (hosted proof; same precondition as 7c).
-- [ ] **10c · verifier · the first dev nightly after merge and the email recipient.**
+- [x] **10c · verifier · the first dev nightly after merge and the email recipient.**
   - The dev nightly is green with the 11 rows unchanged, "Hosted-row gate: 11 of 11 rows passed", and the artifact named `regression-evidence-dev`.
   - `git log -L '/cron:/,+1:.github/workflows/regression.yml' -1 origin/main` shows Sankar's identity, so he stays the email recipient (spec, Backward compatibility).
   - Tests first: none.
-- [ ] **10d · orchestrator · docs PR on `main` (Sankar OKs the merge).**
+- [x] **10d · orchestrator · docs PR on `main` (Sankar OKs the merge).**
   - roadmap.md: 00c shipped; architecture lock released; 00c's row notes that Sentry moved out (Q6 a) and that N8 and the Node-24 bumps were added; a "Later" line "error monitoring (prod included), decided before R1b".
   - The CLAUDE.md e2e verification line (spec, proposed change 7) is proposed to Sankar in the PR body. It is applied only with his explicit OK, because CLAUDE.md is an oversight file.
   - The 10a, 10b and 10c evidence, and the final session log.
@@ -2075,4 +2075,5 @@ Each is a logged technical decision under Sankar's 2026-12-08 pre-approval; none
 - **10b (S3): green.** Run 51550503922, `target=staging` on `main` 4d8f745, attempt 1: 616 passed, 0 failed, skipped or flaky; hosted rows 11 of 11; parity 10 of 10 migrations with 0 differences; speed medians 2,101 / 1,520 ms. Summary: `evidence/staging-51550503922-attempt-1-summary.md`, taken from the job log. AC-1 is met on the `main` SHA.
 - **10d (PR 25):** CLAUDE.md drops the role agents (Sankar, 2026-12-24; shown at the top of the PR body) and names the local e2e command; roadmap, architecture dates and README paths.
 - **Follow-up (PR 30, merged as 3076b57):** the Update staging workflow, started only by Sankar, and gate rule R13. Not run on staging yet: `STAGING_MIGRATIONS_DB_URL` and `STAGING_FUNCTIONS_TOKEN` are still to be added. The first run is list only.
-- Left: 10c, the first dev nightly after the merge, then PR 25 merges under the new merging rule (PR 27, merged as af82c8b; Sankar, 2026-12-24).
+- **10c (2026-12-25): green.** First scheduled dev nightly after the merge: run 51694285822 on `main` f2a5798, attempt 1. 612 passed, 0 failed or flaky, 1 skipped (`/portal`); hosted rows 11 of 11; parity 11 of 11 migrations with 0 differences; leads list 2,181 ms, Home 2,204 ms; artifact `regression-evidence-dev` present; the cron lines' last author is Sankar's account. Summary, taken from the job log: `evidence/dev-nightly-51694285822-attempt-1-summary.md`.
+- 00c is complete once PR 25 merges, under the merging rule of PR 27 (merged as af82c8b).
