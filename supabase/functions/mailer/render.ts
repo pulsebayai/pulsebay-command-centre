@@ -1,11 +1,15 @@
-// The text of the scheduled emails (06b): a payload made by the database's email_payload() in, a
+// The text of every email: a payload made by the database in (email_payload() for the scheduled
+// ones, 06b; email_approval_payload() and email_client_payload() for the instant ones, 06c), a
 // subject, an HTML version and a plain-text version out. No network and no Deno calls, so the
 // tests run it in Node.
 //
 // Only the fields named here are ever printed. Names are typed by people, so every value goes
-// through esc() in HTML and through line() in both versions. Subjects hold counts only.
+// through esc() in HTML and through line() in both versions. Subjects hold counts
+// and references only.
 // The action wording repeats Home's (web/src/staff/actions/ActionList.tsx), because the mailer is
-// deployed on its own; web/src/staff/actions/mail-wording.test.tsx compares the two.
+// deployed on its own; web/src/staff/actions/mail-wording.test.tsx compares the two. For the same
+// reason a proposal repeats "Copy text" (web/src/staff/proposals/text.ts), and an approval repeats the
+// Approvals page's effect (web/src/staff/approvals/effect.ts); proposals/mail-text.test.tsx compares those.
 
 type Item = {
   rule: string; bucket: string; due_on: string; lead_id: string; lead_ref: string; contact: string; company: string;
@@ -22,17 +26,44 @@ export type Summary = {
   approvals: { n: number; oldest_days: number | null };
   failed_emails: number;
 };
-export type Payload = Digest | Summary;
+type Terms = {
+  lines?: { service: string; location: string; per: string; period: string; quantity?: number; tariff_paise: number; requested_paise: number }[];
+  deposit?: { tariff_paise: number; requested_paise: number; tariff_months?: number; requested_months?: number };
+  notice?: { tariff_months: number; requested_months: number };
+};
+type Approval = {
+  test?: boolean; name: string; hour: number; ref: string; type: string; person: string; reason: string;
+  lead_id: string; lead_ref: string; contact: string; company: string;
+  proposal_id: string | null; proposal_ref: string | null; version_no: number | null; extend_until: string | null;
+};
+export type Asked = Approval & { kind: "approval_requested"; terms: Terms };
+export type Decided = Approval & { kind: "approval_decided"; decision: string; ready: boolean };
+export type Proposal = {
+  kind: "proposal"; test?: boolean; note: string; ref: string; version_no: number; sent_on: string; valid_until: string; contact: string; company: string; person: string;
+  deposit_paise: number; notice_months: number; term_months: number | null; availability_note: string; terms_text: string; monthly_paise: number; gst_paise: number; total_paise: number;
+  lines: { service_name: string; location_id: string; location_name: string; per: string; quantity: number; price_paise: number; monthly_paise: number; gst_percent: number }[];
+  locations: { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null }[] | null;
+  reply_to: string[]; bounce_to: string;
+};
+export type Payload = Digest | Summary | Asked | Decided | Proposal;
 export type Mail = { subject: string; html: string; text: string };
 
 const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 /** Typed text on one line: control characters and line breaks become spaces */
 // deno-lint-ignore no-control-regex
 const line = (s: unknown) => String(s ?? "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+/** Typed text that may have several lines */
+const para = (s: unknown) => String(s ?? "").split(/\r\n|\n/).map(line).join("\n").trim();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** 20 Dec 2026 */
 const date = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })
   .format(new Date(`${iso}T00:00:00+05:30`));
+/** ₹13,000, with paise only when there are any */
+function rupees(paise: number): string {
+  if (!Number.isFinite(paise)) throw new Error("not an amount");
+  const r = paise / 100;
+  return "₹" + r.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(r) ? 0 : 2, maximumFractionDigits: 2 });
+}
 /** "2", "2 and 5", "2, 5 and 10" */
 const listOf = (days: number[]) => (days.length < 2 ? days.join("") : `${days.slice(0, -1).join(", ")} and ${days[days.length - 1]}`);
 
@@ -129,6 +160,130 @@ function summarySubject(p: Summary): string {
   return `${p.weekly ? "Weekly" : "Monday"} summary: ${late ? `${plural(late, "item")} late` : "nothing late"}`;
 }
 
+// ── Approvals ──
+
+const TYPES: Record<string, { subject: string; words: string }> = {
+  lead_extension: { subject: "lead extension", words: "a lead extension" },
+  price_exception: { subject: "price exception", words: "a price exception" },
+  deposit_change: { subject: "deposit change", words: "a deposit change" },
+  notice_change: { subject: "notice period", words: "a shorter notice period" },
+};
+
+/** What a request would change, line by line */
+export function effect(terms: Terms): { rows: { line1: string; line2: string }[]; overall?: string } {
+  const pct = (t: number, r: number) => String(Math.round((Math.abs(t - r) / t) * 1000) / 10);
+  const months = (n?: number) => (n == null ? "" : ` (${plural(n, "month")})`);
+  const lines = terms.lines ?? [];
+  const rows = lines.map((l) => {
+    const t = l.tariff_paise, r = l.requested_paise, q = l.quantity ?? 1;
+    const per = line(l.per), period = line(l.period), unit = `per ${per} a ${period}`;
+    const [word, side] = r < t ? ["less", "below"] : ["more", "above"];
+    return {
+      line1: `${line(l.service)} at ${line(l.location)}: Tariff ${rupees(t)} ${unit} → Requested ${rupees(r)} ${unit}`,
+      line2: r === t ? "At tariff" : `${rupees(Math.abs(t - r))} ${word} ${unit} · ${pct(t, r)}% ${side} tariff`
+        + (q > 1 ? ` · ${rupees(Math.abs(t - r) * q)} ${word} a ${period} across ${plural(q, per)}` : ""),
+    };
+  });
+  let overall: string | undefined;
+  if (lines.length >= 2) {
+    const total = lines.reduce((s, l) => s + l.tariff_paise * (l.quantity ?? 1), 0);
+    const diff = total - lines.reduce((s, l) => s + l.requested_paise * (l.quantity ?? 1), 0);
+    overall = diff === 0 ? "Overall: same as tariff"
+      : `Overall: ${rupees(Math.abs(diff))} ${diff > 0 ? "less" : "more"} a ${line(lines[0].period)} than tariff (${pct(total, total - diff)}%)`;
+  }
+  if (terms.deposit) {
+    const { tariff_paise: t, requested_paise: r, tariff_months, requested_months } = terms.deposit;
+    rows.push({
+      line1: `Deposit: Tariff ${rupees(t)}${months(tariff_months)} → Requested ${rupees(r)}${months(requested_months)}`,
+      line2: `${rupees(Math.abs(t - r))} ${r < t ? "less" : "more"} than the tariff deposit`,
+    });
+  }
+  if (terms.notice) {
+    const { tariff_months: t, requested_months: r } = terms.notice;
+    rows.push({ line1: `Notice: Tariff ${plural(t, "month")} → Requested ${plural(r, "month")}`, line2: `${plural(t - r, "month")} shorter than the tariff` });
+  }
+  return overall === undefined ? { rows } : { rows, overall };
+}
+
+/** "Example Person, Example Co (LD-00012)" */
+const client = (p: Approval) => [[line(p.contact), line(p.company)].filter(Boolean).join(", "), p.lead_ref && `(${line(p.lead_ref)})`].filter(Boolean).join(" ");
+const proposalName = (p: Approval) => `${line(p.proposal_ref)}, version ${Number(p.version_no)}`;
+
+function askedBlocks(p: Asked): Block[] {
+  const { rows, overall } = effect(p.terms);
+  const prices = p.terms.lines?.length ?? 0;
+  const item = (r: { line1: string; line2: string }): Block => ({ item: r.line1, more: [r.line2] });
+  return [
+    { say: `${line(p.person)} asks you to approve ${TYPES[p.type].words}.` },
+    { say: [client(p), p.proposal_id && `Proposal ${proposalName(p)}`].filter(Boolean).join(" · ") },
+    ...(p.extend_until ? [{ say: `More time until ${date(p.extend_until)}` }] : []),
+    ...rows.slice(0, prices).map(item),
+    ...(overall ? [{ say: overall }] : []),
+    ...rows.slice(prices).map(item),
+    { say: `Reason: “${line(p.reason)}”` },
+    { link: "Open approvals", to: "/approvals", button: true },
+  ];
+}
+
+function decidedBlocks(p: Decided): Block[] {
+  const what = p.proposal_id ? `proposal ${proposalName(p)}` : `more time until ${date(p.extend_until!)}`;
+  return [
+    { say: `${line(p.person)} ${p.decision} your request for ${what}.` },
+    { say: client(p) },
+    { say: `Reason: “${line(p.reason)}”` },
+    ...(p.ready ? [{ say: "It’s ready to send." }] : []),
+    p.proposal_id ? { link: "Open the proposal", to: `/proposals/${id(p.proposal_id)}/versions/${Number(p.version_no)}`, button: true }
+      : { link: "Open the lead", to: `/leads/${id(p.lead_id)}`, button: true },
+  ];
+}
+
+function approvalSubject(p: Asked | Decided): string {
+  if (!TYPES[p.type]) throw new Error("unknown type of approval");
+  if (p.kind === "approval_decided" && p.decision !== "approved" && p.decision !== "rejected") throw new Error("unknown decision");
+  const start = p.kind === "approval_requested" ? "Approval needed" : p.decision === "approved" ? "Approved" : "Rejected";
+  return `${start}: ${TYPES[p.type].subject} (${line(p.ref)})`;
+}
+
+// ── A proposal, to the client: no link to Command Centre and nothing from inside ──
+
+const https = (url: unknown) => (/^https:\/\/[^\s"'<>]+$/i.test(String(url ?? "")) ? String(url) : null);
+
+/** Paragraphs of lines, as "Copy text" has them. `look` only matters in HTML */
+type Para = { look?: "place" | "list"; lines: string[] };
+
+function clientParas(p: Proposal): Para[] {
+  if (!p.lines?.length) throw new Error("no lines");
+  const paras: Para[] = [{ lines: [line(p.contact) ? `Hello ${line(p.contact)},` : "Hello,"] }];
+  if (para(p.note)) paras.push({ lines: para(p.note).split("\n") });
+  paras.push({ lines: [`Thank you for your interest in Pulsebay. Here is our proposal for ${line(p.company) || "you"}.`] });
+  paras.push({ lines: [`Proposal ${line(p.ref)}, version ${Number(p.version_no)} · ${date(p.sent_on)}`] });
+  for (const place of new Set(p.lines.map((l) => l.location_id))) {
+    const here = p.lines.filter((l) => l.location_id === place);
+    const at = p.locations?.find((x) => x.id === place);
+    const maps = https(at?.maps_url), photos = https(at?.photos_url);
+    paras.push({ look: "place", lines: [
+      line(at?.name) || line(here[0].location_name),
+      ...(line(at?.address) ? [line(at?.address)] : []),
+      ...(at?.amenities?.length ? [`Amenities: ${at.amenities.map(line).join(", ")}`] : []),
+      ...(maps ? [`Map: ${maps}`] : []), ...(photos ? [`Photos: ${photos}`] : []),
+    ] });
+    paras.push({ look: "list", lines: here.map((l) =>
+      `- ${line(l.service_name)}: ${plural(l.quantity, line(l.per))} at ${rupees(l.price_paise)} per ${line(l.per)} a month = ${rupees(l.monthly_paise)} a month`) });
+  }
+  const rates = new Set(p.lines.map((l) => Number(l.gst_percent)));
+  paras.push({ lines: [
+    `Monthly total: ${rupees(p.monthly_paise)} + GST ${rupees(p.gst_paise)}${rates.size === 1 ? ` at ${[...rates][0]}%` : ""} = ${rupees(p.total_paise)} a month`,
+    `Security deposit: ${p.deposit_paise === 0 ? "None" : rupees(p.deposit_paise)}`,
+    `Notice period: ${plural(Number(p.notice_months), "month")}`,
+    ...(p.term_months == null ? [] : [`Minimum term: ${plural(Number(p.term_months), "month")}`]),
+  ] });
+  paras.push({ lines: [`Prices are valid until ${date(p.valid_until)}. Space is subject to availability on a first-come, first-served basis and is reserved only once the security deposit is received. A confirmation, purchase order or token payment doesn't reserve space.`] });
+  if (para(p.availability_note)) paras.push({ lines: `Availability: ${para(p.availability_note)}`.split("\n") });
+  if (para(p.terms_text)) paras.push({ lines: `Terms: ${para(p.terms_text)}`.split("\n") });
+  paras.push({ lines: [line(p.person), "Pulsebay"] });
+  return paras;
+}
+
 const LINK = "color:#2C6299;text-decoration:underline";
 
 function toHtml(b: Block, app: string): string {
@@ -150,27 +305,60 @@ function toText(b: Block, app: string): string {
   return [`* ${b.item}`, ...b.more.map((m) => `  ${m}`), ...(b.to ? [`  ${app}${b.to}`] : [])].join("\n");
 }
 
-/** Throws when the payload or the app's address isn't what it should be; the mailer records that as a failure. */
-export function render(p: Payload, appUrl: unknown): Mail {
-  const app = origin(appUrl);
-  if (p.kind !== "daily_digest" && p.kind !== "monday_summary") throw new Error("unknown kind of email");
-  const blocks = p.kind === "daily_digest" ? digestBlocks(p) : summaryBlocks(p);
-  const hello = `Good morning${line(p.name) ? ` ${line(p.name)}` : ""},`;
-  if (p.test) blocks.unshift({ say: "This is a test email." });
-  const subject = `${p.test ? "Test: " : ""}${p.kind === "daily_digest" ? digestSubject(p) : summarySubject(p)}`;
-  const html = `<!DOCTYPE html>
+function paraHtml({ look, lines }: Para): string {
+  if (look === "list") return `<ul style="margin:0 0 16px;padding-left:20px">${lines.map((l) => `<li style="margin:0 0 4px">${esc(l.replace(/^- /, ""))}</li>`).join("\n")}</ul>`;
+  const shown = lines.map((l, i) => {
+    if (look === "place" && i === 0) return `<b>${esc(l)}</b>`;
+    const link = look === "place" ? /^(Map|Photos): (https:.*)$/i.exec(l) : null;
+    return link ? `${link[1]}: <a href="${esc(link[2])}" style="${LINK}">${esc(link[2])}</a>` : esc(l);
+  });
+  return `<p style="margin:0 0 ${look === "place" ? 8 : 16}px;overflow-wrap:anywhere">${shown.join("<br>\n")}</p>`;
+}
+
+function page(subject: string, inside: boolean, body: string): string {
+  return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#EDF3F9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EDF3F9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1E3A54"><tr><td align="center" style="padding:20px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px">
-<tr><td style="background:#1E3A54;padding:16px 22px;border-radius:12px 12px 0 0"><span style="font-size:20px;color:#ffffff">pulse<b>bay</b></span> <span style="font-size:13px;color:#D5E2EF">Command Centre</span></td></tr>
+<tr><td style="background:#1E3A54;padding:16px 22px;border-radius:12px 12px 0 0"><span style="font-size:20px;color:#ffffff">pulse<b>bay</b></span>${inside ? ' <span style="font-size:13px;color:#D5E2EF">Command Centre</span>' : ""}</td></tr>
 <tr><td style="padding:22px;font-size:15px;line-height:1.5">
-<p style="margin:0 0 12px">${esc(hello)}</p>
-${blocks.map((b) => toHtml(b, app)).join("\n")}
+${body}
 </td></tr></table>
 </td></tr></table>
 </body></html>
 `;
+}
+
+const TEST = "This is a test email.";
+const greeting = (hour: number) => (hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening");
+
+function clientMail(p: Proposal): Mail {
+  const paras = clientParas(p);
+  if (p.test) paras.unshift({ lines: [TEST] });
+  const subject = `${p.test ? "Test: " : ""}Proposal ${line(p.ref)} from Pulsebay`;
+  return { subject, html: page(subject, false, paras.map(paraHtml).join("\n")), text: paras.map((x) => x.lines.join("\n")).join("\n\n") + "\n" };
+}
+
+function parts(p: Exclude<Payload, Proposal>): { subject: string; blocks: Block[]; hello: string } {
+  switch (p.kind) {
+    case "daily_digest": return { subject: digestSubject(p), blocks: digestBlocks(p), hello: greeting(0) };
+    case "monday_summary": return { subject: summarySubject(p), blocks: summaryBlocks(p), hello: greeting(0) };
+    case "approval_requested": return { subject: approvalSubject(p), blocks: askedBlocks(p), hello: greeting(p.hour) };
+    case "approval_decided": return { subject: approvalSubject(p), blocks: decidedBlocks(p), hello: greeting(p.hour) };
+    default: throw new Error("unknown kind of email");
+  }
+}
+
+/** Throws when the payload or the app's address isn't what it should be; the mailer records that as a failure. */
+export function render(p: Payload, appUrl: unknown): Mail {
+  if (p.kind === "proposal") return clientMail(p);
+  const app = origin(appUrl);
+  const { subject: about, blocks, hello: start } = parts(p);
+  const hello = `${start}${line(p.name) ? ` ${line(p.name)}` : ""},`;
+  if (p.test) blocks.unshift({ say: TEST });
+  const subject = `${p.test ? "Test: " : ""}${about}`;
+  const html = page(subject, true, `<p style="margin:0 0 12px">${esc(hello)}</p>\n${blocks.map((b) => toHtml(b, app)).join("\n")}`);
   const text = `${hello}\n\n${blocks.map((b) => toText(b, app)).join("\n")}\n`;
   return { subject, html, text };
 }

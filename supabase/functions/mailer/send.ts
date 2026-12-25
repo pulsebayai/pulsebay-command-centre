@@ -25,6 +25,8 @@ export type Deps = {
   log: (line: string) => void;
 };
 type Email = { id: string; kind: string; to_email: string; payload: Payload & { probe?: boolean }; app_url: string };
+/** Where answers and bounces go. Without a bounce address, Amazon uses the sender's */
+type Back = { replyTo: string[]; bounceTo?: string };
 type Result = { result: "sent" | "retry" | "failed" | "unsure"; code: string | null; sesId?: string | null };
 
 /** The key for this project's own database: the new kind goes on `apikey` alone, the old one also as a bearer token */
@@ -56,7 +58,8 @@ async function errorCode(res: Response): Promise<string> {
   return /^[A-Za-z0-9_]{1,60}$/.test(name) ? name : `http_${res.status}`;
 }
 
-async function ask(ses: NonNullable<Deps["ses"]>, from: string, to: string, mail: { subject: string; html: string; text: string }): Promise<Result & { status: number }> {
+async function ask(ses: NonNullable<Deps["ses"]>, from: string, to: string, mail: { subject: string; html: string; text: string },
+  back: Back = { replyTo: [REPLY_TO] }): Promise<Result & { status: number }> {
   let res: Response;
   try {
     res = await ses(SES_URL, {
@@ -66,7 +69,8 @@ async function ask(ses: NonNullable<Deps["ses"]>, from: string, to: string, mail
       body: JSON.stringify({
         FromEmailAddress: from,
         Destination: { ToAddresses: [to] },
-        ReplyToAddresses: [REPLY_TO],
+        ReplyToAddresses: back.replyTo,
+        FeedbackForwardingEmailAddress: back.bounceTo,
         Content: { Simple: {
           Subject: { Data: mail.subject, Charset: "UTF-8" },
           Body: { Html: { Data: mail.html, Charset: "UTF-8" }, Text: { Data: mail.text, Charset: "UTF-8" } },
@@ -100,10 +104,20 @@ async function lockProblem(ses: NonNullable<Deps["ses"]>): Promise<string | null
   return null;
 }
 
+const isAddress = (a: unknown) => typeof a === "string" && /^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$/.test(a);
+
+/** A client's answer goes to the person who sent the proposal too, so a proposal brings its own addresses */
+function backOf(p: Payload): Back {
+  if (p.kind !== "proposal") return { replyTo: [REPLY_TO] };
+  if (!Array.isArray(p.reply_to) || !p.reply_to.length || ![...p.reply_to, p.bounce_to].every(isAddress)) throw new Error("no address for replies or bounces");
+  return { replyTo: p.reply_to, bounceTo: p.bounce_to };
+}
+
 async function send(e: Email, ses: Deps["ses"]): Promise<Result> {
-  let mail;
+  let mail, back;
   try {
     mail = render(e.payload, e.app_url);
+    back = backOf(e.payload);
   } catch {
     return { result: "failed", code: "bad_content" };
   }
@@ -113,7 +127,7 @@ async function send(e: Email, ses: Deps["ses"]): Promise<Result> {
     const problem = await lockProblem(ses);
     if (problem) return { result: "failed", code: problem };
   }
-  return ask(ses, FROM, e.to_email, mail);
+  return ask(ses, FROM, e.to_email, mail, back);
 }
 
 export async function handle(req: Request, { db, ses, now, wait, log }: Deps): Promise<Response> {
