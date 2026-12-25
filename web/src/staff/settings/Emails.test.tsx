@@ -275,9 +275,9 @@ describe("06c AC-23: the three new test emails", () => {
 describe("06c AC-24: the records of instant emails", () => {
   it("an approval shows its reference; a proposal shows the client's address, its reference and who sent it", async () => {
     const { fake } = await tab({ settings: SWITCHES, rows: [
-      record(1, { kind: "approval_requested", ref: "AP-00012", user_id: SUPER_A.user_id, to_email: SUPER_A.email, created_at: minutesAgo(1) }),
-      record(2, { kind: "approval_decided", ref: "AP-00011", created_at: minutesAgo(2) }),
-      record(3, { kind: "proposal", ref: "PR-00041", to_email: "client@example.test", created_at: minutesAgo(3) }),
+      record(1, { kind: "approval_requested", counts: { ref: "AP-00012" }, user_id: SUPER_A.user_id, to_email: SUPER_A.email, created_at: minutesAgo(1) }),
+      record(2, { kind: "approval_decided", counts: { ref: "AP-00011" }, created_at: minutesAgo(2) }),
+      record(3, { kind: "proposal", counts: { ref: "PR-00041" }, to_email: "client@example.test", created_at: minutesAgo(3) }),
     ] });
     const [asked, decided, proposal] = await items(3);
     expect(asked).toContain(SUPER_A.full_name);
