@@ -1,5 +1,5 @@
 # Intent: Instant emails (06c)
-Author: Claude (project thread) · Status: draft · Date: 2026-12-25
+Author: Claude (project thread) · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 and Q1 (Sankar) · Date: 2026-12-25
 Roadmap item: 06c-instant-emails · Release: R1a · Moves product metrics: M3 (and "no below-tariff price goes out without approval", product.md)
 
 ## Problem

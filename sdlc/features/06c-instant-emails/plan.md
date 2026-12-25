@@ -1,5 +1,5 @@
 # Plan: Instant emails (06c)
-Spec: ./spec.md · Status: draft · Date: 2026-12-25
+Spec: ./spec.md · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 and Q1 (Sankar) · Date: 2026-12-25
 Branch: `claude/project-thread-udf4l0`. Locks: schema (needed; 06b holds it today). Architecture: not needed to build.
 
 **Working method.** No role agents: one session does the work. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. Steps 1 to 4 also get a recorded red run and a separate security pass.
@@ -78,3 +78,5 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - No application code, migration or test written. No email sent. 06b's branch not touched.
 - Decisions proposed: T1–T9, C1–C5 (coordinator); F1–F7 and Q1 (Sankar).
 - Next step: approval of the documents. Code waits until the coordinator says that 06b has merged.
+- The coordinator (not Sankar) approved the intent, spec, plan, T1–T9 and C1–C5 on 2026-12-25, subject to Sankar's answers on F1–F7. C4's "how" step depends on F7. F1–F7 and Q1 put to Sankar the same day. Turning on any of the three switches in production stays with Sankar.
+- Code still waits: 06b hasn't merged and holds the schema lock.

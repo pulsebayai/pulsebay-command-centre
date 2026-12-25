@@ -1,9 +1,9 @@
 # Spec: Instant emails (06c)
-Intent: ./intent.md · Status: draft · Date: 2026-12-25
+Intent: ./intent.md · Status: approved (project coordinator, 2026-12-25), subject to F1–F7 and Q1 (Sankar) · Date: 2026-12-25
 Written against 06b's branch at `a9b0edd` (PR #34, not merged). Re-check "Existing code affected" when 06b has merged.
 
 ## Decisions
-Technical choices, for the project coordinator.
+Technical choices, approved by the project coordinator (2026-12-25).
 
 | # | Decision | Why | Cost |
 |---|---|---|---|
@@ -167,7 +167,7 @@ The greeting follows the India time of day.
 - **Security tests come with near misses:** an address passed by the browser, a landlord, an `aal1` session, a version whose approval was cancelled, a lead whose email changed.
 - All join the regression suite. None is safe for prod smoke.
 
-### Changes to existing tests (for the project coordinator)
+### Changes to existing tests (approved by the project coordinator, 2026-12-25; C4's "how" step depends on F7)
 | # | File | Today | Becomes |
 |---|---|---|---|
 | C1 | `tests/emails.sql` | the job runs `*/5 3-6 * * *` | `*/5 * * * *` |
