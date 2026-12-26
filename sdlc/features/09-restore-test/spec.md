@@ -1,6 +1,6 @@
 # Spec: Database restore test (09, steps S1 and S2)
 Intent: ./intent.md · Status: approved with the coordinator's three additions (2026-12-25) · Date: 2026-12-25
-The file part (S4, S5) gets its own spec after the owner answers F1.
+The file part (S4, S5) gets its own spec when 1b is near (F1, Sankar, 2026-12-26).
 
 ## What is built
 One hand-started workflow, **Restore test**, with three steps to choose from. Between them the owner waits for a daily backup and presses Restore. No migration, no app change, nothing on dev, staging or production.

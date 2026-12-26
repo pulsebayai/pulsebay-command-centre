@@ -6,7 +6,7 @@ Merging to `main` is not a release. Production is reached only by `vercel promot
 
 ## Before you start
 - Every feature in the release is `shipped` in `roadmap.md`.
-- For R1a: the PRD 14.1 foundation gate is done (counsel and CA sign-offs, confirmed entity details, a restore drill), and the production project `pulsebay-cc` exists.
+- For R1a: the PRD 14.1 foundation gate is done (counsel and CA sign-offs, confirmed entity details, the database restore test passed: `restore-runbook.md`; the file restore test comes before 1b's first real document, Sankar, 2026-12-26), and the production project `pulsebay-cc` exists.
 
 ## Procedure (in this order)
 1. **`main` green.** Confirm the release scope and that the last CI run on `main` passed `all-green`. Note the commit SHA and the run URL.

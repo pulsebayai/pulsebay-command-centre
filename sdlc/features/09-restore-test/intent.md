@@ -1,9 +1,9 @@
 # Intent and overall plan: backup and restore test
-Status: approved by the project coordinator, 25 December 2026 (T1 to T8, G1 to G6). F1 to F3 and O1 are with the owner; F4 waits for 1b. Only S1 and S2 may be built until the coordinator says so.
+Status: approved by the project coordinator, 25 December 2026 (T1 to T8, G1 to G6). F1 to F3 approved by Sankar as recommended, 26 December 2026 (decision card, "Approve all three"); F4 waits for 1b. S3 starts when the owner has done O1. S4 and S5 wait until 1b is near.
 
 ## 1. In short
 - **There are no stored files to restore yet.** The first release (1a) stores no files. The storage, the backup and the document records all arrive with customer onboarding (1b).
-- **The PRD still asks for the test before 1a** (14.1: "first restore drill passed"). It asks for it again before 1b (14.3). The technical design puts the storage set-up "before release 1b". The two documents disagree, and which one holds is the owner's choice (F1).
+- **The PRD still asks for the test before 1a** (14.1: "first restore drill passed"). It asks for it again before 1b (14.3). The technical design puts the storage set-up "before release 1b". The two documents disagree, and which one holds was the owner's choice (F1): the file test comes before 1b's first real document.
 - **1a does hold real data: leads and proposals, in the database.** The PRD's recovery test covers the database as well as files (1.2, 10.4), and no database restore has been tested either.
 - **Recommendation:** test a database restore before 1a, and the file restore before 1b takes its first real document. If the owner prefers the PRD as written, both tests run before 1a. The plan is the same; only the date changes.
 
