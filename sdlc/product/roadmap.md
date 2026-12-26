@@ -17,7 +17,7 @@ Updated: 2026-12-26 · Architecture lock: free (used by 09's close-out, 2026-12-
 | 06c | instant-emails | Approval requested and decided emails; "Send by email" for proposals (how it was sent recorded) | M3 | 06b | outbox, proposal page (small migration, schema lock) | no | — | R1a | planned |
 | 07 | converted-leads-import | Import the Converted Leads sheet with a dry run and duplicate report; make the sheet read-only | M4 | 03 (00 for the checks) | leads; import screen; **`lead_overview` column freeze: an architect decision is needed before 07 adds any lead column (architecture.md known debt)** | no | — | R1a | planned |
 | 08 | supabase-new-keys | Move the app, the `admin` function, the workflows and the test harness from Supabase's old `anon` and `service_role` keys to the new ones, before Supabase retires the old ones (early 2027, by its documentation) | — | — | `shared/supabase.ts`, edge functions, workflows, e2e harness, secrets per environment | yes | — | to be decided | planned |
-| 09 | restore-test | Prove that a lost database can be brought back: a hand-started Restore test on a temporary project with made-up data (prepare, damage, verify), its target check, and the restore runbook. The file part is built with 1b, once there are files to restore | — | 06b | `scripts/restore-test`, `restore-test.yml`, `ci.yml`, runbook; no app change | no | — | R1a (database part); file part to be decided | scripts and runbook merged (PR #42); the test itself waits for the temporary project |
+| 09 | restore-test | Prove that a lost database can be brought back: a hand-started Restore test on a temporary project with made-up data (prepare, damage, verify), its target check, and the restore runbook. The file part is built near 1b and passes before 1b takes its first real document (Sankar, 2026-12-26) | — | 06b | `scripts/restore-test`, `restore-test.yml`, `ci.yml`, runbook; no app change | no | — | R1a (database part); R1b (file part) | scripts and runbook merged (PR #42); the test itself waits for the temporary project |
 
 Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, proposals awaiting reply, won and lost, conversion, lost reasons, attempts per staff member; not in §14.2's R1a list; 06a builds only the first-contact figure, Sankar 2026-12-23) · error monitoring (Sentry or similar, prod included; decide before R1b; moved out of 00c on 2026-12-11) · R1b customers, onboarding and KYC (S3, portal, Hub link) · R1c subscriptions, agreements and activation · R1d invoices, landlords, Customer 360 and exit · Phase 2 (Zoho sync, PDFs, commission reports).
 
@@ -33,8 +33,8 @@ Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, prop
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
-- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 07, 09 (database part). Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, restore drill) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b, 06a and 06b shipped to dev).
-- R1b — Customers, onboarding and KYC · Status: planned
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 07, 09 (database part). Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, database restore test) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b, 06a and 06b shipped to dev).
+- R1b — Customers, onboarding and KYC, 09 (file part). The file restore test passes before the first real document is taken; PRD 14.1 asks for it before 1a, and the later date is Sankar's decision (2026-12-26) · Status: planned
 - R1c — Subscriptions, agreements and activation · Status: planned
 - R1d — Invoices, landlords, Customer 360 and exit · Status: planned
 

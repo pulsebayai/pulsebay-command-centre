@@ -108,7 +108,8 @@ Agreed while planning the restore test (09). 1b's spec takes each of these up as
 1. **Deletions in the file backup (G1).** The copy to the backup account includes delete markers, and the backup removes a version 90 days after it was deleted or replaced. A mistaken delete can be undone for 90 days, and a deletion the law requires completes by itself.
 2. **Encrypted fields must survive the loss of the main account's key (G3).** Each encrypted field's data key is wrapped twice, with the main account's key and with the backup account's key. AWS keys can't be exported, so without this a restored database couldn't show bank or ID numbers. Settle it before the first such field is stored.
 3. **The backup account is used only for restores**, and any delete there raises an alert (G2).
-4. **A database copy in the locked bucket** is decided in 1b (G5): Supabase keeps daily backups for 7 days only, and deleting the project deletes them.
+4. **The file restore test passes before 1b takes its first real document** (Sankar, 2026-12-26). It is planned in `sdlc/features/09-restore-test/intent.md`.
+5. **A database copy in the locked bucket** is decided in 1b (G5): Supabase keeps daily backups for 7 days only, and deleting the project deletes them.
 
 ## Known debt & fragile areas
 | Area | Risk | Coverage | Rule |
@@ -152,7 +153,7 @@ Agreed while planning the restore test (09). 1b's spec takes each of these up as
 | No foreign key into `approval_requests` (05) | low | `proposals.sql` | 04's DB check expects its guard to refuse a truncate, and an FK makes Postgres refuse first. References to requests are plain `uuid`s written only by definer functions, with a DB check that each exists |
 | Draft proposal saves replace a version's lines (05) | low | — | each save adds one audit row per old and new line; revisit if `audit_events` grows fast (check at the R1a review) |
 | Tariff notice over 24 months or minimum commitment over 120 months (05, Stage 5 N1) | low | — | can be saved in Settings, but a proposal line priced on it fails `proposal_version_amounts` with Postgres's raw check-violation message (no hint) instead of a coded refusal. No such tariff exists. Fix in the next migration that touches tariffs or proposals: cap `set_tariff` to the proposal ranges, or a coded refusal in `proposal_write_draft` |
-| Foundation gate (PRD 14.1): counsel and CA sign-offs, entity details, restore drill | high | — | must be done before the R1a release |
+| Foundation gate (PRD 14.1): counsel and CA sign-offs, entity details, database restore test | high | — | must be done before the R1a release |
 
 ## Decision log
 | Date | Decision | Reason | Feature |
@@ -203,3 +204,4 @@ Agreed while planning the restore test (09). 1b's spec takes each of these up as
 | 2026-12-24 | The database makes the mailer's secret itself and keeps it in Vault; the mailer reads only its own database's queue; SES's web API with `aws4fetch`, its own retries off | Nobody handles the secret; a restored copy of a project can't send anything; the library's retries could send twice | 06b (T5, T6, T8) |
 | 2026-12-24 | Edge functions reach dev through one workflow, Deploy dev functions, which Claude may start: list by default, a Supabase token limited to dev | The Ubuntu machine is no longer used; staging and prod are unchanged | 06b (T9) |
 | 2026-12-26 | Restore test: a hand-started workflow (`restore-test.yml`) that runs only against the project named in `scripts/restore-test.mjs`; dev, staging, production and any other address are refused, and with no project named everything is refused. Its steps are rehearsed on every PR in the `db` job | A test that damages a database must not be able to reach a real one | 09 |
+| 2026-12-26 | Restores: at most 24 hours of data lost and back within 8 business hours; Sankar and Raja carry them out. The database restore test passes before R1a, and the file restore test before 1b's first real document. This departs from PRD 14.1, which asks for the restore drill before 1a | Sankar's decision: 1a stores no files, so there is nothing to restore yet | 09 (F1, F2, F3) |
