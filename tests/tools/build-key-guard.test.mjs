@@ -10,7 +10,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web");
-const VITE = join(WEB, "node_modules", "vite", "bin", "vite.js");
+// Vite's own function, in a process of its own: the `vite` command allows one build at a time, and
+// build-target.test.mjs uses it while this file runs.
+const BUILD = 'import { build } from "vite"; await build({ logLevel: "error", build: { outDir: process.env.OUT_DIR, emptyOutDir: true } });';
 const T = { timeout: 60_000 };
 const PUBLISHABLE = "VITE_SUPABASE_PUBLISHABLE_KEY";
 const OLD = "VITE_SUPABASE_ANON_KEY";
@@ -21,8 +23,8 @@ const jwt = (role) => [{ alg: "HS256", typ: "JWT" }, { iss: "made-up", role }].m
 function build(vars) {
   const dir = mkdtempSync(join(tmpdir(), "key-guard-"));
   dirs.push(dir);
-  const env = { ...process.env, VITE_SUPABASE_URL: "https://example.test", VITE_APP_ENV: "dev", [PUBLISHABLE]: "", [OLD]: "", ...vars };
-  const r = spawnSync(process.execPath, [VITE, "build", "--outDir", dir, "--emptyOutDir", "--logLevel", "error"], { cwd: WEB, env, encoding: "utf8", timeout: 55_000 });
+  const env = { ...process.env, VITE_SUPABASE_URL: "https://example.test", VITE_APP_ENV: "dev", [PUBLISHABLE]: "", [OLD]: "", ...vars, OUT_DIR: dir };
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", BUILD], { cwd: WEB, env, encoding: "utf8", timeout: 55_000 });
   return { status: r.status, text: r.stdout + r.stderr, wrote: existsSync(join(dir, "index.html")) };
 }
 
