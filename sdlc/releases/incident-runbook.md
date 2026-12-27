@@ -28,7 +28,7 @@ If the suspicion is about one of the two, the other one leads.
 | What happened | Do this first |
 |---|---|
 | **A staff member's phone, laptop or password is lost** | Command Centre, **Team**: turn off their access. It stops working at once, even where they are signed in. Suspend their Google account in Google Workspace, because sign-in codes go to their email. Afterwards, reset their authenticator and turn access back on |
-| **A staff account was used by someone else** | The same. Then ask Claude for a list of everything that account changed: it is all in the audit log. The log doesn't show what was only looked at |
+| **A staff account was used by someone else** | The same. Then ask Claude for a query that lists everything that account changed, and run it in Supabase: it is all in the audit log, and Claude can't see production. The log doesn't show what was only looked at |
 | **Sankar's or Raja's account is lost or misused** | The app can't turn off a super admin. Follow "Turn a super admin off in an emergency" in `super-admin-rule.md`, and suspend the Google account |
 | **A key or database password got out** | Replace it where it was made (Supabase, Amazon, GitHub or Vercel), then where it is used. Ask Claude which places. Deleting the message that leaked it is not enough |
 | **Client or lead data went to the wrong person, or was seen by them** | Ask them in writing to delete it and confirm. If the app showed it, close the app (below) |
