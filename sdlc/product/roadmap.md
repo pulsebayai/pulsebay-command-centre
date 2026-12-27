@@ -1,5 +1,5 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-27 · Architecture lock: free (used by 06c's close-out, 2026-12-27) · Schema lock: free (released by 06c, 2026-12-27)
+Updated: 2026-12-27 · Architecture lock: free (used by 06c's close-out, 2026-12-27) · Schema lock: free (07 dropped, 2026-12-27)
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -15,7 +15,7 @@ Updated: 2026-12-27 · Architecture lock: free (used by 06c's close-out, 2026-12
 | 06a | action-list-scheduler | Action list on Home (Overdue, Today, This week): every R1a timed rule as action items (first contact, proposal days 2/5/10/20, close or extend, check-backs, proposal expiry), super admins' "Overdue by owner", in-app count, first-contact figure by location, `add_working_days` cap; no email, no pg_cron | M2, M3 | 05a (05b may run alongside; both touch Home, 05b merges first) | action-list views and functions, settings; Home | no | — | R1a | shipped (merged 2026-12-24, PR #28 and #32; dev proof green, run 51624173303) |
 | 06b | scheduled-emails | SES outbox with templates and a send record, `.test` guard and non-prod allow-list, sender function, pg_cron and pg_net, daily digest at 09:00 IST, Monday summary to Sankar and Raja, nightly hosted checks; owner set-up per environment | M2, M3 | 06a | outbox (schema lock), settings, `regression.yml` | no (pg_cron, pg_net, SES already in the design) | — | R1a | shipped (merged 2026-12-25, PR #34; dev proof green, run 51750660951) |
 | 06c | instant-emails | Approval requested and decided emails; "Send by email" for proposals (how it was sent recorded) | M3 | 06b | outbox, proposal page (small migration, schema lock) | no | — | R1a | shipped (merged 2026-12-27, PR #41; dev proof green, run 52050576954) |
-| 07 | converted-leads-import | Import the Converted Leads sheet with a dry run and duplicate report; make the sheet read-only | M4 | 03 (00 for the checks) | leads; import screen; **`lead_overview` column freeze: an architect decision is needed before 07 adds any lead column (architecture.md known debt)** | no | — | R1a | planned |
+| 07 | converted-leads-import | Not built. Sankar chose on 2026-12-27 to type the open leads in by hand: the PRD counted 20 rows. The guide is linked in `sdlc/releases/README.md`; the approved design stays in `sdlc/features/07-converted-leads-import/` | M4 | 03 | none | no | — | R1a (typing, at go-live) | dropped |
 | 08 | supabase-new-keys | Move the app, the `admin` function, the workflows and the test harness from Supabase's old `anon` and `service_role` keys to the new ones, before Supabase retires the old ones (early 2027, by its documentation) | — | — | `shared/supabase.ts`, edge functions, workflows, e2e harness, secrets per environment | yes | — | to be decided | planned |
 | 09 | restore-test | Prove that a lost database can be brought back: a hand-started Restore test on a temporary project with made-up data (prepare, damage, verify), its target check, and the restore runbook. The file part is built near 1b and passes before 1b takes its first real document (Sankar, 2026-12-26) | — | 06b | `scripts/restore-test`, `restore-test.yml`, `ci.yml`, runbook; no app change | no | — | R1a (database part); R1b (file part) | scripts and runbook merged (PR #42); the test itself waits for the temporary project |
 
@@ -29,11 +29,11 @@ Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, prop
 - 04 comes before 05 because a below-tariff proposal must not go out without approval (R1a acceptance).
 - 06 was split on 2026-12-23 (Sankar; about 5.5 weeks as one): 06a action list (about 2 weeks; folder `sdlc/features/06-action-list-scheduler/`, branch `feat/06-action-list-scheduler`), 06b scheduled emails (about 2 weeks), 06c instant emails (about 1.5 weeks).
 - 09 adds two rules that 1b's spec must take up before it stores a file or a bank or ID number: how deletions leave the backup, and a second key for encrypted fields (architecture.md, "Rules waiting for 1b"). The file test is planned in `sdlc/features/09-restore-test/`.
-- 07 touches leads data in bulk. It runs last in R1a so the import uses the final lead model.
+- 07 was dropped on 2026-12-27 (Sankar). PRD 14.2 lists the import in 1a; its aim, that leads are no longer tracked in the sheet, is now met by typing the open leads in and making the sheet view-only. With clearly more than 30 open leads, building it can be looked at again.
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
-- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 07, 09 (database part). Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, database restore test) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b and 06c shipped to dev).
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 09 (database part); 07 dropped, open leads typed in at go-live. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, database restore test) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b and 06c shipped to dev).
 - R1b — Customers, onboarding and KYC, 09 (file part). The file restore test passes before the first real document is taken; PRD 14.1 asks for it before 1a, and the later date is Sankar's decision (2026-12-26) · Status: planned
 - R1c — Subscriptions, agreements and activation · Status: planned
 - R1d — Invoices, landlords, Customer 360 and exit · Status: planned
