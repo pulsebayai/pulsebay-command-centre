@@ -143,3 +143,6 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
 - Schema lock passed to 06c (coordinator, 2026-12-25). This PR updates the roadmap and architecture.md.
 - Closing dev regression from `main` 51753948262 (f9f3ea9, PR #39 included): **640 passed, 0 failed, 13 of 13 hosted rows**; leads list 2,169 ms, Home 1,603 ms. The approvals journey's step 2 took 10.6 s at desktop size and 11.7 s at phone size, against 8.5 and 15.5 s in 51750660951. Step 4, which needs no code, took 11.9 s at desktop size (usually about 3 s), so dev still has slow moments of its own.
 - Still to come: "Update staging" (Sankar), then the staging regression.
+- 2026-12-27: Sankar ran "Update staging" (52046948261, then 52047086107 with the box ticked, 41bc9bf): 06b's migration applied, `admin` and `mailer` deployed. The scheduled staging run just before it (52034951421) failed 7 tests, all because staging didn't have 06b yet.
+- Staging regression from `main` 52047524024 (41bc9bf): **657 passed, 0 failed, 13 of 13 hosted rows**; leads list 1,827 ms, Home 2,054 ms. The email job had run, and Amazon refused both sends it should refuse, then accepted the test email.
+- **Still owed before R1a:** Sankar sees both emails in a real inbox (proof of done, staging checklist). The tests send only to Amazon's test mailbox.
