@@ -12,4 +12,4 @@ The product and technical documents live as Claude Docs in the **Pulsebay Cowork
 3. **Leads** (this PR): capture, pipeline, follow-ups, duplicate check, contact attempts, lost reasons, short-term enquiries.
 4. Proposals: from the tariff, approval below tariff, PDF, sending by email.
 5. Action list and timed rules: the daily "what's due" list and the scheduler.
-6. Import of the Converted Leads sheet.
+6. Import of the Converted Leads sheet: dropped on 2026-12-27; the open leads are typed in.

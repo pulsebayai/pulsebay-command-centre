@@ -23,6 +23,7 @@ Merging to `main` is not a release. Production is reached only by `vercel promot
    Smoke tests only, read-only. No data-writing test ever runs against prod. Append its summary to the release record.
    - Smoke passes: the orchestrator marks the release `released` in `roadmap.md` on `main`.
    - Smoke fails: Sankar rolls back (`vercel rollback`; migrations are additive, so the database is fixed forward), the incident goes in the release record, and a roadmap item is added.
+8. **R1a only, after a passing smoke: move the leads.** The team types the open leads from the Converted Leads sheet into production and makes the sheet view-only, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af) (Claude Docs). It replaces the import (07, dropped 2026-12-27).
 
 Evidence: run URLs and copied summaries in `sdlc/releases/<Rn>/evidence/`; full results kept 30 days (CI and regression artifacts). The copied summaries are kept permanently.
 
