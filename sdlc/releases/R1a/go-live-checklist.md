@@ -1,5 +1,5 @@
 # Release 1a: go-live checklist
-27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. The choices in part 5 wait for Sankar · Checked against `main` at `7481552`
+27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
 **Where we stand:** every feature of 1a is built and tested on dev. Three things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and no lawyer or CA answer has been received. Going live and using real data are Sankar's decisions.
 
@@ -57,7 +57,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress |
 | A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
 | A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
-| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | F2 for the page; both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | Drafts written |
+| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | People approved (F2). Both texts are drafts |
 
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
@@ -121,7 +121,7 @@ D8 in stages:
 | **Giving up on 1a** | Make the sheet editable again. The app has no export button; Claude can prepare a query that Sankar runs in Supabase to list the leads added since. That is why the sheet is kept and not deleted |
 
 ## 5. Functional choices for Sankar
-Asked of Sankar on 27 December (F1 to F4). None is urgent before B1. The choice of sign-offs is already with him, so it isn't repeated here.
+**Sankar approved F1 to F4 as recommended on 27 December 2026.** F5 is asked when C3 is done. The choice of sign-offs is already with him, so it isn't repeated here.
 
 | # | Question | Recommendation |
 |---|---|---|
