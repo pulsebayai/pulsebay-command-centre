@@ -166,7 +166,7 @@ export default defineConfig({
       : []),
   ],
   // Serving: with E2E_BASE_URL unset, preview the already-built app (CI builds
-  // it first with VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY and VITE_APP_ENV=dev). prod always
+  // it first with VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and VITE_APP_ENV=dev). prod always
   // has E2E_BASE_URL (thrown above), so never a webServer.
   webServer: process.env.E2E_BASE_URL
     ? undefined
