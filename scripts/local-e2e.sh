@@ -181,16 +181,16 @@ supabase --workdir "$scratch" db reset --local
 # 7. URL and keys from the stack's status (never printed).
 status_json=$(supabase --workdir "$scratch" status -o json 2>/dev/null)
 api_url=$(printf '%s' "$status_json" | json_field API_URL) || refuse "supabase status -o json has no API_URL."
-anon_key=$(printf '%s' "$status_json" | json_field ANON_KEY) || refuse "supabase status -o json has no ANON_KEY."
-service_role_key=$(printf '%s' "$status_json" | json_field SERVICE_ROLE_KEY) || refuse "supabase status -o json has no SERVICE_ROLE_KEY."
+publishable_key=$(printf '%s' "$status_json" | json_field PUBLISHABLE_KEY) || refuse "supabase status -o json has no PUBLISHABLE_KEY."
+secret_key=$(printf '%s' "$status_json" | json_field SECRET_KEY) || refuse "supabase status -o json has no SECRET_KEY."
 unset status_json
 
 # 8. Build against the local stack.
 cd "$root/web"
-echo "local-e2e: building with VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY and VITE_APP_ENV=dev"
+echo "local-e2e: building with VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and VITE_APP_ENV=dev"
 built=1
-VITE_SUPABASE_URL="$api_url" VITE_SUPABASE_ANON_KEY="$anon_key" VITE_APP_ENV=dev npm run build
+VITE_SUPABASE_URL="$api_url" VITE_SUPABASE_PUBLISHABLE_KEY="$publishable_key" VITE_APP_ENV=dev npm run build
 
 # 9. The e2e suite, with any extra Playwright arguments.
 echo "local-e2e: running test:e2e with E2E_TARGET=local, E2E_SUPABASE_URL, E2E_ANON_KEY and E2E_SERVICE_ROLE_KEY"
-E2E_TARGET=local E2E_SUPABASE_URL="$api_url" E2E_ANON_KEY="$anon_key" E2E_SERVICE_ROLE_KEY="$service_role_key" npm run test:e2e -- "$@"
+E2E_TARGET=local E2E_SUPABASE_URL="$api_url" E2E_ANON_KEY="$publishable_key" E2E_SERVICE_ROLE_KEY="$secret_key" npm run test:e2e -- "$@"
