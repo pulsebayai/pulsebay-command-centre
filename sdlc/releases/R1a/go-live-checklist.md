@@ -1,0 +1,158 @@
+# Release 1a: go-live checklist
+27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. The choices in part 5 wait for Sankar · Checked against `main` at `7481552`
+
+**Where we stand:** every feature of 1a is built and tested on dev. Three things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and no lawyer or CA answer has been received. Going live and using real data are Sankar's decisions.
+
+- Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 8 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
+- Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
+
+## 1. Is everything in 1a shipped?
+Yes for the features. "Shipped" here means merged and proven on dev, not live. I read each run's result on GitHub.
+
+| Item | State | Record |
+|---|---|---|
+| 01 foundation, 02 settings, 03 leads | Shipped | PRs 1, 2, 3; covered by every later full run |
+| 00, 00b checks and nightly tests | Shipped | PRs 6, 12; the seven latest nightly runs on dev were green. The one red scheduled run since (52034951421, 27 December) was staging's, before Sankar updated it |
+| 00c staging and release path | Shipped | PR 19; staging run 51550503922 |
+| 04 approvals | Shipped | PR 16; run 48763545314 |
+| 05a, 05b proposals and outcomes | Shipped | PRs 20, 24; runs 51269164799, 51552413451 |
+| 06a action list | Shipped | PRs 28, 32; run 51624173303 |
+| 06b daily and Monday emails | Shipped, also on staging | PR 34; runs 51750660951 (dev), 52047524024 (staging) |
+| 06c approval and proposal emails | Shipped on dev, **not on staging** | PR 41; runs 52050576954, 52053046527 |
+| 07 import | Dropped by Sankar, 27 December | PR 47; leads are typed in (step E1) |
+| 09 restore test | **Not finished.** The scripts are merged; the test has not run | PR 42 |
+| 08 new Supabase keys | **In progress.** Added to the plan before production is created (T1) | – |
+
+**Built differently from the PRD, inside 1a:**
+1. When one super admin changes a tariff, the other isn't told (PRD 4.4 and AC-18). The change is recorded with its reason, but nothing is sent. See choice F1.
+2. The audit log records everything, but no screen shows it (PRD 4.1 lists it for super admins). It can be read only in Supabase. See choice F1.
+3. The import, dropped as above.
+
+## 2. Problems in the written release steps
+The procedure in `sdlc/releases/README.md` wouldn't work as written for the first release. The order in part 3 below corrects it, and `sdlc/releases/README.md` and README.md were corrected to match on 27 December.
+
+| # | Problem | Correction |
+|---|---|---|
+| P1 | It tests staging first (step 2) and only later merges the change that lets the app talk to the production database (step 6). The version tested would not be the version released, and the tested one couldn't connect | Create production first, merge that change, then run the final staging test on that exact version |
+| P2 | If the live check fails, it says to roll back. Vercel can return only to a version that has already been live, and at the first release there is none | Use "How to go back" (part 4) |
+| P3 | It deploys only the `admin` function. Since 06b there is also `mailer`, without which no email is sent | Deploy both |
+| P4 | It asks for a production backup just before release. Supabase's documentation describes daily backups and no button to make one | At the first release the database is empty, so nothing is at risk. Real leads wait until the first daily backup is listed (step D9) |
+| P5 | It never says to run the starting data (`seed.sql`), without which nobody becomes super admin | Step B3 |
+| P6 | README.md gives a general address for the web domains (`cname.vercel-dns.com`). Vercel now says to use the one it shows for the project | Step D2 |
+
+## 3. The steps, in order
+"Claude" can do its steps without asking Sankar, except where a step waits for him.
+
+### A. Now, side by side
+| # | Step | Who | Waits for | Done when | Status |
+|---|---|---|---|---|---|
+| A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Open |
+| A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | To do |
+| A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Open |
+| A4 | Prove that a bounced proposal reaches hello@pulsebay.in (owner step 1) | Sankar | A1 | The bounce message is in that inbox | To do |
+| A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
+| A6 | Lawyer's and CA's answers | Sankar | The advisers, and Sankar's choice of which are needed before 1a | Names and dates filled in in the [sign-off document](https://claude.ai/artifact/JcWU7ePBTF1xcLJNBgVp2t) | Open |
+| A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked**, 25 December |
+| A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | To do |
+| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress |
+| A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
+| A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
+| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | F2 for the page; both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | Drafts written |
+
+### B. Create production
+| # | Step | Who | Waits for | Done when | Status |
+|---|---|---|---|---|---|
+| B1 | Sankar says yes to creating production | Sankar | A9. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | To do |
+| B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | To do |
+| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | All 13 migrations show on both sides; `admin` and `mailer` are listed | To do |
+| B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
+| B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
+| B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
+| B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | To do |
+
+### C. Prove the exact version to be released
+| # | Step | Who | Waits for | Done when | Status |
+|---|---|---|---|---|---|
+| C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do |
+| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1 | Both green on the release commit. From here nothing else joins this release | To do |
+| C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
+| C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12, C4 | Sankar's explicit yes in the thread | To do |
+
+The release commit is the one tested in C2. C4 changes only documents, so the release still uses the C2 version.
+
+### D. Go live (one morning, about two hours)
+| # | Step | Who | Waits for | Done when | Status |
+|---|---|---|---|---|---|
+| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | All three show for Production only | To do |
+| D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | To do |
+| D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do |
+| D4 | Allow production builds, then promote the C2 version (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
+| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green. Claude adds it to the record | To do |
+| D6 | Both super admins sign in and set up an authenticator | Sankar, Raja | D5 | Both see Home, and no test strip at the top | To do |
+| D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in | To do |
+| D8 | Turn on the emails in stages (owner step 7) | Sankar | D6, A3, A4 | See the three rows below | To do |
+| D9 | Check that a daily backup is listed | Sankar | Usually the next day | A backup from after D7 shows under Database, Backups | To do |
+
+D8 in stages:
+1. **Daily and Monday emails:** on once the test email arrives.
+2. **Approval emails:** on once the test email arrives.
+3. **Proposal emails:** first **Pulsebay addresses only**, with one proposal to Sankar's own address. Then **Clients**, and the first one goes to a Gmail and an Outlook address that Sankar controls. Only production can reach Outlook, so this is the first chance to see it.
+
+### E. Start using it
+| # | Step | Who | Waits for | Done when | Status |
+|---|---|---|---|---|---|
+| E1 | Invite staff from **Team** (owner step 8). No landlords yet | Sankar | D7, F3 | Everyone who owns a lead has signed in once | To do |
+| E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, D9, and C5's yes to real data | The counts match and the sheet is Viewer for everyone | To do |
+| E3 | Mark 1a released on the roadmap | Claude | D5 | Merged | To do |
+| E4 | Watch the first week: failed emails, bounces, backups, leads without contact | Sankar looks; Claude advises | E2 | A week without an open problem | To do |
+
+1a is accepted when the PRD's 14.2 list holds: every open lead has an owner and a next date, no below-tariff proposal goes out without approval, and leads are no longer tracked in the sheet.
+
+## 4. How to go back
+| If this goes wrong | Do this |
+|---|---|
+| **The live check fails, or the app doesn't open** (before real leads) | Nobody has been invited, so nothing is lost. Leave the sheet in use. In Vercel, remove the two domains from the project if the app shouldn't open there (Vercel's own address for it still works, but nobody can sign in without an account). Fix, then repeat C1 to D5 |
+| **A fault in the app after leads are in** | If work can go on, fix it and release again through C and D. If not, tell staff to stop and remove the domains; the data stays safe in the database |
+| **Same, from the second release on** | Vercel, **Instant Rollback**, to the version before. Seconds. The database isn't rolled back: its changes only add, so the older app should still work |
+| **Wrong emails go out** | Settings, Emails, turn off that switch. If the app can't be opened, deactivate the production key in Amazon (user `pulsebay-cc-mailer-prod`); that stops all of the app's emails except sign-in codes |
+| **Data is damaged or lost** | `sdlc/releases/restore-runbook.md`, part 2. It loses up to a day, so first ask whether a smaller repair would do. Backups go back 7 days |
+| **Someone's account is misused** | Team, turn off their access, then follow `../incident-runbook.md`. The app can't turn off a super admin: see `../super-admin-rule.md` |
+| **Giving up on 1a** | Make the sheet editable again. The app has no export button; Claude can prepare a query that Sankar runs in Supabase to list the leads added since. That is why the sheet is kept and not deleted |
+
+## 5. Functional choices for Sankar
+Asked of Sankar on 27 December (F1 to F4). None is urgent before B1. The choice of sign-offs is already with him, so it isn't repeated here.
+
+| # | Question | Recommendation |
+|---|---|---|
+| F1 | Go live without telling the other super admin about a tariff change, and without an audit log screen? | **Yes, for 1a.** There are two super admins, and every change is recorded. Build both in 1b |
+| F2 | Who leads if data is exposed or an account is misused? | **Sankar, with Raja as stand-in.** The six-hour duty to report cyber incidents to CERT-In is already in force |
+| F3 | Who gets a login on the first day? | **Only staff who own leads.** No landlords: their pages come in 1d |
+| F4 | When may proposals be emailed to clients? | **The same day, once D8's trial looks right.** Copying the text works meanwhile |
+| F5 | Which day to go live? | **A Tuesday, Wednesday or Thursday morning** when Sankar and Raja are both free. Choose it when C3 is done |
+
+**About the open sign-off question:** Claude's recommended set is L1 to L6 and C1 to C5. Two points to add when it is discussed:
+- L1 is in that set but parked. If the set stands as it is, 1a can't go live until he returns to it. He needs to say that 1a may go ahead with L1 open.
+- PRD 10.6 wants the incident duties confirmed by the lawyer before launch, but they are question L12, outside the set. I suggest adding L12's first two rows.
+
+## 6. Technical decisions
+All four approved by the project coordinator on 27 December 2026.
+
+| # | Question | Decision |
+|---|---|---|
+| T1 | **Supabase's old keys (roadmap 08).** Its documentation says they are deprecated in early 2027. An older announcement from Supabase says that new projects don't get them at all. The app and `admin` use the old ones, so production might not work on the day it is made, or might stop soon after | **Do 08 before production is created.** It is the largest piece of building left |
+| T2 | **One failed run on `main`.** After 06c merged, the full run on `main` (52053039321) failed one of 632 browser tests: focus didn't return to the Invite button (`sheets.spec.ts:72`). The same code passed on the pull request and on dev. Later runs on `main` skipped the browser tests because only documents changed, so `main` looks green without a full pass | **Fixed: it was a small fault in the app, not in the test.** When Escape was pressed within a few thousandths of a second of "Confirm it's you" opening, the Invite button was still about to show that it was busy, and it lost the keyboard focus for good. A person could hardly do it; a fast test can. Repeating the test failed 3 times in about 85 before the fix, and 0 times in 120 after |
+| T3 | **How production's database is loaded.** A GitHub workflow like Update staging would need production's password in GitHub, which our rules and a test forbid | **Use Sankar's Terminal once** (owner step 3), as was done for staging. No new code, and Claude never holds a production secret. He said he will use the machine if we need him to |
+| T4 | **Nothing compares production's database with the code** after loading, as the nightly does for dev and staging | Accept for 1a: owner step 3 checks the list of migrations. Consider a read-only check later |
+
+## 7. What I couldn't confirm
+- **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. The Email feedback forwarding setting is not confirmed; A4 would prove it.
+- **Whether `cc.pulsebay.in` and `onboard.pulsebay.in` are already in use.** This workspace can't reach them.
+- **Whether a new Supabase project still gets the old keys** (T1). Supabase's pages disagree. It no longer matters once roadmap 08 is done: owner step 2 turns them off if they are there.
+- **How many leads there are to type in.** The PRD counted 20 rows. With clearly more than 30 open ones, the import is worth another look.
+- **When the first daily backup appears.** Supabase doesn't say.
+- **That a promoted version is rebuilt with production's settings on our project.** Vercel documents it, but it has never been done here. D5 checks it.
+- **That the browser button names in `owner-steps.md` are current.** They come from documentation, the repository and earlier steps, not from looking at the screens.
+
+## Sources
+PRD v1.2 (sections 1.2, 4, 6, 10 to 15), technical design, `sdlc/product/roadmap.md`, `sdlc/releases/`, README.md, the specs and plans of 00 to 09, and GitHub's run history. Vendor pages, in copies saved between 20 and 27 December: [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys), [Supabase key announcement](https://github.com/orgs/supabase/discussions/29260), [Supabase backups](https://supabase.com/docs/guides/platform/backups), [Vercel promote](https://vercel.com/docs/deployments/promoting-a-deployment), [Vercel Instant Rollback](https://vercel.com/docs/instant-rollback), [Vercel domains](https://vercel.com/docs/domains/set-up-custom-domain).
