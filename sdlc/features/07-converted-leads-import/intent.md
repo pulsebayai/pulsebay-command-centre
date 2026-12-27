@@ -1,5 +1,5 @@
 # Intent: Converted Leads import (07)
-Author: Claude (project thread) · Status: draft · Date: 2026-12-27
+Author: Claude (project thread) · Status: approved on the technical side (project coordinator, 2026-12-27), if Sankar chooses to build (F1); F1 to F7 and Q1 open · Date: 2026-12-27
 Roadmap item: 07-converted-leads-import · Release: R1a (last feature) · Moves product metrics: M4 (leads tracked in the sheet: 0), M1
 
 ## Problem
@@ -48,7 +48,7 @@ Functional choices, for Sankar.
 
 | # | Question | Recommendation | The alternative |
 |---|---|---|---|
-| F1 | **Build an import, or type the leads in?** In November the PRD counted only 20 rows. | Build it, kept small (about 1 week). It keeps earlier contact dates and a record of where each lead came from, and its file check can be reused for the 276 customer rows in 1b. | Type them in with "New lead": an hour or two for 20 rows, and R1a could be ready about a week sooner. Earlier contact dates can then only go in the notes, so every typed lead asks for a first contact. Reasonable if there are still about 20 rows. |
+| F1 | **Build an import, or type the leads in?** In November the PRD counted only 20 rows. | *Changed on 2026-12-27: with about 30 open leads or fewer, type them in; with more, build. On November's 20 rows, type them in.* First draft: build it, kept small (about 1 week). It keeps earlier contact dates and a record of where each lead came from, and its file check can be reused for the 276 customer rows in 1b. | Type them in with "New lead": an hour or two for 20 rows, and R1a could be ready about a week sooner. Earlier contact dates can then only go in the notes, so every typed lead asks for a first contact. Reasonable if there are still about 20 rows. |
 | F2 | **Which rows come across?** | Open leads, and lost ones with a date to check back. Won and other lost leads stay in the read-only sheet. | Everything, for a complete history. More rows to tidy, and customers arrive properly in 1b anyway. |
 | F3 | **What happens to follow-up dates that have passed?** | They move to one date chosen at import, normally the next working day. The old date is kept in the lead's history. | Keep them. The leads show as overdue at once, and old ones are escalated to Sankar and Raja. |
 | F4 | **When does "30 days of silence" start for an imported lead?** | On the day of the import, so each gets a fresh 30 days. | On its last contact date. Old leads are flagged "close or extend" at once, which forces a clear-out in the first week. |
