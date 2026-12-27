@@ -1,6 +1,6 @@
 # When data may have been exposed, lost or misused
 
-> **Draft, 27 December 2026.** The names in part 1 wait for Sankar's answer (choice F2 in `R1a/go-live-checklist.md`). The legal duties in part 3 wait for the lawyer (question L12). Release 1a needs both before real data goes in.
+> **The people in part 1 are approved** (Sankar, 27 December 2026: Sankar leads, Raja is the stand-in). **The legal duties in part 3 are a draft** until the lawyer confirms them (question L12), which release 1a needs before real data goes in.
 
 Use this page when you suspect any of these: someone saw data that they shouldn't have, a login or key was lost or misused, records were deleted or locked, or a company we use (Supabase, Vercel, Amazon, Google, GitHub) reports a problem that touches our data. **A suspicion is enough. The clock starts when anyone at Pulsebay notices, not when we are sure.**
 
