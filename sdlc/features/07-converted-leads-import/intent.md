@@ -1,5 +1,5 @@
 # Intent: Converted Leads import (07)
-Author: Claude (project thread) · Status: approved on the technical side (project coordinator, 2026-12-27), if Sankar chooses to build (F1); F1 to F7 and Q1 open · Date: 2026-12-27
+Author: Claude (project thread) · Status: **dropped, not built** (Sankar chose to type the leads in, F1, 2026-12-27); the technical side had the project coordinator's approval · Date: 2026-12-27
 Roadmap item: 07-converted-leads-import · Release: R1a (last feature) · Moves product metrics: M4 (leads tracked in the sheet: 0), M1
 
 ## Problem

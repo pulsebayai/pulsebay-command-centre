@@ -1,5 +1,5 @@
 # Plan: Converted Leads import (07)
-Spec: ./spec.md · Status: approved on the technical side (project coordinator, 2026-12-27), if Sankar chooses to build (F1); F1 to F7 and Q1 open · Date: 2026-12-27
+Spec: ./spec.md · Status: **dropped, not built** (Sankar chose to type the leads in, F1, 2026-12-27); the technical side had the project coordinator's approval · Date: 2026-12-27
 Branch: `claude/project-thread-i6cer4`. Locks: schema (reserved for 07). Architecture: not needed to build.
 
 **Working method.** No role agents: one session does the work. Each step has a `test:` commit whose new tests fail for the stated reason, then a `build:` commit that touches no test path. Steps 1 to 3 also get a recorded red run and a separate security pass.
@@ -71,3 +71,4 @@ None yet.
 - Next step: approval of the documents. Code waits for step 0.
 - The coordinator (not Sankar) approved the intent, spec, plan, T1 to T8, C1 and C2 on 2026-12-27, on condition that Sankar chooses to build. F1 went to Sankar on a card the same day, recommending typing on November's 20 rows, with the size of the tab asked beside it. F2 to F7, the headings and the words wait for that answer.
 - If Sankar chooses typing: the one-page guide covers the first-contact reminder every typed lead gets and when the sheet becomes read-only; then the schema lock goes free.
+- **Closed.** Sankar chose "Type them in" on the card (2026-12-27). The size of the tab wasn't given, so the choice rests on the PRD's 20 rows. F2 to F7 were never asked; the guide's advice on them (which rows, same-day closing) is a recommendation. Guide: https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af. No migration, code or test was written, and the schema lock is free. The steps above stay unticked because they won't be done.
