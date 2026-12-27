@@ -43,10 +43,19 @@ insert into public.lead_activities (lead_id, kind, outcome, note)
 select id, 'call', 'no_answer', 'E2E RLS activity' from public.leads where email = 'rls-lead@example.test';
 insert into public.email_outbox (kind, key, for_day, user_id, to_email, status, reason, finished_at)
 select 'daily_digest', 'e2e-rls', public.today_ist(), user_id, email, 'skipped', 'test_address', now() from public.staff_users where email = 'rls-staff@example.test';
+-- 06c: a sent proposal version, for proposal_email_state
+with p as (insert into public.proposals (lead_id, created_by)
+           select l.id, l.owner_id from public.leads l where l.email = 'rls-lead@example.test' returning id, created_by)
+insert into public.proposal_versions (proposal_id, version_no, created_by, frozen_at, sent_at, sent_by, sent_on, valid_until, followup_days)
+select id, 1, created_by, now(), now(), created_by, public.today_ist(), public.today_ist() + 30, '{2,5}' from p;
+-- 06c: staff see the records of proposal emails, and no other kind
+insert into public.email_outbox (kind, key, about_id, for_day, user_id, to_email, status, reason, finished_at)
+select 'proposal', 'e2e-rls-proposal', gen_random_uuid(), public.today_ist(), user_id, 'rls-lead@example.test', 'skipped', 'test_address', now()
+  from public.staff_users where email = 'rls-super@example.test';
 insert into public.short_term_enquiries (name, email, note) values ('E2E RLS Enquirer', 'rls-enquiry@example.test', 'E2E RLS enquiry');
 
 -- Row counts of every matrix relation as the caller sees them (security invoker: RLS applies to
--- the caller). The 20 RLS tables, then the six security_invoker views.
+-- the caller). The 20 RLS tables, then the seven security_invoker views.
 create function public._rls_counts() returns jsonb language plpgsql as $$
 declare r text; out jsonb := '{}';
 begin
@@ -56,7 +65,7 @@ begin
                            'services','tariffs','ref_items','aggregators','holidays',
                            'leads','lead_activities','short_term_enquiries','email_outbox',
                            'lead_overview','current_tariffs','current_billing_models',
-                           'action_items','action_summary','lead_first_contact'] loop
+                           'action_items','action_summary','lead_first_contact','proposal_email_state'] loop
     execute format('select jsonb_set($1, array[%L], to_jsonb((select count(*) from public.%I)))', r, r) into out using out;
   end loop;
   return out;
@@ -70,7 +79,8 @@ insert into rls_expect
 select p.persona, p.ord, a.rel,
        case
          when p.persona = 'aal2 super admin' then a.n
-         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events', 'email_outbox') then 0 else a.n end
+         when p.persona = 'aal2 staff' and a.rel = 'email_outbox' then (select count(*) from public.email_outbox where kind = 'proposal')
+         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events') then 0 else a.n end
          when p.persona in ('aal2 landlord', 'aal2 disabled staff') and a.rel = 'staff_users' then
            (select count(*) from public.staff_users where email = p.email)
          when p.persona in ('aal2 landlord', 'aal2 disabled staff') and a.rel = 'staff_user_locations' then
@@ -81,7 +91,8 @@ select p.persona, p.ord, a.rel,
          else 0 end,
        case
          when p.persona = 'aal2 super admin' then 'every row'
-         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events', 'email_outbox') then 'no row' else 'every row' end
+         when p.persona = 'aal2 staff' and a.rel = 'email_outbox' then 'only proposal rows'
+         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events') then 'no row' else 'every row' end
          when p.persona in ('aal2 landlord', 'aal2 disabled staff') and a.rel in ('staff_users', 'staff_user_locations') then 'only its own rows'
          when p.persona = 'aal2 landlord' and a.rel = 'locations' then 'only its linked rows'
          else 'no row' end
@@ -109,10 +120,10 @@ begin
 end $$;
 
 -- ── 1. Who sees what (characterization: green before FR-11's migration and unchanged after) ──
-select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 26
+select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 27
           and (select bool_and(expected > 0) from rls_expect
                 where persona in ('aal2 landlord', 'aal2 disabled staff') and rule <> 'no row'),
-          'who sees what: all 26 relations hold rows, and the landlord and the disabled staff member each own rows to see'
+          'who sees what: all 27 relations hold rows, and the landlord and the disabled staff member each own rows to see'
           || coalesce(' (empty: ' || (select string_agg(rel, ', ' order by rel) from rls_all where n = 0) || ')', ''));
 
 select set_config('request.jwt.claims', '', false);
@@ -158,7 +169,7 @@ reset role;
 select _rls_check('aal2 user with no staff account');
 select set_config('request.jwt.claims', '', false);
 
--- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1 and the 2 of 06b, same name, table, command, kind and roles, and no WITH CHECK.
+-- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b and the 1 of 06c, same name, table, command, kind and roles, and no WITH CHECK.
 with t(rel, grp) as (values
   ('settings', 'f'), ('locations', 'f'), ('staff_users', 'f'), ('staff_user_locations', 'f'), ('staff_invites', 'f'),
   ('audit_events', 'f'), ('business_events', 'f'), ('email_outbox', 'f'),
@@ -173,7 +184,7 @@ want as (
   union all select x || ' PERMISSIVE SELECT {authenticated}' from unnest(array[
     'settings.settings_read', 'business_events.business_events_read', 'staff_invites.staff_invites_read',
     'audit_events.audit_events_read', 'staff_users.staff_users_read', 'staff_user_locations.staff_user_locations_read',
-    'locations.locations_read', 'email_outbox.email_outbox_read']) x),
+    'locations.locations_read', 'email_outbox.email_outbox_read', 'email_outbox.email_outbox_proposals_read']) x),
 have as (
   select tablename || '.' || policyname || ' ' || permissive || ' ' || cmd || ' ' || roles::text
          || case when with_check is null then '' else ' WITH CHECK' end as p
@@ -182,8 +193,8 @@ d as (
   select (select string_agg(p, ', ' order by p) from (select p from have except select p from want) x) as extra,
          (select string_agg(p, ', ' order by p) from (select p from want except select p from have) y) as missing,
          (select count(*) from want) as n)
-select _t(extra is null and missing is null and n = 48,
-          'public holds exactly the 48 policies of 00b FR-11, 04 FR-1, 05 FR-1 and 06b (name, table, command, kind, roles; no WITH CHECK)'
+select _t(extra is null and missing is null and n = 49,
+          'public holds exactly the 49 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b and 06c (name, table, command, kind, roles; no WITH CHECK)'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;

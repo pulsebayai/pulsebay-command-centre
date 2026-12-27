@@ -698,6 +698,7 @@ const HOSTED_ROW_NAMES = [
   'Hosted: SMTP sign-in email accepted',
   'Hosted: email job ran',
   'Hosted: test email accepted by SES',
+  'Hosted: sample proposal accepted by SES',
 ];
 
 /** The lines under a top-level key (`key:` at column 0), up to the next top-level key. */
@@ -999,7 +1000,7 @@ describe('00b AC-7 regression.yml: summary and evidence (FR-7 step 9, FR-8, FR-3
   // 00c FR-10 item 7 (approved 2026-12-21): unchanged names and order, plus --hosted-json
   // web/test-results/hosted-rows.json (1a), and no --hosted-row on a staging smoke_only run (5a).
   // Read per kind of run: exactly one summary step runs, on the success and the failure path.
-  test('one summary step runs on every kind of run, even after a failure; it passes the 13 --hosted-row names in FR-8 order and --hosted-json web/test-results/hosted-rows.json, except on staging smoke_only, which passes no --hosted-row', () => {
+  test('one summary step runs on every kind of run, even after a failure; it passes the 14 --hosted-row names in FR-8 order and --hosted-json web/test-results/hosted-rows.json, except on staging smoke_only, which passes no --hosted-row', () => {
     assert.deepStrictEqual(summaryProblems(readRepoFile(REGRESSION_YML)), []);
   });
 
@@ -1865,7 +1866,7 @@ describe('00c FR-4 N1 regression.yml: the Hosted-row gate', () => {
       'if: success()': append(gateStep('success()')),
       'if: ${{ always() }} && something extra without a smoke_only input': append(gateStep("always() && github.event_name == 'schedule'")),
       'expect 10': append(gateStep('always()', `node scripts/hosted-gate.mjs --file ${HOSTED_ROWS_JSON} --expect 10`)),
-      'another file': append(gateStep('always()', 'node scripts/hosted-gate.mjs --file web/test-results/other.json --expect 13')),
+      'another file': append(gateStep('always()', 'node scripts/hosted-gate.mjs --file web/test-results/other.json --expect 14')),
       'continue-on-error': append(gateStep('always()', GATE_RUN, ['        continue-on-error: true'])),
       'a secret': append(gateStep('always()', GATE_RUN, ['        env:', '          X: ${{ secrets.DEV_SUPABASE_URL }}'])),
     };

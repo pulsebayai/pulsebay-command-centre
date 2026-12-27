@@ -226,3 +226,44 @@ describe("mailer: which key it uses for its own database", () => {
     assert.equal(dbKey({}), null);
   });
 });
+
+describe("mailer: a proposal to a client (06c AC-12, F5)", () => {
+  const proposal = (o = {}) => ({
+    kind: "proposal", note: "", ref: "PR-00012", version_no: 1, sent_on: "2026-12-25", valid_until: "2027-01-24", contact: "Secret Client", company: "Secret Co", person: "Asha Example",
+    deposit_paise: 0, notice_months: 1, term_months: null, availability_note: "", terms_text: "", monthly_paise: 100000, gst_paise: 18000, total_paise: 118000,
+    lines: [{ service_name: "Seat", location_id: "a", location_name: "Example Location", per: "seat", quantity: 1, price_paise: 100000, monthly_paise: 100000, gst_percent: 18 }], locations: null,
+    reply_to: ["asha@pulsebay.in", "hello@pulsebay.in"], bounce_to: "bounces@pulsebay.in", ...o,
+  });
+  const mail = (o) => email(1, { kind: "proposal", to_email: "client@client-co.in", payload: proposal(o), app_url: null });
+
+  test("replies go to the sender and the shared inbox, bounces to the bounce address, and it is still from Pulsebay", async () => {
+    const r = await run({ queue: [mail()] });
+    assert.deepEqual(result(r), [["id-1", "sent", null]]);
+    const { body } = r.sent[0];
+    assert.equal(body.FromEmailAddress, "Pulsebay <hi@mail.pulsebay.in>");
+    assert.deepEqual(body.Destination, { ToAddresses: ["client@client-co.in"] });
+    assert.deepEqual(body.ReplyToAddresses, ["asha@pulsebay.in", "hello@pulsebay.in"]);
+    assert.equal(body.FeedbackForwardingEmailAddress, "bounces@pulsebay.in");
+  });
+  test("no other kind sets a bounce address or takes a reply address from its content", async () => {
+    const r = await run({ queue: [email(1, { payload: payload({ reply_to: ["x@x.in"], bounce_to: "x@x.in" }) })] });
+    assert.deepEqual(r.sent[0].body.ReplyToAddresses, ["hello@pulsebay.in"]);
+    assert.ok(!("FeedbackForwardingEmailAddress" in r.sent[0].body));
+  });
+  test("wrong reply or bounce addresses: failed, not sent", async () => {
+    for (const o of [{ reply_to: [] }, { reply_to: null }, { reply_to: ["a@b.in\r\nBcc: x@x.in"] }, { bounce_to: "" }, { bounce_to: null }, { bounce_to: "hello" }]) {
+      const r = await run({ queue: [mail(o)] });
+      assert.deepEqual([r.sent.length, ...result(r)], [0, ["id-1", "failed", "bad_content"]], JSON.stringify(o));
+    }
+  });
+  test("the hosted check's sample proposal carries both addresses to Amazon, after the policy check", async () => {
+    const r = await run({ queue: [email(1, { kind: "test", to_email: SIMULATOR, payload: proposal({ test: true, probe: true }) })], ses: (n) => (n <= 2 ? DENIED() : OK()) });
+    assert.equal(r.sent.length, 3);
+    assert.equal(r.sent[2].body.FeedbackForwardingEmailAddress, "bounces@pulsebay.in");
+    assert.deepEqual(result(r), [["id-1", "sent", null]]);
+  });
+  test("the log has no address, name or note", async () => {
+    const r = await run({ queue: [mail({ note: "Secret note" })] });
+    assert.ok(!/@|Secret/.test(r.lines.join("\n")), r.lines.join("\n"));
+  });
+});

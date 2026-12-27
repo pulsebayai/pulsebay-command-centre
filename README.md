@@ -342,15 +342,20 @@ It waits if a staging test run is in progress.
 
 ### Scheduled emails
 
-On working days at 9:00 am, everyone with something overdue or due today gets the **daily digest**. On the week's first working day, super admins also get the **Monday summary**. The database decides who gets what and keeps one record for each person and day (`email_outbox`); a job runs every 5 minutes from 8:30 am to 12:25 pm and starts the `mailer` edge function, which sends through Amazon SES. Nothing is sent after 12 noon. Emails start **switched off** in every environment.
+On working days at 9:00 am, everyone with something overdue or due today gets the **daily digest**. On the week's first working day, super admins also get the **Monday summary**. The database decides who gets what and keeps one record for each person and day (`email_outbox`); a job runs every 5 minutes and starts the `mailer` edge function, which sends through Amazon SES. The digest and the summary go out only on working-day mornings, never after 12 noon. Emails start **switched off** in every environment.
 
 **Set-up for each environment (Sankar, once).** Never paste a key into a chat with Claude.
-1. **AWS → IAM → Policies → Create policy → JSON.** Name it `pulsebay-cc-mailer-test` (dev and staging) or `pulsebay-cc-mailer-prod`:
+1. **AWS → IAM → Policies → Create policy → JSON.** For dev and staging, name it `pulsebay-cc-mailer-test`:
    ```json
    { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "ses:SendEmail", "Resource": "*",
      "Condition": {
        "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" },
        "ForAllValues:StringLike": { "ses:Recipients": ["*@pulsebay.in", "*@simulator.amazonses.com"] } } }] }
+   ```
+   For production, name it `pulsebay-cc-mailer-prod`. It also sends proposals to clients, so it limits only the sender:
+   ```json
+   { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "ses:SendEmail", "Resource": "*",
+     "Condition": { "StringEquals": { "ses:FromAddress": "hi@mail.pulsebay.in" } } }] }
    ```
 2. **IAM → Users → Create user**, with the same name, no console access and only that policy. Open it → **Security credentials → Create access key → Application running outside AWS**.
 3. In the Supabase project, **Edge Functions → Secrets**, add `SES_ACCESS_KEY_ID` and `SES_SECRET_ACCESS_KEY`.
@@ -369,9 +374,24 @@ On working days at 9:00 am, everyone with something overdue or due today gets th
 | Failed: the Amazon key allows more than it should | the policy in step 1 isn't the only one on the user |
 | Failed: Amazon SES refused it (code) | send Claude the code |
 | Failed: too late in the day | it was still waiting at 12 noon |
+| Failed: it didn't go within 3 hours | the same, for an approval or proposal email |
+| Not sent: the request was no longer waiting | it was decided, withdrawn or closed before the email went |
+| Not sent: the proposal was out of date by then | the lead closed, the client answered or a newer version was sent before the email went |
 | Not confirmed | Amazon's answer never came. It may have arrived, so it is not sent again |
 
-The regression on dev and staging checks that the job ran in the last 26 hours and that Amazon accepts a test to its own test mailbox. After the job is first installed, the first check passes only once a morning has gone by.
+The regression on dev and staging checks that the job ran in the last hour and that Amazon accepts a test and a sample proposal to its own test mailbox.
+
+### Approval emails and proposal emails
+
+Both go out at once, at any hour, through the same `email_outbox` and `mailer`. Each has its own switch in **Settings → Emails**, and both start **off**.
+- **Approval emails:** when someone asks for approval, every other active super admin gets an email. When it is approved or rejected, the person who asked gets the answer. An email problem never stops a request or a decision.
+- **Proposal emails to clients:** **Off**, **Pulsebay addresses only** (to try it out) or **Clients**. When it isn't off, a proposal that is ready to send has a **Send by email** button. The email goes to the address on the lead, and the proposal is marked sent in the same step. The database writes the email from the saved proposal; the person sending adds only a short note.
+
+"Accepted" means Amazon took the email, not that it arrived. If an address doesn't exist, Amazon's bounce message goes to `hello@pulsebay.in`. Replies go to the person who sent the proposal and to `hello@pulsebay.in`.
+
+**Set-up (Sankar, once for the whole AWS account).** Amazon must be allowed to send bounces to `hello@pulsebay.in`. In **Amazon SES → Identities**, in Asia Pacific (Mumbai), either `pulsebay.in` or `hello@pulsebay.in` must be **Verified**. If neither is: **Create identity → Email address → hello@pulsebay.in**, then click the link in the email Amazon sends there. Without it, Amazon refuses every proposal email.
+
+**In production, at the R1a release:** use the production policy above, send yourself the three test emails, turn on approval emails, and set proposal emails to **Pulsebay addresses only**. Send one real proposal to a lead that has your own address. When it looks right, choose **Clients**.
 
 ### GitHub Actions minutes
 

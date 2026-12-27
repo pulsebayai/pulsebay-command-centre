@@ -13,6 +13,7 @@ import { ActionList, type Whose } from "../actions/ActionList";
 import { OverdueByOwner } from "../actions/OverdueByOwner";
 import { FirstContact } from "../actions/FirstContact";
 import { EmailWarning } from "./EmailWarning";
+import { ProposalEmailWarning } from "./ProposalEmailWarning";
 import { ownerLabel, usePageLoaded } from "../actions/data";
 
 const COMING = [
@@ -51,6 +52,7 @@ export function HomePage() {
         </Card>
       )}
       {me.isSuper && <EmailWarning ready={pageLoaded} />}
+      {!me.isLandlord && <ProposalEmailWarning userId={me.user_id} ready={pageLoaded} />}
       {!me.isLandlord && <ActionList userId={me.user_id} whose={whose} onWhose={setWhose} />}
       {me.isSuper && <OverdueByOwner onPick={(o) => setWhose({ kind: "picked", id: o.owner_id, name: ownerLabel(o) })} />}
       {!me.isLandlord && <MyLeads userId={me.user_id} />}

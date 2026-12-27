@@ -3,7 +3,7 @@
 //
 // S6a holds one case (moved from 9a at the Stage 3a gate, item a): the `hosted` project
 // exists only when E2E_TARGET=dev. 9a adds, below the S6a case: `speed-data` per target,
-// globalTimeout per target, and the `hosted` titles = the 13 FR-8 names (11, and 06b's 2) = the 13 names in
+// globalTimeout per target, and the `hosted` titles = the 14 FR-8 names (11, 06b's 2 and 06c's 1) = the 14 names in
 // regression.yml.
 //
 // Reads `playwright test --list --reporter=json --project=<one>`. Spec files are loaded but
@@ -48,7 +48,7 @@ test('`hosted` is listed only when E2E_TARGET is dev or staging (once each); nev
 
 const REGRESSION_YML = fileURLToPath(new URL('../../.github/workflows/regression.yml', import.meta.url));
 
-/** FR-8 and 06b AC-22: the 13 hosted row names, in the order regression.yml passes them. */
+/** FR-8, 06b AC-22 and 06c AC-26: the 14 hosted row names, in the order regression.yml passes them. */
 const FR8_HOSTED_ROWS = [
   'Parity: every migration applied',
   'Parity: no unrecorded objects',
@@ -63,6 +63,7 @@ const FR8_HOSTED_ROWS = [
   'Hosted: SMTP sign-in email accepted',
   'Hosted: email job ran',
   'Hosted: test email accepted by SES',
+  'Hosted: sample proposal accepted by SES',
 ];
 
 /**
@@ -136,7 +137,7 @@ test('globalTimeout is 25 minutes for dev and staging, and 12 minutes for local,
   assert.equal(prod.report?.config?.globalTimeout, 720_000, 'E2E_TARGET=prod globalTimeout (ms)');
 });
 
-test('the `hosted` test titles are exactly the 13 names, each once', { timeout: 10_000 }, async () => {
+test('the `hosted` test titles are exactly the 14 names, each once', { timeout: 10_000 }, async () => {
   const { report } = await listReport('dev', 'hosted');
   const titles = titlesIn(report, 'hosted');
   const missing = FR8_HOSTED_ROWS.filter((n) => !titles.includes(n));
@@ -148,7 +149,7 @@ test('the `hosted` test titles are exactly the 13 names, each once', { timeout: 
   );
 });
 
-test('the 13 names are the 13 --hosted-row names in regression.yml, in order', () => {
+test('the 14 names are the 14 --hosted-row names in regression.yml, in order', () => {
   const code = readFileSync(REGRESSION_YML, 'utf8')
     .split(/\r?\n/)
     .filter((l) => !l.trim().startsWith('#'))

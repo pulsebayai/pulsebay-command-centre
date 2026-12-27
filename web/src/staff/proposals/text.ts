@@ -57,3 +57,9 @@ export function proposalText(i: { version: ProposalVersionRow; lines: ProposalLi
 
   return blocks.map((b) => b.join("\n")).join("\n\n") + "\n";
 }
+
+/** What the client gets by email: the copy text, with the sender's note after the greeting. The mailer writes the same (06c) */
+export function emailText(copy: string, note: string): string {
+  const own = note.trim();
+  return own ? copy.replace("\n\n", () => `\n\n${own}\n\n`) : copy;
+}

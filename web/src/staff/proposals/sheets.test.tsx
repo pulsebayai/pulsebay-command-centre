@@ -337,6 +337,10 @@ describe("Ask for approval (ux §5)", () => {
 
 // =============================================================================================
 describe("Mark as sent (ux §7.1)", () => {
+  const HOW = ["Email", "WhatsApp", "On paper", "Other"];
+  const howGroup = (sheet: HTMLElement) => within(sheet).getByRole("group", { name: "How did you send it?" });
+  const choose = (sheet: HTMLElement, how: string) => click(within(howGroup(sheet)).getByRole("button", { name: how }));
+
   const approved = (o: Partial<Opts> = {}) => open({ versions: [approvedFrozen()], lines: [belowLine()], requests: [approvedReq()], ...o });
   const plan = FOLLOWUP.map((d) => fmtDate(day(d)));
   const PLAN_TEXT = `Follow-ups are planned for ${plan[0]}, ${plan[1]}, ${plan[2]} and ${plan[3]}.`;
@@ -358,7 +362,7 @@ describe("Mark as sent (ux §7.1)", () => {
     const note = fieldBy(sheet, "Note (optional)");
     expect(note.tagName).toBe("INPUT");
     expect(note.getAttribute("placeholder")).toBe("e.g. Sent by email to the founder; they'll reply after Monday's meeting");
-    expect(textButtons(sheet)).toEqual(["Cancel", "Mark as sent"]);
+    expect(textButtons(sheet)).toEqual([...HOW, "Cancel", "Mark as sent"]);
   });
 
   it('a lead with no next follow-up: "The next follow-up changes to {d+first}." (no "from")', async () => {
@@ -385,32 +389,35 @@ describe("Mark as sent (ux §7.1)", () => {
     await change(fieldBy(document.body, "Prices valid until"), day(30));
     const sheet = await openMarkSent();
     expect(textOf(sheet)).toContain(`Prices valid until ${fmtDate(day(30))}`);
+    await choose(sheet, "Email");
     await click(button(sheet, "Mark as sent"));
-    await waitFor(() => expect(rpcCalls(fake, "mark_proposal_sent").length).toBe(1));
-    expect(bodyOf(fake, "mark_proposal_sent").p_valid_until).toBe(day(30));
+    await waitFor(() => expect(rpcCalls(fake, "record_proposal_sent").length).toBe(1));
+    expect(bodyOf(fake, "record_proposal_sent").p_valid_until).toBe(day(30));
   });
 
   it("S-MS-SAVING: the sheet's \"Mark as sent\" is busy", async () => {
     approved({ rpc: () => new Promise<FakeAnswer>(() => {}) });
     const sheet = await openMarkSent();
+    await choose(sheet, "Email");
     await click(button(sheet, "Mark as sent"));
     await waitFor(() => expect((button(sheet, "Mark as sent") as HTMLButtonElement).disabled).toBe(true));
     expect(button(sheet, "Mark as sent").querySelector(".animate-spin")).toBeTruthy();
   });
 
-  it('S-MS-SUCCESS: mark_proposal_sent with the version, date and note; toast "Marked as sent. Next follow-up {d+first}."; the page shows "Sent"; focus on its heading (AC-U3)', async () => {
+  it('S-MS-SUCCESS: record_proposal_sent with the version, date and note; toast "Marked as sent. Next follow-up {d+first}."; the page shows "Sent"; focus on its heading (AC-U3)', async () => {
     const { fake } = approved({
       rpc: (fn, a, t) => {
-        if (fn !== "mark_proposal_sent") return ok();
+        if (fn !== "record_proposal_sent") return ok();
         Object.assign(t.proposal_version_overview[0], sentVersion(day(0), String(a.p_valid_until), { followup_days: FOLLOWUP }));
         return ok();
       },
     });
     const sheet = await openMarkSent();
     await change(fieldBy(sheet, "Note (optional)"), "E2E note: sent by email to the founder");
+    await choose(sheet, "Email");
     await click(button(sheet, "Mark as sent"));
-    await waitFor(() => expect(rpcCalls(fake, "mark_proposal_sent").length).toBe(1));
-    expect(bodyOf(fake, "mark_proposal_sent")).toEqual({ p_version: V1, p_valid_until: day(21), p_note: "E2E note: sent by email to the founder" });
+    await waitFor(() => expect(rpcCalls(fake, "record_proposal_sent").length).toBe(1));
+    expect(bodyOf(fake, "record_proposal_sent")).toEqual({ p_version: V1, p_valid_until: day(21), p_how: "email", p_note: "E2E note: sent by email to the founder" });
     expect(await toast(`Marked as sent. Next follow-up ${plan[0]}.`)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Mark as sent" })).toBeNull());
     const h = await screen.findByRole("heading", { level: 2, name: "Sent" });
@@ -420,22 +427,24 @@ describe("Mark as sent (ux §7.1)", () => {
 
   it.each(["approval_needed", "approval_waiting_exists", "already_sent", "lead_closed", "version_not_current", "proposal_discarded"])(
     'S-MS-ERROR %s (AC-16, AC-U5): the database text in role="alert", footer "Close", the page read again', async (code) => {
-      const { fake } = approved({ rpc: (fn) => (fn === "mark_proposal_sent" ? refuse(stub(code), code) : ok()) });
+      const { fake } = approved({ rpc: (fn) => (fn === "record_proposal_sent" ? refuse(stub(code), code) : ok()) });
       const sheet = await openMarkSent();
+      await choose(sheet, "Email");
       await click(button(sheet, "Mark as sent"));
       await codedShown(sheet, code, MS_GENERIC);
-      await closeAndRefetched(sheet, fake, "mark_proposal_sent");
+      await closeAndRefetched(sheet, fake, "record_proposal_sent");
     });
 
   it('S-MS-ERROR date_out_of_range: the database text in role="alert", footer "Close", and the panel\'s date reset to today + the setting', async () => {
-    const { fake } = approved({ rpc: (fn) => (fn === "mark_proposal_sent" ? refuse(stub("date_out_of_range"), "date_out_of_range") : ok()) });
+    const { fake } = approved({ rpc: (fn) => (fn === "record_proposal_sent" ? refuse(stub("date_out_of_range"), "date_out_of_range") : ok()) });
     await screen.findByRole("heading", { level: 2, name: "Send this version" });
     await change(fieldBy(document.body, "Prices valid until"), day(30));
     const sheet = await openMarkSent();
+    await choose(sheet, "Email");
     await click(button(sheet, "Mark as sent"));
     await codedShown(sheet, "date_out_of_range", MS_GENERIC);
-    expect(bodyOf(fake, "mark_proposal_sent").p_valid_until).toBe(day(30));
-    await closeAndRefetched(sheet, fake, "mark_proposal_sent");
+    expect(bodyOf(fake, "record_proposal_sent").p_valid_until).toBe(day(30));
+    await closeAndRefetched(sheet, fake, "record_proposal_sent");
     await waitFor(() => expect(fieldBy(document.body, "Prices valid until").value).toBe(day(21)));
   });
 
@@ -443,7 +452,7 @@ describe("Mark as sent (ux §7.1)", () => {
     'S-MS-ERROR %s: the database text in role="alert", footer "Close"; after the reread the page shows S-SEND-BLOCKED ("Can\'t be sent yet")', async (code) => {
       const { fake } = approved({
         rpc: (fn, _a, t) => {
-          if (fn !== "mark_proposal_sent") return ok();
+          if (fn !== "record_proposal_sent") return ok();
           t.proposal_version_overview[0].send_blocker = code;
           if (code === "tariff_changed") t.proposal_price_list.splice(0, t.proposal_price_list.length, ...asRows(repricedList()));
           if (code === "line_not_offered") t.proposal_price_list.splice(0, 1);
@@ -453,21 +462,47 @@ describe("Mark as sent (ux §7.1)", () => {
         },
       });
       const sheet = await openMarkSent();
+      await choose(sheet, "Email");
       await click(button(sheet, "Mark as sent"));
       await codedShown(sheet, code, MS_GENERIC);
-      await closeAndRefetched(sheet, fake, "mark_proposal_sent");
+      await closeAndRefetched(sheet, fake, "record_proposal_sent");
       expect(await screen.findByRole("heading", { level: 2, name: "Can't be sent yet" })).toBeTruthy();
       expect(screen.queryByRole("heading", { level: 2, name: "Send this version" })).toBeNull();
     });
 
   it('S-MS-ERROR, no code: "Couldn\'t mark it sent. Check your connection and try again." outside role="alert"; footer unchanged', async () => {
-    approved({ rpc: (fn) => (fn === "mark_proposal_sent" ? uncoded : ok()) });
+    approved({ rpc: (fn) => (fn === "record_proposal_sent" ? uncoded : ok()) });
     const sheet = await openMarkSent();
+    await choose(sheet, "Email");
     await click(button(sheet, "Mark as sent"));
     const note = await within(sheet).findByText(MS_GENERIC);
     expect(note.closest('[role="alert"]')).toBeNull();
     expect(textOf(sheet)).not.toContain("E2E unexpected failure");
-    expect(textButtons(sheet)).toEqual(["Cancel", "Mark as sent"]);
+    expect(textButtons(sheet)).toEqual([...HOW, "Cancel", "Mark as sent"]);
+  });
+
+  it('06c AC-17: "How did you send it?" is a labelled group with nothing chosen, and "Mark as sent" waits for a choice', async () => {
+    const { fake } = approved();
+    const sheet = await openMarkSent();
+    expect(within(howGroup(sheet)).getAllByRole("button").map(textOf)).toEqual(HOW);
+    expect(within(howGroup(sheet)).queryAllByRole("button", { pressed: true })).toEqual([]);
+    expect((button(sheet, "Mark as sent") as HTMLButtonElement).disabled).toBe(true);
+    expect(textOf(sheet)).toContain("Choose how you sent it to mark it sent.");
+    await click(button(sheet, "Mark as sent"));
+    expect(rpcCalls(fake, "record_proposal_sent").length).toBe(0);
+    await choose(sheet, "On paper");
+    expect(within(howGroup(sheet)).getAllByRole("button", { pressed: true }).map(textOf)).toEqual(["On paper"]);
+    expect((button(sheet, "Mark as sent") as HTMLButtonElement).disabled).toBe(false);
+    expect(textOf(sheet)).not.toContain("Choose how you sent it");
+  });
+
+  it.each([["Email", "email"], ["WhatsApp", "whatsapp"], ["On paper", "paper"], ["Other", "other"]])('06c AC-17: "%s" is recorded as %s', async (label, how) => {
+    const { fake } = approved();
+    const sheet = await openMarkSent();
+    await choose(sheet, label);
+    await click(button(sheet, "Mark as sent"));
+    await waitFor(() => expect(rpcCalls(fake, "record_proposal_sent").length).toBe(1));
+    expect(bodyOf(fake, "record_proposal_sent").p_how).toBe(how);
   });
 });
 

@@ -137,6 +137,34 @@ export const useProposalTariffs = (ids: string[]) => useQuery({
     .in("id", ids)) as ProposalTariff[],
 });
 
+/** How a sent version went out ("app" is Command Centre's own email), and its last email */
+export type ProposalEmailState = {
+  id: string; proposal_id: string; ref: string; version_no: number; sent_how: SentHow | "app" | null; emails: number;
+  to_email: string | null; sender_id: string | null; sender_name: string | null;
+  status: "queued" | "sending" | "sent" | "failed" | "unsure" | "skipped" | null; reason: string | null;
+  queued_at: string | null; finished_at: string | null; can_email_again: boolean; problem: boolean;
+};
+
+export const onItsWay = (s?: ProposalEmailState | null) => s?.status === "queued" || s?.status === "sending";
+
+/** Asks again every few seconds while an email is on its way, and less often once it has waited two minutes (a retry) */
+export const useProposalEmailState = (v: Pick<ProposalVersionRow, "id" | "sent_at">) => useQuery({
+  queryKey: ["proposals", "email-state", v.id], enabled: !!v.sent_at,
+  refetchInterval: (q) => {
+    const s = q.state.data;
+    if (!s?.queued_at || !onItsWay(s)) return false;
+    return Date.now() - Date.parse(s.queued_at) < 120_000 ? 3_000 : 30_000;
+  },
+  queryFn: async () => (must(await supabase.from("proposal_email_state").select("*").eq("id", v.id)) as ProposalEmailState[])[0] ?? null,
+});
+
+/** The proposals this person emailed that may not have arrived and can still be emailed again, newest first */
+export const useProposalEmailProblems = (userId: string, enabled: boolean) => useQuery({
+  queryKey: ["proposals", "email-problems", userId], enabled, staleTime: 0, refetchInterval: 120_000, refetchOnWindowFocus: true,
+  queryFn: async () => must(await supabase.from("proposal_email_state").select("*").eq("sender_id", userId).eq("problem", true)
+    .order("queued_at", { ascending: false }).limit(20)) as ProposalEmailState[],
+});
+
 type Opts = { done?: string; onDone?: () => void };
 
 export function useCreateProposal(opts: Opts) {
@@ -160,9 +188,24 @@ export function useRequestProposalApproval(opts: Opts) {
     (a) => rpc<string>("request_proposal_approval", a), { ...opts, refresh: PROPOSAL_REFRESH });
 }
 
+/** How a version that staff sent themselves went out */
+export type SentHow = "email" | "whatsapp" | "paper" | "other";
+
 export function useMarkProposalSent(opts: Opts) {
-  return useAction<{ p_version: string; p_valid_until: string; p_note: string }>(
-    (a) => rpc("mark_proposal_sent", a), { ...opts, refresh: PROPOSAL_REFRESH });
+  return useAction<{ p_version: string; p_valid_until: string; p_how: SentHow; p_note: string }>(
+    (a) => rpc("record_proposal_sent", a), { ...opts, refresh: PROPOSAL_REFRESH });
+}
+
+/** Emails the saved version to the lead's address and marks it sent, in one step. `p_to_seen` is only compared with the lead's address */
+export function useEmailProposal(opts: Opts) {
+  return useAction<{ p_version: string; p_valid_until: string; p_to_seen: string; p_note: string }>(
+    (a) => rpc("email_proposal", a), { ...opts, refresh: PROPOSAL_REFRESH });
+}
+
+/** Emails a version that was already sent. Its sent date and follow-ups don't change */
+export function useEmailProposalAgain(opts: Opts) {
+  return useAction<{ p_version: string; p_to_seen: string; p_note: string }>(
+    (a) => rpc("email_proposal_again", a), { ...opts, refresh: PROPOSAL_REFRESH });
 }
 
 /** Accepted, or declined with a lost reason (and its detail, when the reason needs one). Written once. */
