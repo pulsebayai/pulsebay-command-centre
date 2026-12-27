@@ -7,7 +7,7 @@ const NEW = "sb_publishable_made_up";
 const OLD = "dummy-anon-key-for-test";
 
 /** Loads supabase.ts with these settings, makes one call, and returns the key it sent and what it logged. */
-async function keySent(publishable: string, anon: string) {
+async function keySent(publishable: string | undefined, anon: string | undefined) {
   vi.resetModules();
   vi.stubEnv("VITE_SUPABASE_URL", URL_);
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", publishable);
@@ -30,13 +30,13 @@ describe("the key the app sends (AC-1)", () => {
     expect(await keySent(NEW, OLD)).toEqual({ sent: NEW, logged: [] });
   });
   it("the publishable key when it is the only one", async () => {
-    expect(await keySent(NEW, "")).toEqual({ sent: NEW, logged: [] });
+    expect(await keySent(NEW, undefined)).toEqual({ sent: NEW, logged: [] });
   });
   it("the old key when it is the only one", async () => {
-    expect(await keySent("", OLD)).toEqual({ sent: OLD, logged: [] });
+    expect(await keySent(undefined, OLD)).toEqual({ sent: OLD, logged: [] });
   });
   it("neither: the console names the new setting", async () => {
-    const { logged } = await keySent("", "");
+    const { logged } = await keySent(undefined, undefined);
     expect(logged).toEqual(["Missing VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY — see web/.env.example"]);
   });
 });
