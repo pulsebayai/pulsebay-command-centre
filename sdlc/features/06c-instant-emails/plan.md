@@ -45,7 +45,7 @@ One. Its date is set when step 1 starts, after 06b's. It isn't pushed to dev bef
 - [x] **9. Settings (AC-22 to AC-24).** Red: no "Approval emails" card. Proof: `npx vitest run src/staff/settings`, existing cases unedited.
 - [x] **10. Hosted row, e2e and the full suite (AC-26, C3 to C5).** Red: 13 rows where 14 are expected. Proof: every command in `CLAUDE.md`; e2e in CI if no local stack can start.
 - [x] **11. Review and PR.** The three passes in `REVIEW.md`, with a security pass on the migration and the mailer: can anyone make Pulsebay's address say something that wasn't approved, or reach someone it shouldn't? Fixes test first. The PR carries the AC → test → result table.
-- [ ] **12. Dev proof.** Needs owner step 1. Run "Migrate dev" and "Deploy dev functions", then the dev regression from the branch: 14 of 14 rows. Start after the 02:00 IST nightly and merge before the next one, or the nightly on `main` fails its parity check. Copy the summary to `evidence/`.
+- [x] **12. Dev proof.** Needs owner step 1. Run "Migrate dev" and "Deploy dev functions", then the dev regression from the branch: 14 of 14 rows. Start after the 02:00 IST nightly and merge before the next one, or the nightly on `main` fails its parity check. Copy the summary to `evidence/`.
 - [ ] **13. Merge and close.** As `CLAUDE.md`'s "Merging" rule. After the first green dev run from `main`: a docs PR with the roadmap (06c shipped, schema lock free) and the spec's architecture changes. Ask Sankar to run "Update staging", then dispatch the staging regression.
 
 Turning the switches on in production is Sankar's step at the R1a release, not part of this plan.
@@ -114,3 +114,8 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
   - *Nits, left:* the Sent panel still says "marked it sent" for a version emailed from here, above "Emailed to …"; the draft panel's sentence still names only copy and print.
   - *Compliance:* no `build:` commit touches a test path and no `test:` commit touches source. The only existing tests changed are C1 to C5.
 - After the review: lint and typecheck 0 errors, unit 1,019 passed, hooks 1,244 passed, build exit 0, database 1,221 passed (migration unchanged since). One unit run under heavy load failed `Layout.test.tsx` "a landlord: nothing is read"; it passed alone and in the next full run, and this branch doesn't touch it.
+- **Step 12, dev proof (2026-12-27).** Sankar verified `hello@pulsebay.in` in Amazon SES as an email address, not the whole domain; whether feedback forwarding is on for `mail.pulsebay.in` is asked, not confirmed (it is Amazon's default). The night's dev run (52027589448) had finished, green, and pull request 41's checks were green on `d883d77`.
+  - Migrate dev: the preview (52049371862) listed only `20261225000013_instant_emails.sql`; it was then applied (52050399018), with none left. It can't be edited from here on. Deploy dev functions: `admin` and `mailer` (52050508046).
+  - Dev regression from the branch at `d883d77` (52050576954): 647 passed, 14 of 14 hosted rows, parity 0 differences, leads list 1.9 s, Home 1.4 s. Summary in `evidence/`.
+  - Not proven: that a bounced proposal reaches `hello@pulsebay.in`, and how the three emails look in a real inbox. The hosted rows prove only that SES accepted them.
+  - After that run, only documents changed on this branch (this log, the evidence and `main`'s own).
