@@ -80,10 +80,13 @@ Do steps 1–3 once for each of the three Supabase projects, starting with dev. 
 ### 3. Edge function and first sign-in
 
 ```bash
-supabase functions deploy admin --project-ref <project-ref>
+supabase functions deploy admin --project-ref <project-ref>    # accounts and authenticators
+supabase functions deploy mailer --project-ref <project-ref>   # sends the app's emails
 ```
 
-The function gets `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` automatically. It needs no other secrets.
+Both get Supabase's own values (`SUPABASE_URL` and the keys) automatically. `mailer` also needs the project's Amazon key: add `SES_ACCESS_KEY_ID` and `SES_SECRET_ACCESS_KEY` under **Edge Functions → Secrets**.
+
+Run `supabase/seed.sql` (step 1.3) before you make the logins: it says who becomes a super admin.
 
 Then create the two super admin logins. Public sign-ups are off, so do it by hand:
 
@@ -119,15 +122,15 @@ Under **Settings → Environment Variables**:
 
 The Production env vars wait for R1a: nothing is set for Production until then.
 
-At R1a release step 6 (`sdlc/releases/README.md`), before the promote, Sankar sets the Ignored Build Step from the guard to **Automatic**, after the Production env vars and the PR that adds the prod Supabase host to the CSP. Production is then reached only by `vercel promote` of the staging-tested `main` Preview, which rebuilds it with the Production env vars.
+At R1a release step 6 (`sdlc/releases/README.md`), before the promote, Sankar sets the Ignored Build Step from the guard to **Automatic**, after the Production env vars. The PR that adds the prod Supabase host to the CSP is merged earlier, before the final staging test, so that the tested version is the one promoted. Production is then reached only by `vercel promote` of the staging-tested `main` Preview, which rebuilds it with the Production env vars.
 
 Add the domains `cc.pulsebay.in` and `onboard.pulsebay.in` to the project. Both go to production.
 
-**DNS** (wherever `pulsebay.in` is managed): add a CNAME for `cc` and another for `onboard`, both pointing to `cname.vercel-dns.com`. This doesn't touch the Google Workspace or `mail.pulsebay.in` records.
+**DNS** (wherever `pulsebay.in` is managed): add a CNAME for `cc` and another for `onboard`, each with the value that Vercel shows for it under **Settings → Domains** (it is specific to the project). In Cloudflare, set both to **DNS only**. This doesn't touch the Google Workspace or `mail.pulsebay.in` records.
 
 ### Updating Supabase from Terminal (Supabase CLI)
 
-Once you've set it up, the database and the `admin` function can be updated from the project folder, so you don't need to copy and paste into the SQL editor.
+Once you've set it up, the database and the edge functions can be updated from the project folder, so you don't need to copy and paste into the SQL editor.
 
 **One-time set-up on your Mac:**
 ```bash
@@ -148,7 +151,8 @@ git checkout <branch>                         # main, or the pull request's bran
 git pull                                      # download the latest changes
 supabase migration list --remote              # see which migrations the project hasn't had yet
 supabase db push --remote                     # run them; check the project name in the prompt before saying yes
-supabase functions deploy admin --use-api     # only when the release notes say the function changed
+supabase functions deploy admin --use-api     # only when the release notes say it changed
+supabase functions deploy mailer --use-api    # the same
 ```
 
 Always add `--remote` to the database commands. Without it, the tool looks for a local copy of Supabase, which needs Docker.
@@ -438,5 +442,5 @@ To release: run `supabase db push --remote`. The function hasn't changed.
 1. **Every change goes through a pull request.** It is merged only when every check on its latest commit is green and its review is clean. Claude or Sankar does the merge (Sankar, 2026-12-24). Merging puts nothing live.
 2. **Merging to `main` is not a release.** There is no production project yet. From 00b, production is reached only by `vercel promote` after the release gate (see `sdlc/releases/README.md`).
 3. **Migrations reach staging and prod only when Sankar runs them:** staging with the Update staging workflow (see "Updating staging from GitHub" above), prod with `supabase db push --remote` for that project (see "Updating Supabase from Terminal"). Migrations are additive and safe to run twice. Never edit one once it has run on a hosted project; add a new one.
-4. **`admin` function changes** are deployed to each project as part of the release.
+4. **Edge function changes** (`admin` and `mailer`) are deployed to each project as part of the release.
 5. **Never run `supabase config push`.** The auth settings in `supabase/config.toml` are for the local test stack only.
