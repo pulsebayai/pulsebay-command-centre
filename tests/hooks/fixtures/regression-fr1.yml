@@ -113,9 +113,9 @@ jobs:
       - name: Check ${{ env.TARGET }} is up
         env:
           TARGET_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
-          TARGET_SUPABASE_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
+          TARGET_SUPABASE_PUBLISHABLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_PUBLISHABLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY) || '' }}
         run: |
-          if ! curl -sf "$TARGET_SUPABASE_URL/auth/v1/health" -H "apikey: $TARGET_SUPABASE_ANON_KEY" > /dev/null; then
+          if ! curl -sf "$TARGET_SUPABASE_URL/auth/v1/health" -H "apikey: $TARGET_SUPABASE_PUBLISHABLE_KEY" > /dev/null; then
             echo "::error::The $TARGET project is unreachable or paused. Restore it in the Supabase dashboard and re-run."
             exit 1
           fi
@@ -190,7 +190,7 @@ jobs:
         working-directory: web
         env:
           VITE_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
-          VITE_SUPABASE_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_PUBLISHABLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY) || '' }}
           VITE_APP_ENV: dev
         run: npm run build
 
@@ -201,7 +201,7 @@ jobs:
         working-directory: web
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:9
-          VITE_SUPABASE_ANON_KEY: guards-only-not-a-key
+          VITE_SUPABASE_PUBLISHABLE_KEY: guards-only-not-a-key
           VITE_APP_ENV: dev
         run: npm run build
 
@@ -209,7 +209,7 @@ jobs:
         if: ${{ env.TARGET == 'staging' && inputs.smoke_only }}
         env:
           E2E_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
-          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SERVICE_ROLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY) || '' }}
+          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SECRET_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SECRET_KEY) || '' }}
         run: node scripts/row-counts.mjs snapshot --out "$RUNNER_TEMP/rows-before.json"
 
       - name: E2E tests
@@ -219,8 +219,8 @@ jobs:
           CI: "true"
           E2E_TARGET: ${{ env.TARGET }}
           E2E_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
-          E2E_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_ANON_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_ANON_KEY) || '' }}
-          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SERVICE_ROLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY) || '' }}
+          E2E_ANON_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_PUBLISHABLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_PUBLISHABLE_KEY) || '' }}
+          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SECRET_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SECRET_KEY) || '' }}
           E2E_PARITY_DIR: test-results/parity
           E2E_BASE_URL: ${{ steps.preview.outputs.url }}
           E2E_EXPECT_VERCEL_HEADERS: ${{ env.TARGET == 'staging' && '1' || '' }}
@@ -241,7 +241,7 @@ jobs:
         if: ${{ env.TARGET == 'staging' && inputs.smoke_only }}
         env:
           E2E_SUPABASE_URL: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_URL) || '' }}
-          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SERVICE_ROLE_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY) || '' }}
+          E2E_SERVICE_ROLE_KEY: ${{ (env.TARGET == 'dev' && secrets.DEV_SUPABASE_SECRET_KEY) || (env.TARGET == 'staging' && secrets.STAGING_SUPABASE_SECRET_KEY) || '' }}
         run: |
           node scripts/row-counts.mjs snapshot --out "$RUNNER_TEMP/rows-after.json"
           node scripts/row-counts.mjs compare "$RUNNER_TEMP/rows-before.json" "$RUNNER_TEMP/rows-after.json"
