@@ -250,6 +250,14 @@ function openStack() {
   return send;
 }
 
+/** A save starting and ending on a button. jsdom keeps focus on a disabled button; a browser moves it to <body>. */
+async function turnBusyThenReady(button: HTMLElement, meanwhile: () => void) {
+  await act(async () => { button.setAttribute("disabled", ""); });
+  button.blur();
+  meanwhile();
+  await act(async () => { button.removeAttribute("disabled"); });
+}
+
 /** A list item whose button opens a sheet; confirming removes the item (the queue card after a decision). */
 function GoneOpener({ fallback }: { fallback: "ref" | "function" }) {
   const [open, setOpen] = useState(false);
@@ -399,6 +407,25 @@ for (const { name, wrap } of MODES) {
       screen.getByLabelText("6-digit code").focus();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(document.activeElement).toBe(send);
+    });
+
+    // CI run 52053039321: Escape came before the form's button had turned busy. Focus went back to the
+    // button, which was then disabled for a moment, and the browser moved focus to <body>.
+    it("14. the button turns busy just after focus came back to it: focus returns once it is enabled", async () => {
+      render(wrap(<StackedSheets />));
+      const send = openStack();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await turnBusyThenReady(send, () => {});
+      expect(document.activeElement).toBe(send);
+    });
+
+    it("15. as 14, but the person has moved on to a field: focus stays there", async () => {
+      render(wrap(<StackedSheets />));
+      const send = openStack();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      const email = screen.getByLabelText("Email");
+      await turnBusyThenReady(send, () => email.focus());
+      expect(document.activeElement).toBe(email);
     });
   });
 }
