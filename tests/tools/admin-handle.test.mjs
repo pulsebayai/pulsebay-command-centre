@@ -190,8 +190,8 @@ describe("admin: which keys it uses (AC-2)", () => {
   });
   test("index.ts gives the caller's client the publishable key and the caller's own sign-in, and only the service client the secret one", () => {
     const code = readFileSync(join(DIR, "index.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "");
-    assert.match(code, /asCaller: \(authorization\) => createClient\(url, keys\.publishable, \{\s*global: \{ headers: \{ Authorization: authorization \} \}/);
-    assert.match(code, /service: \(\) => createClient\(url, keys\.secret,/);
+    assert.match(code, /asCaller: \(authorization\) => createClient\(url, keys\.publishable!, \{\s*global: \{ headers: \{ Authorization: authorization \} \}/);
+    assert.match(code, /service: \(\) => createClient\(url, keys\.secret!,/);
     assert.equal(code.match(/keys\.secret/g).length, 1);
   });
 });
