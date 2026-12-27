@@ -1,0 +1,42 @@
+// 08 AC-1: which key the app sends. The new setting wins, the old one still works, and with
+// neither the console names the setting that is missing. Made-up values; fetch is a stand-in.
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const URL_ = "https://key-fake.example.test";
+const NEW = "sb_publishable_made_up";
+const OLD = "dummy-anon-key-for-test";
+
+/** Loads supabase.ts with these settings, makes one call, and returns the key it sent and what it logged. */
+async function keySent(publishable: string, anon: string) {
+  vi.resetModules();
+  vi.stubEnv("VITE_SUPABASE_URL", URL_);
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", publishable);
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", anon);
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  let sent: string | null = null;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent = new Request(input, init).headers.get("apikey");
+    return new Response("null", { status: 200, headers: { "content-type": "application/json" } });
+  });
+  const { rpc } = await import("./supabase");
+  await rpc("e2e_fn");
+  return { sent, logged: logged.mock.calls.map((c) => c.join(" ")) };
+}
+
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe("the key the app sends (AC-1)", () => {
+  it("the publishable key when both are set", async () => {
+    expect(await keySent(NEW, OLD)).toEqual({ sent: NEW, logged: [] });
+  });
+  it("the publishable key when it is the only one", async () => {
+    expect(await keySent(NEW, "")).toEqual({ sent: NEW, logged: [] });
+  });
+  it("the old key when it is the only one", async () => {
+    expect(await keySent("", OLD)).toEqual({ sent: OLD, logged: [] });
+  });
+  it("neither: the console names the new setting", async () => {
+    const { logged } = await keySent("", "");
+    expect(logged).toEqual(["Missing VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY — see web/.env.example"]);
+  });
+});
