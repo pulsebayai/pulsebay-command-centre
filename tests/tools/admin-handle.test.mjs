@@ -3,7 +3,7 @@
 // Nothing here touches a network. Names, emails and keys are made up.
 import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -118,5 +118,80 @@ describe("admin: today's answers (AC-4)", () => {
   test("the database's own refusal text reaches the caller with 403", async () => {
     const r = await run({ db: { data: null, error: { message: "Enter your authenticator code again to continue." }, status: 403 } });
     assert.deepEqual([r.status, r.answer], [403, { error: "Enter your authenticator code again to continue." }]);
+  });
+});
+
+// 08 AC-3: Supabase's own sign-in check is off for this function (T3), so every caller reaches this
+// code. A caller the database doesn't accept must be refused before the secret key is used at all:
+// `secret` must stay empty, so not even its client is made. The database's answers are PostgREST's own.
+describe("admin: refused before the secret key is used (AC-3)", () => {
+  const no = (status, message, code) => ({ data: null, error: { message, code }, status });
+  const EXPIRED = "Your session expired. Please sign in again.";
+  const CASES = [
+    ["an expired token", no(401, "JWT expired", "PGRST303"), 401, EXPIRED],
+    ["a forged token", no(401, "No suitable key or wrong key type", "PGRST301"), 401, EXPIRED],
+    ["nonsense for a token", no(401, "Expected 3 parts in JWT; got 1", "PGRST301"), 401, EXPIRED],
+    ["a key in place of a sign-in", no(401, "permission denied for function check_invite_for_account", "42501"), 401, EXPIRED],
+    ["a signed-in staff member who isn't a super admin", no(403, "Only a super admin can do this.", "42501"), 403, "Only a super admin can do this."],
+    ["a super admin without a fresh code", no(403, "Enter your authenticator code again to continue.", "42501"), 403, "Enter your authenticator code again to continue."],
+  ];
+  for (const [who, db, status, error] of CASES) {
+    for (const body of [CREATE, RESET]) {
+      test(`${who}, ${body.action}: ${status}, and no use of the secret key`, async () => {
+        const r = await run({ db, body });
+        assert.deepEqual([r.status, r.answer, r.secret], [status, { error }, []]);
+        assert.equal(r.asked.length, 1);
+      });
+    }
+  }
+
+  test("no sign-in, or one that isn't a bearer token: 401, and the database isn't asked either", async () => {
+    for (const auth of [null, "", "Basic abc", "Bearer", "Bearer "]) {
+      for (const body of [CREATE, RESET]) {
+        const r = await run({ auth, body });
+        assert.deepEqual([r.status, r.answer, r.asked, r.secret], [401, { error: "Sign in first." }, [], []], JSON.stringify(auth));
+      }
+    }
+  });
+
+  test("the database can't be reached, answers without an email, or gets an unknown action: no use of the secret key", async () => {
+    for (const body of [CREATE, RESET]) {
+      const down = await run({ db: new Error("down"), body });
+      assert.deepEqual([down.status, down.secret], [500, []]);
+      for (const data of [null, "", undefined]) {
+        const empty = await run({ db: { data, error: null, status: 200 }, body });
+        assert.deepEqual([empty.status, empty.secret], [500, []], `${body.action}: ${JSON.stringify(data)}`);
+      }
+    }
+    assert.deepEqual((await run({ body: { action: "delete_everything" } })).secret, []);
+    assert.deepEqual((await run({ raw: "null" })).secret, []);
+    assert.equal((await run({ raw: "null" })).status, 400);
+  });
+});
+
+describe("admin: which keys it uses (AC-2)", () => {
+  const OLD = { SUPABASE_ANON_KEY: "old-anon", SUPABASE_SERVICE_ROLE_KEY: "old-service" };
+  const NEW = { SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_made_up"}', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_made_up"}' };
+  test("the new ones when they are there, with or without the old ones", async () => {
+    const { apiKeys } = await load();
+    assert.equal(typeof apiKeys, "function", "handle.ts has no apiKeys()");
+    for (const env of [NEW, { ...OLD, ...NEW }]) {
+      assert.deepEqual(apiKeys(env), { publishable: "sb_publishable_made_up", secret: "sb_secret_made_up" });
+    }
+  });
+  test("each falls back on its own old key when the new one is missing, empty or unreadable", async () => {
+    const { apiKeys } = await load();
+    assert.equal(typeof apiKeys, "function", "handle.ts has no apiKeys()");
+    for (const bad of [undefined, "", "{}", "null", "not json", '{"default":""}', '{"default":5}', '{"other":"sb_x"}']) {
+      assert.deepEqual(apiKeys({ ...OLD, SUPABASE_PUBLISHABLE_KEYS: bad, SUPABASE_SECRET_KEYS: bad }), { publishable: "old-anon", secret: "old-service" }, String(bad));
+      assert.deepEqual(apiKeys({ ...OLD, ...NEW, SUPABASE_PUBLISHABLE_KEYS: bad }), { publishable: "old-anon", secret: "sb_secret_made_up" }, String(bad));
+      assert.deepEqual(apiKeys({ ...OLD, ...NEW, SUPABASE_SECRET_KEYS: bad }), { publishable: "sb_publishable_made_up", secret: "old-service" }, String(bad));
+    }
+  });
+  test("index.ts gives the caller's client the publishable key and the caller's own sign-in, and only the service client the secret one", () => {
+    const code = readFileSync(join(DIR, "index.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "");
+    assert.match(code, /asCaller: \(authorization\) => createClient\(url, keys\.publishable, \{\s*global: \{ headers: \{ Authorization: authorization \} \}/);
+    assert.match(code, /service: \(\) => createClient\(url, keys\.secret,/);
+    assert.equal(code.match(/keys\.secret/g).length, 1);
   });
 });
