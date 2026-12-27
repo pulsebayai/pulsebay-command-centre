@@ -1,5 +1,5 @@
 # Plan: Move to Supabase's new keys (08)
-Spec: ./spec.md · Status: draft, for the project coordinator · Branch: `claude/project-thread-ell39k`
+Spec: ./spec.md · Status: approved by the project coordinator, 2026-12-27 · Branch: `claude/project-thread-ell39k`
 Locks: architecture lock for step 9 only. No schema lock.
 
 ## Files that change
@@ -11,7 +11,8 @@ Locks: architecture lock for step 9 only. No schema lock.
 | `supabase/config.toml` | mod | FR-4 |
 | `.github/workflows/regression.yml`, `.github/workflows/ci.yml`, `scripts/local-e2e.sh` | mod | FR-5 |
 | `README.md`, `sdlc/releases/README.md` | mod | FR-6 |
-| `web/src/shared/supabase-key.test.ts`, `tests/tools/admin-handle.test.mjs`, `tests/tools/build-key-guard.test.mjs` | new | AC-1 to AC-5 |
+| `web/src/shared/supabase-key.test.ts`, `tests/tools/admin-handle.test.mjs`, `tests/tools/build-key-guard.test.mjs`, `tests/tools/new-key-names.test.mjs`, `web/e2e/specs/admin-access.spec.ts` | new | AC-1 to AC-6 |
+| `web/e2e/helpers/env.ts`, `web/e2e/playwright.config.ts` | mod | comments only (T6) |
 | `tests/hooks/repo-config.test.mjs`, `tests/hooks/fixtures/regression-fr1.yml`, `tests/tools/mailer-send.test.mjs`, `tests/tools/local-e2e.test.mjs` | mod | C1 to C3 |
 | `sdlc/features/08-supabase-new-keys/**` | new | documents, evidence |
 
@@ -21,11 +22,11 @@ Locks: architecture lock for step 9 only. No schema lock.
 None.
 
 ## Steps
-- [ ] 1. `admin`: tests of today's answers (AC-4), then `handle.ts` with no change in behaviour. Proof: `npm run test:hooks`.
-- [ ] 2. `admin`: failing tests for AC-2 and AC-3 and C2, then the code and `config.toml`. Sign-in code, so each new test is confirmed to fail for its stated reason.
-- [ ] 3. App and build guard: failing tests for AC-1 and AC-5, then the code. Proof: `npm test`, `npm run test:hooks`.
-- [ ] 4. Workflows and local script: C1, C3 and the "no old names" check, then the changes. Proof: `npm run test:hooks`, a full local browser run.
-- [ ] 5. Documents (FR-6), full local loop, pull request, green CI.
+- [x] 1. `admin`: tests of today's answers (AC-4), then `handle.ts` with no change in behaviour. Proof: `npm run test:hooks`.
+- [x] 2. `admin`: failing tests for AC-2 and AC-3 and C2, then the code and `config.toml`. Sign-in code, so each new test is confirmed to fail for its stated reason.
+- [x] 3. App and build guard: failing tests for AC-1 and AC-5, then the code. Proof: `npm test`, `npm run test:hooks`.
+- [x] 4. Workflows and local script: C1, C3 and the "no old names" check, then the changes. Proof: `npm run test:hooks`, a full local browser run.
+- [x] 5. Documents (FR-6), full local loop, pull request, green CI.
 - [ ] 6. **After the owner's sitting 1:** deploy the functions to dev (Deploy dev functions), full dev regression from the branch, copy its summary. Review in three passes, bring main in, tell the coordinator, merge.
 - [ ] 7. **After Update staging:** full staging regression, then the rehearsal of the live check (`smoke_only`).
 - [ ] 8. **After the owner's sitting 2:** dev and staging regressions again, with the old keys off.
@@ -46,7 +47,33 @@ Riskiest is step 2, because `admin` creates logins and resets authenticators; he
 AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC-7: four run summaries in `evidence/`, two per environment. No existing test removed.
 
 ## Deviations from plan
-None yet.
+- C1 is 14 lines of `repo-config.test.mjs`, not 11: the staging guards build's dummy setting took the new name too, so that no workflow keeps an old one.
+- `web/e2e/specs/admin-access.spec.ts` was added for the coordinator's condition on T3: the same refusals against the running function, on every pull request, dev and staging.
+- `admin` now also answers 500, without using the secret key, if the database accepts a call but gives no email, and 400 for an empty JSON body (`null`), which was a 500.
 
 ## Session log
 **2026-12-27, documents.** Supabase's guides read; what they leave open is in the intent. The new keys tried on a throwaway local stack (results in the spec); nothing hosted touched and no code changed. Handoff: waits for the coordinator's approval of T1 to T8 and C1 to C3.
+
+**2026-12-27, approval.** The coordinator approved the intent, spec and plan with T1 to T8 and C1 to C3, on two conditions: a security review of `admin` of its own before the merge, with an expired token and a signed-in staff member among AC-3's cases, each making no call with the secret key; and no other dev run in progress when dev is used.
+
+**2026-12-27, steps 1 to 5.**
+- Step 1: 8 cases on today's answers, red with "supabase/functions/admin/handle.ts does not exist", then green with the logic moved and no answer changed.
+- Step 2, red for the stated reasons: an expired, forged or nonsense token and a key in place of a sign-in got 403 with technical text ("JWT expired", "No suitable key or wrong key type", "Expected 3 parts in JWT; got 1", "permission denied for function check_invite_for_account") where 401 is expected (8 cases); an accepted call without an email made a login with `email: null`; "handle.ts has no apiKeys()" (2); `index.ts` and `config.toml` still as before (2). Green from the start, as today's code already did it: no sign-in, signed-in staff, and a super admin without a fresh code.
+- Step 3, red: the app sent the old key or none (3 cases); "the build passed" (6).
+- Step 4, red: 9 cases on the old names.
+- Two mistakes in my new tests, corrected: an unset key was given as empty text, which has always made the library throw; and the key guard's builds clashed with `build-target.test.mjs`, because the `vite` command allows one build at a time.
+- Green locally: lint, typecheck, unit 1,023, database 1,221, build. Hooks and tools: 1,305 passed and 5 failed from that clash; those two files then passed, 17 of 17, twice.
+- Local browser run (`e2e`, `smoke`) with this branch's `admin`, the library bundled because the container can't download it: 115 passed, 1 skipped (the header check that needs Vercel), 0 failed. `admin-access.spec.ts` 4 of 4.
+- By hand on that stack: a genuine but expired token gets 401, and a genuine one of somebody who isn't a super admin 403, for both actions.
+
+**2026-12-27, security review of `admin` by itself (condition 1).** Read against REVIEW.md, for someone who can now reach the code without Supabase's check. No Important finding.
+- *Can the secret key be used before the caller is accepted?* No. Its client is made in two places, both after `refusal()`; 12 cases, plus no sign-in, a database that is down and an answer without an email, each show that not even the client is made.
+- *Who decides?* The database, with the caller's own token: signature and expiry by the Data API, then super admin, active, two-step and a fresh code by `check_invite_for_account` and `check_authenticator_reset`. The same check as before; only the outer copy of the signature check is gone.
+- *Can the publishable key or the secret key stand in for a sign-in?* The first is refused by the database's grants. The second belongs to nobody, so it isn't a super admin; whoever holds it already has more power than this function gives.
+- *Is the person checked the person changed?* Yes. The email comes from the database, and the user id that is checked is the one that is used.
+- *What does a stranger learn?* "Sign in first." or "Your session expired." The technical texts no longer reach the caller.
+- *Accepted:* a stranger's calls now cost a function run and one database call each. The Data API is already open to the same calls.
+
+**Bugs and compliance passes, whole diff:** one finding, fixed: the clash between the two build tests (above). No migration, no lock used, every file in the plan or under "Deviations".
+
+**Handoff:** pull request open. Step 6 waits for the owner's part 1. No dev or staging run may start from this branch before that: the new secrets don't exist yet.

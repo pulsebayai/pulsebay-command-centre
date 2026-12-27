@@ -1,5 +1,5 @@
 # Intent: Move to Supabase's new keys
-Author: Claude · Status: draft, for the project coordinator · Date: 2026-12-27
+Author: Claude · Status: approved by the project coordinator, 2026-12-27 · Date: 2026-12-27
 Roadmap item: 08-supabase-new-keys · Release: R1a, before production is created · Moves product metric: none (keeps the app running)
 
 ## Problem

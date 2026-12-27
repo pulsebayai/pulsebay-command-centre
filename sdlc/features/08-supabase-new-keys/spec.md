@@ -1,5 +1,5 @@
 # Spec: Move to Supabase's new keys (08)
-Intent: ./intent.md · Status: draft, for the project coordinator · Date: 2026-12-27
+Intent: ./intent.md · Status: approved by the project coordinator, 2026-12-27 · Date: 2026-12-27
 
 ## Decisions
 | # | Recommendation | Why | Cost |
