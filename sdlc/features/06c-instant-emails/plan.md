@@ -119,3 +119,6 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
   - Dev regression from the branch at `d883d77` (52050576954): 647 passed, 14 of 14 hosted rows, parity 0 differences, leads list 1.9 s, Home 1.4 s. Summary in `evidence/`.
   - Not proven: that a bounced proposal reaches `hello@pulsebay.in`, and how the three emails look in a real inbox. The hosted rows prove only that SES accepted them.
   - After that run, only documents changed on this branch (this log, the evidence and `main`'s own).
+- **Step 13, merge and close (2026-12-27).** Pull request 41 merged as `d443f98`, every check green on `30449d7`. The closing dev run from `main` (52053046527) is green: 647 passed, 14 of 14 hosted rows, leads list 2.6 s, Home 2.1 s. Summary in `evidence/`. Roadmap and architecture notes updated; the schema lock and the architecture lock are free.
+  - Left, so step 13 stays unticked: Sankar runs "Update staging" (06c's migration and `mailer`), then the staging regression.
+  - Before the switches go on in production: see the three emails in real Gmail and Outlook inboxes, and a real bounce arriving at `hello@pulsebay.in`.
