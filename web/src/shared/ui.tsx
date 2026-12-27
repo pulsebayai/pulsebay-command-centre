@@ -147,9 +147,11 @@ function currentOpener(): Element | null {
   if (active && active !== document.body) return active;
   return lastFocused?.isConnected && lastFocused.matches(":disabled") ? lastFocused : active;
 }
+// The opener may still be busy when the sheet closes, or turn busy a moment after focus came back
+// (Escape pressed before the wait showed on it). Either way, focus returns once it is enabled again,
+// unless the person has moved on to something else.
 function focusOpener(el: HTMLElement) {
   el.focus();
-  if (document.activeElement === el || !el.matches(":disabled")) return;
   const done = () => { obs.disconnect(); clearTimeout(timer); };
   const obs = new MutationObserver(() => {
     if (el.matches(":disabled")) return;

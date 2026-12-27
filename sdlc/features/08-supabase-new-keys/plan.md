@@ -77,3 +77,5 @@ AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC
 **Bugs and compliance passes, whole diff:** one finding, fixed: the clash between the two build tests (above). No migration, no lock used, every file in the plan or under "Deviations".
 
 **Handoff:** pull request open. Step 6 waits for the owner's part 1. No dev or staging run may start from this branch before that: the new secrets don't exist yet.
+
+**2026-12-27, CI and main.** Run on `7f26a87`: all checks green, browser tests 636 passed, 1 skipped, `admin-access.spec.ts` included. Main (PR 48) brought in; one conflict, in `sdlc/releases/README.md`: its text kept, with the new key name.
