@@ -1,6 +1,6 @@
 # When data may have been exposed, lost or misused
 
-> **The people in part 1 are approved** (Sankar, 27 December 2026: Sankar leads, Raja is the stand-in). **The legal duties in part 3 are a draft** until the lawyer confirms them (question L12), which release 1a needs before real data goes in.
+> **The people in part 1 are approved** (Sankar, 27 December 2026: Sankar leads, Raja is the stand-in). Sankar accepted the duties in part 3 on 28 December. **A lawyer hasn't checked them yet** (question L12). Claude recommends that check before real client data goes in.
 
 Use this page when you suspect any of these: someone saw data that they shouldn't have, a login or key was lost or misused, records were deleted or locked, or a company we use (Supabase, Vercel, Amazon, Google, GitHub) reports a problem that touches our data. **A suspicion is enough. The clock starts when anyone at Pulsebay notices, not when we are sure.**
 
@@ -12,6 +12,7 @@ Use this page when you suspect any of these: someone saw data that they shouldn'
 | **Legal and privacy lead:** decides with the lawyer who must be told | Sankar | Raja |
 | **Speaks to clients, staff and press** (nobody else does) | Sankar | Raja |
 | **Contact person for CERT-In** | Sankar | Raja |
+| Mailbox for questions and replies: mgmt@pulsebay.in | read every working day | |
 | Lawyer | name and phone: keep them on your phones, not here | |
 
 Staff have one job: tell Sankar or Raja at once, by phone. Delete nothing, and don't write to the client.
@@ -21,9 +22,14 @@ If the suspicion is about one of the two, the other one leads.
 ## 2. The first hour
 1. **Write down the time** you noticed, who noticed and what they saw. This starts the 6 hours in part 3.
 2. **Stop the harm** with the table below.
-3. **Keep the proof.** Take screenshots with the time showing. Don't delete accounts, records or emails. The app's audit log can't be edited, but the other logs run out: Vercel keeps 1 day, Supabase 7 days and Amazon 90. Save what they show today, Vercel's and Supabase's first.
+3. **Save the logs by hand, at once.** They are not kept anywhere else, and the oldest entries disappear every day. In this order:
+   - **Vercel keeps 1 day:** project **pulsebay-cc → Logs**.
+   - **Supabase keeps 7 days:** project **pulsebay-cc → Logs**, one kind at a time: API, Postgres, Auth, Edge Functions.
+   - **Amazon keeps 90 days:** **CloudTrail → Event history**, region Mumbai. The list is separate for each region.
+   - Download them if the page offers it; otherwise take screenshots with the time showing. Command Centre's own audit log is kept for good and can't be edited.
+   - Don't delete accounts, records or emails.
 4. **Work out** whose data it is, what kind, how many people, and whether it is still going on.
-5. **Call the lawyer**, and decide on the report to CERT-In (part 3). If in doubt, report: it can be corrected later.
+5. **Send the report to CERT-In** within the 6 hours (part 3, template B). Call the lawyer if you can, but don't wait for them. If in doubt, report: it can be corrected later.
 
 | What happened | Do this first |
 |---|---|
@@ -40,23 +46,134 @@ If the suspicion is about one of the two, the other one leads.
 
 From release 1b, KYC files are added to this page: who opened them, and how to cut off access to the file store.
 
-## 3. Who must be told, and by when
-These are two separate duties. One doesn't replace the other.
+## 3. Whom to tell, by when, and what to send
+### In short
+1. **Within 6 hours** of anyone at Pulsebay noticing, email CERT-In (template B). Send what you know; the rest can follow.
+2. **The same day, if you can,** tell the people whose details were affected (template C).
+3. **From 13 May 2027,** also tell the Data Protection Board at once, and send it a full report within 72 hours (template D).
 
-| | CERT-In (cyber incidents) | Data protection law (personal data) |
-|---|---|---|
-| **Applies** | Now | From 13 May 2027 |
-| **When** | Within **6 hours** of noticing, or of being told | The Data Protection Board and each affected person **without delay**; a detailed report to the Board within **72 hours** |
-| **What for** | The kinds of incident on CERT-In's list, among them unauthorised access, data breach, data leak, malware, phishing, and attacks on servers or cloud systems | Any breach of personal data, however small |
-| **How** | Email `incident@cert-in.org.in`, or phone 1800-11-4949. Form and details: [cert-in.org.in](https://www.cert-in.org.in) | The Board's own channel. People: by email, in plain words |
-| **What to say** | What happened, when it was noticed, which systems, what we have done so far. Send what you know; add the rest later | What happened, what it may mean for them, what we have done, what they can do to protect themselves, and whom to ask |
+The 6 hours run at night and on holidays too. Sankar sends the report. If Sankar can't be reached, Raja does.
 
-Until May 2027, telling the people affected is still the right thing to do. Sankar decides with the lawyer.
+### Whom to tell
 
+| | CERT-In, the government's cyber security team | The people affected | Data Protection Board of India |
+|---|---|---|---|
+| **Required** | Now | From 13 May 2027. Do it now anyway | From 13 May 2027 |
+| **By when** | 6 hours after noticing, or being told | Without delay | First notice without delay, full report within 72 hours |
+| **Where** | `incident@cert-in.org.in` · phone 1800-11-4949 (free) · fax 1800-11-6969 | Their email or phone number in Command Centre | Not confirmed. Claude found no published form or address, and couldn't open the Board's website, dpbi.gov.in. Check again in April 2027 |
+
+If money was stolen or someone committed a crime, also report it to the police cyber crime service: phone 1930 or cybercrime.gov.in. That doesn't replace the report to CERT-In.
+
+### Which incidents to report to CERT-In
+CERT-In lists 20 kinds. These could happen to us:
+- someone got into an account, system or data they had no right to, including our social media accounts;
+- client or lead details were stolen, leaked, or sent to the wrong people;
+- a virus or ransomware;
+- fake emails or websites pretending to be Pulsebay, or a staff member tricked by one;
+- our website changed by someone else, or knocked offline by an attack;
+- an attack on Supabase, Vercel, Amazon or Google that touches our data.
+
+CERT-In's own answers to questions limit the 6-hour rule to serious incidents, **but data breaches and leaks are always included**. A lost phone that was locked, or a fake email nobody opened, normally needs no report. **If in doubt, report.**
+
+### What to send
+
+#### A. Send now, once: our contact person
+CERT-In asks every company to name one. Send it again whenever the person or the details change.
+
+> **To:** info@cert-in.org.in
+> **Subject:** Point of Contact: Pulsebay Private Limited
+>
+> As required by the CERT-In directions of 28 April 2022, our Point of Contact is:
+>
+> Name: [full name]
+> Designation: [title]
+> Organisation name: Pulsebay Private Limited
+> Office address: 388 Vazhudavur Main Road, Shanmugapuram, Puducherry 605009
+> Email ID: mgmt@pulsebay.in
+> Mobile no.: [number]
+> Office phone: [number]
+> Office fax: none
+
+#### B. Within 6 hours: report to CERT-In
+The headings follow CERT-In's incident form. The current form is at cert-in.org.in. If you have time, fill it in and attach it. **Don't wait for it: send this email first.** Write "not known yet" where you don't know.
+
+> **To:** incident@cert-in.org.in
+> **Subject:** Incident report: Pulsebay Private Limited, [date]
+>
+> This is our first report. We will send more as we learn it.
+>
+> 1. **Reported by:** [name, title], Pulsebay Private Limited, 388 Vazhudavur Main Road, Shanmugapuram, Puducherry 605009. Mobile [number], email mgmt@pulsebay.in
+> 2. **Sector:** Other (coworking and office space)
+> 3. **When it happened:** [date and time, IST]
+> 4. **When we noticed, and how:** [date and time, IST; who or what told us]
+> 5. **Kind of incident:** [for example: unauthorised access / data breach / data leak / phishing / ransomware]
+> 6. **What happened:** [three or four plain sentences]
+> 7. **Systems affected:** [for example: our customer system at cc.pulsebay.in, hosted on Supabase (Mumbai) and Vercel; or: one staff laptop, with its make and Windows or Mac version]
+> 8. **Is the system critical to our work:** [yes / no]
+> 9. **IP addresses, web addresses or email addresses involved:** [ours and the attacker's, if known]
+> 10. **People and data affected:** [about how many people; what kind of details, such as names and phone numbers]
+> 11. **Has this happened before:** [yes / no]
+> 12. **What we have done so far:** [for example: access turned off, passwords and keys changed, app closed]
+> 13. **Others we have told:** [police / Supabase / the people affected / nobody yet]
+> 14. **Logs:** [saved from (date) to (date), and will be sent on request / being collected]
+
+**Don't put clients' names, phone numbers or identity numbers in this email.** CERT-In needs numbers and kinds, not a list of people.
+
+#### C. To each person affected
+Send it by email, one message per person. Never put several people in the To or Cc line.
+
+> **Subject:** About your details held by Pulsebay
+>
+> Dear [name],
+>
+> On [date] we found that [what happened, in one plain sentence]. It happened on [date and time].
+>
+> **Your details involved:** [for example: your name, phone number and email address]. [Your identity documents and bank details were not involved. *Delete this line unless you are sure.*]
+>
+> **What this could mean for you:** [for example: you may get calls or emails from people pretending to be Pulsebay.]
+>
+> **What we have done:** [for example: we closed the access the same day and reported it to CERT-In.]
+>
+> **What you can do:** Don't share codes or passwords with anyone who contacts you about this. Check with us before paying to a new bank account. [Anything else that fits.]
+>
+> **Questions:** [name], mgmt@pulsebay.in, [phone]
+>
+> We are sorry that this happened.
+>
+> [name], Pulsebay Private Limited
+
+#### D. From 13 May 2027: to the Data Protection Board
+**First notice, without delay:**
+
+> 1. What happened: [nature of the breach]
+> 2. How big: [number of people, kinds of details]
+> 3. When and where it happened: [date, time, system]
+> 4. Likely effect on the people: [in one or two sentences]
+> 5. Contact: [name], mgmt@pulsebay.in, [phone]
+
+**Full report, within 72 hours of learning of it:**
+
+> 1. Updated details of everything in the first notice
+> 2. The facts and reasons that led to the breach
+> 3. What we did, or plan to do, to reduce the harm
+> 4. Anything we found out about who caused it
+> 5. What we changed so that it doesn't happen again
+> 6. How and when we told the people affected, and how many
+
+If 72 hours isn't enough, ask the Board in writing for more time before they run out.
+
+### After sending
+1. Save each email you sent, any CERT-In reference number, and the times.
+2. Answer CERT-In's questions by the date it gives. A missed date counts as not complying.
+3. Send the missing facts as soon as you have them, as a reply to the same email.
+
+**If we don't report,** the law allows up to one year in prison, a fine of up to ₹1 crore, or both.
+
+### Still to be confirmed
 **For the lawyer to confirm (L12):**
 - both duties as written here, and which of our incidents count;
-- the contact person: CERT-In's 2022 directions ask companies to send one's details to `info@cert-in.org.in` in advance;
-- the same directions ask for system logs to be kept for 180 days in India. We keep the audit log for good, in Mumbai. Supabase keeps its logs for 7 days, Vercel for 1 day and Amazon for 90. We plan to keep Amazon's and Supabase's for about 200 days. Is that enough, and must it be in place before release 1a?
+- the contact person we name to CERT-In (template A);
+- CERT-In's directions ask for system logs to be kept for 180 days in India. Our audit log is kept for good, in Mumbai, but Supabase keeps its logs for 7 days, Vercel for 1 and Amazon for 90. Sankar decided on 28 December not to keep them longer. What does that mean for us if CERT-In asks for them?
 
 ## 4. Afterwards
 1. Before opening again: the cause is fixed, the leaked keys are replaced, and both super admins have signed in and looked at **Team** for anyone who shouldn't be there.
@@ -64,4 +181,10 @@ Until May 2027, telling the people affected is still the right thing to do. Sank
 3. Read this page together once a year, and after every incident.
 
 ## Sources
-PRD v1.2, 10.6. [CERT-In directions of 28 April 2022](https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf). Digital Personal Data Protection Rules 2025, [rule 7](https://www.dpdpa.com/dpdparules/rule7.html) (an unofficial copy). Read on 27 December 2026.
+PRD v1.2, 10.6. Read on 28 December 2026.
+- [CERT-In directions of 28 April 2022](https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf): the 6 hours, contacts, list of incidents, contact person's details and logs.
+- [CERT-In incident form](https://cscoe.itewb.gov.in/upload/pages/certinirform.pdf): an older copy on a West Bengal government website. Claude couldn't open the current one, so compare the headings with it.
+- [Nishith Desai Associates on CERT-In's published answers](https://nishithdesai.com/research-and-articles/hotline/technology-law-analysis/cert-in-releases-faqs-explaining-the-direction-on-cybersecurity-6139): serious incidents, partial reports, logs abroad.
+- [Digital Personal Data Protection Rules 2025, rule 7](https://www.dpdpa.com/dpdparules/rule7.html), an unofficial copy, and [its start date](https://dpdprules.org/rules/7).
+- [Penalty under section 70B(7)](https://grc.radiatus.com/frameworks/cert-in-directions): a compliance website, which also says that the 2022 directions were unchanged on 9 December 2026.
+- Police cyber crime service: [number 1930](https://dot.gov.in/accessservices/switching-over-new-shorter-code-1930-ministry-home-affairs-government-india-national) and [cybercrime.gov.in](https://en.wikipedia.org/wiki/National_Cybercrime_Reporting_Portal), from search results; the pages weren't opened.

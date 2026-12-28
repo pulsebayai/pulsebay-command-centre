@@ -11,7 +11,7 @@
 | 1 | Bounce test on staging | 10 min |
 | 2 | Create production | 10 min |
 | 3 | Load the database (Terminal) | 20 min |
-| 4 | Sign-in, Amazon keys, two logins | 40 min, plus 15 for E |
+| 4 | Sign-in, Amazon keys, two logins | 40 min |
 | 5 | Staging checklist | 45 min |
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
@@ -93,21 +93,6 @@ If a migration fails, stop and send Claude the message without any address or pa
 **D. The two super admins** (only after step 3)
 1. **Authentication → Users → Add user → Create new user**: `sankar@pulsebay.in`, any long random password (it is never used), tick **Auto confirm user**.
 2. The same for `rajak@pulsebay.in`.
-
-**E. Keep the logs for longer** (about 15 minutes). **Waiting for your yes:** skip this part until Claude says in the thread that you have approved it. The first item can cost a few cents a month (Claude's estimate); the second is free.
-
-India's cyber incident rules ask for logs to be kept for 180 days. Amazon keeps its own for 90.
-
-1. **Amazon's record of what was done in the account**
-   1. AWS console, region **Asia Pacific (Mumbai)**, **CloudTrail → Trails → Create trail**. If a trail is already listed there, stop and tell Claude: only the first one is free.
-   2. Name `pulsebay-account-log`. Choose **Create new S3 bucket**, and note the bucket's name.
-   3. **Log file SSE-KMS encryption**: turn it **off**. The files are still encrypted, with Amazon's own key, which costs nothing.
-   4. **Log file validation**: **Enabled**. Leave CloudWatch Logs and SNS off. **Next**.
-   5. Event type: **Management events** only, with **Read** and **Write** both ticked. **Next**, then **Create trail**.
-   6. **S3**, open that bucket, **Management → Create lifecycle rule**. Name `delete-after-200-days`, apply to all objects, **Expire current versions of objects** after `200` days. Save.
-2. **Sign-in records in our database.** Supabase, project **pulsebay-cc**, **Authentication → Audit Logs**: turn on **Write audit logs to the database**, if it isn't on already.
-
-Tell Claude when both are done.
 
 ## 5. Staging checklist
 On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up data. Tell Claude about anything that looks wrong.

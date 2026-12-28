@@ -63,6 +63,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A14 | Approve the first message to a new lead and the wider privacy policy. Sankar named the privacy contact on 28 December: mgmt@pulsebay.in | Sankar | Drafts: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Both approved, and seen by the lawyer (A6) | Open |
 | A15 | Publish the wider privacy policy on pulsebay.in | Sankar | A14 | It is live. The first message points to it | To do |
 | A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress, in its own thread |
+| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | To do |
 
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
@@ -74,7 +75,6 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
 | B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | To do |
-| B8 | Keep Amazon's records for about 200 days and write sign-in records to the database (owner step 4, part E) | Sankar | Sankar's yes to the cost, a few cents a month | The trail is on, and so is the setting in Supabase | **Waiting for Sankar's yes** |
 
 ### C. Prove the exact version to be released
 | # | Step | Who | Waits for | Done when | Status |
@@ -83,7 +83,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A13, A16 | Both green on the release commit. From here nothing else joins this release | To do |
 | C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A16, C4 | Sankar's explicit yes in the thread | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A17, C4 | Sankar's explicit yes in the thread | To do |
 
 The release commit is the one tested in C2. C4 changes only documents, so the release still uses the C2 version.
 
@@ -143,6 +143,8 @@ D8 in stages:
 **About the open sign-off question:** Claude's recommended set is L1 to L6 and C1 to C5. Two points to add when it is discussed:
 - L1 is in that set but parked. Sankar decided on 28 December that 1a goes live with L1 open.
 - PRD 10.6 wants the incident duties confirmed by the lawyer before launch, but they are question L12, outside the set. I suggest adding L12's first two rows.
+
+**A risk that Sankar has accepted (28 December):** CERT-In's directions ask for system logs to be kept for 180 days. Supabase keeps 7 days, Vercel 1 day and Amazon 90, and we don't keep them longer. Command Centre's own audit log is kept for good. When an incident is noticed, the logs are saved by hand at once (`../incident-runbook.md`, part 2).
 
 ## 6. Technical decisions
 All four approved by the project coordinator on 27 December 2026.
