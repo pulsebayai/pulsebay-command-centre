@@ -176,14 +176,14 @@ describe("useProposalRefs (FR-2, T9)", () => {
 });
 
 describe("useProposalLocations (FR-2)", () => {
-  it("reads only id, name, address, amenities, maps_url and photos_url: never manager_name or manager_phone", async () => {
+  it("reads only id, name, address, amenities, maps_url, photos_url and the billing firm's name and dates: never manager_name or manager_phone", async () => {
     const rows = LOCATIONS.map((l) => row({ ...l, code: "E2E-X", manager_name: "E2E Manager", manager_phone: "+91 90000 00000", active: true }));
     const { fake, client, wrapper } = setup({ locations: rows });
     const { result } = renderHook(() => data.useProposalLocations([HARBOUR, LAKESIDE]), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fake.requests.map((r) => [r.method, r.path])).toEqual([["GET", "/rest/v1/locations"]]);
-    expect(params(fake.requests[0], ["order"])).toEqual({ id: `in.(${HARBOUR},${LAKESIDE})`, select: "id,name,address,amenities,maps_url,photos_url" });
-    expect(fake.requests[0].url.href).not.toMatch(/manager/);
+    expect(params(fake.requests[0], ["order"])).toEqual({ id: `in.(${HARBOUR},${LAKESIDE})`, select: "id,name,address,amenities,maps_url,photos_url,location_billing_models(effective_from,effective_to,operating_entities(legal_name))" });
+    expect(fake.requests[0].url.href).not.toMatch(/manager|gstin|pan\b|bank/);
     expect(result.current.data).toEqual(LOCATIONS);
     expect(cached(client, ["proposals", "locations", HARBOUR, LAKESIDE])).toBeDefined();
   });

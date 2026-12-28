@@ -30,6 +30,7 @@ import {
   declinedVersion, discardedVersion, draftAtTariff, draftNeedsApproval, expiredVersion, lostLead, rejectedVersion, replacedAfterSent, replacedPair,
   sentVersion, voidedVersion, waitingVersion, withdrawnVersion,
 } from "../../fixtures/proposal-page";
+import { firm } from "../../fixtures/proposals";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.title = ""; });
 
@@ -143,6 +144,10 @@ describe("S-PR-READY (ux §10.2; AC-U7)", () => {
     const box = [space, space.parentElement].some((e) => /(^|\s)border(\s|-|$)/.test(e?.getAttribute("class") ?? ""));
     expect(box).toBe(true);
     const t = body();
+    // 11 AC-2: not an offer, and who bills
+    const offer = screen.getByText("This proposal is not a binding offer. A contract needs a signed agreement.");
+    expect(offer.parentElement).toBe(space.parentElement);
+    expect(screenOnly(offer) || screenOnly(screen.getByText("Billed by: E2E Firm One"))).toBe(false);
     expect(t).toContain("Pulsebay");
     expect(t).toContain("Proposal PR-00041 · version 1");
     expect(t).toContain("20 Dec 2026");
@@ -227,6 +232,27 @@ describe("S-PR-READY (ux §10.2; AC-U7)", () => {
     expect(textOf(await ready())).toBe(spaceLine(fmtDate(day(21))));
     const note = await screen.findByText(`The valid-until date was missing or out of range, so ${fmtDate(day(21))} is used. Go back to change it.`);
     expect(screenOnly(note)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+describe("the billing firm (11)", () => {
+  const rows = (...billing: ReturnType<typeof firm>[]) => asRows(RICH_LOCATIONS.map((l) => ({ ...l, location_billing_models: billing })));
+  it("AC-5: a sent version names the firm of the day it was sent; an unsent one names today's", async () => {
+    const locations = rows(firm("E2E New Firm", day(0)), firm("E2E Old Firm", "2026-04-01", day(-1)));
+    print({ locations, versions: [sentVersion(day(-1), day(20))] });
+    expect(await screen.findByText("Billed by: E2E Old Firm")).toBeTruthy();
+    cleanup();
+    print({ locations }, `?valid_until=${day(10)}`);
+    expect(await screen.findByText("Billed by: E2E New Firm")).toBeTruthy();
+  });
+  it("AC-6: with no firm, nothing to print, why, and the way back", async () => {
+    print({ locations: rows(firm("E2E Later Firm", day(1))) }, `?valid_until=${day(10)}`);
+    expect(await screen.findByText("This version can't be printed")).toBeTruthy();
+    expect(body()).toContain("E2E Harbour Centre has no billing firm, so this proposal can't go to a client. A super admin can set it in Settings, Entities & billing.");
+    expect(screen.getByRole("link", { name: /Back to proposal$/ })).toBeTruthy();
+    expect(body()).not.toContain("Prices are valid until");
+    expect(screen.queryByRole("button", { name: "Print or save as PDF" })).toBeNull();
   });
 });
 

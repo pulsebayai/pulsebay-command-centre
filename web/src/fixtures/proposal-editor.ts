@@ -14,7 +14,7 @@
 // The lead: E2E Proposals Contact of E2E Proposals Test Co (LD-06401), 6 seats of E2E Hot Desk at Harbour for 11 months.
 import type { Lead } from "../staff/leads/data";
 import type { Location, Service } from "../staff/settings/data";
-import type { PriceListRow, ProposalLineRow, ProposalVersionRow } from "../staff/proposals/data";
+import type { PriceListRow, ProposalLineRow, ProposalLocation, ProposalVersionRow } from "../staff/proposals/data";
 import { lineRow, versionRow } from "./proposals";
 import { STAFF, SUPER_B, approvalRow, leadRow, uid } from "./signed-in";
 
@@ -38,11 +38,13 @@ export const REQ1 = uid(6441);
 /** Version updated_at as PostgREST returns it: microseconds and offset, sent back byte for byte (p_seen_at) */
 export const SEEN_AT = "2026-12-21T04:05:06.123456+00:00";
 
-const location = (id: string, code: string, name: string, sort: number, active = true): Location => ({
+type BilledLocation = Location & Pick<ProposalLocation, "location_billing_models">;
+const location = (id: string, code: string, name: string, sort: number, active = true): BilledLocation => ({
   id, code, name, active, sort, address: `${sort} Example Street, Testville 60000${sort}`, maps_url: null, photos_url: null,
   manager_name: "", manager_phone: "", amenities: [],
+  location_billing_models: [{ effective_from: "2026-04-01", effective_to: null, operating_entities: { legal_name: "E2E Firm One" } }],
 });
-export const LOCATION_ROWS: Location[] = [
+export const LOCATION_ROWS: BilledLocation[] = [
   location(HARBOUR, "E2E-HB", "E2E Harbour Centre", 1),
   location(LAKESIDE, "E2E-LS", "E2E Lakeside Centre", 2),
   location(GARDEN, "E2E-GC", "E2E Garden Court", 3),

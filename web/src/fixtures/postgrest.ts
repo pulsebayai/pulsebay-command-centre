@@ -11,7 +11,8 @@
 //   - order=col.asc|desc[.nullsfirst|nullslast],… (Postgres defaults: asc → nulls last,
 //     desc → nulls first), applied left to right; rows tied on every key keep the table's order;
 //   - limit and offset;
-//   - select=* or a column list, where a column can be a renamed text value inside a JSON one (alias:column->>key);
+//   - select=* or a column list, where a column can be a renamed text value inside a JSON one (alias:column->>key),
+//     or an embedded table (name(columns)), answered with the row's own `name` value as it is;
 //   - Prefer: count=exact → Content-Range "<from>-<to>/<total>" (or "*/<total>"), where total is
 //     the filtered count before limit and offset;
 //   - HEAD → no body, the same headers.
@@ -211,7 +212,7 @@ export function fakePostgrest(opts: FakeOptions) {
       const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
       const page = rows.slice(offset, offset + limit);
       const select = url.searchParams.get("select") ?? "*";
-      const out = select === "*" ? page : page.map((r) => Object.fromEntries(select.split(",").map((c) => picked(r, c))));
+      const out = select === "*" ? page : page.map((r) => Object.fromEntries(select.split(/,(?![^(]*\))(?![^()]*\))/).map((c) => picked(r, c))));
       const counted = /count=exact/.test(headers.get("prefer") ?? "");
       const range = page.length ? `${offset}-${offset + page.length - 1}` : "*";
       return json(200, out, { "content-range": `${range}/${counted ? total : "*"}` }, head);

@@ -394,6 +394,9 @@ function journey(j: Journey): void {
       const text = await page.evaluate(() => navigator.clipboard.readText());
       const until = await pageFmtDate(page, validUntil);
       expect(text).toContain(spaceLine(until));
+      // 11: not an offer, and who bills
+      expect(text).toContain("\n\nThis proposal is not a binding offer. A contract needs a signed agreement.\n\n");
+      expect(text).toMatch(/^Billed by: \S.+$/m);
       expect(text).toContain(`- ${l1.service_name}: ${defaultQuantity(l1)} ${l1.per}s at ${await pageRupees(page, offered())} per ${l1.per} a month`);
       expect(text).not.toContain("tariff");
       const tariffPrice = await pageRupees(page, l1.price_paise);
@@ -407,6 +410,8 @@ function journey(j: Journey): void {
       ]);
       await expect(print).toHaveURL(new RegExp(`/proposals/${proposalId}/versions/1/print\\?valid_until=${validUntil}$`));
       await expect(print.getByText(spaceLine(until), { exact: true })).toBeVisible();
+      await expect(print.getByText("This proposal is not a binding offer. A contract needs a signed agreement.", { exact: true })).toBeVisible();
+      await expect(print.getByText(/^Billed by: \S/).first()).toBeVisible();
       await print.close();
     });
 
