@@ -18,9 +18,9 @@ Locks: schema lock after PR 52 merges; architecture lock for step 5.
 - [x] 1. Database: failing tests (AC-1 to AC-7, AC-9), each checked for its stated reason, then the migration. Proof: `npm run test:db`.
 - [x] 2. Mailer: failing test for the new wording, then `render.ts`. Proof: `npm run test:hooks`.
 - [x] 3. Screens: failing unit tests, then the code. Proof: `npm test`, lint, typecheck, build.
-- [ ] 4. Browser tests. Proof: the pull request's e2e job.
-- [ ] 5. Documents, review against REVIEW.md in three passes, pull request, green CI.
-- [ ] 6. In an agreed slot: check that no dev run is in progress, bring main in, Migrate dev (preview, then apply), Deploy dev functions, full dev regression. Not after 23:00 IST.
+- [x] 4. Browser tests. Proof: the pull request's e2e job.
+- [x] 5. Documents, review against REVIEW.md in three passes, pull request, green CI.
+- [x] 6. In an agreed slot: check that no dev run is in progress, bring main in, Migrate dev (preview, then apply), Deploy dev functions, full dev regression. Not after 23:00 IST.
 - [ ] 7. Tell the coordinator, merge before the next nightly, hand over for Update staging (one migration, `mailer`), then the staging regression.
 
 ## Risks
@@ -55,3 +55,7 @@ Every AC has a test in the regression suite, one green dev and one green staging
 - *Compliance:* migration additive and safe to run twice; test and build commits are separate; no test skipped or loosened.
 
 **Handoff:** pull request open as a draft. Next: green CI, then dev after PR 52 merges, in a slot agreed with "Build instant approval and proposal emails" and "Move to the new Supabase keys".
+
+**2026-12-28, dev proof.** Main (with PR 52) was brought in. CI on `a239925` is green (run 52250813084; e2e 637 passed). Migrate dev previewed only `20261228000015_own_approvals.sql`, then applied it (run 52252416725), and Deploy dev functions ran (52252616636). The full dev regression on `a239925` is green at the first attempt: 652 passed, 0 failed, 14 of 14 hosted rows, 15 of 15 migrations, no parity differences (run 52252813715, `evidence/D-branch-52252813715-summary.md`). Both new browser tests of an own request passed there. After that run only documents changed: main's checklist (PR 55) and this close-out.
+
+**Handoff:** merge after a green run on the last commit. Then Sankar runs "Update staging" once, for `20261228000014` and `20261228000015` plus `mailer`; then the staging regression, the checklist's row A13 and the roadmap status.
