@@ -172,7 +172,7 @@ export function EmailStatus({ version: v, onAgain }: { version: ProposalVersionR
   );
 }
 
-/** "Accepted" is Amazon's word for it: an address that doesn't exist can still bounce later, to hello@pulsebay.in */
+/** "Accepted" is Amazon's word for it: an address that doesn't exist can still bounce later, to the mailbox in the proposal_bounce_to setting */
 function Result({ state: s, now }: { state: ProposalEmailState; now: number }) {
   if (onItsWay(s)) return "Sending…";
   if (s.status === "sent") return <>Accepted <TimeText iso={s.finished_at!} withTime /></>;

@@ -391,9 +391,9 @@ Both go out at once, at any hour, through the same `email_outbox` and `mailer`. 
 - **Approval emails:** when someone asks for approval, every other active super admin gets an email. When it is approved or rejected, the person who asked gets the answer. An email problem never stops a request or a decision.
 - **Proposal emails to clients:** **Off**, **Pulsebay addresses only** (to try it out) or **Clients**. When it isn't off, a proposal that is ready to send has a **Send by email** button. The email goes to the address on the lead, and the proposal is marked sent in the same step. The database writes the email from the saved proposal; the person sending adds only a short note.
 
-"Accepted" means Amazon took the email, not that it arrived. If an address doesn't exist, Amazon's bounce message goes to `hello@pulsebay.in`. Replies go to the person who sent the proposal and to `hello@pulsebay.in`.
+"Accepted" means Amazon took the email, not that it arrived. If an address doesn't exist, Amazon's bounce message goes to `BOUNCE_MAILBOX`, not to `hello@pulsebay.in`: that is a Google Group, and Amazon's bounce messages didn't arrive there (28 December 2026). Replies go to the person who sent the proposal and to `hello@pulsebay.in`.
 
-**Set-up (Sankar, once for the whole AWS account).** Amazon must be allowed to send bounces to `hello@pulsebay.in`. In **Amazon SES → Identities**, in Asia Pacific (Mumbai), either `pulsebay.in` or `hello@pulsebay.in` must be **Verified**. If neither is: **Create identity → Email address → hello@pulsebay.in**, then click the link in the email Amazon sends there. Without it, Amazon refuses every proposal email.
+**Set-up (Sankar, once for the whole AWS account).** Amazon must be allowed to send bounces to `BOUNCE_MAILBOX`. In **Amazon SES → Identities**, in Asia Pacific (Mumbai), either `pulsebay.in` or `BOUNCE_MAILBOX` must be **Verified**. If neither is: **Create identity → Email address → BOUNCE_MAILBOX**, then click the link in the email Amazon sends there. Without it, Amazon refuses every proposal email.
 
 **In production, at the R1a release:** use the production policy above, send yourself the three test emails, turn on approval emails, and set proposal emails to **Pulsebay addresses only**. Send one real proposal to a lead that has your own address. When it looks right, choose **Clients**.
 
