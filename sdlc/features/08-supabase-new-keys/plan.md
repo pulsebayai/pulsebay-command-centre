@@ -96,3 +96,5 @@ AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC
 - **Cause, confirmed:** Vercel's build carries the old `anon` key, not the publishable one. `VITE_SUPABASE_PUBLISHABLE_KEY` doesn't reach the build, and the app falls back to the old setting without a word. Step 7's green staging run therefore proved the new keys for the functions and the tests, not for the deployed app.
 - **New check, test first:** smoke test 6 reads the app's own scripts and passes only with a publishable key and no old one. Green on a local new-key build, red on a local old-key build, and red on the Preview for the stated reason (run 52282656078, read only). It also runs in prod smoke.
 - **Waits for the owner:** the Vercel setting. Then a new Preview, smoke on it, merge, and the full staging regression again.
+
+**2026-12-28, the Vercel setting.** The owner found it: `VITE_SUPABASE_PUBLISHABLE_KEY` was ticked for Production, not Preview, and has corrected it. A setting reaches only new builds, so this commit's Preview is the first with it.
