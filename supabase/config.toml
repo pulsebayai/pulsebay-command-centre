@@ -26,8 +26,10 @@ token_verifications = 300
 sign_in_sign_ups = 300
 
 [functions.admin]
-# Called from the app with the signed-in super admin's session
-verify_jwt = true
+# Called from the app with the signed-in super admin's session. The function has the database check
+# that session itself, before it uses the secret key. Supabase's own check is off because its
+# documentation doesn't say that it keeps working once the old anon and service_role keys are gone (08).
+verify_jwt = false
 
 [functions.mailer]
 # Started only by the database's own job. The mailer checks the job's secret with the database

@@ -244,7 +244,7 @@ case " $* " in
     if [ "\${STUB_LEAK:-}" = 1 ]; then echo "leakedrefleakedrefxx" > "$STUB_ROOT/supabase/.temp/project-ref"; fi
     echo "Started supabase local development setup. (stub)"; exit 0;;
   *" status "*)
-    echo '{"API_URL":"${API_URL}","ANON_KEY":"${ANON}","SERVICE_ROLE_KEY":"${SERVICE}","DB_URL":"postgresql://postgres:postgres@127.0.0.1:54322/postgres"}'
+    echo '{"API_URL":"${API_URL}","ANON_KEY":"${ANON}","SERVICE_ROLE_KEY":"${SERVICE}","PUBLISHABLE_KEY":"${START_PUBLISHABLE}","SECRET_KEY":"${START_SECRET}","DB_URL":"postgresql://postgres:postgres@127.0.0.1:54322/postgres"}'
     exit 0;;
 esac
 exit 0
@@ -252,8 +252,8 @@ exit 0
 
 const STUB_NPM = `#!/usr/bin/env bash
 anon=no; svc=no
-if [ "\${VITE_SUPABASE_ANON_KEY:-}" = "${ANON}" ] || [ "\${E2E_ANON_KEY:-}" = "${ANON}" ]; then anon=yes; fi
-if [ "\${E2E_SERVICE_ROLE_KEY:-}" = "${SERVICE}" ]; then svc=yes; fi
+if [ "\${VITE_SUPABASE_PUBLISHABLE_KEY:-}" = "${START_PUBLISHABLE}" ] || [ "\${E2E_ANON_KEY:-}" = "${START_PUBLISHABLE}" ]; then anon=yes; fi
+if [ "\${E2E_SERVICE_ROLE_KEY:-}" = "${START_SECRET}" ]; then svc=yes; fi
 printf 'npm|%s|%s|E2E_TARGET=%s|VITE_APP_ENV=%s|VITE_SUPABASE_URL=%s|E2E_SUPABASE_URL=%s|anon=%s|svc=%s\\n' \\
   "$PWD" "$*" "\${E2E_TARGET:-}" "\${VITE_APP_ENV:-}" "\${VITE_SUPABASE_URL:-}" "\${E2E_SUPABASE_URL:-}" "$anon" "$svc" >> "$STUB_LOG"
 case " $* " in
@@ -371,15 +371,14 @@ describe("local-e2e: stubbed runs", () => {
     assert.equal(build.cwd, join(t.root, "web"));
     assert.equal(build.VITE_SUPABASE_URL, API_URL);
     assert.equal(build.VITE_APP_ENV, "dev");
-    assert.equal(build.anon, "yes", "VITE_SUPABASE_ANON_KEY is not the stack's anon key");
+    assert.equal(build.anon, "yes", "VITE_SUPABASE_PUBLISHABLE_KEY is not the stack's publishable key");
     assert.equal(e2e.cwd, join(t.root, "web"));
     assert.equal(e2e.E2E_TARGET, "local");
     assert.equal(e2e.E2E_SUPABASE_URL, API_URL);
-    assert.equal(e2e.svc, "yes", "E2E_SERVICE_ROLE_KEY is not the stack's service key");
-    assert.equal(e2e.anon, "yes", "E2E_ANON_KEY is not the stack's anon key");
+    assert.equal(e2e.svc, "yes", "E2E_SERVICE_ROLE_KEY is not the stack's secret key");
+    assert.equal(e2e.anon, "yes", "E2E_ANON_KEY is not the stack's publishable key");
     assert.match(e2e.args, /test:e2e -- --project=guards$/);
-    assert.ok(!r.all.includes(SERVICE), "the service key was printed");
-    assert.ok(!r.all.includes(ANON), "the anon key was printed");
+    assert.deepEqual(printedCanaries(r.all), [], "key values printed");
     for (const name of ["E2E_SUPABASE_URL", "E2E_SERVICE_ROLE_KEY"]) assert.ok(r.all.includes(name), `the env var name ${name} is not printed`);
   });
 
@@ -479,8 +478,8 @@ describe("local-e2e: step 3d findings", () => {
     const build = npm.find((c) => /\brun build\b/.test(c.args));
     const e2e = npm.find((c) => /\brun test:e2e\b/.test(c.args));
     assert.ok(build && e2e, `build or test:e2e missing:\n${JSON.stringify(npm)}`);
-    assert.equal(build.anon, "yes", "VITE_SUPABASE_ANON_KEY is not the stack's anon key");
-    assert.equal(e2e.svc, "yes", "E2E_SERVICE_ROLE_KEY is not the stack's service key");
+    assert.equal(build.anon, "yes", "VITE_SUPABASE_PUBLISHABLE_KEY is not the stack's publishable key");
+    assert.equal(e2e.svc, "yes", "E2E_SERVICE_ROLE_KEY is not the stack's secret key");
     assertCleanedUp(t, parseLog(t));
   });
 

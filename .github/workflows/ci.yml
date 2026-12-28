@@ -241,26 +241,26 @@ jobs:
           cat "$log"
           exit 1
 
-      # Key names as the spec states them for `supabase status -o json`: API_URL, ANON_KEY,
-      # SERVICE_ROLE_KEY. A missing key fails here, listing the key names (never values).
+      # Key names as the spec states them for `supabase status -o json`: API_URL, PUBLISHABLE_KEY,
+      # SECRET_KEY. A missing key fails here, listing the key names (never values).
       - id: keys
         name: Keys from supabase status
         run: |
           supabase status -o json > "$RUNNER_TEMP/status.json"
-          for k in API_URL ANON_KEY SERVICE_ROLE_KEY; do
+          for k in API_URL PUBLISHABLE_KEY SECRET_KEY; do
             if [ -z "$(jq -r --arg k "$k" '.[$k] // empty' "$RUNNER_TEMP/status.json")" ]; then
               echo "::error::supabase status -o json has no $k. Keys present: $(jq -r 'keys | join(", ")' "$RUNNER_TEMP/status.json")"
               exit 1
             fi
           done
-          anon=$(jq -r '.ANON_KEY' "$RUNNER_TEMP/status.json")
-          service=$(jq -r '.SERVICE_ROLE_KEY' "$RUNNER_TEMP/status.json")
-          echo "::add-mask::$anon"
-          echo "::add-mask::$service"
+          publishable=$(jq -r '.PUBLISHABLE_KEY' "$RUNNER_TEMP/status.json")
+          secret=$(jq -r '.SECRET_KEY' "$RUNNER_TEMP/status.json")
+          echo "::add-mask::$publishable"
+          echo "::add-mask::$secret"
           {
             echo "api_url=$(jq -r '.API_URL' "$RUNNER_TEMP/status.json")"
-            echo "anon_key=$anon"
-            echo "service_role_key=$service"
+            echo "publishable_key=$publishable"
+            echo "secret_key=$secret"
           } >> "$GITHUB_OUTPUT"
           rm -f "$RUNNER_TEMP/status.json"
 
@@ -283,7 +283,7 @@ jobs:
         working-directory: web
         env:
           VITE_SUPABASE_URL: ${{ steps.keys.outputs.api_url }}
-          VITE_SUPABASE_ANON_KEY: ${{ steps.keys.outputs.anon_key }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ steps.keys.outputs.publishable_key }}
           VITE_APP_ENV: dev
         run: npm run build
 
@@ -292,8 +292,8 @@ jobs:
         env:
           E2E_TARGET: local
           E2E_SUPABASE_URL: ${{ steps.keys.outputs.api_url }}
-          E2E_ANON_KEY: ${{ steps.keys.outputs.anon_key }}
-          E2E_SERVICE_ROLE_KEY: ${{ steps.keys.outputs.service_role_key }}
+          E2E_ANON_KEY: ${{ steps.keys.outputs.publishable_key }}
+          E2E_SERVICE_ROLE_KEY: ${{ steps.keys.outputs.secret_key }}
         run: npm run test:e2e
 
       - name: Upload results-e2e

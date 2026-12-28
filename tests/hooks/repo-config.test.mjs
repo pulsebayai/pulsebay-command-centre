@@ -968,11 +968,11 @@ function secretPlacementProblems(text) {
       const sel = m && envLines.has(l) ? SELECT_RE.exec(unquote(m[2])) : null;
       if (!sel) { problems.push(`a secret outside the selection rule in step "${name}": ${l.trim()}`); continue; }
       const y = sel[1];
-      if (y === 'SUPABASE_SERVICE_ROLE_KEY') {
+      if (y === 'SUPABASE_SECRET_KEY') {
         keySteps.add(name);
         if (!SERVICE_KEY_STEPS.includes(name)) problems.push(`the service key in step "${name}"`);
       }
-      if (/^VITE_/.test(m[1]) && !(name === 'Build' && ((m[1] === 'VITE_SUPABASE_URL' && y === 'SUPABASE_URL') || (m[1] === 'VITE_SUPABASE_ANON_KEY' && y === 'SUPABASE_ANON_KEY')))) {
+      if (/^VITE_/.test(m[1]) && !(name === 'Build' && ((m[1] === 'VITE_SUPABASE_URL' && y === 'SUPABASE_URL') || (m[1] === 'VITE_SUPABASE_PUBLISHABLE_KEY' && y === 'SUPABASE_PUBLISHABLE_KEY')))) {
         problems.push(`${m[1]} reads secrets.*_${y} in step "${name}"`);
       }
       if (y === 'PARITY_DB_URL' && !runOf(step).includes('tests/parity/manifest.sql')) problems.push(`the parity URL in step "${name}"`);
@@ -2245,7 +2245,7 @@ const selected = (target, y) => `<secret:${target.toUpperCase()}_${y}>`;
 // before Row counts before). This check reads its shape. `${{` may appear only on the `if:` line
 // (the builder's `if: ${{ env.TARGET == 'staging' && !inputs.smoke_only }}`); nowhere else.
 const GUARD_BUILD = 'Build for the guards';
-const GUARD_BUILD_ENV = { VITE_SUPABASE_URL: 'http://127.0.0.1:9', VITE_SUPABASE_ANON_KEY: 'guards-only-not-a-key', VITE_APP_ENV: 'dev' };
+const GUARD_BUILD_ENV = { VITE_SUPABASE_URL: 'http://127.0.0.1:9', VITE_SUPABASE_PUBLISHABLE_KEY: 'guards-only-not-a-key', VITE_APP_ENV: 'dev' };
 function guardBuildProblems(text) {
   const steps = stepBlocks(jobLines(text, 'regression')).filter((s) => stepName(s) === GUARD_BUILD);
   if (steps.length !== 1) return [`${steps.length} "${GUARD_BUILD}" steps (expected 1)`];
@@ -2293,7 +2293,7 @@ function targetStepProblems(text) {
     if (up.length !== 1) problems.push(`${label}: ${up.length} health-check steps run (expected 1)`);
     else {
       const vals = Object.values(up[0].env).sort();
-      const want = [selected(target, 'SUPABASE_ANON_KEY'), selected(target, 'SUPABASE_URL')].sort();
+      const want = [selected(target, 'SUPABASE_PUBLISHABLE_KEY'), selected(target, 'SUPABASE_URL')].sort();
       if (JSON.stringify(vals) !== JSON.stringify(want)) problems.push(`${label}: the health check reads ${JSON.stringify(vals)}, expected ${JSON.stringify(want)}`);
       if (!up[0].run.toLowerCase().includes(target)) problems.push(`${label}: the health check's messages do not name ${target}`);
     }
@@ -2304,8 +2304,8 @@ function targetStepProblems(text) {
       CI: 'true',
       E2E_TARGET: target,
       E2E_SUPABASE_URL: selected(target, 'SUPABASE_URL'),
-      E2E_ANON_KEY: selected(target, 'SUPABASE_ANON_KEY'),
-      E2E_SERVICE_ROLE_KEY: selected(target, 'SUPABASE_SERVICE_ROLE_KEY'),
+      E2E_ANON_KEY: selected(target, 'SUPABASE_PUBLISHABLE_KEY'),
+      E2E_SERVICE_ROLE_KEY: selected(target, 'SUPABASE_SECRET_KEY'),
       E2E_PARITY_DIR: 'test-results/parity',
       ...(target === 'staging' ? { E2E_BASE_URL: PREVIEW_OUT, E2E_EXPECT_VERCEL_HEADERS: '1' } : {}),
     };
@@ -2346,7 +2346,7 @@ function smokeOnlyProblems(text) {
     const sortObj = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
     if (sortObj(s.env) !== sortObj(want)) problems.push(`Smoke under prod rules env is ${sortObj(s.env)}, expected prod-smoke's with E2E_BASE_URL = the Preview and E2E_EXPECT_APP_ENV = staging: ${sortObj(want)}`);
   }
-  const rowsEnv = { E2E_SUPABASE_URL: selected('staging', 'SUPABASE_URL'), E2E_SERVICE_ROLE_KEY: selected('staging', 'SUPABASE_SERVICE_ROLE_KEY') };
+  const rowsEnv = { E2E_SUPABASE_URL: selected('staging', 'SUPABASE_URL'), E2E_SERVICE_ROLE_KEY: selected('staging', 'SUPABASE_SECRET_KEY') };
   const before = steps.find((s) => s.name === 'Row counts before');
   const after = steps.find((s) => s.name === 'Row counts after and compare');
   if (!before || !after) problems.push('staging smoke_only: the row-count steps do not both run');
@@ -2616,10 +2616,10 @@ const FR1_CONTROLS = {
     ['prod-smoke with timeout-minutes: 30', setJobLine('prod-smoke', 'timeout-minutes', '30')],
   ],
   secrets: [
-    ['the service key in Find the Preview', addEnv('regression', byName('Find the Preview'), `E2E_SERVICE_ROLE_KEY: ${sel('SUPABASE_SERVICE_ROLE_KEY')}`)],
-    ['the service key in Smoke under prod rules', addEnv('regression', byName('Smoke under prod rules'), `E2E_SERVICE_ROLE_KEY: ${sel('SUPABASE_SERVICE_ROLE_KEY')}`)],
-    ['the service key in Build', addEnv('regression', byName('Build'), `EXTRA: ${sel('SUPABASE_SERVICE_ROLE_KEY')}`)],
-    ['the service key in a VITE_ variable', addEnv('regression', byName('Build'), `VITE_SERVICE_KEY: ${sel('SUPABASE_SERVICE_ROLE_KEY')}`)],
+    ['the service key in Find the Preview', addEnv('regression', byName('Find the Preview'), `E2E_SERVICE_ROLE_KEY: ${sel('SUPABASE_SECRET_KEY')}`)],
+    ['the service key in Smoke under prod rules', addEnv('regression', byName('Smoke under prod rules'), `E2E_SERVICE_ROLE_KEY: ${sel('SUPABASE_SECRET_KEY')}`)],
+    ['the service key in Build', addEnv('regression', byName('Build'), `EXTRA: ${sel('SUPABASE_SECRET_KEY')}`)],
+    ['the service key in a VITE_ variable', addEnv('regression', byName('Build'), `VITE_SERVICE_KEY: ${sel('SUPABASE_SECRET_KEY')}`)],
     ['a PROD_SUPABASE_URL read', addEnv('regression', isHealth, 'PROD_URL: ${{ secrets.PROD_SUPABASE_URL }}')],
     ['a bare secret outside the selection rule', addEnv('regression', isHealth, 'X_URL: ${{ secrets.DEV_SUPABASE_URL }}')],
     ['the selection rule with the targets swapped', addEnv('regression', isHealth, "X_URL: ${{ (env.TARGET == 'dev' && secrets.STAGING_SUPABASE_URL) || (env.TARGET == 'staging' && secrets.DEV_SUPABASE_URL) || '' }}")],
@@ -2683,7 +2683,7 @@ const FR1_CONTROLS = {
     ['VITE_SUPABASE_URL from the dev secret', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, '${{ secrets.DEV_SUPABASE_URL }}')],
     ['VITE_SUPABASE_URL the staging host', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, `https://${STAGING_REF}.supabase.co`)],
     ['VITE_SUPABASE_URL another local port', guardBuildEnvLine(/^\s*VITE_SUPABASE_URL:/, 'http://127.0.0.1:54321')],
-    ['VITE_SUPABASE_ANON_KEY from the selection rule', guardBuildEnvLine(/^\s*VITE_SUPABASE_ANON_KEY:/, sel('SUPABASE_ANON_KEY'))],
+    ['VITE_SUPABASE_PUBLISHABLE_KEY from the selection rule', guardBuildEnvLine(/^\s*VITE_SUPABASE_PUBLISHABLE_KEY:/, sel('SUPABASE_PUBLISHABLE_KEY'))],
     ['VITE_APP_ENV staging', guardBuildEnvLine(/^\s*VITE_APP_ENV:/, 'staging')],
     ['an extra env key', addEnv('regression', byName(GUARD_BUILD), 'VITE_EXTRA: "1"')],
     ['an env value from an expression', addEnv('regression', byName(GUARD_BUILD), 'X: ${{ env.TARGET }}')],
@@ -2701,7 +2701,7 @@ const FR1_CONTROLS = {
     ['the health check reading dev on staging', (t) => editStep(t, 'regression', isHealth, (b) => { const out = b.map((l) => (l.includes('_SUPABASE_URL:') ? l.replace(/:\s*\$\{\{.*\}\}\s*$/, ': ${{ secrets.DEV_SUPABASE_URL }}') : l)); return out.join() === b.join() ? null : out; })],
   ],
   smokeOnly: [
-    ['a secret in Smoke under prod rules', addEnv('regression', byName('Smoke under prod rules'), `E2E_ANON_KEY: ${sel('SUPABASE_ANON_KEY')}`)],
+    ['a secret in Smoke under prod rules', addEnv('regression', byName('Smoke under prod rules'), `E2E_ANON_KEY: ${sel('SUPABASE_PUBLISHABLE_KEY')}`)],
     ['E2E_EXPECT_APP_ENV production on the rehearsal', (t) => editStep(t, 'regression', byName('Smoke under prod rules'), (b) => { const out = b.map((l) => l.replace(/E2E_EXPECT_APP_ENV:.*$/, 'E2E_EXPECT_APP_ENV: production')); return out.join() === b.join() ? null : out; })],
     ['E2E_TARGET staging on the rehearsal', (t) => editStep(t, 'regression', byName('Smoke under prod rules'), (b) => { const out = b.map((l) => l.replace(/E2E_TARGET:.*$/, 'E2E_TARGET: staging')); return out.join() === b.join() ? null : out; })],
     ['no compare after the smoke', dropLines('regression', byName('Row counts after and compare'), /row-counts\.mjs compare/)],
@@ -2838,7 +2838,7 @@ describe('00c FR-1 regression.yml: targets, secrets, staging steps, smoke_only a
   });
 
   // 00c 7c-fix-a (architect, 2026-12-23): red until 7c-fix-b adds the step.
-  test('FR-1.3.9a: "Build for the guards" (staging, smoke_only false) runs npm run build in web with env exactly VITE_SUPABASE_URL http://127.0.0.1:9, VITE_SUPABASE_ANON_KEY guards-only-not-a-key, VITE_APP_ENV dev; no secret and no expression outside its if', () => {
+  test('FR-1.3.9a: "Build for the guards" (staging, smoke_only false) runs npm run build in web with env exactly VITE_SUPABASE_URL http://127.0.0.1:9, VITE_SUPABASE_PUBLISHABLE_KEY guards-only-not-a-key, VITE_APP_ENV dev; no secret and no expression outside its if', () => {
     assert.deepStrictEqual(guardBuildProblems(readRepoFile(REGRESSION_YML)), []);
   });
 

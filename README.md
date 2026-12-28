@@ -117,7 +117,7 @@ Under **Settings → Environment Variables**:
 | Variable | Production (set at R1a) | Preview |
 |---|---|---|
 | `VITE_SUPABASE_URL` | production project URL | staging project URL |
-| `VITE_SUPABASE_ANON_KEY` | production anon key | staging anon key |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | production's publishable key (`sb_publishable_…`), never the secret one | staging's publishable key |
 | `VITE_APP_ENV` | `production` | `staging` |
 
 The Production env vars wait for R1a: nothing is set for Production until then.
@@ -163,7 +163,7 @@ Always add `--remote` to the database commands. Without it, the tool looks for a
 
 ```bash
 cd web
-cp .env.example .env.local     # put the dev project's URL and anon key in it
+cp .env.example .env.local     # put the dev project's URL and publishable key in it
 npm install
 npm run dev                    # http://localhost:5173  (the portal is at /portal)
 ```

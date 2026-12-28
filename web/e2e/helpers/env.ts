@@ -30,10 +30,10 @@ export function supabaseUrl(): string {
 }
 
 export function anonKey(): string {
-  return need("E2E_ANON_KEY");
+  return need("E2E_ANON_KEY"); // The publishable key (08): it has the `anon` role
 }
 
 /** Node only. */
 export function serviceRoleKey(): string {
-  return need("E2E_SERVICE_ROLE_KEY");
+  return need("E2E_SERVICE_ROLE_KEY"); // The secret key (08): it has the `service_role` role
 }

@@ -209,10 +209,10 @@ describe("mailer: index.ts and its settings", () => {
     assert.match(code, /region: "ap-south-1"/);
     assert.doesNotMatch(code, /Access-Control/, "no browser may call it");
   });
-  test("config.toml: Supabase's own sign-in check is off for the mailer only", () => {
+  test("config.toml: Supabase's own sign-in check is off for both functions, which check for themselves (08 T3)", () => {
     const toml = read(join(REPO, "supabase", "config.toml"));
     assert.match(toml, /\[functions\.mailer\]\n(#.*\n)*verify_jwt = false/);
-    assert.match(toml, /\[functions\.admin\]\n(#.*\n)*verify_jwt = true/);
+    assert.match(toml, /\[functions\.admin\]\n(#.*\n)*verify_jwt = false/);
   });
 });
 
