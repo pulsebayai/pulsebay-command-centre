@@ -18,10 +18,11 @@ Yes for the features. "Shipped" here means merged and proven on dev, not live. I
 | 05a, 05b proposals and outcomes | Shipped | PRs 20, 24; runs 51269164799, 51552413451 |
 | 06a action list | Shipped | PRs 28, 32; run 51624173303 |
 | 06b daily and Monday emails | Shipped, also on staging | PR 34; runs 51750660951 (dev), 52047524024 (staging) |
-| 06c approval and proposal emails | Shipped on dev, **not on staging** | PR 41; runs 52050576954, 52053046527 |
+| 06c approval and proposal emails | Shipped, also on staging | PR 41; runs 52050576954, 52053046527 (dev), 52237935207 (staging) |
 | 07 import | Dropped by Sankar, 27 December | PR 47; leads are typed in (step E1) |
 | 09 restore test | **Not finished.** The scripts are merged; the test has not run | PR 42 |
-| 08 new Supabase keys | **In progress.** Added to the plan before production is created (T1) | – |
+| 08 new Supabase keys | **In progress.** Merged and tested on staging; it closes when the old keys are turned off (T1) | PR 49; run 52237935207 |
+| Super admins decide their own requests | **Not started.** Sankar chose this on 28 December; it changes the approvals rule of feature 04 | – |
 
 **Built differently from the PRD, inside 1a:**
 1. When one super admin changes a tariff, the other isn't told (PRD 4.4 and AC-18). The change is recorded with its reason, but nothing is sent. See choice F1.
@@ -46,18 +47,19 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 ### A. Now, side by side
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Open |
-| A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | To do |
-| A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Open |
-| A4 | Prove that a bounced proposal reaches hello@pulsebay.in (owner step 1) | Sankar | A1 | The bounce message is in that inbox | To do |
+| A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Done before the run in A2 |
+| A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | Done: run 52237935207, 668 passed, for 06c and 08 |
+| A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Done: Sankar confirmed on 28 December |
+| A4 | Prove that a bounced proposal reaches hello@pulsebay.in (owner step 1) | Sankar | A1 | The bounce message is in that inbox | Open: asked of Sankar |
 | A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
 | A6 | Lawyer's and CA's answers | Sankar | The advisers, and Sankar's choice of which are needed before 1a | Names and dates filled in in the [sign-off document](https://claude.ai/artifact/JcWU7ePBTF1xcLJNBgVp2t) | Open |
 | A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked**, 25 December |
 | A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | To do |
-| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress |
+| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress: merged; the old keys are still to be turned off |
 | A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
 | A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
-| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | People approved (F2). Both texts are drafts |
+| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | People approved (F2). Sankar approved the rule on 28 December, when asked whether both owners agree. The legal duties are a draft |
+| A13 | Let a super admin approve or reject their own requests in the app, with a reason kept | Claude | Coordinator, as its own piece of work | Merged, and proven on dev and staging | To do |
 
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
@@ -74,10 +76,10 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do |
-| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1 | Both green on the release commit. From here nothing else joins this release | To do |
+| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A13 | Both green on the release commit. From here nothing else joins this release | To do |
 | C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12, C4 | Sankar's explicit yes in the thread | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12, A13, C4 | Sankar's explicit yes in the thread | To do |
 
 The release commit is the one tested in C2. C4 changes only documents, so the release still uses the C2 version.
 
