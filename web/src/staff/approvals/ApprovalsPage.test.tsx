@@ -774,6 +774,18 @@ describe("proposal requests (05)", () => {
     await waitFor(() => expect(textOf(document.body)).toContain(`Approved. ${STAFF.full_name} can now send proposal PR-00031, version 1.`));
   });
 
+  it("a super admin's own proposal request (10 AC-8): \"You can now send\", and a rejection keeps the reason on the proposal", async () => {
+    const own = { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name };
+    proposalsPage([{ ...W1, ...own }]);
+    await screen.findByRole("link", { name: LINK1 });
+    await decide(R(W1).ref, "Approve", "E2E my own call");
+    await waitFor(() => expect(textOf(document.body)).toContain("Approved. You can now send proposal PR-00031, version 1."));
+    cleanup();
+    proposalsPage([{ ...W1, ...own }]);
+    await decide(R(W1).ref, "Reject", "E2E not worth it");
+    await waitFor(() => expect(textOf(document.body)).toContain("Rejected. Your reason is kept on the proposal."));
+  });
+
   it("§9.3 Reject: the placeholder, the hint naming the proposal, and the toast", async () => {
     proposalsPage([W1]);
     const { sheet, reason } = await openDecision(R(W1).ref, "Reject");
