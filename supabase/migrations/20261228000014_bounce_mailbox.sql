@@ -6,7 +6,7 @@
 begin;
 
 select set_config('pb.reason', 'Bounce messages don''t reach the hello@ group', true);
-update public.settings set value = '"BOUNCE_MAILBOX"', updated_at = now()
+update public.settings set value = '"sankar@pulsebay.in"', updated_at = now()
  where key = 'proposal_bounce_to' and value = '"hello@pulsebay.in"';
 
 commit;
