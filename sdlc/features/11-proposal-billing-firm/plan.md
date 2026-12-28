@@ -23,6 +23,7 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 - Built from `main` before PR 54 merged, on the coordinator's OK. A trial merge with PR 54 has no conflict.
 - `web/src/fixtures/postgrest.ts` (the tests' fake database) learned to answer an embedded table.
 - The mailer refuses a location that is present without a firm. A location missing altogether can't come from the database, and an existing wording test covers that shape, so it still prints without a firm.
+- `scripts/restore-test/made-up-data.sql`: the restore test's made-up locations get a billing firm, because its data marks proposals sent. Found by CI, which rehearses that test; not in the plan's file list.
 
 ## Session log
 **2026-12-28, go-ahead.** Coordinator: documents, T1 to T4, C1 to C7, FR-3. Sankar: "Yes, use this wording" (decision card, 08:16 UTC). He also said that billing will slowly move to Pulsebay Private Limited; AC-5's tests cover a location that moves.
@@ -35,5 +36,7 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 - *Bugs:* every sending route writes `sent_at` in one update, so the trigger sees them all; dates are India dates on both sides; first and last days are included. Nit, accepted: a page already open when a super admin changes a firm may show the old one for up to 20 seconds, as for addresses. The email always reads the database.
 - *Security:* no new grant, policy or table; the four inner functions are closed to every API role (tested); the browser asks for the firm's name and dates only; the refusal names a location and a date, nothing about a client. The firm's name is escaped and can't add a line.
 - *Compliance:* `test:` and `build:` commits kept apart; no expectation weakened; the migration is additive and safe to run twice.
+
+**First CI run (`d2b1ac5`):** the restore rehearsal failed with the new refusal; fixed as under Deviations, 27 of 27 locally.
 
 **Handoff:** PR open. Next: PR 54 merges, then the schema lock and a dev slot (step 5).
