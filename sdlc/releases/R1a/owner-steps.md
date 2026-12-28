@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** Step 9 is the exception: do it when it suits you. The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -16,7 +16,7 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
-| 9 | Email to CERT-In. Can be done now; needed before real leads go in | 5 min |
+| 9 | Email to CERT-In. On hold until just before go-live | 5 min |
 
 Times are estimates.
 
@@ -170,4 +170,4 @@ Then the team types in the open leads, following [the guide](https://claude.ai/a
 You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
 **Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, you have both partner letters, Google's data terms are accepted, and Vercel is on Pro. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
 
-**Still to do:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3), then tell Claude.
+**On hold, as you decided on 28 December:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3). Claude raises it once more just before go-live; nothing to do until then.
