@@ -98,3 +98,7 @@ AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC
 - **Waits for the owner:** the Vercel setting. Then a new Preview, smoke on it, merge, and the full staging regression again.
 
 **2026-12-28, the Vercel setting.** The owner found it: `VITE_SUPABASE_PUBLISHABLE_KEY` was ticked for Production, not Preview, and has corrected it. A setting reaches only new builds, so this commit's Preview is the first with it.
+
+**2026-12-28, staging with the new Vercel setting.** Smoke on the new Preview at `1e876bf`: 10 passed, test 6 included, 0 rows changed (run 52296936468). Full regression on it, old keys off: 669 passed, 1 failed, 14 of 14 hosted rows (run 52297202437). Sign-in and everything that uses a key pass.
+- **The one failure isn't about keys.** `emails.spec.ts` expected staff to read no email records. That was 06b's rule; 06c's AC-25 lets staff read those of proposal emails (policy `email_outbox_proposals_read`, checked exactly in `tests/rls.sql`). The day's bounce tests left the first such records on staging, and records are never deleted.
+- **C4 (existing test changed, needs the coordinator's approval before merge):** the check becomes "staff read proposal records only". Nothing else in the test changes but its name.
