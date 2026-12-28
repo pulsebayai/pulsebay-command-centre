@@ -588,7 +588,7 @@ function EditorForm({ lead, version, lines: savedLines, source, prices, location
           <p className="font-medium">What the client also sees</p>
           <p>{spaceLine("the valid-until date you pick when sending")}</p>
           <p>{OFFER_LINE}</p>
-          {terms !== null && <p>Standard terms (from Settings): {terms}</p>}
+          {terms !== null && <p className="whitespace-pre-line">Standard terms (from Settings): {terms}</p>}
         </div>
       </Card>
 
