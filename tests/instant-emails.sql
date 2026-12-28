@@ -303,8 +303,9 @@ select _ie_is((select string_agg(concat_ws(' ', split_part(to_email, '@', 1), st
               'ie-made-up skipped test_address, ie-outside skipped not_allowed, ie-super queued rejected true false', '10 AC-7: a rejection too; one record each, a made-up or outside address skipped, nobody whose access is off');
 rollback to own;
 create or replace function public.email_approval_payload(p_kind text, p_request uuid, p_user uuid) returns jsonb language plpgsql as $$ begin raise exception 'E2E broken content'; end $$;
-select _ie_is(_ie_as('boss', format('select decide_approval(%L, ''rejected'', ''Not worth it'')', _ie_req_of('own_no')), 'fresh') || '; ' || (select status || ' ' || reason from public.email_outbox where about_id = _ie_req_of('own_no') and kind = 'approval_decided'),
-              'not refused; failed content_error', '10 AC-7: when the content can''t be made, the decision is saved, and the record says what failed');
+select _ie_is(_ie_as('boss', format('select decide_approval(%L, ''rejected'', ''Not worth it'')', _ie_req_of('own_no')), 'fresh'), 'not refused', '10 AC-7: their decision goes through even when the content can''t be made');
+select _ie_is((select decision from public.approval_requests where id = _ie_req_of('own_no')) || '; ' || (select status || ' ' || reason from public.email_outbox where about_id = _ie_req_of('own_no') and kind = 'approval_decided'),
+              'rejected; failed content_error', '10 AC-7: the decision is saved, and the record says what failed');
 rollback to own;
 
 select _ie_req('leaver', 'two'), _ie_req('pulled_back', 'one'), _ie_req('won', 'one');

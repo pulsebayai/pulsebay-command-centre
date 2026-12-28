@@ -209,13 +209,13 @@ describe("banner states (AC-23, A1, A2; D7 order)", () => {
       expect(screen.getByRole("link", { name: "Decide in Approvals" }).getAttribute("href")).toBe("/approvals");
     });
 
-    it("a super admin's own request: {deciders} is the other super admin; \"Withdraw request\" but no \"Decide in Approvals\"", async () => {
+    it("a super admin's own request (10 AC-8): who was told, \"Withdraw request\" and \"Decide in Approvals\"", async () => {
       const { text } = flag({ me: SUPER_A, requests: waiting({ requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name }),
         ext: ext({ extension_waiting: true }) });
       await settingsShown(text);
       expect(text()).toContain(`${SUPER_A.full_name} asked ${SUPER_B.full_name} for more time until 31 Dec 2026 on 1 Dec 2026. Waiting 2 working days.`);
       expect(screen.getByRole("button", { name: "Withdraw request" })).toBeTruthy();
-      expect(screen.queryByRole("link", { name: "Decide in Approvals" })).toBeNull();
+      expect(screen.getByRole("link", { name: "Decide in Approvals" }).getAttribute("href")).toBe("/approvals");
     });
 
     it("overdue: the Overdue badge and \"It has waited longer than {escalation setting} working days.\"", async () => {
@@ -317,12 +317,16 @@ describe("\"Ask for more time\" sheet (A3; AC-1 screen, AC-U1, AC-U4, AC-U5, AC-
     expect(within(sheet).getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 
-  it("a super admin: the other super admin decides, with the super-admin-only line", async () => {
-    const { sheet } = await openAsk({ me: SUPER_A });
+  it("a super admin (10 AC-8): they or the other one can decide, and the toast points to Approvals", async () => {
+    const { sheet, reason, send, text } = await openAsk({ me: SUPER_A, rpc: () => ({ status: 200, body: "00000000-0000-4000-8000-000000007999" }) });
+    expect(text()).toContain("Close it as lost with a reason, or ask for more time if there's a real chance.");
     const t = textOf(sheet);
-    expect(t).toContain(`${SUPER_B.full_name} will decide. Until then the lead stays flagged, and you can keep working it as normal.`);
-    expect(t).toContain(`You can't approve your own request, so ${SUPER_B.full_name} decides this one.`);
-    expect(t).toContain(`Required. ${SUPER_B.full_name} see this when they decide.`);
+    expect(t).toContain(`You or ${SUPER_B.full_name} can decide it in Approvals. Until then the lead stays flagged, and you can keep working it as normal.`);
+    expect(t).not.toContain("You can't approve your own request");
+    expect(t).toContain("Required. It is kept with the request.");
+    fireEvent.change(reason, { target: { value: "E2E they meet on Friday" } });
+    await act(async () => { fireEvent.click(send()!); });
+    await waitFor(() => expect(textOf(document.body)).toContain("Request sent. You can decide it in Approvals."));
   });
 
   it("\"Send request\" stays disabled, with the visible hint, until the reason has 10 characters (AC-U8)", async () => {

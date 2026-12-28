@@ -24,7 +24,7 @@ import { addDays, fmtDate, fmtDateTime, todayIST } from "../../shared/format";
 import { fakePostgrest, type FakeAnswer, type FakeRequest, type FakeRow } from "../../fixtures/postgrest";
 import { threeLines, versionRow } from "../../fixtures/proposals";
 import {
-  BOTH_SUPERS, LEAD_ID, PEOPLE, STAFF, SUPER_B, approvalRow, decidedRow, leadRow, renderSignedIn, textOf, uid,
+  BOTH_SUPERS, LEAD_ID, PEOPLE, STAFF, SUPER_A, SUPER_B, approvalRow, decidedRow, leadRow, renderSignedIn, textOf, uid,
 } from "../../fixtures/signed-in";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); document.body.style.overflow = ""; });
@@ -79,7 +79,7 @@ const linesOf = (versionId: string) => threeLines().map((l, i) => ({ ...l, id: u
 
 const LOST_REASONS = [{ list: "lost_reason", code: "plans_changed", label: "E2E Plans changed", needs_detail: false, detail_hint: "", sort: 1, active: true }];
 
-function page(opts: { lead?: Lead; versions?: ProposalVersionRow[]; requests?: FakeRow[]; ext?: FakeRow[];
+function page(opts: { me?: typeof STAFF; lead?: Lead; versions?: ProposalVersionRow[]; requests?: FakeRow[]; ext?: FakeRow[];
   fail?: (req: FakeRequest) => FakeAnswer | undefined; hang?: (url: URL) => boolean }) {
   const versions = opts.versions ?? [];
   const fake = fakePostgrest({
@@ -101,7 +101,7 @@ function page(opts: { lead?: Lead; versions?: ProposalVersionRow[]; requests?: F
     return fake.fetch(input, init);
   };
   vi.stubGlobal("fetch", fetch);
-  renderSignedIn(<LeadDetail />, { me: STAFF, route: "/leads/:id", path: `/leads/${LEAD_ID}` });
+  renderSignedIn(<LeadDetail />, { me: opts.me ?? STAFF, route: "/leads/:id", path: `/leads/${LEAD_ID}` });
   return fake;
 }
 
@@ -140,6 +140,11 @@ describe("card states (ux §3)", () => {
     await act(async () => { fireEvent.click(within(c).getByRole("button", { name: "Try again" })); });
     await waitFor(() => expect(toProposals(fake).length).toBeGreaterThan(before));
     await waitFor(() => expect(textOf(c)).toContain("No proposals yet."));
+  });
+
+  it("S-LP-EMPTY-OPEN, a super admin (10 AC-8): below tariff needs approval from them or the other one", async () => {
+    page({ me: SUPER_A });
+    expect(await cardShows("Build one from today's tariff with New proposal.")).toContain(`Anything below tariff needs approval from you or ${SUPER_B.full_name} first.`);
   });
 
   it('S-LP-EMPTY-OPEN: "No proposals yet", the line with {deciders}, and "New proposal" to /leads/{id}/proposals/new', async () => {

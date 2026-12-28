@@ -34,7 +34,7 @@ import ProposalPage from "./ProposalPage";
 import type { Lead, Person } from "../leads/data";
 import type { PriceListRow, ProposalLineRow, ProposalVersionRow } from "./data";
 import { fakePostgrest, type FakeAnswer, type FakeRequest, type FakeRow } from "../../fixtures/postgrest";
-import { BOTH_SUPERS, LANDLORD, PEOPLE, STAFF, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
+import { BOTH_SUPERS, LANDLORD, PEOPLE, STAFF, SUPER_A, SUPER_B, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 import {
   ED_LEAD, HARBOUR, LAKESIDE, LOCATION_ROWS, NEW_P, NEW_V, P, SEEN_AT, SERVICE_ROWS, SETTINGS_ROWS, T_HD_H, T_PC_H, TERMS,
   V1, V2, approvedV1Request, carriedPair, edDraft, edLead, edLine, priceList, tariffRows,
@@ -568,6 +568,13 @@ describe("summary and the approval line (ux §4.5; AC-U5)", () => {
     await type(price(1), "4000");
     await waitFor(() => expect(textOf(live)).toContain(NO_APPROVAL));
     expect(textOf(live)).not.toContain("Needs approval");
+  });
+
+  it("S-ED-NEEDS-APPROVAL, a super admin (10 AC-8): \"from you or {the other one}\"", async () => {
+    renderNew({ me: SUPER_A });
+    await priced();
+    await type(price(1), "3500");
+    await liveNode(`Needs approval from you or ${SUPER_B.full_name} before it can be sent:`);
   });
 
   it('S-ED-NEEDS-APPROVAL, n-line form with every reason in words: "2 lines below tariff", "a higher deposit", "a shorter notice period"', async () => {
@@ -1104,10 +1111,16 @@ describe("a saved draft (ux §4.6, §4.7)", () => {
 // ---------------------------------------------------------------------------------------------
 describe("a draft carrying version 1's approval (ux §4.5, §4.7; D-B)", () => {
   const CARRIED = `Approved: version 1's approval by E2E Approvals Super B still applies, because the prices, deposit, notice and term are the same. Changing any of them means asking ${BOTH_SUPERS} again.`;
-  function carried(rpc?: Rpc) {
+  function carried(rpc?: Rpc, me?: Person) {
     const { v1, v2, lines: ls } = carriedPair();
-    return renderSaved({ versions: [v1, v2], lines: ls, requests: [approvedV1Request()], rpc });
+    return renderSaved({ versions: [v1, v2], lines: ls, requests: [approvedV1Request()], rpc, me });
   }
+
+  it("a super admin (10 AC-8): \"asking for approval again\"", async () => {
+    carried(undefined, SUPER_A);
+    await priced();
+    expect(textOf(await liveNode("Approved: version 1's approval"))).toContain("Changing any of them means asking for approval again.");
+  });
 
   it('S-ED-APPROVAL-CARRIED: the summary line exactly, no reasons list; "Save draft" and no "Save and ask for approval"; the sub says "Approved"', async () => {
     carried();
