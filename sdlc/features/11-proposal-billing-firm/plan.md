@@ -10,7 +10,7 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 - [x] **3. Copy text, printable page, editor, refusal (AC-1, AC-2, AC-4 to AC-6).** `text.ts`, `data.ts`, `email.tsx`, `PrintPage.tsx`, `ProposalPage.tsx`, `ProposalEditor.tsx`; C1 to C3, C7. Proof: `npx vitest run src/staff/proposals`.
 - [x] **4. Full suite and review.** Every command in `CLAUDE.md`; e2e in CI. `REVIEW.md`'s three passes. PR with the AC → test → result table. Screenshots of the page and the email go to the coordinator.
 - [x] **5. Dev proof.** Slot agreed with "Let super admins approve own requests" and "Move to the new Supabase keys". Migrate dev, Deploy dev functions, dev regression from the branch; merge before the next nightly.
-- [ ] **6. Tell the coordinator, merge, close.** The owner runs "Update staging" (one migration and the mailer), then the staging tests. Docs: roadmap row 11, architecture note, go-live checklist (told to its thread).
+- [x] **6. Tell the coordinator, merge, close.** The owner runs "Update staging" (one migration and the mailer), then the staging tests. Docs: roadmap row 11, architecture note, go-live checklist (told to its thread).
 
 ## Risks
 | Risk | Mitigation |
@@ -47,4 +47,6 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 
 **Step 6.** Merged as PR 58 (`1bbd3d6`) after a green run on `4f594e6`. Close-out documents: roadmap rows 11 and 12, architecture notes.
 
-**Handoff:** Sankar runs "Update staging" (this migration and `mailer`), then the staging regression. The box on step 6 is ticked, and the checklist's row A16 closed, when that is green.
+**Staging proof.** Sankar ran "Update staging". The full staging regression on `3fcdffa`, which includes PR 58, is green: 670 passed, 0 failed, 14 of 14 hosted rows, parity 16 of 16 migrations with 0 differences (run 52299947745, `evidence/S-main-52299947745-summary.md`).
+
+**Handoff:** closed. It reaches production with release 1a. Row A16 of the go-live checklist is closed in the release's own work.
