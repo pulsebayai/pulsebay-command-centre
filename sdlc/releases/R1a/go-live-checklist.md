@@ -50,7 +50,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Done before the run in A2 |
 | A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | Done: run 52237935207, 668 passed, for 06c and 08 |
 | A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Done: Sankar confirmed on 28 December |
-| A4 | Prove that a bounced proposal reaches sankar@pulsebay.in (owner step 1). Bounces moved there on 28 December, because hello@ is a Google Group and none arrived | Sankar | **Update staging** once more, for the new bounce address | The bounce message is in that mailbox | Open: the test itself, after **Update staging**. Amazon's own test bounce arrived there, in spam; Sankar has since made the Gmail filter (28 December) |
+| A4 | Prove that a bounced proposal reaches sankar@pulsebay.in (owner step 1). Bounces moved there on 28 December, because hello@ is a Google Group and none arrived | Sankar | **Update staging** once more, for the new bounce address | The bounce message is in that mailbox | Done: 28 December, on staging, from the app to Amazon's bounce address. Sankar: "bounce test passed", and proposal emails are back to Off |
 | A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
 | A6 | CA's answers on GST (C2, C3). The legal questions for 1a (L2, L5, L6, L12) are settled: approved by the owner on Claude's research, no lawyer consulted | Sankar | The CA | The CA's answer is recorded | Done, 28 December: the CA's answer, as Sankar reported it, is 18% on all services, always as CGST and SGST, never IGST, even for clients registered outside Puducherry, because the service is supplied in Puducherry |
 | A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked.** Sankar decided on 28 December that 1a goes live with it open and the desk stays on sale |
@@ -159,7 +159,7 @@ All four approved by the project coordinator on 27 December 2026.
 | T4 | **Nothing compares production's database with the code** after loading, as the nightly does for dev and staging | Accept for 1a: owner step 3 checks the list of migrations. Consider a read-only check later |
 
 ## 7. What I couldn't confirm
-- **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. The Email feedback forwarding setting is not confirmed; A4 would prove it.
+- **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. Email feedback forwarding is on (Sankar, 28 December), and A4 proved that a bounce arrives.
 - **Whether `cc.pulsebay.in` and `onboard.pulsebay.in` are already in use.** This workspace can't reach them.
 - **Whether a new Supabase project still gets the old keys** (T1). Supabase's pages disagree. It no longer matters once roadmap 08 is done: owner step 2 turns them off if they are there.
 - **How many leads there are to type in.** The PRD counted 20 rows. With clearly more than 30 open ones, the import is worth another look.
