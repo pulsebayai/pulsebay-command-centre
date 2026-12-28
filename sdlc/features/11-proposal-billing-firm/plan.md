@@ -41,4 +41,6 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 
 **Added at the coordinator's request:** tests that standard terms over several lines keep their lines in Copy text, the email (HTML and text) and the printable page. All three already did. The builder's preview ran them together (red: no `whitespace-pre-line`); fixed. For the close-out: a roadmap row for the company's details as a fixed line that can't be emptied.
 
-**Handoff:** PR open. Next: PR 54 merges, then the schema lock and a dev slot (step 5).
+**PR 54 merged; `main` brought in with no conflict.** Its migration replaces none of the functions this one does. On the merged branch: 1,254 database checks, every migration twice; unit 1,043; hooks and tools 1,316; restore rehearsal 27; lint and typecheck 0; build. The commits made after the review (restore data, preview lines, their tests) were read against `REVIEW.md`: no finding.
+
+**Handoff:** this feature holds the schema lock and the dev slot. Next: a green PR run, then step 5.
