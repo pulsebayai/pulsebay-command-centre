@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** Step 9 is the exception: do it when it suits you. The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -16,6 +16,7 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
+| 9 | Policy, vendor terms and letters. Can be done now; needed before real leads go in | 45 min, plus the signatures |
 
 Times are estimates.
 
@@ -143,7 +144,7 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 1. **Entities & billing:** for each of the three firms, fill in GSTIN, PAN, address and bank account from the papers. Press **Confirm** once the CA has checked them.
 2. **Tariffs:** compare every price with pulsebay.in.
 3. **Locations:** check addresses, managers and phone numbers, and add the map and photo links.
-4. **Follow-ups & holidays:** add the 2027 public holidays. Sundays are already days off and Saturdays count as working days. Replace **Standard terms on proposals** with the lawyer's wording.
+4. **Follow-ups & holidays:** add the 2027 public holidays. Sundays are already days off and Saturdays count as working days. Replace **Standard terms on proposals** with the text in `proposal-standard-terms.md` (project's files, folder `release-1a`), once proposals show **Billed by**.
 
 **D. Emails** (**Settings → Emails**)
 1. Under **Test email**, send yourself each of the five. Check that all arrive.
@@ -164,3 +165,13 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 5. Tell staff: if anyone replies STOP or asks to be removed, send nothing more and tell you the same day.
 
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
+
+## 9. Policy, vendor terms and letters
+You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
+1. **Privacy policy:** put the text of `privacy-policy-draft.md` at pulsebay.in/privacy, with the publishing date filled in. Whoever looks after the website first checks that the parts about cookies and tools match what the site really uses.
+2. **Home page:** add the company line at the end of the same file to the bottom of the page.
+3. When both are live, tell Claude. The team can then start using `first-message-to-leads.md` (step 8).
+4. **Google:** in the admin console, **Account → Account settings → Legal and compliance**, accept the **Cloud Data Processing Addendum**.
+5. **Vercel:** **Settings → Billing**: check that the team is on **Pro**.
+6. **Authority letters:** have Boulevard Coworking and Coworking White Town each sign the short letter in section 3 of the document. Keep them with the company's papers.
+7. **CERT-In:** send template A of the incident page (`incident-runbook.md`, part 3), if you haven't yet.

@@ -1,6 +1,6 @@
 # When data may have been exposed, lost or misused
 
-> **The people in part 1 are approved** (Sankar, 27 December 2026: Sankar leads, Raja is the stand-in). Sankar accepted the duties in part 3 on 28 December. **A lawyer hasn't checked them yet** (question L12). Claude recommends that check before real client data goes in.
+> **The people in part 1 are approved** (Sankar, 27 December 2026: Sankar leads, Raja is the stand-in). The duties in part 3 are **approved by the owner on Claude's research, no lawyer consulted** (28 December 2026). **In a real incident, call a lawyer the same day.**
 
 Use this page when you suspect any of these: someone saw data that they shouldn't have, a login or key was lost or misused, records were deleted or locked, or a company we use (Supabase, Vercel, Amazon, Google, GitHub) reports a problem that touches our data. **A suspicion is enough. The clock starts when anyone at Pulsebay notices, not when we are sure.**
 
@@ -29,7 +29,7 @@ If the suspicion is about one of the two, the other one leads.
    - Download them if the page offers it; otherwise take screenshots with the time showing. Command Centre's own audit log is kept for good and can't be edited.
    - Don't delete accounts, records or emails.
 4. **Work out** whose data it is, what kind, how many people, and whether it is still going on.
-5. **Send the report to CERT-In** within the 6 hours (part 3, template B). Call the lawyer if you can, but don't wait for them. If in doubt, report: it can be corrected later.
+5. **Send the report to CERT-In** within the 6 hours (part 3, template B). Call a lawyer the same day, but don't wait for them. If in doubt, report: it can be corrected later.
 
 | What happened | Do this first |
 |---|---|
@@ -169,8 +169,8 @@ If 72 hours isn't enough, ask the Board in writing for more time before they run
 
 **If we don't follow CERT-In's directions,** the law allows up to one year in prison, a fine of up to ₹1 crore, or both.
 
-### Still to be confirmed
-**For the lawyer to confirm (L12):**
+### Not checked by a lawyer
+Questions for when one is consulted (L12):
 - both duties as written here, and which of our incidents count;
 - the contact person we name to CERT-In (template A);
 - CERT-In's directions ask for system logs to be kept for 180 days in India. Our audit log is kept for good, in Mumbai, but Supabase keeps its logs for 7 days, Vercel for 1 and Amazon for 90. Sankar decided on 28 December not to keep them longer. What does that mean for us if CERT-In asks for them?
