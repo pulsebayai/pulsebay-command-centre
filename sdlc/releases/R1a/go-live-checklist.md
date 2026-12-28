@@ -61,7 +61,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | Approved by Sankar: the people on 27 December (F2), the rule on 28 December, when asked whether both owners agree, and the legal duties on 28 December (on Claude's research, no lawyer consulted) |
 | A13 | Let a super admin approve or reject their own requests in the app, with a reason kept | Claude | Coordinator, as its own piece of work | Merged, and proven on dev and staging | To do |
 | A14 | Approve the first message to a new lead and the wider privacy policy | Sankar | – | Both approved: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Done, 28 December: approved by the owner on Claude's research, no lawyer consulted |
-| A15 | Publish the privacy policy at pulsebay.in/privacy and add the company line to the home page (owner step 9) | Sankar | – | Both are live. The first message points to the policy | To do |
+| A15 | Publish the privacy policy at pulsebay.in/privacy and add the company line to the home page | Claude | – | Both are live | Done, 28 December: live at [pulsebay.in/privacy](https://pulsebay.in/privacy/) (website PR 1). By Sankar's choice it is worded for the time before Command Centre starts; D10 changes it back |
 | A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress, in its own thread |
 | A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | To do |
 | A18 | Accept Google's Cloud Data Processing Addendum, and check that Vercel is on the Pro plan (owner step 9) | Sankar | – | Sankar says both are done | To do |
@@ -101,6 +101,7 @@ The release commit is the one tested in C2. C4 changes only documents, so the re
 | D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in; the standard terms are the approved text | To do |
 | D8 | Turn on the emails in stages (owner step 7) | Sankar | D6, A3, A4 | See the three rows below | To do |
 | D9 | Check that a daily backup is listed | Sankar | Usually the next day | A backup from after D7 shows under Database, Backups | To do |
+| D10 | On go-live day, put the approved wording back in the live privacy policy, with a new date: the Supabase, Vercel and "How we protect it" passages of `privacy-policy-draft.md`. Until then they say that enquiries stay in Google email and documents. Keep the corrections made when it was published: Google Ads instead of Tag Manager, the trackers are on, and what the form really collects (`privacy-page-published-2026-12-28.html`, folder `release-1a`) | Claude, in the website's repository | D5, before E1a | The live page shows the approved wording and the new date | To do |
 
 D8 in stages:
 1. **Daily and Monday emails:** on once the test email arrives.
@@ -111,7 +112,7 @@ D8 in stages:
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | E1 | Invite staff from **Team** (owner step 8). No landlords yet | Sankar | D7, F3 | Everyone who owns a lead has signed in once | To do |
-| E1a | Staff save the first message as a quick reply in WhatsApp and a template in Gmail, and send it with every new lead's first message | Staff | A15, E1 | Every staff member who owns leads has it saved | To do |
+| E1a | Staff save the first message as a quick reply in WhatsApp and a template in Gmail, and send it with every new lead's first message | Staff | D10, E1 | Every staff member who owns leads has it saved | To do |
 | E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, E1a, D9, and C5's yes to real data | Leads with no activity for 2 years are left out. Apart from those and duplicates, the counts match, and the sheet is Viewer for everyone | To do |
 | E3 | Mark 1a released on the roadmap | Claude | D5 | Merged | To do |
 | E4 | Watch the first week: failed emails, bounces, backups, leads without contact | Sankar looks; Claude advises | E2 | A week without an open problem | To do |
