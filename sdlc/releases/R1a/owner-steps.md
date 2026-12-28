@@ -50,9 +50,9 @@ cd ../pulsebay-cc-production                                       # work there 
 supabase login                                                     # sign in as ai@pulsebay.in, the Pro account
 supabase link --project-ref <project-id>                           # links only this folder; asks for the database password
 cat supabase/.temp/project-ref                                     # must print production's Project ID; if not, stop
-supabase db push --remote --dry-run                                # lists 13 files; changes nothing
+supabase db push --remote --dry-run                                # lists 14 files; changes nothing
 supabase db push --remote                                          # loads them; check the project name, then answer Y
-supabase migration list --remote                                   # all 13 now on both sides
+supabase migration list --remote                                   # all 14 now on both sides
 supabase functions deploy admin --project-ref <project-id>         # the account function
 supabase functions deploy mailer --project-ref <project-id>        # the email function
 ```

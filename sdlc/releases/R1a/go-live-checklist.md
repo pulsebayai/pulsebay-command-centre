@@ -64,7 +64,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | B1 | Sankar says yes to creating production | Sankar | A9. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | To do |
 | B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | To do |
-| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | All 13 migrations show on both sides; `admin` and `mailer` are listed | To do |
+| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | All 14 migrations show on both sides; `admin` and `mailer` are listed | To do |
 | B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
