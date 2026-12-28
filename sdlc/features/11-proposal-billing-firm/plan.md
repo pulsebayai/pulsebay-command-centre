@@ -4,10 +4,10 @@ Locks: schema, after PR 54 merges. Architecture: a short note at close-out (emai
 
 One session. Each step has a `test:` commit that fails for the stated reason, then a code commit that touches no test path.
 
-- [ ] **0. Go-ahead.** Coordinator: documents, T1 to T4, C1 to C7. Sankar: the client wording. Build on top of PR 54's branch point once it has merged; until then, work that doesn't overlap.
-- [ ] **1. Migration (AC-5 to AC-8).** `supabase/migrations/20261228000016_proposal_billing_firm.sql`; tests in a new `tests/billing-firm.sql`, plus `tests/run.sh`, C4 and C5. Red: `function billing_firm_on does not exist`; a version without a firm is sent. Proof: `npm run test:db`, every migration twice.
-- [ ] **2. Mailer (AC-3, AC-4).** `supabase/functions/mailer/render.ts`; C6. Red: "Billed by" is missing. Proof: `node --test tests/tools/mailer-render.test.mjs` and `mail-text.test.tsx`.
-- [ ] **3. Copy text, printable page, editor, refusal (AC-1, AC-2, AC-4 to AC-6).** `text.ts`, `data.ts`, `email.tsx`, `PrintPage.tsx`, `ProposalPage.tsx`, `ProposalEditor.tsx`; C1 to C3, C7. Proof: `npx vitest run src/staff/proposals`.
+- [x] **0. Go-ahead.** Coordinator: documents, T1 to T4, C1 to C7. Sankar: the client wording. Build on top of PR 54's branch point once it has merged; until then, work that doesn't overlap.
+- [x] **1. Migration (AC-5 to AC-8).** `supabase/migrations/20261228000016_proposal_billing_firm.sql`; tests in a new `tests/billing-firm.sql`, plus `tests/run.sh`, C4 and C5. Red: `function billing_firm_on does not exist`; a version without a firm is sent. Proof: `npm run test:db`, every migration twice.
+- [x] **2. Mailer (AC-3, AC-4).** `supabase/functions/mailer/render.ts`; C6. Red: "Billed by" is missing. Proof: `node --test tests/tools/mailer-render.test.mjs` and `mail-text.test.tsx`.
+- [x] **3. Copy text, printable page, editor, refusal (AC-1, AC-2, AC-4 to AC-6).** `text.ts`, `data.ts`, `email.tsx`, `PrintPage.tsx`, `ProposalPage.tsx`, `ProposalEditor.tsx`; C1 to C3, C7. Proof: `npx vitest run src/staff/proposals`.
 - [ ] **4. Full suite and review.** Every command in `CLAUDE.md`; e2e in CI. `REVIEW.md`'s three passes. PR with the AC → test → result table. Screenshots of the page and the email go to the coordinator.
 - [ ] **5. Dev proof.** Slot agreed with "Let super admins approve own requests" and "Move to the new Supabase keys". Migrate dev, Deploy dev functions, dev regression from the branch; merge before the next nightly.
 - [ ] **6. Tell the coordinator, merge, close.** The owner runs "Update staging" (one migration and the mailer), then the staging tests. Docs: roadmap row 11, architecture note, go-live checklist (told to its thread).
@@ -18,3 +18,22 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 | Overlap with PR 54 (`render.ts`, `ProposalPage.tsx`, `ProposalEditor.tsx`, `instant-emails.sql`) | wait for its merge before steps 1 to 3 touch those files |
 | Email and Copy text drift apart | the existing comparison test covers every case |
 | The new refusal blocks a real proposal | all five locations have a firm; the message says who fixes it and where |
+
+## Deviations from plan
+- Built from `main` before PR 54 merged, on the coordinator's OK. A trial merge with PR 54 has no conflict.
+- `web/src/fixtures/postgrest.ts` (the tests' fake database) learned to answer an embedded table.
+- The mailer refuses a location that is present without a firm. A location missing altogether can't come from the database, and an existing wording test covers that shape, so it still prints without a firm.
+
+## Session log
+**2026-12-28, go-ahead.** Coordinator: documents, T1 to T4, C1 to C7, FR-3. Sankar: "Yes, use this wording" (decision card, 08:16 UTC). He also said that billing will slowly move to Pulsebay Private Limited; AC-5's tests cover a location that moves.
+
+**2026-12-28, step 1 red:** `function billing_firm_on(uuid, date) does not exist`; versions without a firm were sent ("not refused, changed"); `billed_by` missing from the email content and the sample; emailing again not refused. **Green:** 1,235 database checks, every migration twice.
+
+**Steps 2 and 3 red:** 2 mailer cases (the sentence and firm missing; "Missing expected rejection") and 15 web cases (texts missing, `billedBy is not a function`, the old column list). **Green:** unit 1,036, hooks and tools 1,313, lint and typecheck 0, build.
+
+**Review, three passes over the full diff.** No Important finding.
+- *Bugs:* every sending route writes `sent_at` in one update, so the trigger sees them all; dates are India dates on both sides; first and last days are included. Nit, accepted: a page already open when a super admin changes a firm may show the old one for up to 20 seconds, as for addresses. The email always reads the database.
+- *Security:* no new grant, policy or table; the four inner functions are closed to every API role (tested); the browser asks for the firm's name and dates only; the refusal names a location and a date, nothing about a client. The firm's name is escaped and can't add a line.
+- *Compliance:* `test:` and `build:` commits kept apart; no expectation weakened; the migration is additive and safe to run twice.
+
+**Handoff:** PR open. Next: PR 54 merges, then the schema lock and a dev slot (step 5).
