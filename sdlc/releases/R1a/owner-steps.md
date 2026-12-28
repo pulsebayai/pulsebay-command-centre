@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** Step 9 is the exception: do it when it suits you. The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -8,7 +8,7 @@
 
 | Step | What | Time |
 |---|---|---|
-| 1 | Bounce test on staging | 10 min |
+| 1 | Bounce test on staging | Done |
 | 2 | Create production | 10 min |
 | 3 | Load the database (Terminal) | 20 min |
 | 4 | Sign-in, Amazon keys, two logins | 40 min |
@@ -16,19 +16,12 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
-| 9 | Email to CERT-In. Can be done now; needed before real leads go in | 5 min |
+| 9 | Email to CERT-In. On hold until just before go-live | 5 min |
 
 Times are estimates.
 
 ## 1. Bounce test on staging
-After "Update staging" has run again, for the new bounce address. Bounces now go to sankar@pulsebay.in. Ask Claude first that no staging test is running or about to start.
-1. Done on 28 December: the Gmail filter for sankar@pulsebay.in that keeps `mailer-daemon` out of spam.
-2. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
-3. **Settings → Emails → Change proposal emails**: choose **Clients**, give a reason, **Save**. This is safe on staging only: its Amazon key can send to nobody but @pulsebay.in and Amazon's test address.
-4. Add a made-up lead with the email `bounce@simulator.amazonses.com`, Amazon's test address that always bounces.
-5. Make a proposal for it at the normal price, and press **Send by email**.
-6. Within about 15 minutes, look for a delivery failure message in sankar@pulsebay.in. Tell Claude whether it came.
-7. Set proposal emails back to **Off**, whatever the result.
+Done on 28 December: the bounce reached sankar@pulsebay.in, and proposal emails on staging are back to Off.
 
 ## 2. Create production
 1. Sign in at supabase.com with the Pro account (`ai@pulsebay.in`). The organisation must show **Pro**: free projects have no backups.
@@ -120,6 +113,14 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | production's publishable key, which starts with `sb_publishable_`. **Never** the one that starts with `sb_secret_`: this value is visible to anyone who opens the site |
 | `VITE_APP_ENV` | `production` |
 
+Before you go on, check each of these. On staging, one setting that didn't reach the app stopped everyone from signing in.
+1. The names are exactly as above, in capitals, with no spaces before or after the name or the value.
+2. Each one shows **Production**, and only Production.
+3. The key is the one from the **production** project: open **pulsebay-cc** in Supabase, **Settings → API Keys**, and compare. Staging's and dev's keys look alike.
+4. There is no `VITE_SUPABASE_ANON_KEY` for Production. If there is, stop and tell Claude.
+
+A change here counts only in a new build. If you correct something after step C, do step C again.
+
 **B. Domains**
 1. **Settings → Domains**: add `cc.pulsebay.in` and `onboard.pulsebay.in`, both for Production.
 2. Vercel shows a CNAME record for each. Add them where pulsebay.in is managed (Cloudflare, by our design document). In Cloudflare, set each to **DNS only**.
@@ -134,7 +135,7 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 ## 7. Live check, settings and emails
 **A. Live check** (it only reads)
 1. Open [Regression](https://github.com/pulsebayai/pulsebay-command-centre/actions/workflows/regression.yml), **Run workflow**, branch `main`, environment **prod**. Leave both boxes unticked.
-2. When it is green, tell Claude. If it is red, send Claude the link and go no further.
+2. When it is green, tell Claude. If it is red, send Claude the link and go no further: don't sign in, invite anyone or turn on emails. One of its tests checks that the app was built with the right kind of key.
 
 **B. Sign in**
 1. You and Raja each open https://cc.pulsebay.in, sign in with the emailed code and set up an authenticator. Keep its backup or a second device: if both of you lose your phones, only the Supabase dashboard can let you back in.
@@ -170,4 +171,4 @@ Then the team types in the open leads, following [the guide](https://claude.ai/a
 You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
 **Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, you have both partner letters, Google's data terms are accepted, and Vercel is on Pro. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
 
-**Still to do:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3), then tell Claude.
+**On hold, as you decided on 28 December:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3). Claude raises it once more just before go-live; nothing to do until then.

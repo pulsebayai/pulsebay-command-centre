@@ -55,7 +55,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A6 | CA's answers on GST (C2, C3). The legal questions for 1a (L2, L5, L6, L12) are settled: approved by the owner on Claude's research, no lawyer consulted | Sankar | The CA | The CA's answer is recorded | Done, 28 December: the CA's answer, as Sankar reported it, is 18% on all services, always as CGST and SGST, never IGST, even for clients registered outside Puducherry, because the service is supplied in Puducherry |
 | A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked.** Sankar decided on 28 December that 1a goes live with it open and the desk stays on sale |
 | A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | Papers ready with Sankar (28 December). Sankar types them into production in D7 |
-| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress: merged; the old keys are still to be turned off |
+| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress: merged, and the old keys are off on dev and staging. Staging's full run then failed (52279128423): Vercel had built the app with the old key, because its setting `VITE_SUPABASE_PUBLISHABLE_KEY` didn't reach the build. Sankar is checking the setting. A new check (smoke test 6) fails when the app holds an old key, on production too. B1 and C2 wait for this |
 | A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
 | A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
 | A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | Approved: the people by Sankar on 27 December (F2), and the rule by both owners on 28 December (Raja's yes as told by Sankar). Sankar approved the legal duties the same day, on Claude's research, no lawyer consulted |
@@ -63,7 +63,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A14 | Approve the first message to a new lead and the wider privacy policy | Sankar | – | Both approved: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Done, 28 December: approved by the owner on Claude's research, no lawyer consulted |
 | A15 | Publish the privacy policy at pulsebay.in/privacy and add the company line to the home page | Claude | – | Both are live | Done, 28 December: live at [pulsebay.in/privacy](https://pulsebay.in/privacy/) (website PR 1). By Sankar's choice it is worded for the time before Command Centre starts; D10 changes it back |
 | A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress: merged (PR 58); staging is left |
-| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | Open: Sankar is the named contact and has a drafted email; not sent yet |
+| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | **On hold** (Sankar, 28 December). Claude raises it once more just before go-live (C5). The email is drafted, with Sankar as the contact |
 | A18 | Accept Google's Cloud Data Processing Addendum, and check that Vercel is on the Pro plan (owner step 9) | Sankar | – | Sankar says both are done | Done, 28 December: Sankar accepted Google's addendum, and Vercel shows Pro |
 | A19 | Authority letter signed by Boulevard Coworking and by Coworking White Town (owner step 9) | Sankar | – | Both signed letters are kept with the company's papers | Done: Sankar has both letters (28 December) |
 
@@ -82,7 +82,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do |
-| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A13, A16 | Both green on the release commit. From here nothing else joins this release | To do |
+| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | To do |
 | C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
 | C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread | To do |
@@ -92,11 +92,11 @@ The release commit is the one tested in C2. C4 changes only documents, so the re
 ### D. Go live (one morning, about two hours)
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | All three show for Production only | To do |
+| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | All three show for Production only, with the exact names, and the key is production's own publishable key. No `VITE_SUPABASE_ANON_KEY` is set for Production | To do |
 | D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | To do |
 | D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do |
 | D4 | Allow production builds, then promote the C2 version (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
-| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green. Claude adds it to the record | To do |
+| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green, smoke test 6 included: the app was built with a new key. **D6 and everything after it wait for this.** If test 6 is red, correct D1 and promote again, because a changed setting counts only in a new build. The test sees the kind of key, not whose it is; D6 shows that it is production's own | To do |
 | D6 | Both super admins sign in and set up an authenticator | Sankar, Raja | D5 | Both see Home, and no test strip at the top | To do |
 | D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in; the standard terms are the approved text | To do |
 | D8 | Turn on the emails in stages (owner step 7) | Sankar | D6, A3, A4 | See the three rows below | To do |
