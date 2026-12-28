@@ -1,7 +1,7 @@
 # Release 1a: go-live checklist
 27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev. Three things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and the CA hasn't answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
+**Where we stand:** every feature of 1a is built and tested on dev. These things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and the staging walk-through is still to come. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
 
 - Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
@@ -52,9 +52,9 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Done: Sankar confirmed on 28 December |
 | A4 | Prove that a bounced proposal reaches sankar@pulsebay.in (owner step 1). Bounces moved there on 28 December, because hello@ is a Google Group and none arrived | Sankar | **Update staging** once more, for the new bounce address | The bounce message is in that mailbox | Open: the test itself, after **Update staging**. Amazon's own test bounce arrived there, in spam; Sankar has since made the Gmail filter (28 December) |
 | A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
-| A6 | CA's answers on GST (C2, C3), which Claude recommends before real client data goes in. The legal questions for 1a (L2, L5, L6, L12) are settled: approved by the owner on Claude's research, no lawyer consulted | Sankar | The CA | Name and date filled in in the [sign-off document](https://claude.ai/artifact/JcWU7ePBTF1xcLJNBgVp2t) | Open for the CA |
+| A6 | CA's answers on GST (C2, C3). The legal questions for 1a (L2, L5, L6, L12) are settled: approved by the owner on Claude's research, no lawyer consulted | Sankar | The CA | The CA's answer is recorded | Done, 28 December: the CA's answer, as Sankar reported it, is 18% on all services, always as CGST and SGST, never IGST, even for clients registered outside Puducherry, because the service is supplied in Puducherry |
 | A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked.** Sankar decided on 28 December that 1a goes live with it open and the desk stays on sale |
-| A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | To do |
+| A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | Papers ready with Sankar (28 December). Sankar types them into production in D7 |
 | A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress: merged; the old keys are still to be turned off |
 | A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
 | A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
@@ -62,9 +62,9 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A13 | Let a super admin approve or reject their own requests in the app, with a reason kept | Claude | Coordinator, as its own piece of work | Merged, and proven on dev and staging | In progress: merged and proven on dev (PR 54); staging is left |
 | A14 | Approve the first message to a new lead and the wider privacy policy | Sankar | – | Both approved: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Done, 28 December: approved by the owner on Claude's research, no lawyer consulted |
 | A15 | Publish the privacy policy at pulsebay.in/privacy and add the company line to the home page | Claude | – | Both are live | Done, 28 December: live at [pulsebay.in/privacy](https://pulsebay.in/privacy/) (website PR 1). By Sankar's choice it is worded for the time before Command Centre starts; D10 changes it back |
-| A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress, in its own thread |
-| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | To do |
-| A18 | Accept Google's Cloud Data Processing Addendum, and check that Vercel is on the Pro plan (owner step 9) | Sankar | – | Sankar says both are done | Open: Sankar accepts both vendors' terms (28 December). Still to confirm: accepted in Google's admin console, and Vercel shows Pro |
+| A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress: merged (PR 58); staging is left |
+| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | Open: Sankar is the named contact and has a drafted email; not sent yet |
+| A18 | Accept Google's Cloud Data Processing Addendum, and check that Vercel is on the Pro plan (owner step 9) | Sankar | – | Sankar says both are done | Done, 28 December: Sankar accepted Google's addendum, and Vercel shows Pro |
 | A19 | Authority letter signed by Boulevard Coworking and by Coworking White Town (owner step 9) | Sankar | – | Both signed letters are kept with the company's papers | Done: Sankar has both letters (28 December) |
 
 ### B. Create production
@@ -72,7 +72,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | B1 | Sankar says yes to creating production | Sankar | A9. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | To do |
 | B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | To do |
-| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (15 on 28 December); `admin` and `mailer` are listed | To do |
+| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | To do |
 | B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
@@ -144,7 +144,7 @@ D8 in stages:
 | F4 | When may proposals be emailed to clients? | **The same day, once D8's trial looks right.** Copying the text works meanwhile |
 | F5 | Which day to go live? | **A Tuesday, Wednesday or Thursday morning** when Sankar and Raja are both free. Choose it when C3 is done |
 
-**The legal texts for 1a:** Sankar approved all five on 28 December 2026: the first message, the privacy policy, the proposal terms, the vendors' data terms and the incident guide. Record: **approved by the owner on Claude's research, no lawyer consulted**. It is not a lawyer's sign-off, and it departs from PRD 14.1 and 10.6, which ask for one before launch. Texts, reasons and risks: [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ). Claude still advises a CA's answer on GST (C2, C3) before real client data goes in, and a lawyer the same day in a real incident.
+**The legal texts for 1a:** Sankar approved all five on 28 December 2026: the first message, the privacy policy, the proposal terms, the vendors' data terms and the incident guide. Record: **approved by the owner on Claude's research, no lawyer consulted**. It is not a lawyer's sign-off, and it departs from PRD 14.1 and 10.6, which ask for one before launch. Texts, reasons and risks: [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ). The CA has answered the GST questions (A6). Claude still advises a lawyer the same day in a real incident.
 
 **A risk that Sankar has accepted (28 December):** CERT-In's directions ask for system logs to be kept for 180 days. Supabase keeps 7 days, Vercel 1 day and Amazon 90, and we don't keep them longer. Command Centre's own audit log is kept for good. When an incident is noticed, the logs are saved by hand at once (`../incident-runbook.md`, part 2).
 
