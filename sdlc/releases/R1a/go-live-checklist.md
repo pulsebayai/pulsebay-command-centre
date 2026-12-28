@@ -63,6 +63,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A14 | Approve the first message to a new lead and the wider privacy policy. Sankar named the privacy contact on 28 December: mgmt@pulsebay.in | Sankar | Drafts: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Both approved, and seen by the lawyer (A6) | Open |
 | A15 | Publish the wider privacy policy on pulsebay.in | Sankar | A14 | It is live. The first message points to it | To do |
 | A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress, in its own thread |
+| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | To do |
 
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
@@ -83,7 +84,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A13, A16 | Both green on the release commit. From here nothing else joins this release | To do |
 | C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A16, C4 | Sankar's explicit yes in the thread | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A17, C4 | Sankar's explicit yes in the thread | To do |
 
 The release commit is the one tested in C2. C4 changes only documents, so the release still uses the C2 version.
 
@@ -155,6 +156,7 @@ All four approved by the project coordinator on 27 December 2026.
 | T4 | **Nothing compares production's database with the code** after loading, as the nightly does for dev and staging | Accept for 1a: owner step 3 checks the list of migrations. Consider a read-only check later |
 
 ## 7. What I couldn't confirm
+- **Whether our logs meet CERT-In's 180 days. This gap is open.** Supabase keeps 7 days, Vercel 1 and Amazon 90; Google's isn't checked. B8 and roadmap item 12 close most of it, and the lawyer says whether it is needed for 1a (L12).
 - **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. The Email feedback forwarding setting is not confirmed; A4 would prove it.
 - **Whether `cc.pulsebay.in` and `onboard.pulsebay.in` are already in use.** This workspace can't reach them.
 - **Whether a new Supabase project still gets the old keys** (T1). Supabase's pages disagree. It no longer matters once roadmap 08 is done: owner step 2 turns them off if they are there.
