@@ -16,7 +16,7 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
-| 9 | Vendor terms and CERT-In. Can be done now; needed before real leads go in | 20 min |
+| 9 | Email to CERT-In. Can be done now; needed before real leads go in | 5 min |
 
 Times are estimates.
 
@@ -52,7 +52,7 @@ cd ../pulsebay-cc-production                                       # work there 
 supabase login                                                     # sign in as ai@pulsebay.in, the Pro account
 supabase link --project-ref <project-id>                           # links only this folder; asks for the database password
 cat supabase/.temp/project-ref                                     # must print production's Project ID; if not, stop
-supabase db push --remote --dry-run                                # lists every file, 15 on 28 December; changes nothing
+supabase db push --remote --dry-run                                # lists every file, 16 on 28 December; changes nothing
 supabase db push --remote                                          # loads them; check the project name, then answer Y
 supabase migration list --remote                                   # all of them now on both sides
 supabase functions deploy admin --project-ref <project-id>         # the account function
@@ -166,10 +166,8 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
 
-## 9. Vendor terms and CERT-In
+## 9. Email to CERT-In
 You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
-**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, and you have both partner letters. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
+**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, you have both partner letters, Google's data terms are accepted, and Vercel is on Pro. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
 
-1. **Google:** in the admin console, **Account → Account settings → Legal and compliance**, accept the **Cloud Data Processing Addendum**.
-2. **Vercel:** **Settings → Billing**: check that the team is on **Pro**.
-3. **CERT-In:** send template A of the incident page (`incident-runbook.md`, part 3), if you haven't yet.
+**Still to do:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3), then tell Claude.
