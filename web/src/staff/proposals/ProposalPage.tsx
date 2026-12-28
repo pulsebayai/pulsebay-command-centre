@@ -4,7 +4,7 @@ import { AlertTriangle, Copy, Printer } from "lucide-react";
 import { addDays, fmtDate, plural, rupees, todayIST } from "../../shared/format";
 import { Button, Card, Empty, ErrorNote, PageTitle, Pills, Sheet, Spinner, cx, useToast } from "../../shared/ui";
 import { useMe } from "../auth/AuthContext";
-import { deciders, useLeadApprovals, type ApprovalRow } from "../approvals/data";
+import { approvers, deciders, useLeadApprovals, type ApprovalRow } from "../approvals/data";
 import { OverdueBadge, TimeText, waitingText } from "../approvals/status";
 import { WithdrawSheet } from "../approvals/WithdrawSheet";
 import { useLead, useLeadExtension, usePeople, type Stage } from "../leads/data";
@@ -384,7 +384,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       }
       p = {
         heading: "Draft: needs approval",
-        body: `${upperFirst(joinWords(draftReasons(v, lines)))}. ${deciders(people.data, me.user_id)} must approve it before it can be sent.`,
+        body: `${upperFirst(joinWords(draftReasons(v, lines)))}. ${approvers(people.data, me, "You")} must approve it before it can be sent.`,
         actions: [act(!unsaved, "Ask for approval", "primary", openAsk)],
       };
       break;
@@ -407,7 +407,6 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
       break;
     }
     case "waiting": {
-      const mine = own?.requested_by === me.user_id;
       const escalation = num(settings.data?.escalation_working_days, 3);
       p = {
         heading: "Waiting for approval",
@@ -421,7 +420,7 @@ function StatusPanel({ version: v, rows, lines, unsaved }: {
         ) : "",
         actions: [
           withdraw(),
-          me.isSuper && own && !mine
+          me.isSuper && own
             ? <Link key="decide" to="/approvals" className="inline-flex items-center h-11 text-pulse hover:underline">Decide in Approvals</Link> : null,
         ],
         note: "To change it, withdraw the request first.",

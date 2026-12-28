@@ -74,23 +74,23 @@ describe("useWaitingForMe (AC-18)", () => {
     request(1, { requested_by: OTHER }),
     request(2, { requested_by: OTHER, overdue: true }),
     request(3, { requested_by: OTHER }),
-    request(4, { requested_by: ME, overdue: true }), // the viewer's own: never counted
+    request(4, { requested_by: ME, overdue: true }), // the viewer's own: counted too, since a super admin can decide it (10 AC-6)
     decided(5, "approved", "2026-12-09T09:00:00+00:00", { requested_by: OTHER }),
     decided(6, "rejected", "2026-12-08T09:00:00+00:00", { requested_by: OTHER, overdue: false }),
   ];
 
-  it("a super admin: exactly two head counts on approval_overview, giving waiting 3 and overdue 1", async () => {
+  it("a super admin: exactly two head counts on approval_overview, own requests included, giving waiting 4 and overdue 2", async () => {
     const { fake, wrapper } = setup(rows);
     const { result } = renderHook(() => data.useWaitingForMe(ME, true), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ waiting: 3, overdue: 1 });
+    expect(result.current.data).toEqual({ waiting: 4, overdue: 2 });
 
     expect(fake.requests).toHaveLength(2);
     expect(fake.requests.map((r) => [r.method, r.path])).toEqual([["HEAD", "/rest/v1/approval_overview"], ["HEAD", "/rest/v1/approval_overview"]]);
     for (const r of fake.requests) expect(r.headers.get("prefer") ?? "").toMatch(/count=exact/);
     expect(sortedParams(fake.requests)).toEqual([
-      p({ select: "id", status: "eq.waiting", requested_by: `neq.${ME}` }),
-      p({ select: "id", status: "eq.waiting", requested_by: `neq.${ME}`, overdue: "is.true" }),
+      p({ select: "id", status: "eq.waiting" }),
+      p({ select: "id", status: "eq.waiting", overdue: "is.true" }),
     ].sort());
   });
 
@@ -301,5 +301,14 @@ describe("deciders() (D5)", () => {
       data.deciders([], null),
       data.deciders(undefined, SUPER_A.user_id),
     ]).toEqual(["the other super admin", "the other super admin", "the other super admin"]);
+  });
+
+  it("approvers(): a super admin reads \"you\" first, others the plain names; \"you\" alone when nobody else can (10 AC-8)", () => {
+    const viewer = (p: Person) => ({ user_id: p.user_id, isSuper: p.role === "super_admin" });
+    const staff = person(6, "E2E Approvals Staff", "staff");
+    expect(data.approvers([SUPER_A, ZOYA, staff], viewer(SUPER_A))).toBe("you or E2E Zoya Super");
+    expect(data.approvers([SUPER_A, ZOYA, staff], viewer(staff))).toBe("E2E Approvals Super A or E2E Zoya Super");
+    expect(data.approvers([SUPER_A, person(5, "E2E Disabled Super", "super_admin", "disabled")], viewer(SUPER_A))).toBe("you");
+    expect(data.approvers(undefined, viewer(staff))).toBe("the other super admin");
   });
 });

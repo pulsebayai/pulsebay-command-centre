@@ -231,12 +231,17 @@ describe("Ask for approval (ux §5)", () => {
     expect(textButtons(sheet)).toEqual(["Cancel", "Send for approval"]);
   });
 
-  it('a super-admin requester: {deciders} is the other super admin, with "You can\'t approve your own request, so … decides this one."', async () => {
+  it("a super-admin requester (10 AC-8): they or the other one can decide, and the toast points to Approvals", async () => {
     needs({ me: SUPER_A });
     const sheet = await openFrom("Draft: needs approval", "Ask for approval", "Ask for approval");
-    await waitFor(() => expect(textOf(sheet)).toContain(`You can't approve your own request, so ${SUPER_B.full_name} decides this one.`));
-    expect(textOf(sheet)).toContain(`${SUPER_B.full_name} will decide.`);
-    expect(textOf(sheet)).toContain(`This is what ${SUPER_B.full_name} will see.`);
+    await waitFor(() => expect(textOf(sheet)).toContain(
+      `You or ${SUPER_B.full_name} can decide it in Approvals. Until then this version can't be changed or sent. You can keep working the lead as normal.`));
+    expect(textOf(sheet)).not.toContain("You can't approve your own request");
+    expect(textOf(sheet)).toContain("This is what the request will show.");
+    expect(textOf(sheet)).toContain("Required. It is kept with the request.");
+    await change(fieldBy(sheet, "Why it's worth it"), "E2E reason: a two-year commitment");
+    await click(button(sheet, "Send for approval"));
+    expect(await toast("Request sent. You can decide it in Approvals.")).toBeTruthy();
   });
 
   it('AC-U8: "Send for approval" stays disabled under 10 characters, with "Add a reason of at least 10 characters to send."; 10 characters enable it', async () => {

@@ -72,7 +72,7 @@ select _em_lead('week-only', 'week', '2027-03-11');
 select _em_lead('off-late', 'off', '2027-03-02');
 select _em_lead('made-up-late', 'made-up', '2027-03-02');
 select set_config('em.waiting', count(*)::text, true) from public.approval_requests where decision is null;   -- left by the files before this one
--- Approvals: one asked by staff (both super admins can decide it), one asked by Emsuper (only Emboss can)
+-- Approvals: one asked by staff (both super admins can decide it), one asked by Emsuper (both can, since 10)
 insert into public.approval_requests (type, lead_id, target_type, target_id, extend_until, reason, requested_by, requested_at)
 select 'lead_extension', l.id, 'lead', l.id, '2027-04-01', 'private approval reason', public._em_u(x.who), public._em_at(x.d, '12:00')
   from (values ('one-week', 'one', date '2027-03-05'), ('week-only', 'super', date '2027-03-08')) x(lead, who, d)
@@ -132,7 +132,7 @@ select _em_is((select string_agg(k, ',' order by k) from jsonb_object_keys(_em_p
               'bucket,company,contact,due_on,lead_id,lead_ref,proposal_id,proposal_ref,rule,step_days,valid_until,version_no', 'AC-10: a row holds these fields and no others');
 select _em_is((select string_agg(p, ',') from unnest(array['98765', 'example.test', 'private']) p where exists (select 1 from public.email_outbox where payload::text like '%' || p || '%')),
               null, 'AC-10: no phone, email address, note or approval reason is in any content');
-select _em_is(concat_ws(' ', (_em_payload('super') ->> 'approvals')::int - current_setting('em.waiting')::int, (_em_payload('boss') ->> 'approvals')::int - current_setting('em.waiting')::int), '1 2', 'AC-8: only the requests each super admin can decide');
+select _em_is(concat_ws(' ', (_em_payload('super') ->> 'approvals')::int - current_setting('em.waiting')::int, (_em_payload('boss') ->> 'approvals')::int - current_setting('em.waiting')::int), '2 2', '10 AC-6: every waiting request, their own included, because a super admin can decide them all');
 select _em_is((select counts::text from public.email_outbox where to_email like 'em-one@%'), '{"week": 1, "today": 1, "overdue": 18, "approvals": null}', 'the counts are kept beside the content');
 
 -- ── 4. The Monday summary (AC-3, AC-9) ────────────────────────────────────────────────
