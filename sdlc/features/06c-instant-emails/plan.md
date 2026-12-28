@@ -127,3 +127,4 @@ Every AC maps to a passing test in the spec's table; the full regression is gree
   - Test change **C6** (needs the coordinator's approval): three checks in `tests/instant-emails.sql` that expected `hello@pulsebay.in` as the bounce address expect the new mailbox, exactly as strictly.
   - Red: the switches check, with the old address still set. With the placeholder, only the new check fails. With a made-up mailbox in a scratch copy, everything passes, every migration twice.
   - Waits for: Sankar's choice, a test bounce arriving in that mailbox, and a slot agreed with 08 (dev and staging tests).
+  - **Mailbox: `sankar@pulsebay.in`.** Amazon's simulated bounce, sent from that address in the Amazon SES console, arrived there, in spam (Sankar, 2026-12-28). The coordinator suggested this mailbox and told Sankar it will be used unless Sankar objects. It needs a Gmail filter that keeps bounces out of spam.
