@@ -28,7 +28,7 @@ None.
 - [x] 4. Workflows and local script: C1, C3 and the "no old names" check, then the changes. Proof: `npm run test:hooks`, a full local browser run.
 - [x] 5. Documents (FR-6), full local loop, pull request, green CI.
 - [x] 6. **After the owner's sitting 1:** deploy the functions to dev (Deploy dev functions), full dev regression from the branch, copy its summary. Review in three passes, bring main in, tell the coordinator, merge.
-- [ ] 7. **After Update staging:** full staging regression, then the rehearsal of the live check (`smoke_only`).
+- [x] 7. **After Update staging:** full staging regression, then the rehearsal of the live check (`smoke_only`).
 - [ ] 8. **After the owner's sitting 2:** dev and staging regressions again, with the old keys off.
 - [ ] 9. Close-out documents: evidence, roadmap, architecture.md, project memory. Tell "Prepare the first release" that A9 is done.
 
@@ -83,3 +83,7 @@ AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC
 **2026-12-28, step 6.** The owner added the four secrets and the Vercel Preview setting (saved as Config: Vercel warns about the public prefix, and this value is public by design). With no other run in progress, `admin` and `mailer` were deployed to dev from the branch (run 52234754975). Dev regression from the branch at `bb65757`: 651 passed, 1 skipped (needs Vercel's headers), 14 of 14 hosted rows (run 52234848070, `evidence/D-branch-52234848070-summary.md`). CI green on the same commit, no open review comment, main already in. Coordinator told, then PR 49 merged (`81040e0`).
 
 **Handoff:** step 7 waits for the owner's "Update staging", one run for 06c and 08. The list should show one migration and two functions. Then a full staging regression from `main` and the `smoke_only` rehearsal. The old keys stay on until both are green.
+
+**2026-12-28, step 7.** The owner ran Update staging (52237541074, list first in 52237305087): 06c's migration applied, `admin` and `mailer` deployed, "Staging has every migration and function in this commit". Full staging regression from `main` at `81040e0`: 668 passed, 14 of 14 hosted rows (run 52237935207). Rehearsal of the live check: 9 passed, 1 skipped, 0 rows created or removed in 10 tables (run 52238062044). Summaries in `evidence/`. Both runs also prove 06c on staging.
+
+**Handoff:** step 8 waits for the owner to switch the old keys off on dev and staging (owner-steps, part 3). Then both regressions from `main` again.
