@@ -45,4 +45,6 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 
 **Step 5, dev proof.** PR run 52257394747 green on `846c4bb`, e2e included. Then Migrate dev (52259013047: one migration, none left), Deploy dev functions (52259139204) and the full dev regression (52259233436): everything passed, parity 16 of 16 migrations with 0 differences. Leads list median 2,518 ms, inside the 3 s limit but slower than the previous run's 1,607 ms; this change doesn't touch that page. Summary in `evidence/`.
 
-**Handoff:** merge once the last commit's run is green, before the next nightly. Then the owner's "Update staging", the staging tests, and a documents pull request (roadmap rows, architecture note).
+**Step 6.** Merged as PR 58 (`1bbd3d6`) after a green run on `4f594e6`. Close-out documents: roadmap rows 11 and 12, architecture notes.
+
+**Handoff:** Sankar runs "Update staging" (this migration and `mailer`), then the staging regression. The box on step 6 is ticked, and the checklist's row A16 closed, when that is green.
