@@ -74,6 +74,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
 | B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | To do |
+| B8 | Keep Amazon's records for about 200 days and write sign-in records to the database (owner step 4, part E) | Sankar | Sankar's yes to the cost, a few cents a month | The trail is on, and so is the setting in Supabase | **Waiting for Sankar's yes** |
 
 ### C. Prove the exact version to be released
 | # | Step | Who | Waits for | Done when | Status |

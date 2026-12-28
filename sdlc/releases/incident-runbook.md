@@ -21,7 +21,7 @@ If the suspicion is about one of the two, the other one leads.
 ## 2. The first hour
 1. **Write down the time** you noticed, who noticed and what they saw. This starts the 6 hours in part 3.
 2. **Stop the harm** with the table below.
-3. **Keep the proof.** Take screenshots with the time showing. Don't delete accounts, records or emails. The app's audit log can't be edited, but Supabase's, Vercel's and Amazon's own logs are kept only for a limited time, so save what they show today.
+3. **Keep the proof.** Take screenshots with the time showing. Don't delete accounts, records or emails. The app's audit log can't be edited, but the other logs run out: Vercel keeps 1 day, Supabase 7 days and Amazon 90. Save what they show today, Vercel's and Supabase's first.
 4. **Work out** whose data it is, what kind, how many people, and whether it is still going on.
 5. **Call the lawyer**, and decide on the report to CERT-In (part 3). If in doubt, report: it can be corrected later.
 
@@ -56,7 +56,7 @@ Until May 2027, telling the people affected is still the right thing to do. Sank
 **For the lawyer to confirm (L12):**
 - both duties as written here, and which of our incidents count;
 - the contact person: CERT-In's 2022 directions ask companies to send one's details to `info@cert-in.org.in` in advance;
-- the same directions ask for system logs to be kept for 180 days in India. We keep the audit log for good, in Mumbai. The logs of Supabase, Vercel and Amazon follow each company's own, usually shorter, limits. Is that enough?
+- the same directions ask for system logs to be kept for 180 days in India. We keep the audit log for good, in Mumbai. Supabase keeps its logs for 7 days, Vercel for 1 day and Amazon for 90. We plan to keep Amazon's and Supabase's for about 200 days. Is that enough, and must it be in place before release 1a?
 
 ## 4. Afterwards
 1. Before opening again: the cause is fixed, the leaked keys are replaced, and both super admins have signed in and looked at **Team** for anyone who shouldn't be there.
