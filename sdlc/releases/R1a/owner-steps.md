@@ -20,13 +20,14 @@
 Times are estimates.
 
 ## 1. Bounce test on staging
-After "Update staging" has run. Use made-up details only.
-1. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
-2. **Settings → Emails → Change proposal emails**: choose **Pulsebay addresses only**, give a reason, **Save**.
-3. Add a made-up lead with the email `bounce-test-1a@pulsebay.in`. First make sure that nobody has that address and that your Google account doesn't collect mail for unknown addresses.
-4. Make a proposal for it at the normal price, and press **Send by email**.
-5. Within about 15 minutes, look in the hello@pulsebay.in inbox, and its spam folder, for a delivery failure message. Tell Claude whether it came.
-6. Set proposal emails back to **Off**.
+After "Update staging" has run again, for the new bounce address. Bounces now go to sankar@pulsebay.in. Ask Claude first that no staging test is running or about to start.
+1. In Gmail for sankar@pulsebay.in, make a filter: **From** `mailer-daemon`, **Never send it to Spam**. Amazon's test bounce went to spam.
+2. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
+3. **Settings → Emails → Change proposal emails**: choose **Clients**, give a reason, **Save**. This is safe on staging only: its Amazon key can send to nobody but @pulsebay.in and Amazon's test address.
+4. Add a made-up lead with the email `bounce@simulator.amazonses.com`, Amazon's test address that always bounces.
+5. Make a proposal for it at the normal price, and press **Send by email**.
+6. Within about 15 minutes, look for a delivery failure message in sankar@pulsebay.in. Tell Claude whether it came.
+7. Set proposal emails back to **Off**, whatever the result.
 
 ## 2. Create production
 1. Sign in at supabase.com with the Pro account (`ai@pulsebay.in`). The organisation must show **Pro**: free projects have no backups.
@@ -158,5 +159,8 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 1. **Team → Invite**: full name, their `@pulsebay.in` address, role **Pulsebay staff**. Leave **KYC verifier** off.
 2. The app doesn't send an invitation. Tell them to open https://cc.pulsebay.in and sign in with that address, with an authenticator app ready on their phone.
 3. Don't invite landlords yet.
+
+4. Before any lead is typed in, the wider privacy policy must be live on pulsebay.in, and staff must have the first-message text saved as a quick reply in WhatsApp and a template in Gmail. They send it with the first message to every new lead.
+5. Tell staff: if anyone replies STOP or asks to be removed, send nothing more and tell you the same day.
 
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
