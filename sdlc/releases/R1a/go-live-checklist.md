@@ -50,16 +50,19 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Done before the run in A2 |
 | A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | Done: run 52237935207, 668 passed, for 06c and 08 |
 | A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Done: Sankar confirmed on 28 December |
-| A4 | Prove that a bounced proposal reaches hello@pulsebay.in (owner step 1) | Sankar | A1 | The bounce message is in that inbox | Open: asked of Sankar |
+| A4 | Prove that a bounced proposal reaches sankar@pulsebay.in (owner step 1). Bounces moved there on 28 December, because hello@ is a Google Group and none arrived | Sankar | **Update staging** once more, for the new bounce address | The bounce message is in that mailbox | Open. Amazon's own test bounce arrived there, in spam: a Gmail filter is needed |
 | A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
-| A6 | Lawyer's and CA's answers | Sankar | The advisers, and Sankar's choice of which are needed before 1a | Names and dates filled in in the [sign-off document](https://claude.ai/artifact/JcWU7ePBTF1xcLJNBgVp2t) | Open |
-| A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked**, 25 December |
+| A6 | Lawyer's and CA's answers. Claude's recommendation: before real client data goes in, a lawyer confirms the first message and privacy policy (L2), the proposal wording (L5) and the incident duties (L12), and a CA confirms GST (C2, C3). Sankar's own decisions of 28 December are not sign-offs | Sankar | The advisers, and Sankar's choice of which are needed before 1a | Names and dates filled in in the [sign-off document](https://claude.ai/artifact/JcWU7ePBTF1xcLJNBgVp2t) | Open |
+| A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked.** Sankar decided on 28 December that 1a goes live with it open and the desk stays on sale |
 | A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | To do |
 | A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress: merged; the old keys are still to be turned off |
 | A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
 | A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
 | A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | People approved (F2). Sankar approved the rule on 28 December, when asked whether both owners agree. The legal duties are a draft |
 | A13 | Let a super admin approve or reject their own requests in the app, with a reason kept | Claude | Coordinator, as its own piece of work | Merged, and proven on dev and staging | To do |
+| A14 | Approve the first message to a new lead and the wider privacy policy. Sankar named the privacy contact on 28 December: mgmt@pulsebay.in | Sankar | Drafts: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Both approved, and seen by the lawyer (A6) | Open |
+| A15 | Publish the wider privacy policy on pulsebay.in | Sankar | A14 | It is live. The first message points to it | To do |
+| A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | In progress, in its own thread |
 
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
@@ -76,10 +79,10 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do |
-| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A13 | Both green on the release commit. From here nothing else joins this release | To do |
+| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A13, A16 | Both green on the release commit. From here nothing else joins this release | To do |
 | C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12, A13, C4 | Sankar's explicit yes in the thread | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A16, C4 | Sankar's explicit yes in the thread | To do |
 
 The release commit is the one tested in C2. C4 changes only documents, so the release still uses the C2 version.
 
@@ -105,11 +108,14 @@ D8 in stages:
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | E1 | Invite staff from **Team** (owner step 8). No landlords yet | Sankar | D7, F3 | Everyone who owns a lead has signed in once | To do |
-| E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, D9, and C5's yes to real data | The counts match and the sheet is Viewer for everyone | To do |
+| E1a | Staff save the first message as a quick reply in WhatsApp and a template in Gmail, and send it with every new lead's first message | Staff | A15, E1 | Every staff member who owns leads has it saved | To do |
+| E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, E1a, D9, and C5's yes to real data | Leads with no activity for 2 years are left out. Apart from those and duplicates, the counts match, and the sheet is Viewer for everyone | To do |
 | E3 | Mark 1a released on the roadmap | Claude | D5 | Merged | To do |
 | E4 | Watch the first week: failed emails, bounces, backups, leads without contact | Sankar looks; Claude advises | E2 | A week without an open problem | To do |
 
 1a is accepted when the PRD's 14.2 list holds: every open lead has an owner and a next date, no below-tariff proposal goes out without approval, and leads are no longer tracked in the sheet.
+
+**From go-live, when someone asks to be removed** (replies STOP, or says so in any words): staff send nothing more and tell Sankar the same day. The app can't delete a lead before 1b, so Sankar and Claude handle it by hand within one month, in the lead, its history, any proposal, the audit log, the old sheet and the messages.
 
 ## 4. How to go back
 | If this goes wrong | Do this |
@@ -134,7 +140,7 @@ D8 in stages:
 | F5 | Which day to go live? | **A Tuesday, Wednesday or Thursday morning** when Sankar and Raja are both free. Choose it when C3 is done |
 
 **About the open sign-off question:** Claude's recommended set is L1 to L6 and C1 to C5. Two points to add when it is discussed:
-- L1 is in that set but parked. If the set stands as it is, 1a can't go live until he returns to it. He needs to say that 1a may go ahead with L1 open.
+- L1 is in that set but parked. Sankar decided on 28 December that 1a goes live with L1 open.
 - PRD 10.6 wants the incident duties confirmed by the lawyer before launch, but they are question L12, outside the set. I suggest adding L12's first two rows.
 
 ## 6. Technical decisions
