@@ -1,5 +1,5 @@
 # Spec: Super admins approve their own requests (10)
-Status: draft · 2026-12-28 · Intent: ./intent.md
+Status: approved by the project coordinator · 2026-12-28 · Intent: ./intent.md
 
 ## Requirements
 - **FR-1 Decide.** `decide_approval` no longer refuses the requester. Its other checks and their order stay: super admin, fresh code, approve or reject, reason, still waiting, lead still open, date not passed. The code `approval_self` disappears.
@@ -36,7 +36,7 @@ Status: draft · 2026-12-28 · Intent: ./intent.md
 ## Acceptance criteria
 - **AC-1** A super admin with a fresh code approves their own extension, and rejects another. Decision, reason, decider and time are kept, with the lead note, `APPROVAL_APPROVED` or `APPROVAL_REJECTED`, and the audit row. An approved extension clears the flag.
 - **AC-2** A super admin approves their own below-tariff proposal, and it can then be marked sent.
-- **AC-3** Without a fresh code (`code_not_fresh`), without a reason, or after the date (`date_passed`), their own request is refused as anyone's is, and nothing is written.
+- **AC-3** Without a fresh code (`code_not_fresh`), without a reason, or after the date (`date_passed`), their own request is refused as anyone's is, and nothing is written. A super admin whose access is off is refused by `decide_approval` itself (the coordinator's condition).
 - **AC-4** Staff can't decide their own request, even with a fresh code. A direct update or insert deciding a request as its own staff requester, or as a super admin whose access is off, is refused by the table.
 - **AC-5** The other super admin can still decide it, and the second decision is refused.
 - **AC-6** Home, the menu and the 9 am email count own requests.

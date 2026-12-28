@@ -1,5 +1,5 @@
 # Intent: Super admins approve their own requests (10)
-Status: draft · 2026-12-28 · Release 1a · Branch: `claude/project-thread-awfpzh`
+Status: approved by the project coordinator · 2026-12-28 · Release 1a · Branch: `claude/project-thread-awfpzh`
 
 ## Problem
 A super admin who gives a below-tariff price, or wants more time on a flagged lead, has to wait for the other super admin. With one of them away, the deal waits. Sankar, 2026-12-28: "as super admin, we dont need another super admin approval".
