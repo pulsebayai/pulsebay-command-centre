@@ -30,6 +30,7 @@ Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, prop
 - 06 was split on 2026-12-23 (Sankar; about 5.5 weeks as one): 06a action list (about 2 weeks; folder `sdlc/features/06-action-list-scheduler/`, branch `feat/06-action-list-scheduler`), 06b scheduled emails (about 2 weeks), 06c instant emails (about 1.5 weeks).
 - 09 adds two rules that 1b's spec must take up before it stores a file or a bank or ID number: how deletions leave the backup, and a second key for encrypted fields (architecture.md, "Rules waiting for 1b"). The file test is planned in `sdlc/features/09-restore-test/`.
 - 07 was dropped on 2026-12-27 (Sankar). PRD 14.2 lists the import in 1a; its aim, that leads are no longer tracked in the sheet, is now met by typing the open leads in and making the sheet view-only. With clearly more than 30 open leads, building it can be looked at again.
+- 12 log-copy (planned, before 1b stores identity documents): a small daily job in Pulsebay's Amazon account that copies production's Supabase logs to a bucket in Mumbai and keeps them for about 200 days, with an alert when a day is missed. Supabase Pro keeps them for 7 days; CERT-In's 2022 directions ask for 180. It waits for Sankar's yes to the cost (estimated under $1 a month). It gets its table row when it is planned.
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
