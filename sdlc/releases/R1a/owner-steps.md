@@ -16,13 +16,13 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
-| 9 | Vendor terms, letters and CERT-In. Can be done now; needed before real leads go in | 30 min, plus the signatures |
+| 9 | Vendor terms and CERT-In. Can be done now; needed before real leads go in | 20 min |
 
 Times are estimates.
 
 ## 1. Bounce test on staging
 After "Update staging" has run again, for the new bounce address. Bounces now go to sankar@pulsebay.in. Ask Claude first that no staging test is running or about to start.
-1. In Gmail for sankar@pulsebay.in, make a filter: **From** `mailer-daemon`, **Never send it to Spam**. Amazon's test bounce went to spam.
+1. Done on 28 December: the Gmail filter for sankar@pulsebay.in that keeps `mailer-daemon` out of spam.
 2. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
 3. **Settings → Emails → Change proposal emails**: choose **Clients**, give a reason, **Save**. This is safe on staging only: its Amazon key can send to nobody but @pulsebay.in and Amazon's test address.
 4. Add a made-up lead with the email `bounce@simulator.amazonses.com`, Amazon's test address that always bounces.
@@ -52,9 +52,9 @@ cd ../pulsebay-cc-production                                       # work there 
 supabase login                                                     # sign in as ai@pulsebay.in, the Pro account
 supabase link --project-ref <project-id>                           # links only this folder; asks for the database password
 cat supabase/.temp/project-ref                                     # must print production's Project ID; if not, stop
-supabase db push --remote --dry-run                                # lists 14 files; changes nothing
+supabase db push --remote --dry-run                                # lists every file, 15 on 28 December; changes nothing
 supabase db push --remote                                          # loads them; check the project name, then answer Y
-supabase migration list --remote                                   # all 14 now on both sides
+supabase migration list --remote                                   # all of them now on both sides
 supabase functions deploy admin --project-ref <project-id>         # the account function
 supabase functions deploy mailer --project-ref <project-id>        # the email function
 ```
@@ -166,11 +166,10 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
 
-## 9. Vendor terms, letters and CERT-In
+## 9. Vendor terms and CERT-In
 You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
-**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
+**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, and you have both partner letters. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
 
 1. **Google:** in the admin console, **Account → Account settings → Legal and compliance**, accept the **Cloud Data Processing Addendum**.
 2. **Vercel:** **Settings → Billing**: check that the team is on **Pro**.
-3. **Authority letters:** have Boulevard Coworking and Coworking White Town each sign the short letter in section 3 of the document. Keep them with the company's papers.
-4. **CERT-In:** send template A of the incident page (`incident-runbook.md`, part 3), if you haven't yet.
+3. **CERT-In:** send template A of the incident page (`incident-runbook.md`, part 3), if you haven't yet.
