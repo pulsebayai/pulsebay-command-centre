@@ -39,4 +39,6 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 
 **First CI run (`d2b1ac5`):** the restore rehearsal failed with the new refusal; fixed as under Deviations, 27 of 27 locally.
 
+**Added at the coordinator's request:** tests that standard terms over several lines keep their lines in Copy text, the email (HTML and text) and the printable page. All three already did. The builder's preview ran them together (red: no `whitespace-pre-line`); fixed. For the close-out: a roadmap row for the company's details as a fixed line that can't be emptied.
+
 **Handoff:** PR open. Next: PR 54 merges, then the schema lock and a dev slot (step 5).
