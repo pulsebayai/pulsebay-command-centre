@@ -42,7 +42,7 @@ export type Proposal = {
   kind: "proposal"; test?: boolean; note: string; ref: string; version_no: number; sent_on: string; valid_until: string; contact: string; company: string; person: string;
   deposit_paise: number; notice_months: number; term_months: number | null; availability_note: string; terms_text: string; monthly_paise: number; gst_paise: number; total_paise: number;
   lines: { service_name: string; location_id: string; location_name: string; per: string; quantity: number; price_paise: number; monthly_paise: number; gst_percent: number }[];
-  locations: { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null }[] | null;
+  locations: { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null; billed_by: string }[] | null;
   reply_to: string[]; bounce_to: string;
 };
 export type Payload = Digest | Summary | Asked | Decided | Proposal;
@@ -260,12 +260,15 @@ function clientParas(p: Proposal): Para[] {
   for (const place of new Set(p.lines.map((l) => l.location_id))) {
     const here = p.lines.filter((l) => l.location_id === place);
     const at = p.locations?.find((x) => x.id === place);
+    // The database refuses to send without a firm; this is the last check (11)
+    if (at && !line(at.billed_by)) throw new Error("no billing firm");
     const maps = https(at?.maps_url), photos = https(at?.photos_url);
     paras.push({ look: "place", lines: [
       line(at?.name) || line(here[0].location_name),
       ...(line(at?.address) ? [line(at?.address)] : []),
       ...(at?.amenities?.length ? [`Amenities: ${at.amenities.map(line).join(", ")}`] : []),
       ...(maps ? [`Map: ${maps}`] : []), ...(photos ? [`Photos: ${photos}`] : []),
+      ...(at ? [`Billed by: ${line(at.billed_by)}`] : []),
     ] });
     paras.push({ look: "list", lines: here.map((l) =>
       `- ${line(l.service_name)}: ${plural(l.quantity, line(l.per))} at ${rupees(l.price_paise)} per ${line(l.per)} a month = ${rupees(l.monthly_paise)} a month`) });
@@ -278,6 +281,7 @@ function clientParas(p: Proposal): Para[] {
     ...(p.term_months == null ? [] : [`Minimum term: ${plural(Number(p.term_months), "month")}`]),
   ] });
   paras.push({ lines: [`Prices are valid until ${date(p.valid_until)}. Space is subject to availability on a first-come, first-served basis and is reserved only once the security deposit is received. A confirmation, purchase order or token payment doesn't reserve space.`] });
+  paras.push({ lines: ["This proposal is not a binding offer. A contract needs a signed agreement."] });
   if (para(p.availability_note)) paras.push({ lines: `Availability: ${para(p.availability_note)}`.split("\n") });
   if (para(p.terms_text)) paras.push({ lines: `Terms: ${para(p.terms_text)}`.split("\n") });
   paras.push({ lines: [line(p.person), "Pulsebay"] });
