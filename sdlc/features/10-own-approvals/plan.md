@@ -15,9 +15,9 @@ Locks: schema lock after PR 52 merges; architecture lock for step 5.
 | `sdlc/features/10-own-approvals/**` | documents, evidence |
 
 ## Steps
-- [ ] 1. Database: failing tests (AC-1 to AC-7, AC-9), each checked for its stated reason, then the migration. Proof: `npm run test:db`.
-- [ ] 2. Mailer: failing test for the new wording, then `render.ts`. Proof: `npm run test:hooks`.
-- [ ] 3. Screens: failing unit tests, then the code. Proof: `npm test`, lint, typecheck, build.
+- [x] 1. Database: failing tests (AC-1 to AC-7, AC-9), each checked for its stated reason, then the migration. Proof: `npm run test:db`.
+- [x] 2. Mailer: failing test for the new wording, then `render.ts`. Proof: `npm run test:hooks`.
+- [x] 3. Screens: failing unit tests, then the code. Proof: `npm test`, lint, typecheck, build.
 - [ ] 4. Browser tests. Proof: the pull request's e2e job.
 - [ ] 5. Documents, review against REVIEW.md in three passes, pull request, green CI.
 - [ ] 6. In an agreed slot: check that no dev run is in progress, bring main in, Migrate dev (preview, then apply), Deploy dev functions, full dev regression. Not after 23:00 IST.
@@ -32,8 +32,26 @@ Locks: schema lock after PR 52 merges; architecture lock for step 5.
 Every AC has a test in the regression suite, one green dev and one green staging run copied into `evidence/`.
 
 ## Deviations from plan
+- `web/src/staff/pages/Home.tsx` and `Layout.tsx` needed no change: both read the count from `approvals/data.ts`.
+- `web/e2e/specs/approvals-access.spec.ts` changed too: it used the count helper that left out own requests.
+- The floor in `tests/db-junit.mjs` stays at 897, as in the last features.
 
 ## Session log
 **2026-12-28, documents.** The code, tests and emails were read; no code changed. The first look's list was right. It missed the 9 am email's count, the texts in the proposal editor and Proposals card, and that a self-decision would email the requester. Handoff: waits for the coordinator's approval.
 
 **2026-12-28, approval.** The project coordinator approved the three documents, T1 to T4, the changes to existing tests and both locks (schema lock after PR 52 merges), under Sankar's messages of 2026-12-24 (full control to the coordinator; technical, CI and architecture decisions). The functional choice is Sankar's own, on the card of 2026-12-28. Condition: `decide_approval` itself, not only the trigger, refuses a super admin whose access is off, with a test. Asking and approving stay two steps.
+
+**2026-12-28, steps 1 to 4.**
+- Red, database: 17 checks. `approval_self` refused each decision ("You can't decide your own request…"), so nothing was kept, logged or emailed; `approval_self_guard()` was missing; the 9 am count was 1 where 2 is expected. Green from the start, as guard rails: a fresh code and a reason for an own request, and every refusal of staff and of a super admin whose access is off (the coordinator's condition: `is_super()` reads only active accounts).
+- Red, screens and email: 19 unit tests on the old texts, counts and missing buttons, and `data.approvers is not a function`; the two email tests on the old subject.
+- One mistake in my new tests, corrected: a check read the email's record in the same statement as the decision, which can't see it yet.
+- One test was written after its code: "You can now send proposal …" on an own proposal request.
+- Green locally: lint, typecheck, build, hooks and tools 1,312, database 1,240 with every migration run twice. Unit tests: 1,031, then the one above.
+- The four replaced functions were compared with the versions they replace: only the intended lines differ.
+
+**2026-12-28, review of the full diff against REVIEW.md.**
+- *Bugs:* none open. Checked: the other super admin deciding first, a passed date, a sole super admin ("You can decide it"), an "asked" email still waiting when the request is decided (skipped as before), an own approval cancelled later when that person's access is off (the trigger looks only at decisions).
+- *Security:* no new grant, policy or browser-callable function. `approval_self_guard()` can't be called by any API role. Staff stay refused twice. Refusal texts quote no personal data.
+- *Compliance:* migration additive and safe to run twice; test and build commits are separate; no test skipped or loosened.
+
+**Handoff:** pull request open as a draft. Next: green CI, then dev after PR 52 merges, in a slot agreed with "Build instant approval and proposal emails" and "Move to the new Supabase keys".
