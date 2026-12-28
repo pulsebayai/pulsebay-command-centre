@@ -37,7 +37,7 @@ type Approval = {
   proposal_id: string | null; proposal_ref: string | null; version_no: number | null; extend_until: string | null;
 };
 export type Asked = Approval & { kind: "approval_requested"; terms: Terms };
-export type Decided = Approval & { kind: "approval_decided"; decision: string; ready: boolean };
+export type Decided = Approval & { kind: "approval_decided"; decision: string; ready: boolean; /** decided by the person who asked, told to the other super admins */ own?: boolean };
 export type Proposal = {
   kind: "proposal"; test?: boolean; note: string; ref: string; version_no: number; sent_on: string; valid_until: string; contact: string; company: string; person: string;
   deposit_paise: number; notice_months: number; term_months: number | null; availability_note: string; terms_text: string; monthly_paise: number; gst_paise: number; total_paise: number;
@@ -228,10 +228,10 @@ function askedBlocks(p: Asked): Block[] {
 function decidedBlocks(p: Decided): Block[] {
   const what = p.proposal_id ? `proposal ${proposalName(p)}` : `more time until ${date(p.extend_until!)}`;
   return [
-    { say: `${line(p.person)} ${p.decision} your request for ${what}.` },
+    { say: p.own ? `${line(p.person)} ${p.decision} their own request for ${what}. This is for your information.` : `${line(p.person)} ${p.decision} your request for ${what}.` },
     { say: client(p) },
     { say: `Reason: “${line(p.reason)}”` },
-    ...(p.ready ? [{ say: "It’s ready to send." }] : []),
+    ...(p.ready && !p.own ? [{ say: "It’s ready to send." }] : []),
     p.proposal_id ? { link: "Open the proposal", to: `/proposals/${id(p.proposal_id)}/versions/${Number(p.version_no)}`, button: true }
       : { link: "Open the lead", to: `/leads/${id(p.lead_id)}`, button: true },
   ];
@@ -241,7 +241,8 @@ function approvalSubject(p: Asked | Decided): string {
   if (!TYPES[p.type]) throw new Error("unknown type of approval");
   if (p.kind === "approval_decided" && p.decision !== "approved" && p.decision !== "rejected") throw new Error("unknown decision");
   const start = p.kind === "approval_requested" ? "Approval needed" : p.decision === "approved" ? "Approved" : "Rejected";
-  return `${start}: ${TYPES[p.type].subject} (${line(p.ref)})`;
+  const by = p.kind === "approval_decided" && p.own ? " by the person who asked" : "";
+  return `${start}${by}: ${TYPES[p.type].subject} (${line(p.ref)})`;
 }
 
 // ── A proposal, to the client: no link to Command Centre and nothing from inside ──

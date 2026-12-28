@@ -93,7 +93,6 @@ const CODED: [hint: string, message: string][] = [
   ["approval_waiting_exists", "E2E Approvals Staff already asked for more time on this lead. Withdraw that request first if it needs changing."],
   ["lead_not_flagged", "This lead isn't flagged any more, so it doesn't need more time."],
   ["date_out_of_range", "Pick a date between tomorrow and 9 Jan 2027."],
-  ["approval_self", "You can't decide your own request. E2E Approvals Super B decides it."],
   ["code_not_fresh", "Enter your authenticator code again to continue."],
   ["date_passed", "The date asked for (9 Dec 2026) has passed, so approving it would change nothing. Reject it with a reason; E2E Approvals Staff can ask again."],
   ["approval_already_decided", "E2E Approvals Super B already approved this request at 10 Dec 2026, 2:30 pm: \"Worth one more month.\". Nothing was changed."],

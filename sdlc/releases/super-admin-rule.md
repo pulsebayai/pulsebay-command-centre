@@ -1,6 +1,6 @@
 # Changing who is a super admin
 
-> **Approved** by Sankar on 28 December 2026, when asked whether both owners agree (PRD 4.4). It is about who holds the role. What a super admin may decide inside the app is separate: Sankar chose the same day that super admins may approve their own requests there, which is still to be built.
+> **Approved** by Sankar on 28 December 2026, when asked whether both owners agree (PRD 4.4). It is about who holds the role. What a super admin may decide inside the app is separate: Sankar chose the same day that super admins may approve their own requests there (feature 10).
 
 Super admins can do everything in Command Centre: prices, approvals, people and settings. Today they are Sankar and Raja. The app itself can't make, change or remove a super admin, so that nobody can give themselves that power from inside it.
 

@@ -22,7 +22,7 @@ Yes for the features. "Shipped" here means merged and proven on dev, not live. I
 | 07 import | Dropped by Sankar, 27 December | PR 47; leads are typed in (step E1) |
 | 09 restore test | **Not finished.** The scripts are merged; the test has not run | PR 42 |
 | 08 new Supabase keys | **In progress.** Merged and tested on staging; it closes when the old keys are turned off (T1) | PR 49; run 52237935207 |
-| Super admins decide their own requests | **Not started.** Sankar chose this on 28 December; it changes the approvals rule of feature 04 | – |
+| Super admins decide their own requests | Built and proven on dev (PR 54); staging is left. Sankar chose this on 28 December; it changes the approvals rule of feature 04 | – |
 
 **Built differently from the PRD, inside 1a:**
 1. When one super admin changes a tariff, the other isn't told (PRD 4.4 and AC-18). The change is recorded with its reason, but nothing is sent. See choice F1.

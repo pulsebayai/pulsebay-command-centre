@@ -403,6 +403,11 @@ describe("status panels (ux §6.2)", () => {
     noButton("Ask for approval"); noButton("Make changes"); noButton("Ask again");
   });
 
+  it("S-P-DRAFT-NEEDS-APPROVAL, a super admin (10 AC-8): they or the other one must approve it", async () => {
+    open2({ me: SUPER_A, versions: [draftNeedsApproval()], lines: [belowLine()] });
+    await shows(await panel("Draft: needs approval"), `You or ${SUPER_B.full_name} must approve it before it can be sent.`);
+  });
+
   it('S-P-WAITING, the requester: who asked whom and when, the waiting text, the reason, "Withdraw request" and the note; no "Decide in Approvals"', async () => {
     open2({ versions: [waitingVersion()], lines: [belowLine()], requests: [waitingReq()] });
     const p = await panel("Waiting for approval");
@@ -434,12 +439,12 @@ describe("status panels (ux §6.2)", () => {
     await shows(await panel("Waiting for approval"), `${STAFF.full_name} asked ${BOTH_SUPERS} on ${REQ_AT}.`);
   });
 
-  it('S-P-WAITING, a super admin\'s own request: {deciders} is the other super admin; "Withdraw request", no "Decide in Approvals"', async () => {
+  it('S-P-WAITING, a super admin\'s own request (10 AC-8): who was told, "Withdraw request" and "Decide in Approvals"', async () => {
     const req = waitingReq({ requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name });
     open2({ me: SUPER_A, versions: [waitingVersion()], lines: [belowLine()], requests: [req] });
     await shows(await panel("Waiting for approval"), `${SUPER_A.full_name} asked ${SUPER_B.full_name} on ${REQ_AT}. Waiting 2 working days.`);
     expect(within(await actions("Waiting for approval")).getByRole("button", { name: "Withdraw request" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Decide in Approvals" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Decide in Approvals" }).getAttribute("href")).toBe("/approvals");
   });
 
   it('S-P-WAITING, overdue: the "Overdue" badge and "It has waited longer than {escalation setting} working days."', async () => {

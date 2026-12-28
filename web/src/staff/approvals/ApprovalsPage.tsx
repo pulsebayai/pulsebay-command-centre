@@ -6,17 +6,16 @@ import { Button, Card, Empty, ErrorNote, Field, PageTitle, Pills, Sheet, Spinner
 import { RpcError } from "../../shared/supabase";
 import { fmtDate, fmtDateTime, plural, todayIST } from "../../shared/format";
 import { useMe } from "../auth/AuthContext";
-import { usePeople, type Person } from "../leads/data";
 import { useProposalRefs } from "../proposals/data";
 import { CommercialEffect } from "./CommercialEffect";
 import { WithdrawSheet } from "./WithdrawSheet";
-import { deciders, useApprovalHistory, useApprovalQueue, useDecide, type ApprovalRow } from "./data";
+import { useApprovalHistory, useApprovalQueue, useDecide, type ApprovalRow } from "./data";
 import { OverdueBadge, StatusBadge, TimeText, TYPE_LABEL, decidedAfterText, waitingText } from "./status";
 
-const SUB = "Requests that need a super admin's decision. Either of you can decide, but not your own requests.";
+const SUB = "Requests that need a super admin's decision. Either of you can decide, your own requests included.";
 
-/** Refusals shown as the server's message in place of the field, with "Close" (C3 S-DEC-ALREADY-*, S-DEC-SELF) */
-const FINAL = new Set(["approval_already_decided", "approval_already_closed", "approval_self"]);
+/** Refusals shown as the server's message in place of the field, with "Close" (C3 S-DEC-ALREADY-*) */
+const FINAL = new Set(["approval_already_decided", "approval_already_closed"]);
 
 type Filter = "waiting" | "decided";
 type Decision = "approved" | "rejected";
@@ -79,7 +78,6 @@ type QueryState = { data?: ApprovalRow[]; isLoading: boolean; error: unknown; re
 function Queue({ userId, filter, setFilter, queue, history }: {
   userId: string; filter: Filter; setFilter: (f: Filter) => void; queue: QueryState; history: QueryState;
 }) {
-  const people = usePeople();
   const pageRef = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<Open | null>(null);
@@ -93,7 +91,6 @@ function Queue({ userId, filter, setFilter, queue, history }: {
   const waiting = [...(queue.data ?? [])]
     .filter((r) => !gone.has(r.id))
     .sort((a, b) => (a.requested_at < b.requested_at ? -1 : a.requested_at > b.requested_at ? 1 : 0));
-  const onlyOwn = waiting.length > 0 && waiting.every((r) => r.requested_by === userId);
 
   /** D8: the heading of the card now at `index`, else the last card's, else the page's h1 */
   const focusAfterDecision = useCallback((index: number) => {
@@ -122,11 +119,8 @@ function Queue({ userId, filter, setFilter, queue, history }: {
     );
     else body = (
       <div className="space-y-3">
-        {onlyOwn && (
-          <p className="text-sm text-ink-2">Nothing waiting for your decision. Your own requests are below; {deciders(people.data, userId)} decides them.</p>
-        )}
         {waiting.map((r, i) => (
-          <WaitingCard key={r.id} row={r} refs={refs} own={r.requested_by === userId} people={people.data}
+          <WaitingCard key={r.id} row={r} refs={refs} own={r.requested_by === userId}
             onDecide={(decision) => setOpen({ kind: "decide", row: r, decision, index: i })}
             onWithdraw={() => setOpen({ kind: "withdraw", row: r, index: i })} />
         ))}
@@ -157,7 +151,7 @@ function Queue({ userId, filter, setFilter, queue, history }: {
       </Field>
       {body}
       {open?.kind === "decide" && (
-        <DecisionSheet row={open.row} refs={refs} decision={open.decision}
+        <DecisionSheet row={open.row} own={open.row.requested_by === userId} refs={refs} decision={open.decision}
           onClose={() => setOpen(null)}
           onGone={() => { hide(open.row.id); setOpen(null); }}
           returnFocus={() => focusAfterDecision(open.index)} />
@@ -185,8 +179,8 @@ function MoreTime({ until, withDays }: { until: string; withDays: boolean }) {
   return <>More time until <TimeText iso={until} />{withDays && n > 0 ? ` (${plural(n, "day")} from today)` : ""}</>;
 }
 
-function WaitingCard({ row, refs, own, people, onDecide, onWithdraw }: {
-  row: ApprovalRow; refs: Refs; own: boolean; people: Person[] | undefined; onDecide: (d: Decision) => void; onWithdraw: () => void;
+function WaitingCard({ row, refs, own, onDecide, onWithdraw }: {
+  row: ApprovalRow; refs: Refs; own: boolean; onDecide: (d: Decision) => void; onWithdraw: () => void;
 }) {
   const headingId = useId();
   const passed = datePassed(row);
@@ -221,19 +215,17 @@ function WaitingCard({ row, refs, own, people, onDecide, onWithdraw }: {
         </p>
         {own && (
           <p className="text-ink-2 flex gap-2"><Info className="size-4 mt-0.5 shrink-0 text-pulse" aria-hidden="true" />
-            This is your request. You can't approve your own requests, so {deciders(people, row.requested_by)} decides it.</p>
+            This is your request. You can decide it yourself.</p>
         )}
-        {!own && passed && (
-          <p className="text-ink-2">The date asked for ({fmtDate(row.extend_until)}) has passed, so approving it would change nothing. Reject it with a reason; {row.requester_name} can ask again.</p>
+        {passed && (
+          <p className="text-ink-2">The date asked for ({fmtDate(row.extend_until)}) has passed, so approving it would change nothing. Reject it with a reason; {own ? "you" : row.requester_name} can ask again.</p>
         )}
       </div>
       <div role="group" aria-labelledby={headingId} className="mt-3 flex flex-col gap-1 md:flex-row md:items-center md:gap-2">
-        {!own && (
-          <div className="grid grid-cols-2 gap-2 md:flex">
-            <Button variant="go" disabled={passed} onClick={() => onDecide("approved")}>Approve</Button>
-            <Button variant="outline" onClick={() => onDecide("rejected")}>Reject</Button>
-          </div>
-        )}
+        <div className="grid grid-cols-2 gap-2 md:flex">
+          <Button variant="go" disabled={passed} onClick={() => onDecide("approved")}>Approve</Button>
+          <Button variant="outline" onClick={() => onDecide("rejected")}>Reject</Button>
+        </div>
         <Button variant="quiet" className="self-start md:self-auto md:ml-auto" onClick={onWithdraw}>Withdraw</Button>
       </div>
     </Card>
@@ -271,8 +263,8 @@ function DecidedRow({ row, refs }: { row: ApprovalRow; refs: Refs }) {
 }
 
 /** C3: "Approve request" / "Reject request" */
-function DecisionSheet({ row, refs, decision, onClose, onGone, returnFocus }: {
-  row: ApprovalRow; refs: Refs; decision: Decision; onClose: () => void; onGone: () => void; returnFocus: () => void;
+function DecisionSheet({ row, own, refs, decision, onClose, onGone, returnFocus }: {
+  row: ApprovalRow; own: boolean; refs: Refs; decision: Decision; onClose: () => void; onGone: () => void; returnFocus: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -285,8 +277,8 @@ function DecisionSheet({ row, refs, decision, onClose, onGone, returnFocus }: {
     onDone: () => {
       toast(approve
         ? (!commercial ? `Approved. ${shortTitle(row)} isn't flagged until ${fmtDate(row.extend_until)}.`
-          : ref ? `Approved. ${row.requester_name} can now send proposal ${ref}, version ${row.target_version}.` : "Approved.")
-        : `Rejected. ${row.requester_name} will see your reason on the ${commercial ? "proposal" : "lead"}.`);
+          : ref ? `Approved. ${own ? "You" : row.requester_name} can now send proposal ${ref}, version ${row.target_version}.` : "Approved.")
+        : `Rejected. ${own ? "Your reason is kept" : `${row.requester_name} will see your reason`} on the ${commercial ? "proposal" : "lead"}.`);
       onGone();
     },
   });
@@ -295,7 +287,7 @@ function DecisionSheet({ row, refs, decision, onClose, onGone, returnFocus }: {
   const final = !!hint && FINAL.has(hint);
   const closeFinal = () => {
     void qc.invalidateQueries({ queryKey: ["approvals"] });
-    if (hint === "approval_self") onClose(); else onGone();
+    onGone();
   };
   const ready = reason.trim().length >= 3;
 
@@ -332,7 +324,7 @@ function DecisionSheet({ row, refs, decision, onClose, onGone, returnFocus }: {
           )
           : <>
             <Field label={approve ? "Reason for approving" : "Reason for rejecting"}
-              hint={approve ? "Shown on the lead and kept in the audit log."
+              hint={approve || own ? "Shown on the lead and kept in the audit log."
                 : commercial ? `${row.requester_name} sees this on the proposal and the lead.` : `${row.requester_name} sees this on the lead page.`}>
               <Textarea rows={3} value={reason} readOnly={save.isPending} onChange={(e) => setReason(e.target.value)}
                 placeholder={commercial

@@ -259,7 +259,7 @@ select _ie_is((select (o.payload - 'terms' = jsonb_build_object('kind', 'approva
                  from public.email_outbox o join public.approval_requests r on r.id = o.about_id join public.leads l on l.id = r.lead_id join public.proposals p on p.id = r.target_id
                 where o.about_id = _ie_req_of('price') and o.user_id = _ie_u('boss')), 'true true true', 'AC-2: who asked, what, for which lead and proposal, the effect and the reason; the reference is kept');
 select _ie_req('boss_asks', 'boss'), _ie_req('extra', 'one');
-select _ie_is(_ie_about(_ie_k('boss_asks')), 'approval_requested ie-super queued', 'AC-1: a super admin who asks gets none, because they can''t decide it');
+select _ie_is(_ie_about(_ie_k('boss_asks')), 'approval_requested ie-super queued', 'AC-1: a super admin who asks gets none about their own request');
 select _ie_is((select concat_ws(' ', payload ->> 'type', (payload ->> 'extend_until')::date - public.today_ist(), payload -> 'terms', payload -> 'proposal_id') from public.email_outbox where about_id = _ie_k('extra') and user_id = _ie_u('boss')),
               'lead_extension 9 {} null', 'AC-2: an extension says the date asked for, and has no proposal');
 savepoint asked;
@@ -291,6 +291,30 @@ select _ie_as('super', format('select decide_approval(%L, ''rejected'', ''Too lo
 select _ie_is((select concat_ws(' ', payload ->> 'decision', payload ->> 'person', payload ->> 'reason', payload ->> 'ready') from public.email_outbox where about_id = _ie_req_of('no') and kind = 'approval_decided'), 'rejected Iesuper Example Too low false', 'AC-4: a rejection too, with its reason');
 select _ie_as('boss', format('select decide_approval(%L, ''approved'', ''More time'')', _ie_k('extra')), 'fresh');
 select _ie_is((select concat_ws(' ', payload ->> 'type', payload ->> 'ready', payload -> 'proposal_id') from public.email_outbox where about_id = _ie_k('extra') and kind = 'approval_decided'), 'lead_extension false null', 'AC-4: an extension is never "ready to send"');
+-- Decided by the super admin who asked (10 AC-2, AC-7)
+select _ie_prop(n, 'client-' || n || '@ie-client.in', 350000) from unnest(array['own_price', 'own_no']) n;
+select _ie_is((select string_agg(_ie_as('boss', format('select request_proposal_approval(%L, ''E2E my own price'')', _ie_k(n))), ', ') from unnest(array['own_price', 'own_no']) n), 'not refused, not refused', 'a super admin asks for two below-tariff prices');
+select _ie_is(_ie_as('boss', format('select decide_approval(%L, ''approved'', ''My own call'')', _ie_req_of('own_price')), 'fresh'), 'not refused', '10 AC-2: and approves one');
+select _ie_is(_ie_about(_ie_req_of('own_price')), 'approval_decided ie-super queued, approval_requested ie-super queued', '10 AC-7: the other super admin is told, and the one who asked and decided gets nothing');
+select _ie_is((select (o.payload = jsonb_build_object('kind', 'approval_decided', 'own', true, 'name', 'Iesuper', 'hour', extract(hour from now() at time zone 'Asia/Kolkata')::int, 'ref', r.ref, 'type', 'price_exception', 'decision', 'approved', 'person', 'Ieboss Example',
+                 'reason', 'My own call', 'lead_id', l.id, 'lead_ref', l.ref, 'contact', 'E2E Instant own_price', 'company', 'E2E Instant Co', 'proposal_id', p.id, 'proposal_ref', p.ref, 'version_no', 1,
+                 'extend_until', null, 'ready', true))::text || ' ' || (o.key = 'approval_decided:' || r.id || ':' || _ie_u('super'))
+                 from public.email_outbox o join public.approval_requests r on r.id = o.about_id join public.leads l on l.id = r.lead_id join public.proposals p on p.id = r.target_id
+                where o.about_id = _ie_req_of('own_price') and o.kind = 'approval_decided'), 'true true', '10 AC-7: it says that they decided their own request; one per request and person');
+select _ie_is(_ie_as('boss', format('select mark_proposal_sent(%L, null, null)', _ie_k('own_price'))), 'not refused', '10 AC-2: the version can then be marked sent');
+savepoint own;
+insert into auth.users (email) values ('ie-made-up@example.test'), ('ie-outside@gmail.com');
+insert into public.staff_users (user_id, email, full_name, role) select id, email, 'E2E Instant Other', 'super_admin' from auth.users where email in ('ie-made-up@example.test', 'ie-outside@gmail.com');
+select _ie_as('boss', format('select decide_approval(%L, ''rejected'', ''Not worth it'')', _ie_req_of('own_no')), 'fresh');
+select _ie_is((select string_agg(concat_ws(' ', split_part(to_email, '@', 1), status, reason, payload ->> 'decision', payload ->> 'own', payload ->> 'ready'), ', ' order by to_email) from public.email_outbox where about_id = _ie_req_of('own_no') and kind = 'approval_decided'),
+              'ie-made-up skipped test_address, ie-outside skipped not_allowed, ie-super queued rejected true false', '10 AC-7: a rejection too; one record each, a made-up or outside address skipped, nobody whose access is off');
+rollback to own;
+create or replace function public.email_approval_payload(p_kind text, p_request uuid, p_user uuid) returns jsonb language plpgsql as $$ begin raise exception 'E2E broken content'; end $$;
+select _ie_is(_ie_as('boss', format('select decide_approval(%L, ''rejected'', ''Not worth it'')', _ie_req_of('own_no')), 'fresh'), 'not refused', '10 AC-7: their decision goes through even when the content can''t be made');
+select _ie_is((select decision from public.approval_requests where id = _ie_req_of('own_no')) || '; ' || (select status || ' ' || reason from public.email_outbox where about_id = _ie_req_of('own_no') and kind = 'approval_decided'),
+              'rejected; failed content_error', '10 AC-7: the decision is saved, and the record says what failed');
+rollback to own;
+
 select _ie_req('leaver', 'two'), _ie_req('pulled_back', 'one'), _ie_req('won', 'one');
 update public.staff_users set status = 'disabled' where email = 'ie-two@pulsebay.in';
 select _ie_as('boss', format('select decide_approval(%L, ''approved'', ''More time'')', _ie_k('leaver')), 'fresh'), _ie_as('one', format('select withdraw_approval(%L, ''E2E not needed'')', _ie_k('pulled_back')));

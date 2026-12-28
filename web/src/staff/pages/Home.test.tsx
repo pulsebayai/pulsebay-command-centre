@@ -183,14 +183,14 @@ const FOR_SUPER_A = [
 ];
 
 describe("H1 \"Approvals\" card (super admins; AC-18, AC-U6)", () => {
-  it("tiles read \"3 Waiting for your approval\" and \"1 Overdue\" (own requests excluded); red numbers; \"Open approvals\" links to /approvals", async () => {
+  it("tiles read \"4 Waiting for your approval\" and \"2 Overdue\" (own requests included, 10 AC-6); red numbers; \"Open approvals\" links to /approvals", async () => {
     home({ me: SUPER_A, approvals: FOR_SUPER_A });
     const c = await waitFor(() => {
       const el = card("Approvals");
-      expect(textOf(tileNumber(el, "Waiting for your approval"))).toBe("3");
+      expect(textOf(tileNumber(el, "Waiting for your approval"))).toBe("4");
       return el;
     });
-    expect(textOf(tileNumber(c, "Overdue"))).toBe("1");
+    expect(textOf(tileNumber(c, "Overdue"))).toBe("2");
     expect(tileNumber(c, "Waiting for your approval").className).toContain("text-alert");
     expect(tileNumber(c, "Overdue").className).toContain("text-alert");
     expect(textOf(c)).not.toContain("Nothing waiting for you.");
@@ -202,7 +202,7 @@ describe("H1 \"Approvals\" card (super admins; AC-18, AC-U6)", () => {
   });
 
   it("S-H-APPROVALS-EMPTY: both tiles 0, not red, and \"Nothing waiting for you.\"", async () => {
-    home({ me: SUPER_A, approvals: [FOR_SUPER_A[3], FOR_SUPER_A[4]] });
+    home({ me: SUPER_A, approvals: [FOR_SUPER_A[4]] });
     const c = await waitFor(() => {
       const el = card("Approvals");
       expect(textOf(el)).toContain("Nothing waiting for you.");
@@ -237,7 +237,7 @@ describe("H1 \"Approvals\" card (super admins; AC-18, AC-U6)", () => {
     const before = fake.to("approval_overview").filter((r) => r.method === "HEAD").length;
     broken = false;
     await act(async () => { within(c).getByRole("button", { name: "Try again" }).click(); });
-    await waitFor(() => expect(textOf(tileNumber(card("Approvals"), "Waiting for your approval"))).toBe("3"));
+    await waitFor(() => expect(textOf(tileNumber(card("Approvals"), "Waiting for your approval"))).toBe("4"));
     expect(fake.to("approval_overview").filter((r) => r.method === "HEAD").length).toBeGreaterThan(before);
     expect(textOf(card("Approvals"))).not.toContain("Couldn't load approvals.");
   });

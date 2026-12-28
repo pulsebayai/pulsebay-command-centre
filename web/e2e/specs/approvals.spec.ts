@@ -14,7 +14,7 @@
 // for certain. One code (superTotp, its own 30-second window) is entered. Later decisions in
 // the same describe run in a new context made from that context's storage (the fresh session)
 // on the real clock, so they need no second code. Budget: 1 code per viewport journey, 1 in the
-// keyboard reject, and 1 in "already decided in another tab" (page B decides with the keyboard
+// keyboard reject, 1 when a super admin approves their own request, and 1 in "already decided in another tab" (page B decides with the keyboard
 // reject's fresh session; page A passes "Confirm it's you"). superTotp records each code's
 // window-rule wait as a "totp" annotation (seconds).
 //
@@ -38,7 +38,7 @@ import { expectHome } from "../helpers/signin";
 import {
   approvalsNavName, askAs, cardActions, cardHeading, closeIfOpen, closeOrExtendCount, decidedRow, decidersText, dialog,
   expectAllTouchTargets, expectNoSideScroll, expectTouchTarget, focusAfterLeaving, homeTile, leadRequests, makeFlaggedLead, navApprovals,
-  pageFmtDateTime, pgDateText, pgTimeText, silentDays, superTotp, tabTo, toast, userId, waitingCard, waitingNotBy,
+  pageFmtDateTime, pgDateText, pgTimeText, silentDays, superTotp, tabTo, toast, userId, waitingCard, waitingCount,
   type RunLead,
 } from "../helpers/approvals";
 
@@ -237,8 +237,7 @@ function journey(size: Size): void {
 
     test("2. the super admin rejects it on /approvals with a fresh code and a reason", async ({ browser, baseURL }) => {
       const page = await superAdmin(browser, baseURL);
-      const superId = await userId("super");
-      const n = await waitingNotBy(superId);
+      const n = await waitingCount();
       expect(n, "the staff request is waiting for the super admin").toBeGreaterThanOrEqual(1);
       await openQueue(page);
       await expect(navApprovals(page), "AC-18: the nav count is the staff token's REST count").toHaveAccessibleName(approvalsNavName(n));
@@ -330,7 +329,7 @@ function journey(size: Size): void {
 
     test("5. the super admin approves the second request (no second code)", async ({ browser, baseURL }) => {
       const page = await superAdmin(browser, baseURL);
-      const n = await waitingNotBy(await userId("super"));
+      const n = await waitingCount();
       await openQueue(page);
       await expect(navApprovals(page)).toHaveAccessibleName(approvalsNavName(n));
       const card = waitingCard(page, theLead());
@@ -461,7 +460,7 @@ test.describe("phone error states: Try again is at least 44 px tall (AC-U9)", ()
   });
 });
 
-test.describe("own request (AC-6 screen, AC-18)", () => {
+test.describe("a super admin's own request (10 AC-6, AC-8)", () => {
   test.describe.configure({ mode: "serial" });
   test.use({ storageState: authFile("super") });
 
@@ -469,6 +468,7 @@ test.describe("own request (AC-6 screen, AC-18)", () => {
   const until = addDays(todayIST(), 4);
   const ask = "E2E own request: their founder is back from travel next week";
   const why = "E2E own request: not needed after all";
+  const approve = "E2E own request: my own call, the date is real";
   test.beforeAll(async () => {
     lead = await makeFlaggedLead("approvals own", "E2E Approvals Own", await userId("super"));
   });
@@ -476,37 +476,39 @@ test.describe("own request (AC-6 screen, AC-18)", () => {
     await closeIfOpen(lead);
   });
 
-  test("the super admin's own request shows S-Q-OWN, isn't counted, and is withdrawn from the card", async ({ page }) => {
-    const superId = await userId("super");
-    const others = await decidersText(superId);
-    const n = await waitingNotBy(superId);
-
+  async function askForOwn(page: Page): Promise<void> {
     await openLead(page, lead!);
     await page.getByRole("main").getByRole("button", { name: T.ask, exact: true }).click();
     const askSheet = dialog(page, T.askSheet);
-    await expect(askSheet.getByText(`You can't approve your own request, so ${others} decides this one.`, { exact: true })).toBeVisible();
+    // "you or {the other}", or "you" when E2E Super is the only active super admin
+    await expect(askSheet.getByText(/^You( or .+)? can decide it in Approvals\. Until then the lead stays flagged, and you can keep working it as normal\.$/)).toBeVisible();
     await askSheet.getByLabel(new RegExp(`^${T.untilLabel}`)).fill(until);
     await askSheet.getByLabel(new RegExp(`^${T.whyLabel}`)).fill(ask);
     await askSheet.getByRole("button", { name: T.send, exact: true }).click();
-    await expect(toast(page, `Request sent to ${others}`)).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: T.decideLink, exact: true }), "no Decide in Approvals on one's own request").toHaveCount(0);
-    expect(await waitingNotBy(superId), "the REST count of requests not raised by E2E Super is unchanged").toBe(n);
+    await expect(toast(page, "Request sent. You can decide it in Approvals.")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: T.decideLink, exact: true })).toBeVisible();
+  }
+
+  test("it is counted, shows S-Q-OWN with Approve and Reject, and is withdrawn from the card", async ({ page }) => {
+    const n = await waitingCount();
+    await askForOwn(page);
+    expect(await waitingCount(), "the REST count of waiting requests goes up by one").toBe(n + 1);
 
     await page.goto("/");
     await expectHome(page);
-    await expect(navApprovals(page)).toHaveAccessibleName(approvalsNavName(n));
-    await expect(homeTile(page, T.approvalsCard, T.waitingTile)).toHaveText(String(n));
+    await expect(navApprovals(page)).toHaveAccessibleName(approvalsNavName(n + 1));
+    await expect(homeTile(page, T.approvalsCard, T.waitingTile)).toHaveText(String(n + 1));
 
     await openQueue(page);
-    await expect(navApprovals(page)).toHaveAccessibleName(approvalsNavName(n));
+    await expect(navApprovals(page)).toHaveAccessibleName(approvalsNavName(n + 1));
     const card = waitingCard(page, lead!);
     await expect(card).toHaveCount(1);
-    await expect(card.getByText(`This is your request. You can't approve your own requests, so ${others} decides it.`, { exact: true })).toBeVisible();
+    await expect(card.getByText("This is your request. You can decide it yourself.", { exact: true })).toBeVisible();
     await expect(card.getByText(`Asked by ${superName} (lead owner)`, { exact: true })).toBeVisible();
     const actions = cardActions(page, lead!);
     await expect(actions.getByRole("button", { name: T.withdraw, exact: true })).toBeVisible();
-    await expect(actions.getByRole("button", { name: T.approve, exact: true })).toHaveCount(0);
-    await expect(actions.getByRole("button", { name: T.reject, exact: true })).toHaveCount(0);
+    await expect(actions.getByRole("button", { name: T.approve, exact: true })).toBeEnabled();
+    await expect(actions.getByRole("button", { name: T.reject, exact: true })).toBeEnabled();
 
     // D8: focus after the card leaves is the next card's heading, else the last card's, else the h1.
     const target = await focusAfterLeaving(page, lead!);
@@ -520,6 +522,31 @@ test.describe("own request (AC-6 screen, AC-18)", () => {
     await expect(target, "D8: focus goes to the next card's heading, or the page heading").toBeFocused();
     await expect(navApprovals(page)).toHaveAccessibleName(approvalsNavName(n));
     expect((await leadRequests(lead!)).map((r) => r.status)).toEqual(["withdrawn"]);
+  });
+
+  test("asked again, they approve it themselves with a fresh code and a reason, and the lead is extended", async ({ page }) => {
+    await installClock(page);
+    await askForOwn(page);
+    await page.getByRole("main").getByRole("link", { name: T.decideLink, exact: true }).click();
+    await expect(waitingCard(page, lead!)).toHaveCount(1);
+    await cardActions(page, lead!).getByRole("button", { name: T.approve, exact: true }).click();
+    const sheet = dialog(page, T.approveSheet);
+    await sheet.getByLabel(new RegExp(`^${T.approveLabel}`)).fill(approve);
+    await makeCodeStale(page);
+    await sheet.getByRole("button", { name: T.approve, exact: true }).click();
+    const confirm = dialog(page, T.confirmSheet);
+    await expect(confirm, "their own request needs a fresh code too").toBeVisible();
+    await confirm.getByLabel(T.codeLabel, { exact: true }).fill(await superTotp());
+    await confirm.getByRole("button", { name: T.confirm, exact: true }).click();
+    await expect(toast(page, `Approved. ${lead!.contact} isn't flagged until ${await pageFmtDate(page, until)}.`)).toBeVisible();
+    await expect(waitingCard(page, lead!)).toHaveCount(0);
+
+    const newest = (await leadRequests(lead!))[0];
+    expect({ status: newest.status, reason: newest.decision_reason, asked: newest.requester_name, decided: newest.decider_name })
+      .toEqual({ status: "approved", reason: approve, asked: superName, decided: superName });
+    await openLead(page, lead!);
+    await expect(page.getByRole("main").getByRole("heading", { name: `Extended until ${await pageFmtDate(page, until)}`, exact: true })).toBeVisible();
+    await expect(line(page, `Extension until ${pgDateText(until)} approved by ${superName}: ${approve}`)).toBeVisible();
   });
 });
 

@@ -288,6 +288,20 @@ describe("mailer render: approval decided (06c AC-4)", () => {
   });
 });
 
+describe("mailer render: a super admin decided their own request (10 AC-7)", () => {
+  test("for the other super admin: who, what and why, for information, and never \"your request\" or \"ready to send\"", async () => {
+    const m = await render(decided({ own: true }));
+    assert.equal(m.subject, "Approved by the person who asked: price exception (AP-00012)");
+    for (const f of ["Raja Example approved their own request for proposal PR-00012, version 1. This is for your information.", "Example Person, Example Co (LD-00012)", "Reason: “Good term”", "Open the proposal"]) says(m, f);
+    assert.ok(!/your request|ready to send/.test(m.text + m.html));
+  });
+  test("a rejection, and an extension, which opens the lead", async () => {
+    const m = await render(decided({ ...EXTENSION, own: true, decision: "rejected", ready: false }));
+    assert.equal(m.subject, "Rejected by the person who asked: lead extension (AP-00012)");
+    says(m, "Raja Example rejected their own request for more time until 20 Jan 2027. This is for your information."); says(m, "Open the lead");
+  });
+});
+
 describe("mailer render: a proposal to a client (06c AC-12)", () => {
   test("the saved facts in Copy text's words; the wording test in web/ compares every case", async () => {
     const m = await render(proposal());
