@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) can be done now. Steps 2 to 4 (production) can be done beside it, once you have said yes to creating production. Steps 6 to 8 wait for your sign-off.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -96,16 +96,20 @@ On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up 
 - [ ] Add the same mobile number again: it warns that the lead may already exist.
 - [ ] Log a contact and set the next follow-up.
 - [ ] Make a proposal at the normal price, mark it sent, then record it as accepted.
-- [ ] Make one below the normal price: it can't be sent. Raja approves it, and then it can. (Raja needs a staging login. If he has none, ask Claude for the steps.)
+- [ ] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
 - [ ] Record another proposal as declined, with a reason.
-- [ ] Open the printable proposal page.
+- [ ] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
 - [ ] Do Home, Approvals and one lead again on your phone.
-- [ ] The test emails arrived and looked right.
+- [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
 Only after you have given your sign-off in the thread. Claude tells you which version to promote.
 
-**A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**). Add three, each for **Production only**:
+**A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**).
+
+First look for entries that are already there with one of the names below. If one is ticked for **Production**, untick Production, leave Preview ticked and save: it holds staging's value. If an entry has only Production ticked, stop and tell Claude.
+
+Then add three new entries, each for **Production only**:
 
 | Name | Value |
 |---|---|
@@ -119,7 +123,9 @@ Before you go on, check each of these. On staging, one setting that didn't reach
 3. The key is the one from the **production** project: open **pulsebay-cc** in Supabase, **Settings → API Keys**, and compare. Staging's and dev's keys look alike.
 4. There is no `VITE_SUPABASE_ANON_KEY` for Production. If there is, stop and tell Claude.
 
-A change here counts only in a new build. If you correct something after step C, do step C again.
+The live check in step 7 sees that the key is of the right kind, not whose it is, so point 3 is up to you.
+
+A setting reaches only builds made after you save it. If you correct something after step C, do step C again.
 
 **B. Domains**
 1. **Settings → Domains**: add `cc.pulsebay.in` and `onboard.pulsebay.in`, both for Production.
