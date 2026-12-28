@@ -10,10 +10,10 @@
 // else is trimmed.
 import { describe, expect, it } from "vitest";
 import {
-  LOCATIONS, VERSION_GST_PAISE, lineRow, threeLines, versionRow,
+  LOCATIONS, VERSION_GST_PAISE, firm, lineRow, threeLines, versionRow,
 } from "../../fixtures/proposals";
 import type { ProposalLineRow, ProposalLocation, ProposalVersionRow } from "./data";
-import { proposalText, spaceLine } from "./text";
+import { OFFER_LINE, billedBy, proposalText, spaceLine } from "./text";
 
 const SPACE = "Prices are valid until 20 Jan 2027. Space is subject to availability on a first-come, first-served basis and is reserved only once the security deposit is received. A confirmation, purchase order or token payment doesn't reserve space.";
 
@@ -30,6 +30,8 @@ const v = (over: Partial<ProposalVersionRow>) => versionRow(over);
 const loc = (i: number, over: Partial<ProposalLocation>) => LOCATIONS.map((l, j) => (j === i ? { ...l, ...over } : l));
 const lineList = (text: string) => text.split("\n");
 
+/** Sankar's wording, 2026-12-28 (11) */
+const OFFER = "This proposal is not a binding offer. A contract needs a signed agreement.";
 const FULL = [
   "Hello E2E Proposal Contact,",
   "",
@@ -42,6 +44,7 @@ const FULL = [
   "Amenities: Air conditioning, High-speed internet, Pantry",
   "Map: https://maps.example.test/harbour",
   "Photos: https://photos.example.test/harbour",
+  "Billed by: E2E Firm One",
   "",
   "- E2E Hot Desk: 6 seats at ₹3,500 per seat a month = ₹21,000 a month",
   "- E2E Private Cabin: 1 cabin at ₹12,600 per cabin a month = ₹12,600 a month",
@@ -51,6 +54,7 @@ const FULL = [
   "Amenities: Parking, Pantry",
   "Map: https://maps.example.test/lakeside",
   "Photos: https://photos.example.test/lakeside",
+  "Billed by: E2E Firm Two",
   "",
   "- E2E Dedicated Desk: 2 desks at ₹5,500 per desk a month = ₹11,000 a month",
   "",
@@ -60,6 +64,8 @@ const FULL = [
   "Minimum term: 11 months",
   "",
   SPACE,
+  "",
+  OFFER,
   "",
   "Availability: Two cabins face the garden.",
   "",
@@ -102,7 +108,7 @@ describe("proposalText(): one case per rule (ux §10.1)", () => {
 
   it("address, amenities, map and photos are each left out when empty (no empty labels)", () => {
     const t = out({ locations: loc(0, { address: "", amenities: [], maps_url: null, photos_url: null }) });
-    expect(t).toContain("\n\nE2E Harbour Centre\n\n- E2E Hot Desk: 6 seats");
+    expect(t).toContain("\n\nE2E Harbour Centre\nBilled by: E2E Firm One\n\n- E2E Hot Desk: 6 seats");
     expect(t).toContain("E2E Lakeside Centre\n34 Sample Road, Testville 600002\nAmenities: Parking, Pantry\nMap: https://maps.example.test/lakeside\nPhotos: https://photos.example.test/lakeside\n");
     for (const l of lineList(t)) expect(l).not.toMatch(/^(Amenities|Map|Photos|Availability|Terms):\s*$/);
   });
@@ -111,13 +117,13 @@ describe("proposalText(): one case per rule (ux §10.1)", () => {
     expect(out({ locations: loc(0, { address: "" }) })).toContain("E2E Harbour Centre\nAmenities: Air conditioning");
     expect(out({ locations: loc(0, { amenities: [] }) })).toContain("12 Example Street, Testville 600001\nMap: https://maps.example.test/harbour");
     expect(out({ locations: loc(0, { maps_url: null }) })).toContain("Amenities: Air conditioning, High-speed internet, Pantry\nPhotos: https://photos.example.test/harbour");
-    expect(out({ locations: loc(0, { photos_url: null }) })).toContain("Map: https://maps.example.test/harbour\n\n- E2E Hot Desk");
+    expect(out({ locations: loc(0, { photos_url: null }) })).toContain("Map: https://maps.example.test/harbour\nBilled by: E2E Firm One\n\n- E2E Hot Desk");
   });
 
   it('no "Availability:" line when the note is empty, and no doubled blank line', () => {
     const t = out({ version: v({ availability_note: "" }) });
     expect(t).not.toContain("Availability:");
-    expect(t).toContain(`${SPACE}\n\nTerms: E2E standard terms: billing is monthly in advance.`);
+    expect(t).toContain(`${SPACE}\n\n${OFFER}\n\nTerms: E2E standard terms: billing is monthly in advance.`);
     expect(t).not.toContain("\n\n\n");
   });
 
@@ -169,6 +175,42 @@ describe("proposalText(): one case per rule (ux §10.1)", () => {
     expect(t).not.toContain("\r");
     expect(t).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(t).not.toMatch(/[*#`_]/);
+  });
+});
+
+describe("proposalText(): not an offer, and who bills (11)", () => {
+  // Harbour moved from Firm One to Firm Three on 22 Dec 2026
+  const moved = loc(0, { location_billing_models: [firm("E2E Firm Three", "2026-12-22"), firm("E2E Firm One", "2026-04-01", "2026-12-21")] });
+  const sentOn = (sent_on: string) => v({ status: "sent", sent_at: `${sent_on}T05:00:00+00:00`, sent_on, valid_until: "2027-01-21" });
+
+  it("AC-4: with no note and no standard terms, both sentences and every firm are still there", () => {
+    const t = out({ version: v({ terms_text: " ", availability_note: "" }) });
+    expect(t).toContain(`${SPACE}\n\n${OFFER}\n\nE2E Proposals Staff`);
+    expect(t.match(/^Billed by: .+$/gm)).toEqual(["Billed by: E2E Firm One", "Billed by: E2E Firm Two"]);
+    expect(OFFER_LINE).toBe(OFFER);
+  });
+
+  it("standard terms over several lines keep every line, in order", () => {
+    const lines = ["All prices are exclusive of GST.", 'The agreement with the firm named under "Billed by" applies.', "Prepared by E2E Firm One. Registered office: 1 Example Street, Testville. Email hello@example.test."];
+    expect(out({ version: v({ terms_text: lines.join("\n") }) })).toContain(`\n\nTerms: ${lines.join("\n")}\n\nE2E Proposals Staff`);
+  });
+
+  it("AC-5: a version sent before a location moved to another firm names the old firm; one sent on the day of the move names the new one", () => {
+    expect(out({ version: sentOn("2026-12-21"), locations: moved, billingDay: "2026-12-28" })).toContain("Billed by: E2E Firm One\n");
+    expect(out({ version: sentOn("2026-12-22"), locations: moved })).toContain("Billed by: E2E Firm Three\n");
+  });
+
+  it("AC-5: an unsent version names the firm of the day it is copied, not of the day it was prepared", () => {
+    expect(out({ locations: moved, datePrepared: "2026-12-20", billingDay: "2026-12-28" })).toContain("Billed by: E2E Firm Three\n");
+  });
+
+  it("AC-6: no firm before the first row, after the last one, without rows or without the location", () => {
+    const l = (...rows: ReturnType<typeof firm>[]) => ({ ...LOCATIONS[0], location_billing_models: rows });
+    expect(billedBy(l(firm("E2E X", "2026-12-29")), "2026-12-28")).toBeNull();
+    expect(billedBy(l(firm("E2E X", "2026-04-01", "2026-12-27")), "2026-12-28")).toBeNull();
+    expect(billedBy(l(firm("E2E X", "2026-04-01", "2026-12-28")), "2026-12-28")).toBe("E2E X");
+    expect(billedBy(l(), "2026-12-28")).toBeNull();
+    expect(billedBy(undefined, "2026-12-28")).toBeNull();
   });
 });
 

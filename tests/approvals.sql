@@ -426,29 +426,83 @@ select _t((select count(*) = 2 and count(*) filter (where decision = 'rejected')
              from approval_requests where lead_id = _ap_k('rej')),
           'AC-5: a new request is accepted after a rejection, and both requests are kept');
 
--- ── 6. No self-decision (AC-6, Q7) ──────────────────────────────────────────────────────
--- {other super admins}: active super admins other than the caller, full name else email, sorted, joined with " or "
-select set_config('ap.others_a', (select string_agg(coalesce(nullif(full_name, ''), email), ' or ' order by coalesce(nullif(full_name, ''), email))
-                                    from staff_users where role = 'super_admin' and status = 'active'
-                                     and user_id <> _ap_u('ap-super-a@example.test')), false);
-select set_config('ap.self', _ap_lead(15, 'ap-staff@example.test')::text, false);
-select _ap_calls(_ap_k('self'), 4, now() - interval '1 day');
+-- ── 6. Own requests: super admins may decide them, staff never (10 AC-1, AC-3 to AC-5; replaces 04 AC-6) ──
+select set_config('ap.self', _ap_lead(15, 'ap-staff@example.test')::text, false), set_config('ap.self2', _ap_lead(35, 'ap-staff@example.test')::text, false),
+       set_config('ap.self3', _ap_lead(36, 'ap-staff@example.test')::text, false), set_config('ap.self4', _ap_lead(37, 'ap-staff@example.test')::text, false);
+select _ap_calls(_ap_k(k), 4, now() - interval '3 days') from unnest(array['self', 'self2', 'self3', 'self4']) k;
+select _as('ap-super-a@example.test', 'aal2');
+set role authenticated;
+select set_config('ap.r_self', public.request_lead_extension(_ap_k('self'), today_ist() + 7, 'E2E reason: super admin asks for herself')::text, false),
+       set_config('ap.r_self2', public.request_lead_extension(_ap_k('self2'), today_ist() + 7, 'E2E reason: super admin asks again')::text, false),
+       set_config('ap.r_self3', public.request_lead_extension(_ap_k('self3'), today_ist() + 7, 'E2E reason: left to the other one')::text, false);
+select _refused(format($q$select public.decide_approval(%L, 'approved', 'E2E approve: my own request')$q$, _ap_k('r_self')),
+                'Enter your authenticator code again to continue.', 'code_not_fresh', '10 AC-3: their own request needs a fresh code too; nothing is written');
+reset role;
 select _as('ap-super-a@example.test', 'fresh');
 set role authenticated;
-select set_config('ap.r_self', public.request_lead_extension(_ap_k('self'), today_ist() + 7, 'E2E reason: super admin asks for herself')::text, false);
-select _refused(format($q$select public.decide_approval(%L, 'approved', 'E2E approve: my own request')$q$, _ap_k('r_self')),
-                'You can''t decide your own request. ' || current_setting('ap.others_a') || ' decides it.', 'approval_self',
-                'AC-6: a super admin cannot approve their own request (approval_self, naming the others), and nothing is written');
-select _refused(format($q$select public.decide_approval(%L, 'rejected', 'E2E reject: my own request')$q$, _ap_k('r_self')),
-                'You can''t decide your own request. ' || current_setting('ap.others_a') || ' decides it.', 'approval_self',
-                'AC-6: a super admin cannot reject their own request either, and nothing is written');
+select _refused(format($q$select public.decide_approval(%L, 'approved', ' ok ')$q$, _ap_k('r_self')),
+                'Add a reason to approve.', null, '10 AC-3: their own request needs a reason too; nothing is written');
 reset role;
+select set_config('ap.w', (select coalesce(max(id), 0) from audit_events)::text, false);
+set role authenticated;
+select public.decide_approval(_ap_k('r_self'), 'approved', 'E2E approve: my own request');
+select public.decide_approval(_ap_k('r_self2'), 'rejected', 'E2E reject: my own request');
+reset role;
+select _ap_is((select string_agg(concat_ws(' | ', decision, decision_reason, decided_by = requested_by, decided_by = _ap_u('ap-super-a@example.test'), decided_at > now() - interval '5 minutes'), '; ' order by decision)
+                 from approval_requests where id in (_ap_k('r_self'), _ap_k('r_self2'))),
+              'approved | E2E approve: my own request | t | t | t; rejected | E2E reject: my own request | t | t | t',
+              '10 AC-1: a super admin approves one own request and rejects another; decision, reason, decider and time are kept');
+select _t(not _ap_flag(_ap_k('self')) and _ap_flag(_ap_k('self2')), '10 AC-1: the approved lead is not flagged, the rejected one still is');
+select _ap_is((select string_agg(note, '; ' order by note) from lead_activities where lead_id in (_ap_k('self'), _ap_k('self2')) and kind = 'update' and note like 'Extension%'),
+              'Extension request rejected by E2E Approvals Super A: E2E reject: my own request; Extension until ' || _ap_d(today_ist() + 7)
+              || ' approved by E2E Approvals Super A: E2E approve: my own request', '10 AC-1: the lead histories say who decided and why');
+select _ap_is((select string_agg(concat_ws(' ', reason, actor = _ap_u('ap-super-a@example.test')), '; ' order by reason) from audit_events
+                where id > current_setting('ap.w')::bigint and entity = 'approval_requests' and action = 'update'),
+              'E2E approve: my own request t; E2E reject: my own request t', '10 AC-1: the audit log has both decisions with their reasons');
+select _ap_is((select string_agg(type, ', ' order by type) from business_events where record_id in (_ap_k('r_self'), _ap_k('r_self2')) and type <> 'APPROVAL_REQUESTED'
+                  and actor = _ap_u('ap-super-a@example.test')), 'APPROVAL_APPROVED, APPROVAL_REJECTED', '10 AC-1: both decisions are logged');
+
 select _as('ap-super-b@example.test', 'fresh');
 set role authenticated;
-select public.decide_approval(_ap_k('r_self'), 'approved', 'E2E approve: Super B decides it');
+select public.decide_approval(_ap_k('r_self3'), 'approved', 'E2E approve: Super B decides it');
 reset role;
-select _t((select decision = 'approved' and decided_by = _ap_u('ap-super-b@example.test') from approval_requests where id = _ap_k('r_self')),
+select _t((select decision = 'approved' and decided_by = _ap_u('ap-super-b@example.test') from approval_requests where id = _ap_k('r_self3')),
           'AC-6: the other super admin can decide it');
+select _as('ap-super-a@example.test', 'fresh');
+set role authenticated;
+select _refused(format($q$select public.decide_approval(%L, 'rejected', 'E2E reject: my own, too late')$q$, _ap_k('r_self3')),
+                (select 'E2E Approvals Super B already approved this request at ' || _ap_t(decided_at) || ': "E2E approve: Super B decides it". Nothing was changed.'
+                   from approval_requests where id = _ap_k('r_self3')), 'approval_already_decided', '10 AC-5: the first decision wins; the one who asked can''t change it');
+reset role;
+
+select set_config('ap.r_self4', _ap_dated(_ap_k('self4'), 'ap-super-a@example.test', now() - interval '2 days', today_ist())::text, false);
+set role authenticated;
+select _refused(format($q$select public.decide_approval(%L, 'approved', 'E2E approve: too late')$q$, _ap_k('r_self4')),
+                'The date asked for (' || _ap_d(today_ist()) || ') has passed, so approving it would change nothing. '
+                || 'Reject it with a reason; E2E Approvals Super A can ask again.', 'date_passed', '10 AC-3: their own request can''t be approved after its date; nothing is written');
+reset role;
+-- Access turned off: refused by the function itself, and by the table
+begin;
+update public.staff_users set status = 'disabled' where email = 'ap-super-a@example.test';
+set local role authenticated;
+select _refused(format($q$select public.decide_approval(%L, 'rejected', 'E2E reject: my access is off')$q$, _ap_k('r_self4')),
+                'Only a super admin can approve or reject requests.', null, '10 AC-4: a super admin whose access is off can''t decide their own request; nothing is written');
+reset role;
+select _ap_violates(format($q$update public.approval_requests set decision = 'rejected', decision_reason = 'E2E self', decided_by = requested_by,
+                                  decided_at = now() where id = %L$q$, _ap_k('r_self4')),
+                    'approval_not_self_decided', '10 AC-4: nor can a direct update decide it for them');
+rollback;
+select _as('ap-super-a@example.test', 'fresh');
+set role authenticated;
+select public.decide_approval(_ap_k('r_self4'), 'rejected', 'E2E reject: the date has passed');
+reset role;
+select _as('ap-staff@example.test', 'fresh');
+set role authenticated;
+select _refused(format($q$select public.decide_approval(%L, 'approved', 'E2E approve: my own request')$q$, _ap_k('r_rej2')),
+                'Only a super admin can approve or reject requests.', null, '10 AC-4: staff can''t approve their own request, even with a fresh code; nothing is written');
+select _refused(format($q$select public.decide_approval(%L, 'rejected', 'E2E reject: my own request')$q$, _ap_k('r_rej2')),
+                'Only a super admin can approve or reject requests.', null, '10 AC-4: nor reject it; nothing is written');
+reset role;
 
 select set_config('ap.owned', _ap_lead(16, 'ap-super-a@example.test')::text, false);
 select _ap_calls(_ap_k('owned'), 4, now() - interval '1 day');
@@ -465,12 +519,12 @@ select _t((select decision = 'approved' and decided_by = _ap_u('ap-super-a@examp
 
 select _ap_violates(format($q$update public.approval_requests set decision = 'approved', decision_reason = 'E2E self', decided_by = requested_by,
                                   decided_at = now() where id = %L$q$, _ap_k('r_rej2')),
-                    'approval_not_self_decided', 'AC-6: a direct update deciding a request as its own requester is refused by the table');
+                    'approval_not_self_decided', 'AC-6: a direct update deciding a request as its own staff requester is refused by the table');
 select _ap_violates(format($q$insert into public.approval_requests (type, lead_id, target_type, target_id, extend_until, reason, requested_by,
                                   decision, decision_reason, decided_by, decided_at)
                               values ('lead_extension', %1$L, 'lead', %1$L, current_date + 3, 'E2E self insert', %2$L,
-                                      'rejected', 'E2E self', %2$L, now())$q$, _ap_k('others'), _ap_u('ap-super-a@example.test')),
-                    'approval_not_self_decided', 'AC-6: a direct insert of a self-decided request is refused by the table');
+                                      'rejected', 'E2E self', %2$L, now())$q$, _ap_k('others'), _ap_u('ap-staff@example.test')),
+                    'approval_not_self_decided', 'AC-6: a direct insert of a request its own staff requester decided is refused by the table');
 
 -- ── 7. Who can decide (AC-7) ────────────────────────────────────────────────────────────
 -- r_rej2 is waiting (Staff's second request on the rejected lead)
@@ -1067,9 +1121,9 @@ select _refused(format($q$select public.void_approval(%L, 'E2E void: again')$q$,
 select _refused(format($q$select public.void_approval(%L, 'E2E void: an extension')$q$, _ap_k('r_ext')),
                 'An extension can''t be cancelled.', null, 'AC-14: an extension cannot be voided');
 
--- Browsers: EXECUTE on exactly the four browser functions; none on the 14 internal ones. anon and service_role: nothing.
+-- Browsers: EXECUTE on exactly the four browser functions; none on the 15 internal ones. anon and service_role: nothing.
 with f(sig, browser) as (values
-  ('public.approval_request_guard()', false), ('public.close_approvals_on_lead_closed()', false),
+  ('public.approval_request_guard()', false), ('public.approval_self_guard()', false), ('public.close_approvals_on_lead_closed()', false),
   ('public.refuse(text, text)', false), ('public.refuse_if_decided(public.approval_requests, text)', false),
   ('public.approval_type_label(text)', false), ('public.staff_name(uuid)', false), ('public.other_super_admins(uuid)', false),
   ('public.ist_date_text(date)', false), ('public.ist_time_text(timestamptz)', false), ('public.json_num(jsonb)', false),
@@ -1089,7 +1143,7 @@ bad as (
                                     case when has_function_privilege('service_role', p, 'EXECUTE') then 'service_role execute true' end) end as b
     from g)
 select _ap_is((select string_agg(b, '; ' order by b) from bad where b !~ ': $'), null,
-              'AC-14: authenticated executes exactly the 4 browser functions and none of the 14 internal ones; anon and service_role none');
+              'AC-14: authenticated executes exactly the 4 browser functions and none of the 15 internal ones; anon and service_role none');
 
 -- ── 16. The lead page plan: the ext aggregate runs once (AC-16) ───────────────────────
 -- 2,018 leads in all (the D4 shape: one call/no_answer each), 20 with an approved extension, read by aal2 staff.

@@ -79,7 +79,7 @@ describe("characterization: today's nav for staff and landlords (green before an
 });
 
 // ---------------------------------------------------------------------------------------------
-// Red until 5b. The count is useWaitingForMe's: waiting requests the viewer didn't raise (AC-18).
+// Red until 5b. The count is useWaitingForMe's: every waiting request, the viewer's own included (10 AC-6).
 describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6)", () => {
   /** 3 waiting from others (1 overdue), 1 of the viewer's own waiting, 2 decided */
   const ROWS = [
@@ -92,20 +92,20 @@ describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6
   ];
   const SUPER_HREFS = ["/", "/leads", "/enquiries", "/approvals", "/settings", "/team"];
 
-  it("3 waiting for me: Home, Leads, Enquiries, \"Approvals, 3 waiting\", Settings, Team; the pill shows 3 next to the label", async () => {
+  it("4 waiting, my own included (10 AC-6): Home, Leads, Enquiries, \"Approvals, 4 waiting\", Settings, Team; the pill shows 4 next to the label", async () => {
     layout(SUPER_A, ROWS);
     const nav = screen.getByRole("navigation");
-    const link = await within(nav).findByRole("link", { name: "Approvals, 3 waiting" });
-    expectNav(["Home", "Leads", "Enquiries", "Approvals, 3 waiting", "Settings", "Team"], SUPER_HREFS);
+    const link = await within(nav).findByRole("link", { name: "Approvals, 4 waiting" });
+    expectNav(["Home", "Leads", "Enquiries", "Approvals, 4 waiting", "Settings", "Team"], SUPER_HREFS);
     // The visible text is the label then the number; the number itself is hidden from screen readers
-    expect(textOf(link).replace(/\s+/g, "")).toBe("Approvals3");
-    const pill = Array.from(link.querySelectorAll("*")).filter((el) => el.children.length === 0 && textOf(el) === "3");
+    expect(textOf(link).replace(/\s+/g, "")).toBe("Approvals4");
+    const pill = Array.from(link.querySelectorAll("*")).filter((el) => el.children.length === 0 && textOf(el) === "4");
     expect(pill.length).toBe(1);
     expect(pill[0].closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
-  it("0 waiting for me (only my own request waits): the item is \"Approvals\" with no pill", async () => {
-    const { fake } = layout(SUPER_A, [ROWS[3], ROWS[4]]);
+  it("nothing waiting: the item is \"Approvals\" with no pill", async () => {
+    const { fake } = layout(SUPER_A, [ROWS[4]]);
     await within(screen.getByRole("navigation")).findByRole("link", { name: "Approvals" });
     await vi.waitFor(() => expect(fake.to("approval_overview").length).toBeGreaterThan(0));
     await settle();
@@ -117,15 +117,15 @@ describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6
     expect(link.querySelector('[aria-hidden="true"]:not(svg)')).toBeNull();
   });
 
-  it("the count asks for waiting requests not raised by the viewer, as head counts only", async () => {
+  it("the count asks for every waiting request, whoever raised it, as head counts only", async () => {
     const { fake } = layout(SUPER_A, ROWS);
-    await within(screen.getByRole("navigation")).findByRole("link", { name: "Approvals, 3 waiting" });
+    await within(screen.getByRole("navigation")).findByRole("link", { name: "Approvals, 4 waiting" });
     const reads = fake.to("approval_overview");
     expect(reads.length).toBeGreaterThan(0);
     for (const r of reads) {
       expect(r.method).toBe("HEAD");
       expect(r.params).toContainEqual(["status", "eq.waiting"]);
-      expect(r.params).toContainEqual(["requested_by", `neq.${SUPER_A.user_id}`]);
+      expect(r.params.map(([k]) => k)).not.toContain("requested_by");
     }
   });
 });

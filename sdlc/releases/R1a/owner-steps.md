@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** Step 9 is the exception: do it when it suits you. The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -16,17 +16,19 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
+| 9 | Email to CERT-In. Can be done now; needed before real leads go in | 5 min |
 
 Times are estimates.
 
 ## 1. Bounce test on staging
-After "Update staging" has run. Use made-up details only.
-1. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
-2. **Settings → Emails → Change proposal emails**: choose **Pulsebay addresses only**, give a reason, **Save**.
-3. Add a made-up lead with the email `bounce-test-1a@pulsebay.in`. First make sure that nobody has that address and that your Google account doesn't collect mail for unknown addresses.
-4. Make a proposal for it at the normal price, and press **Send by email**.
-5. Within about 15 minutes, look in the hello@pulsebay.in inbox, and its spam folder, for a delivery failure message. Tell Claude whether it came.
-6. Set proposal emails back to **Off**.
+After "Update staging" has run again, for the new bounce address. Bounces now go to sankar@pulsebay.in. Ask Claude first that no staging test is running or about to start.
+1. Done on 28 December: the Gmail filter for sankar@pulsebay.in that keeps `mailer-daemon` out of spam.
+2. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
+3. **Settings → Emails → Change proposal emails**: choose **Clients**, give a reason, **Save**. This is safe on staging only: its Amazon key can send to nobody but @pulsebay.in and Amazon's test address.
+4. Add a made-up lead with the email `bounce@simulator.amazonses.com`, Amazon's test address that always bounces.
+5. Make a proposal for it at the normal price, and press **Send by email**.
+6. Within about 15 minutes, look for a delivery failure message in sankar@pulsebay.in. Tell Claude whether it came.
+7. Set proposal emails back to **Off**, whatever the result.
 
 ## 2. Create production
 1. Sign in at supabase.com with the Pro account (`ai@pulsebay.in`). The organisation must show **Pro**: free projects have no backups.
@@ -50,9 +52,9 @@ cd ../pulsebay-cc-production                                       # work there 
 supabase login                                                     # sign in as ai@pulsebay.in, the Pro account
 supabase link --project-ref <project-id>                           # links only this folder; asks for the database password
 cat supabase/.temp/project-ref                                     # must print production's Project ID; if not, stop
-supabase db push --remote --dry-run                                # lists 14 files; changes nothing
+supabase db push --remote --dry-run                                # lists every file, 16 on 28 December; changes nothing
 supabase db push --remote                                          # loads them; check the project name, then answer Y
-supabase migration list --remote                                   # all 14 now on both sides
+supabase migration list --remote                                   # all of them now on both sides
 supabase functions deploy admin --project-ref <project-id>         # the account function
 supabase functions deploy mailer --project-ref <project-id>        # the email function
 ```
@@ -142,7 +144,7 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 1. **Entities & billing:** for each of the three firms, fill in GSTIN, PAN, address and bank account from the papers. Press **Confirm** once the CA has checked them.
 2. **Tariffs:** compare every price with pulsebay.in.
 3. **Locations:** check addresses, managers and phone numbers, and add the map and photo links.
-4. **Follow-ups & holidays:** add the 2027 public holidays. Sundays are already days off and Saturdays count as working days. Replace **Standard terms on proposals** with the lawyer's wording.
+4. **Follow-ups & holidays:** add the 2027 public holidays. Sundays are already days off and Saturdays count as working days. Replace **Standard terms on proposals** with the text in `proposal-standard-terms.md` (project's files, folder `release-1a`), once proposals show **Billed by**.
 
 **D. Emails** (**Settings → Emails**)
 1. Under **Test email**, send yourself each of the five. Check that all arrive.
@@ -159,4 +161,13 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 2. The app doesn't send an invitation. Tell them to open https://cc.pulsebay.in and sign in with that address, with an authenticator app ready on their phone.
 3. Don't invite landlords yet.
 
+4. Before any lead is typed in, the privacy policy on pulsebay.in must be back to your approved wording (Claude tells you when), and staff must have the first-message text saved as a quick reply in WhatsApp and a template in Gmail. They send it with the first message to every new lead.
+5. Tell staff: if anyone replies STOP or asks to be removed, send nothing more and tell you the same day.
+
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
+
+## 9. Email to CERT-In
+You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
+**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, you have both partner letters, Google's data terms are accepted, and Vercel is on Pro. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
+
+**Still to do:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3), then tell Claude.

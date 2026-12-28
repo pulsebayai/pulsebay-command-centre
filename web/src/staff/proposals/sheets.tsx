@@ -5,7 +5,7 @@ import { addDays, fmtDate, rupees, todayIST } from "../../shared/format";
 import { RpcError } from "../../shared/supabase";
 import { Button, ErrorNote, Field, Input, Pills, Sheet, Textarea } from "../../shared/ui";
 import { CommercialEffect } from "../approvals/CommercialEffect";
-import { deciders } from "../approvals/data";
+import { SENT_OWN, approvers } from "../approvals/data";
 import { TimeText } from "../approvals/status";
 import { useMe } from "../auth/AuthContext";
 import { useLead, usePeople } from "../leads/data";
@@ -80,8 +80,8 @@ export function AskProposalSheet({ version: v, onClose, onDone }: {
   const me = useMe();
   const people = usePeople();
   const [reason, setReason] = useState("");
-  const who = deciders(people.data, me.user_id);
-  const ask = useRequestProposalApproval({ done: `Sent to ${who} for approval`, onDone: onDone ?? onClose });
+  const who = approvers(people.data, me, "You");
+  const ask = useRequestProposalApproval({ done: me.isSuper ? SENT_OWN : `Sent to ${who} for approval`, onDone: onDone ?? onClose });
   const coded = codedOf(ask.error);
   const close = useRereadClose(onClose);
   const short = reason.trim().length < 10;
@@ -93,17 +93,16 @@ export function AskProposalSheet({ version: v, onClose, onDone }: {
           <Button busy={ask.isPending} disabled={short}
             onClick={() => ask.mutate({ p_version: v.id, p_reason: reason })}>Send for approval</Button></>}>
       <div className="space-y-4">
-        <p className="text-sm text-ink-2">{who} will decide. Until then this version can't be changed or sent. You can keep working the lead as normal.</p>
-        {me.isSuper && <p className="text-sm text-ink-2">You can't approve your own request, so {who} decides this one.</p>}
+        <p className="text-sm text-ink-2">{who} {me.isSuper ? "can decide it in Approvals" : "will decide"}. Until then this version can't be changed or sent. You can keep working the lead as normal.</p>
         <div className={summaryCls}>
           <p className="font-medium text-ink">Proposal {v.ref}, version {v.version_no}</p>
           <CommercialEffect terms={v.approval_terms} />
-          <p className="text-ink-2">This is what {who} will see.</p>
+          <p className="text-ink-2">This is what {me.isSuper ? "the request will show" : `${who} will see`}.</p>
         </div>
         {coded
           ? <Refusal error={coded} />
           : <>
-            <Field label="Why it's worth it" hint={`Required. ${who} see this when they decide.`}>
+            <Field label="Why it's worth it" hint={me.isSuper ? "Required. It is kept with the request." : `Required. ${who} see this when they decide.`}>
               <Textarea rows={3} value={reason} readOnly={ask.isPending} onChange={(e) => setReason(e.target.value)}
                 placeholder="e.g. 12 seats for 11 months; they have an offer from another space at ₹3,400 a seat" />
             </Field>

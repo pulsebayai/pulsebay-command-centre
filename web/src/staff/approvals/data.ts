@@ -59,12 +59,12 @@ export const useMyRequests = (userId: string, enabled: boolean) => useQuery({
   },
 });
 
-/** Waiting requests the viewer didn't raise, and how many of them are overdue (super admins only) */
+/** Waiting requests, the viewer's own included, and how many of them are overdue (super admins only) */
 export const useWaitingForMe = (userId: string, isSuper: boolean) => useQuery({
   queryKey: ["approvals", "waiting-for-me", userId], enabled: isSuper,
   refetchInterval: 120_000, refetchOnWindowFocus: true,
   queryFn: async () => {
-    const count = () => overview().select("id", { count: "exact", head: true }).eq("status", "waiting").neq("requested_by", userId);
+    const count = () => overview().select("id", { count: "exact", head: true }).eq("status", "waiting");
     const [waiting, overdue] = await Promise.all([count(), count().is("overdue", true)]);
     must(waiting); must(overdue);
     return { waiting: waiting.count ?? 0, overdue: overdue.count ?? 0 };
@@ -104,11 +104,23 @@ export function useWithdraw(opts: { done?: string; onDone?: () => void }) {
     (a) => rpc("withdraw_approval", a), { ...opts, refresh: APPROVAL_REFRESH });
 }
 
-/** The super admins who can decide (D5): active, not `excludeId`, sorted by name, joined with " or " */
+/** The active super admins (D5): not `excludeId`, sorted by name, joined with " or " */
 export function deciders(people: Person[] | undefined, excludeId: string | null): string {
   const names = (people ?? [])
     .filter((p) => p.role === "super_admin" && p.status === "active" && p.user_id !== excludeId)
     .map((p) => p.full_name || p.email)
     .sort((a, b) => a.localeCompare(b, "en"));
-  return names.length ? names.join(" or ") : "the other super admin";
+  return names.length ? names.join(" or ") : NO_OTHER;
 }
+
+const NO_OTHER = "the other super admin";
+
+/** Who can decide a request the viewer raises (10): a super admin reads "you or {the others}", or just "you" ("You" to start a sentence) */
+export function approvers(people: Person[] | undefined, viewer: { user_id: string; isSuper: boolean }, you: "you" | "You" = "you"): string {
+  const others = deciders(people, viewer.user_id);
+  if (!viewer.isSuper) return others;
+  return others === NO_OTHER ? you : `${you} or ${others}`;
+}
+
+/** What a super admin reads after asking (10) */
+export const SENT_OWN = "Request sent. You can decide it in Approvals.";

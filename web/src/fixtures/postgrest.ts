@@ -11,7 +11,8 @@
 //   - order=col.asc|desc[.nullsfirst|nullslast],… (Postgres defaults: asc → nulls last,
 //     desc → nulls first), applied left to right; rows tied on every key keep the table's order;
 //   - limit and offset;
-//   - select=* or a column list, where a column can be a renamed text value inside a JSON one (alias:column->>key);
+//   - select=* or a column list, where a column can be a renamed text value inside a JSON one (alias:column->>key),
+//     or an embedded table (name(columns)), answered with the row's own `name` value as it is;
 //   - Prefer: count=exact → Content-Range "<from>-<to>/<total>" (or "*/<total>"), where total is
 //     the filtered count before limit and offset;
 //   - HEAD → no body, the same headers.
@@ -151,10 +152,22 @@ function sortRows(rows: FakeRow[], keys: OrderKey[]): FakeRow[] {
     .map((x) => x.r);
 }
 
+/** The entries of a select list: split at commas outside brackets */
+function columns(select: string): string[] {
+  const out = [""];
+  let depth = 0;
+  for (const c of select) {
+    if (c === "," && depth === 0) { out.push(""); continue; }
+    if (c === "(") depth++; else if (c === ")") depth--;
+    out[out.length - 1] += c;
+  }
+  return out;
+}
+
 /** One entry of a select list: [the name in the answer, its value] */
 function picked(row: FakeRow, column: string): [string, unknown] {
   const json = /^(\w+):(\w+)->>(\w+)$/.exec(column);
-  if (!json) return [column, row[column]];
+  if (!json) { const name = column.replace(/\(.*$/, ""); return [name, row[name]]; }
   const value = (row[json[2]] as Record<string, unknown> | null | undefined)?.[json[3]];
   return [json[1], value === undefined || value === null ? null : String(value)];
 }
@@ -211,7 +224,7 @@ export function fakePostgrest(opts: FakeOptions) {
       const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
       const page = rows.slice(offset, offset + limit);
       const select = url.searchParams.get("select") ?? "*";
-      const out = select === "*" ? page : page.map((r) => Object.fromEntries(select.split(",").map((c) => picked(r, c))));
+      const out = select === "*" ? page : page.map((r) => Object.fromEntries(columns(select).map((c) => picked(r, c))));
       const counted = /count=exact/.test(headers.get("prefer") ?? "");
       const range = page.length ? `${offset}-${offset + page.length - 1}` : "*";
       return json(200, out, { "content-range": `${range}/${counted ? total : "*"}` }, head);

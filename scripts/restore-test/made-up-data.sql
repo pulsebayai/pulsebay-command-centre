@@ -16,6 +16,9 @@ insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, c
 select gen_random_uuid(), id, 'Restore test', 'totp', 'verified', now(), now(), upper(md5(random()::text)) from auth.users;
 
 insert into public.locations (code, name, active) values ('RT1', 'Restore Test Centre', true), ('RT2', 'Restore Test Annexe', true);
+-- A version can only be marked sent when its location has a billing firm (11)
+insert into public.location_billing_models (location_id, operating_entity_id, model, effective_from, reason)
+select l.id, e.id, 'pulsebay_billed', public.today_ist() - 30, 'Restore test' from public.locations l, public.operating_entities e where l.code in ('RT1', 'RT2') and e.code = 'PBPL';
 insert into public.services (code, name, term, price_basis) values ('rt_seat', 'Restore Test Seat', 'long', 'per_seat');
 insert into public.tariffs (service_code, unit, price_paise, deposit_kind, deposit_months, min_commitment_months, min_quantity, capacity_note, effective_from, reason)
 values ('rt_seat', 'month', 450000, 'months', 1.0, 0, 1, '', public.today_ist() - 30, 'Restore test');
