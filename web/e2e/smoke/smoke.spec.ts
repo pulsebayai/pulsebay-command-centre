@@ -390,3 +390,21 @@ test("3c. no console errors or page errors on /proposals/00000000-0000-0000-0000
   await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// Spec 08 AC-7: the deployed app itself was built with the new key. A hosted regression can't see this while
+// Supabase still accepts the old keys (staging runs 52237935207 and 52279128423). Both kinds of key are public,
+// but only the kind is reported, never the value.
+test("6. the app was built with Supabase's publishable key", async ({ page, baseURL }) => {
+  const scripts: Promise<string>[] = [];
+  page.on("response", (res) => {
+    const url = new URL(res.url());
+    if (url.origin === new URL(baseURL as string).origin && url.pathname.endsWith(".js")) scripts.push(res.text());
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: TEXT.sendCode, exact: true })).toBeVisible();
+  const code = (await Promise.all(scripts)).join("\n");
+  expect(
+    { publishable: /\bsb_publishable_[\w-]+/.test(code), old: /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]+/.test(code) },
+    "the kinds of Supabase key in the app's scripts",
+  ).toEqual({ publishable: true, old: false });
+});
