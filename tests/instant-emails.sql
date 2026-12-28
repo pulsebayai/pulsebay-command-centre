@@ -7,7 +7,7 @@
 \pset tuples_only on
 \o /dev/null
 -- Where a proposal's bounce goes: an ordinary mailbox, because a Google Group refuses Amazon's bounce messages
-\set bounce_box BOUNCE_MAILBOX
+\set bounce_box sankar@pulsebay.in
 
 begin;
 
