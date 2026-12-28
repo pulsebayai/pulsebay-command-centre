@@ -21,7 +21,7 @@ Locks: schema lock after PR 52 merges; architecture lock for step 5.
 - [x] 4. Browser tests. Proof: the pull request's e2e job.
 - [x] 5. Documents, review against REVIEW.md in three passes, pull request, green CI.
 - [x] 6. In an agreed slot: check that no dev run is in progress, bring main in, Migrate dev (preview, then apply), Deploy dev functions, full dev regression. Not after 23:00 IST.
-- [ ] 7. Tell the coordinator, merge before the next nightly, hand over for Update staging (one migration, `mailer`), then the staging regression.
+- [x] 7. Tell the coordinator, merge before the next nightly, hand over for Update staging (one migration, `mailer`), then the staging regression.
 
 ## Risks
 - Step 1 is the riskiest: it replaces `decide_approval` and three email functions. Each copy is compared line by line with the version it replaces, so only the intended lines differ.
@@ -59,3 +59,5 @@ Every AC has a test in the regression suite, one green dev and one green staging
 **2026-12-28, dev proof.** Main (with PR 52) was brought in. CI on `a239925` is green (run 52250813084; e2e 637 passed). Migrate dev previewed only `20261228000015_own_approvals.sql`, then applied it (run 52252416725), and Deploy dev functions ran (52252616636). The full dev regression on `a239925` is green at the first attempt: 652 passed, 0 failed, 14 of 14 hosted rows, 15 of 15 migrations, no parity differences (run 52252813715, `evidence/D-branch-52252813715-summary.md`). Both new browser tests of an own request passed there. After that run only documents changed: main's checklist (PR 55) and this close-out.
 
 **Handoff:** merge after a green run on the last commit. Then Sankar runs "Update staging" once, for `20261228000014` and `20261228000015` plus `mailer`; then the staging regression, the checklist's row A13 and the roadmap status.
+
+**2026-12-28, close-out.** Merged at 08:29 UTC (PR 54, `4ecddd9`) after a green run on its last commit. Staging has the migration and the mailer, and its full regression is green: 670 passed, 0 failed, 14 of 14 hosted rows, 16 of 16 migrations, no parity differences (run 52299947745 on `3fcdffa`, a branch commit that contains PR 54). Both browser tests of an own request passed there. The summary is kept once, in `sdlc/features/08-supabase-new-keys/evidence/S-branch-52299947745-old-keys-off-summary.md`. The go-live checklist's row A13 is closed by the release thread. Nothing is open.
