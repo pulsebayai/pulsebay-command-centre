@@ -8,8 +8,8 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 - [x] **1. Migration (AC-5 to AC-8).** `supabase/migrations/20261228000016_proposal_billing_firm.sql`; tests in a new `tests/billing-firm.sql`, plus `tests/run.sh`, C4 and C5. Red: `function billing_firm_on does not exist`; a version without a firm is sent. Proof: `npm run test:db`, every migration twice.
 - [x] **2. Mailer (AC-3, AC-4).** `supabase/functions/mailer/render.ts`; C6. Red: "Billed by" is missing. Proof: `node --test tests/tools/mailer-render.test.mjs` and `mail-text.test.tsx`.
 - [x] **3. Copy text, printable page, editor, refusal (AC-1, AC-2, AC-4 to AC-6).** `text.ts`, `data.ts`, `email.tsx`, `PrintPage.tsx`, `ProposalPage.tsx`, `ProposalEditor.tsx`; C1 to C3, C7. Proof: `npx vitest run src/staff/proposals`.
-- [ ] **4. Full suite and review.** Every command in `CLAUDE.md`; e2e in CI. `REVIEW.md`'s three passes. PR with the AC → test → result table. Screenshots of the page and the email go to the coordinator.
-- [ ] **5. Dev proof.** Slot agreed with "Let super admins approve own requests" and "Move to the new Supabase keys". Migrate dev, Deploy dev functions, dev regression from the branch; merge before the next nightly.
+- [x] **4. Full suite and review.** Every command in `CLAUDE.md`; e2e in CI. `REVIEW.md`'s three passes. PR with the AC → test → result table. Screenshots of the page and the email go to the coordinator.
+- [x] **5. Dev proof.** Slot agreed with "Let super admins approve own requests" and "Move to the new Supabase keys". Migrate dev, Deploy dev functions, dev regression from the branch; merge before the next nightly.
 - [ ] **6. Tell the coordinator, merge, close.** The owner runs "Update staging" (one migration and the mailer), then the staging tests. Docs: roadmap row 11, architecture note, go-live checklist (told to its thread).
 
 ## Risks
@@ -43,4 +43,6 @@ One session. Each step has a `test:` commit that fails for the stated reason, th
 
 **PR 54 merged; `main` brought in with no conflict.** Its migration replaces none of the functions this one does. On the merged branch: 1,254 database checks, every migration twice; unit 1,043; hooks and tools 1,316; restore rehearsal 27; lint and typecheck 0; build. The commits made after the review (restore data, preview lines, their tests) were read against `REVIEW.md`: no finding.
 
-**Handoff:** this feature holds the schema lock and the dev slot. Next: a green PR run, then step 5.
+**Step 5, dev proof.** PR run 52257394747 green on `846c4bb`, e2e included. Then Migrate dev (52259013047: one migration, none left), Deploy dev functions (52259139204) and the full dev regression (52259233436): everything passed, parity 16 of 16 migrations with 0 differences. Leads list median 2,518 ms, inside the 3 s limit but slower than the previous run's 1,607 ms; this change doesn't touch that page. Summary in `evidence/`.
+
+**Handoff:** merge once the last commit's run is green, before the next nightly. Then the owner's "Update staging", the staging tests, and a documents pull request (roadmap rows, architecture note).
