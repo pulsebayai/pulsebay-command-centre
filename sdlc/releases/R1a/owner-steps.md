@@ -16,7 +16,7 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
-| 9 | Policy, vendor terms and letters. Can be done now; needed before real leads go in | 45 min, plus the signatures |
+| 9 | Vendor terms, letters and CERT-In. Can be done now; needed before real leads go in | 30 min, plus the signatures |
 
 Times are estimates.
 
@@ -161,17 +161,16 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 2. The app doesn't send an invitation. Tell them to open https://cc.pulsebay.in and sign in with that address, with an authenticator app ready on their phone.
 3. Don't invite landlords yet.
 
-4. Before any lead is typed in, the wider privacy policy must be live on pulsebay.in, and staff must have the first-message text saved as a quick reply in WhatsApp and a template in Gmail. They send it with the first message to every new lead.
+4. Before any lead is typed in, the privacy policy on pulsebay.in must be back to your approved wording (Claude tells you when), and staff must have the first-message text saved as a quick reply in WhatsApp and a template in Gmail. They send it with the first message to every new lead.
 5. Tell staff: if anyone replies STOP or asks to be removed, send nothing more and tell you the same day.
 
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
 
-## 9. Policy, vendor terms and letters
+## 9. Vendor terms, letters and CERT-In
 You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
-1. **Privacy policy:** put the text of `privacy-policy-draft.md` at pulsebay.in/privacy, with the publishing date filled in. Whoever looks after the website first checks that the parts about cookies and tools match what the site really uses.
-2. **Home page:** add the company line at the end of the same file to the bottom of the page.
-3. When both are live, tell Claude. The team can then start using `first-message-to-leads.md` (step 8).
-4. **Google:** in the admin console, **Account → Account settings → Legal and compliance**, accept the **Cloud Data Processing Addendum**.
-5. **Vercel:** **Settings → Billing**: check that the team is on **Pro**.
-6. **Authority letters:** have Boulevard Coworking and Coworking White Town each sign the short letter in section 3 of the document. Keep them with the company's papers.
-7. **CERT-In:** send template A of the incident page (`incident-runbook.md`, part 3), if you haven't yet.
+**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
+
+1. **Google:** in the admin console, **Account → Account settings → Legal and compliance**, accept the **Cloud Data Processing Addendum**.
+2. **Vercel:** **Settings → Billing**: check that the team is on **Pro**.
+3. **Authority letters:** have Boulevard Coworking and Coworking White Town each sign the short letter in section 3 of the document. Keep them with the company's papers.
+4. **CERT-In:** send template A of the incident page (`incident-runbook.md`, part 3), if you haven't yet.
