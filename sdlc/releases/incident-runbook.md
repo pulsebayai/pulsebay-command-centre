@@ -71,7 +71,7 @@ CERT-In lists 20 kinds. These could happen to us:
 - a virus or ransomware;
 - fake emails or websites pretending to be Pulsebay, or a staff member tricked by one;
 - our website changed by someone else, or knocked offline by an attack;
-- an attack on Supabase, Vercel, Amazon or Google that touches our data.
+- an attack on Supabase, Vercel, Amazon or Google that touches our data. We must report it ourselves, even if they also do.
 
 CERT-In's own answers to questions limit the 6-hour rule to serious incidents, **but data breaches and leaks are always included**. A lost phone that was locked, or a fake email nobody opened, normally needs no report. **If in doubt, report.**
 
@@ -167,7 +167,7 @@ If 72 hours isn't enough, ask the Board in writing for more time before they run
 2. Answer CERT-In's questions by the date it gives. A missed date counts as not complying.
 3. Send the missing facts as soon as you have them, as a reply to the same email.
 
-**If we don't report,** the law allows up to one year in prison, a fine of up to ₹1 crore, or both.
+**If we don't follow CERT-In's directions,** the law allows up to one year in prison, a fine of up to ₹1 crore, or both.
 
 ### Still to be confirmed
 **For the lawyer to confirm (L12):**
@@ -184,7 +184,7 @@ If 72 hours isn't enough, ask the Board in writing for more time before they run
 PRD v1.2, 10.6. Read on 28 December 2026.
 - [CERT-In directions of 28 April 2022](https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf): the 6 hours, contacts, list of incidents, contact person's details and logs.
 - [CERT-In incident form](https://cscoe.itewb.gov.in/upload/pages/certinirform.pdf): an older copy on a West Bengal government website. Claude couldn't open the current one, so compare the headings with it.
-- [Nishith Desai Associates on CERT-In's published answers](https://nishithdesai.com/research-and-articles/hotline/technology-law-analysis/cert-in-releases-faqs-explaining-the-direction-on-cybersecurity-6139): serious incidents, partial reports, logs abroad.
+- [CERT-In's published answers, May 2022](https://www.cert-in.org.in/PDF/FAQs_on_CyberSecurityDirections_May2022.pdf): each company reports for itself (questions 13 and 31), which companies are covered (25), serious incidents and partial reports (30), logs abroad (35).
 - [Digital Personal Data Protection Rules 2025, rule 7](https://www.dpdpa.com/dpdparules/rule7.html), an unofficial copy, and [its start date](https://dpdprules.org/rules/7).
-- [Penalty under section 70B(7)](https://grc.radiatus.com/frameworks/cert-in-directions): a compliance website, which also says that the 2022 directions were unchanged on 9 December 2026.
+- [AZB & Partners on section 70B(7)](https://www.azbpartners.com/bank/reforming-cyber-law-the-it-acts-move-towards-decriminalization/): the penalty. A [compliance website](https://grc.radiatus.com/frameworks/cert-in-directions) says that the 2022 directions were unchanged on 9 December 2026.
 - Police cyber crime service: [number 1930](https://dot.gov.in/accessservices/switching-over-new-shorter-code-1930-ministry-home-affairs-government-india-national) and [cybercrime.gov.in](https://en.wikipedia.org/wiki/National_Cybercrime_Reporting_Portal), from search results; the pages weren't opened.
