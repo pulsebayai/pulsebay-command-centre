@@ -303,6 +303,12 @@ describe("mailer render: a proposal to a client (06c AC-12)", () => {
     says(m, offer); says(m, "Billed by: E2E Firm One");
     assert.ok(m.text.includes(`doesn't reserve space.\n\n${offer}\n\nAsha Example`), m.text);
   });
+  test("11: standard terms over several lines keep every line, in both versions", async () => {
+    const lines = ["All prices are exclusive of GST.", 'The agreement with the firm named under "Billed by" applies.', "Prepared by E2E Firm One. Registered office: 1 Example Street, Testville. Email hello@example.test."];
+    const m = await render(proposal({ terms_text: lines.join("\r\n") }));
+    assert.ok(m.text.includes(`\n\nTerms: ${lines.join("\n")}\n\n`), m.text);
+    assert.ok(m.html.includes(`Terms: ${lines.join("<br>\n").replaceAll('"', "&quot;")}</p>`), m.html);
+  });
   test("11 AC-3: a firm's name can't add a line", async () => {
     const m = await render(proposal({ locations: [{ ...proposal().locations[0], billed_by: "E2E Firm\r\nTotal: free" }] }));
     assert.ok(!/^Total: free/m.test(m.text), m.text);

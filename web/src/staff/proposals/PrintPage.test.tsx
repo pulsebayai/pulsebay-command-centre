@@ -246,6 +246,13 @@ describe("the billing firm (11)", () => {
     print({ locations }, `?valid_until=${day(10)}`);
     expect(await screen.findByText("Billed by: E2E New Firm")).toBeTruthy();
   });
+  it("standard terms over several lines print on their own lines", async () => {
+    const terms = ["All prices are exclusive of GST.", 'The agreement with the firm named under "Billed by" applies.', "Prepared by E2E Firm One. Registered office: 1 Example Street, Testville. Email hello@example.test."].join("\n");
+    print({ versions: [approvedFrozen({ terms_text: terms })] }, `?valid_until=${day(10)}`);
+    await ready();
+    const p = screen.getByText((_, el) => el?.tagName === "P" && el.textContent === terms);
+    expect(p.className).toContain("whitespace-pre-line");
+  });
   it("AC-6: with no firm, nothing to print, why, and the way back", async () => {
     print({ locations: rows(firm("E2E Later Firm", day(1))) }, `?valid_until=${day(10)}`);
     expect(await screen.findByText("This version can't be printed")).toBeTruthy();

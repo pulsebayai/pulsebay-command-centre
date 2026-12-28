@@ -190,6 +190,11 @@ describe("proposalText(): not an offer, and who bills (11)", () => {
     expect(OFFER_LINE).toBe(OFFER);
   });
 
+  it("standard terms over several lines keep every line, in order", () => {
+    const lines = ["All prices are exclusive of GST.", 'The agreement with the firm named under "Billed by" applies.', "Prepared by E2E Firm One. Registered office: 1 Example Street, Testville. Email hello@example.test."];
+    expect(out({ version: v({ terms_text: lines.join("\n") }) })).toContain(`\n\nTerms: ${lines.join("\n")}\n\nE2E Proposals Staff`);
+  });
+
   it("AC-5: a version sent before a location moved to another firm names the old firm; one sent on the day of the move names the new one", () => {
     expect(out({ version: sentOn("2026-12-21"), locations: moved, billingDay: "2026-12-28" })).toContain("Billed by: E2E Firm One\n");
     expect(out({ version: sentOn("2026-12-22"), locations: moved })).toContain("Billed by: E2E Firm Three\n");
