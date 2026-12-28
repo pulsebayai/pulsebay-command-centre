@@ -118,7 +118,7 @@ select _bf_is((select string_agg(k, ',' order by k) from jsonb_object_keys(email
 select _bf_is((select string_agg(k, ',' order by k) from jsonb_object_keys(email_sample('approval_decided')) k), (select string_agg(k, ',' order by k) from jsonb_object_keys(email_sample('approval_requested') - 'terms' || '{"decision": 1, "ready": 1}') k),
               '11: the other samples are as before');
 select _bf_is((select string_agg(r || ' ' || has_function_privilege(r, f, 'execute'), ', ' order by r, f) from unnest(array['anon', 'authenticated', 'service_role']) r,
-                 unnest(array['public.billing_firm_on(uuid, date)', 'public.proposal_firm_guard()', 'public.email_client_payload(uuid, uuid, text)', 'public.email_sample(text)']) f where has_function_privilege(r, f, 'execute')), null,
+                 unnest(array['public.billing_firm_on(uuid, date)', 'public.billing_firm_guard()', 'public.email_client_payload(uuid, uuid, text)', 'public.email_sample(text)']) f where has_function_privilege(r, f, 'execute')), null,
               '11 AC-8: no API role can call the inner functions');
 
 rollback;

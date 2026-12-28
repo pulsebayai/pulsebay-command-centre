@@ -24,6 +24,9 @@ select u.id, u.email, v.full_name, v.role::public.staff_role, v.status::public.u
                ('al-disabled@example.test', 'E2E Actions Disabled', 'staff',       'disabled')) v(email, full_name, role, status)
     on v.email = u.email;
 insert into public.locations (code, name) values ('ALX1', 'E2E Actions Centre'), ('ALX2', 'E2E Actions Annexe');
+-- A version can only be sent when each location has a billing firm (11)
+insert into public.location_billing_models (location_id, operating_entity_id, model, effective_from, reason)
+select l.id, e.id, 'pulsebay_billed', public.today_ist() - 400, 'E2E' from public.locations l, public.operating_entities e where l.code like 'ALX_' and e.code = 'PBPL';
 update public.settings set value = v.v::jsonb
   from (values ('first_contact_working_days', '1'), ('close_or_extend_attempts', '4'),
                ('close_or_extend_silent_days', '30'), ('escalation_working_days', '3')) v(k, v)
