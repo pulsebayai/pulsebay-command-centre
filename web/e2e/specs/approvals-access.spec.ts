@@ -17,7 +17,7 @@ import { expectZeroRows, rest, savedAccessToken } from "../helpers/rest";
 import { addDays, todayIST } from "../helpers/run-tag";
 import { expectHome } from "../helpers/signin";
 import {
-  approvalsNavName, askAs, closeIfOpen, leadRequests, makeFlaggedLead, userId, waitingCount, type RunLead,
+  approvalsNavName, askAs, closeIfOpen, leadRequests, makeFlaggedLead, waitingCount, type RunLead,
 } from "../helpers/approvals";
 
 const T = {
