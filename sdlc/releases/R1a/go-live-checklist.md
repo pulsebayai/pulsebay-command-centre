@@ -75,7 +75,6 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
 | B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | To do |
-| B8 | Keep Amazon's records for about 200 days and write sign-in records to the database (owner step 4, part E) | Sankar | Sankar's yes to the cost, a few cents a month | The trail is on, and so is the setting in Supabase | **Waiting for Sankar's yes** |
 
 ### C. Prove the exact version to be released
 | # | Step | Who | Waits for | Done when | Status |
@@ -145,6 +144,8 @@ D8 in stages:
 - L1 is in that set but parked. Sankar decided on 28 December that 1a goes live with L1 open.
 - PRD 10.6 wants the incident duties confirmed by the lawyer before launch, but they are question L12, outside the set. I suggest adding L12's first two rows.
 
+**A risk that Sankar has accepted (28 December):** CERT-In's directions ask for system logs to be kept for 180 days. Supabase keeps 7 days, Vercel 1 day and Amazon 90, and we don't keep them longer. Command Centre's own audit log is kept for good. When an incident is noticed, the logs are saved by hand at once (`../incident-runbook.md`, part 2).
+
 ## 6. Technical decisions
 All four approved by the project coordinator on 27 December 2026.
 
@@ -156,7 +157,6 @@ All four approved by the project coordinator on 27 December 2026.
 | T4 | **Nothing compares production's database with the code** after loading, as the nightly does for dev and staging | Accept for 1a: owner step 3 checks the list of migrations. Consider a read-only check later |
 
 ## 7. What I couldn't confirm
-- **Whether our logs meet CERT-In's 180 days. This gap is open.** Supabase keeps 7 days, Vercel 1 and Amazon 90; Google's isn't checked. B8 and roadmap item 12 close most of it, and the lawyer says whether it is needed for 1a (L12).
 - **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. The Email feedback forwarding setting is not confirmed; A4 would prove it.
 - **Whether `cc.pulsebay.in` and `onboard.pulsebay.in` are already in use.** This workspace can't reach them.
 - **Whether a new Supabase project still gets the old keys** (T1). Supabase's pages disagree. It no longer matters once roadmap 08 is done: owner step 2 turns them off if they are there.

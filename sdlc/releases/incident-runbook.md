@@ -22,7 +22,12 @@ If the suspicion is about one of the two, the other one leads.
 ## 2. The first hour
 1. **Write down the time** you noticed, who noticed and what they saw. This starts the 6 hours in part 3.
 2. **Stop the harm** with the table below.
-3. **Keep the proof.** Take screenshots with the time showing. Don't delete accounts, records or emails. The app's audit log can't be edited, but the other logs run out: Vercel keeps 1 day, Supabase 7 days and Amazon 90. Save what they show today, Vercel's and Supabase's first.
+3. **Save the logs by hand, at once.** They are not kept anywhere else, and the oldest entries disappear every day. In this order:
+   - **Vercel keeps 1 day:** project **pulsebay-cc → Logs**.
+   - **Supabase keeps 7 days:** project **pulsebay-cc → Logs**, one kind at a time: API, Postgres, Auth, Edge Functions.
+   - **Amazon keeps 90 days:** **CloudTrail → Event history**, region Mumbai. The list is separate for each region.
+   - Download them if the page offers it; otherwise take screenshots with the time showing. Command Centre's own audit log is kept for good and can't be edited.
+   - Don't delete accounts, records or emails.
 4. **Work out** whose data it is, what kind, how many people, and whether it is still going on.
 5. **Send the report to CERT-In** within the 6 hours (part 3, template B). Call the lawyer if you can, but don't wait for them. If in doubt, report: it can be corrected later.
 
@@ -110,7 +115,7 @@ The headings follow CERT-In's incident form. The current form is at cert-in.org.
 > 11. **Has this happened before:** [yes / no]
 > 12. **What we have done so far:** [for example: access turned off, passwords and keys changed, app closed]
 > 13. **Others we have told:** [police / Supabase / the people affected / nobody yet]
-> 14. **Logs:** [attached / we are collecting them and will send them on request]
+> 14. **Logs:** [saved from (date) to (date), and will be sent on request / being collected]
 
 **Don't put clients' names, phone numbers or identity numbers in this email.** CERT-In needs numbers and kinds, not a list of people.
 
@@ -168,7 +173,7 @@ If 72 hours isn't enough, ask the Board in writing for more time before they run
 **For the lawyer to confirm (L12):**
 - both duties as written here, and which of our incidents count;
 - the contact person we name to CERT-In (template A);
-- CERT-In's directions ask for system logs to be kept for 180 days in India. We keep the audit log for good, in Mumbai. Supabase keeps its logs for 7 days, Vercel for 1 day and Amazon for 90. We plan to keep Amazon's and Supabase's for about 200 days. Is that enough, and must it be in place before release 1a?
+- CERT-In's directions ask for system logs to be kept for 180 days in India. Our audit log is kept for good, in Mumbai, but Supabase keeps its logs for 7 days, Vercel for 1 and Amazon for 90. Sankar decided on 28 December not to keep them longer. What does that mean for us if CERT-In asks for them?
 
 ## 4. Afterwards
 1. Before opening again: the cause is fixed, the leaked keys are replaced, and both super admins have signed in and looked at **Team** for anyone who shouldn't be there.
