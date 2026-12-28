@@ -29,8 +29,8 @@ None.
 - [x] 5. Documents (FR-6), full local loop, pull request, green CI.
 - [x] 6. **After the owner's sitting 1:** deploy the functions to dev (Deploy dev functions), full dev regression from the branch, copy its summary. Review in three passes, bring main in, tell the coordinator, merge.
 - [x] 7. **After Update staging:** full staging regression, then the rehearsal of the live check (`smoke_only`).
-- [ ] 8. **After the owner's sitting 2:** dev and staging regressions again, with the old keys off.
-- [ ] 9. Close-out documents: evidence, roadmap, architecture.md, project memory. Tell "Prepare the first release" that A9 is done.
+- [x] 8. **After the owner's sitting 2:** dev and staging regressions again, with the old keys off.
+- [x] 9. Close-out documents: evidence, roadmap, architecture.md, project memory. Tell "Prepare the first release" that A9 is done.
 
 Steps 1 to 5 need nothing from the owner.
 
@@ -102,3 +102,12 @@ AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC
 **2026-12-28, staging with the new Vercel setting.** Smoke on the new Preview at `1e876bf`: 10 passed, test 6 included, 0 rows changed (run 52296936468). Full regression on it, old keys off: 669 passed, 1 failed, 14 of 14 hosted rows (run 52297202437). Sign-in and everything that uses a key pass.
 - **The one failure isn't about keys.** `emails.spec.ts` expected staff to read no email records. That was 06b's rule; 06c's AC-25 lets staff read those of proposal emails (policy `email_outbox_proposals_read`, checked exactly in `tests/rls.sql`). The day's bounce tests left the first such records on staging, and records are never deleted.
 - **C4 (existing test changed; approved by the project coordinator, 2026-12-28, under Sankar's authority of 2026-12-24 for technical and test decisions):** the check becomes "staff read proposal records only". Nothing else in the test changes but its name. On dev and staging it first checks, as a super admin, that records of another kind exist (the coordinator's condition), so it can't pass on an empty table. `tests/rls.sql` keeps the exact rule.
+
+**2026-12-28, step 8 done.** Full staging regression from the branch at `3fcdffa`, old keys off: 670 passed, none skipped, 14 of 14 hosted rows, smoke test 6 and C4 included (run 52299947745, `evidence/S-branch-52299947745-old-keys-off-summary.md`). The run before it, on `728919a`, was green too (52299779152). CI green on the same commit, no open comment, then PR 68 merged (`5fbf2ce`). Its code is the same as the branch's.
+
+**Step 9, close-out.** Roadmap, and architecture.md with the architecture lock (taken and released here): the old-keys debt row is closed, one decision row for T1 to T4, and the fallbacks (T7) are on 1b's list.
+
+**What to remember**
+- A Vercel setting has an environment tick (Production, Preview) and reaches only new builds. Production needs its own publishable key there, ticked for Production only.
+- A fallback hides a missing setting while the old value still works. Only switching the old keys off, or reading the deployed app, shows it.
+- Optional for the owner: delete the four old GitHub secrets and Vercel's `VITE_SUPABASE_ANON_KEY`.
