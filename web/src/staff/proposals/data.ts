@@ -45,8 +45,9 @@ export type PriceListRow = { location_id: string; location_code: string; locatio
   notice_months: number; min_commitment_months: number; min_quantity: number; capacity_note: string;
   effective_from: string; effective_to: string | null };
 
-/** A location's client-facing details (never the manager's name or phone) */
-export type ProposalLocation = { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null };
+/** A location's client-facing details (never the manager's name or phone), and which firm bills there from when to when */
+export type ProposalLocation = { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null;
+  location_billing_models: { effective_from: string; effective_to: string | null; operating_entities: { legal_name: string } | null }[] };
 
 /** A tariff version's date and capacity note, for a saved version's lines (A-R1) */
 export type ProposalTariff = { id: string; effective_from: string; capacity_note: string };
@@ -126,8 +127,8 @@ export const useProposalVersionStates = (proposalIds: string[]) => useQuery({
 /** Location details for the copy text and the printable page */
 export const useProposalLocations = (ids: string[]) => useQuery({
   queryKey: ["proposals", "locations", ...ids], enabled: ids.length > 0,
-  queryFn: async () => must(await supabase.from("locations").select("id,name,address,amenities,maps_url,photos_url")
-    .in("id", ids)) as ProposalLocation[],
+  queryFn: async () => must(await supabase.from("locations").select("id,name,address,amenities,maps_url,photos_url,location_billing_models(effective_from,effective_to,operating_entities(legal_name))")
+    .in("id", ids)) as unknown as ProposalLocation[],
 });
 
 /** The tariff versions a saved version's lines were priced on (A-R1) */

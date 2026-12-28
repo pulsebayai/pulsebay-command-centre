@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-rea
 import { must, RpcError, supabase } from "../../shared/supabase";
 import { fmtDate, plural, rupees, toPaise } from "../../shared/format";
 import { Button, Card, Empty, ErrorNote, PageTitle, Sheet, Spinner, cx, useToast } from "../../shared/ui";
-import { deciders, useLeadApprovals } from "../approvals/data";
+import { approvers, useLeadApprovals } from "../approvals/data";
 import { useMe } from "../auth/AuthContext";
 import { leadTitle, usePeople, type Lead } from "../leads/data";
 import { useLocations, useSettings, type Location } from "../settings/data";
@@ -13,7 +13,7 @@ import {
   useCreateProposal, usePriceList, useProposalLines, useProposalTariffs, useSaveProposalDraft,
   type PriceListRow, type ProposalDraft, type ProposalLineRow, type ProposalVersionRow,
 } from "./data";
-import { spaceLine } from "./text";
+import { OFFER_LINE, spaceLine } from "./text";
 import { LineResult, VersionBadge } from "./status";
 
 const MAX_LINES = 20;
@@ -343,7 +343,8 @@ function EditorForm({ lead, version, lines: savedLines, source, prices, location
   if (dep !== null && dep < tdep) reasons.push("a lower deposit");
   if (dep !== null && dep > tdep) reasons.push("a higher deposit");
   if (notice !== null && notice < tnotice) reasons.push("a shorter notice period");
-  const decidersText = deciders(people.data, me.user_id);
+  const approversText = approvers(people.data, me);
+  const again = me.isSuper ? "asking for approval again" : `asking ${approversText} again`;
   const carriedReq = carried ? approvals.data?.find((r) => r.id === version!.carried_approval_id) : undefined;
 
   // ── Actions ──
@@ -587,7 +588,8 @@ function EditorForm({ lead, version, lines: savedLines, source, prices, location
         <div className="text-sm text-ink-2 space-y-1">
           <p className="font-medium">What the client also sees</p>
           <p>{spaceLine("the valid-until date you pick when sending")}</p>
-          {terms !== null && <p>Standard terms (from Settings): {terms}</p>}
+          <p>{OFFER_LINE}</p>
+          {terms !== null && <p className="whitespace-pre-line">Standard terms (from Settings): {terms}</p>}
         </div>
       </Card>
 
@@ -602,12 +604,12 @@ function EditorForm({ lead, version, lines: savedLines, source, prices, location
         <div aria-live="polite" className="text-sm">
           {carried ? (
             <p className="flex gap-2"><CheckCircle2 className="size-4 mt-0.5 shrink-0" aria-hidden="true" />{carriedReq
-              ? `Approved: version ${carriedReq.target_version}'s approval by ${carriedReq.decider_name ?? ""} still applies, because the prices, deposit, notice and term are the same. Changing any of them means asking ${decidersText} again.`
-              : `Approved: an earlier version's approval still applies, because the prices, deposit, notice and term are the same. Changing any of them means asking ${decidersText} again.`}</p>
+              ? `Approved: version ${carriedReq.target_version}'s approval by ${carriedReq.decider_name ?? ""} still applies, because the prices, deposit, notice and term are the same. Changing any of them means ${again}.`
+              : `Approved: an earlier version's approval still applies, because the prices, deposit, notice and term are the same. Changing any of them means ${again}.`}</p>
           ) : reasons.length ? (
             <div className="flex gap-2"><AlertTriangle className="size-4 mt-0.5 shrink-0" aria-hidden="true" />
               <div>
-                <p>Needs approval from {decidersText} before it can be sent:</p>
+                <p>Needs approval from {approversText} before it can be sent:</p>
                 <ul className="list-disc pl-5">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
               </div>
             </div>

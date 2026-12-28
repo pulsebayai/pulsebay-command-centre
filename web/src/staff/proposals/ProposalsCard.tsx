@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { FilePlus } from "lucide-react";
 import { Button, Card, Spinner } from "../../shared/ui";
 import { fmtDate, fmtDateTime, plural, rupees, todayIST } from "../../shared/format";
-import { deciders, useLeadApprovals, type ApprovalRow } from "../approvals/data";
+import { approvers, deciders, useLeadApprovals, type ApprovalRow } from "../approvals/data";
 import { OverdueBadge, waitingText } from "../approvals/status";
 import { useMe } from "../auth/AuthContext";
 import { usePeople, type Lead } from "../leads/data";
@@ -51,7 +51,7 @@ export function ProposalsCard({ lead }: { lead: Lead }) {
     <div className="px-4 pb-4 text-sm">
       <p className="text-ink-2">No proposals yet.</p>
       <p className="text-ink-3">{open
-        ? `Build one from today's tariff with New proposal. Anything below tariff goes to ${deciders(people.data, me.user_id)} for approval first.`
+        ? `Build one from today's tariff with New proposal. Anything below tariff ${me.isSuper ? `needs approval from ${approvers(people.data, me)}` : `goes to ${approvers(people.data, me)} for approval`} first.`
         : "Proposals can be made while a lead is open."}</p>
     </div>
   );

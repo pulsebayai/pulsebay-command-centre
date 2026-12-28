@@ -1,12 +1,12 @@
 # Changing who is a super admin
 
-> **Draft, 27 December 2026.** It applies once Sankar and Raja have both agreed to it (PRD 4.4).
+> **Approved** by both owners on 28 December 2026 (PRD 4.4): by Sankar, and by Raja, as Sankar told us. It is about who holds the role. What a super admin may decide inside the app is separate: Sankar chose the same day that super admins may approve their own requests there (feature 10).
 
 Super admins can do everything in Command Centre: prices, approvals, people and settings. Today they are Sankar and Raja. The app itself can't make, change or remove a super admin, so that nobody can give themselves that power from inside it.
 
 ## The rule
 1. **Both owners agree in writing** before any change: who, what, from which day and why. An email between them is enough. One owner alone is never enough, except to turn someone off in an emergency (below).
-2. **At least two super admins stay active.** Nobody can approve their own request, so with one, their requests would wait forever.
+2. **At least two super admins stay active.** If one is locked out or their account is misused, only the other can step in.
 3. Only a named person with their own `@pulsebay.in` address can be one. Never a shared mailbox.
 4. **An owner makes the change** in Supabase, with the statement below. Claude can fill it in, but doesn't run it on production.
 5. The change is recorded by itself in the audit log, with the reason. Add a line to the table at the end of this page by pull request.

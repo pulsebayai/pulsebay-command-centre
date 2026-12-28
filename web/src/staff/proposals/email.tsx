@@ -11,7 +11,7 @@ import {
   type ProposalEmailState, type ProposalLineRow, type ProposalVersionRow, type SentHow,
 } from "./data";
 import { Refusal, WhatHappensNext, codedOf, summaryCls, useFollowupPlan, useRereadClose } from "./sheets";
-import { emailText, proposalText } from "./text";
+import { emailText, noFirmText, proposalText } from "./text";
 
 /** The India calendar date of a timestamp (YYYY-MM-DD) */
 const istDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
@@ -23,9 +23,11 @@ export function useClientText(v: ProposalVersionRow, lines: ProposalLineRow[]) {
   const ready = ids.length === 0 || !!locations.data;
   const text = (validUntil: string, datePrepared = istDate(v.created_at)) => proposalText({
     version: v, lines, contactName: v.lead_contact_name, company: v.lead_company, locations: locations.data ?? [],
-    preparerName: v.prepared_by_name ?? "", validUntil, datePrepared,
+    preparerName: v.prepared_by_name ?? "", validUntil, datePrepared, billingDay: todayIST(),
   });
-  return { ready, text };
+  /** Why nothing may go to the client yet, or null */
+  const noFirm = ready ? noFirmText(lines, locations.data ?? [], v.sent_on ?? todayIST()) : null;
+  return { ready, text, noFirm };
 }
 
 /** The proposal switch in Settings, Emails. Off until it is read */
@@ -129,6 +131,7 @@ export function SendByEmailSheet({ version: v, validUntil, title, onClose, onDon
 function Preview({ version, lines, validUntil, note }: { version: ProposalVersionRow; lines: ProposalLineRow[]; validUntil: string; note: string }) {
   const client = useClientText(version, lines);
   if (!client.ready) return <Spinner label="Loading the email…" />;
+  if (client.noFirm) return <p className="text-sm text-ink-2">{client.noFirm}</p>;
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-medium text-ink-2">What the client gets</p>
@@ -172,7 +175,7 @@ export function EmailStatus({ version: v, onAgain }: { version: ProposalVersionR
   );
 }
 
-/** "Accepted" is Amazon's word for it: an address that doesn't exist can still bounce later, to hello@pulsebay.in */
+/** "Accepted" is Amazon's word for it: an address that doesn't exist can still bounce later, to the mailbox in the proposal_bounce_to setting */
 function Result({ state: s, now }: { state: ProposalEmailState; now: number }) {
   if (onItsWay(s)) return "Sending…";
   if (s.status === "sent") return <>Accepted <TimeText iso={s.finished_at!} withTime /></>;

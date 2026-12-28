@@ -42,7 +42,7 @@ export const RICH_LOCATIONS = LOCATION_ROWS.map((l) => (l.id === HARBOUR ? {
 } : l));
 /** RICH_LOCATIONS as useProposalLocations returns them */
 export const RICH_PROPOSAL_LOCATIONS: ProposalLocation[] = RICH_LOCATIONS.map((l) => ({
-  id: l.id, name: l.name, address: l.address, amenities: l.amenities, maps_url: l.maps_url, photos_url: l.photos_url,
+  id: l.id, name: l.name, address: l.address, amenities: l.amenities, maps_url: l.maps_url, photos_url: l.photos_url, location_billing_models: l.location_billing_models,
 }));
 
 /** The price exception on the versions below: 6 E2E Hot Desk seats at ₹3,500 against ₹4,000 */

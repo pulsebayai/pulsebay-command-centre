@@ -17,7 +17,7 @@ import { expectZeroRows, rest, savedAccessToken } from "../helpers/rest";
 import { addDays, todayIST } from "../helpers/run-tag";
 import { expectHome } from "../helpers/signin";
 import {
-  approvalsNavName, askAs, closeIfOpen, leadRequests, makeFlaggedLead, userId, waitingNotBy, type RunLead,
+  approvalsNavName, askAs, closeIfOpen, leadRequests, makeFlaggedLead, waitingCount, type RunLead,
 } from "../helpers/approvals";
 
 const T = {
@@ -78,7 +78,7 @@ test.describe("super admin", () => {
   test.use({ storageState: authFile("super") });
 
   test("the nav is Home, Leads, Enquiries, Approvals (with the waiting count), Settings, Team", async ({ page }) => {
-    const n = await waitingNotBy(await userId("super"));
+    const n = await waitingCount();
     expect(n, "the staff request from beforeAll is waiting for the super admin").toBeGreaterThanOrEqual(1);
     await page.goto("/");
     await expectHome(page);

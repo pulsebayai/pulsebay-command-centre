@@ -33,7 +33,7 @@ type Rpc = (fn: string, args: unknown) => FakeAnswer | Promise<FakeAnswer>;
 const refuse = (message: string, hint: string | null): FakeAnswer => ({ status: 400, body: { code: "P0001", details: null, hint, message } });
 const ok: Rpc = () => ({ status: 200, body: null });
 
-const SUB = "Requests that need a super admin's decision. Either of you can decide, but not your own requests.";
+const SUB = "Requests that need a super admin's decision. Either of you can decide, your own requests included.";
 const TYPE_WORDS = /Lead extension|Price exception|Deposit change|Notice period/;
 
 /** A made-up waiting extension on its own lead (LD-063nn, "E2E Queue Contact nn") */
@@ -197,16 +197,13 @@ describe("page structure and states (AC-20, AC-U1, AC-U7, C1, C2)", () => {
     expect(cards()).toEqual([]);
   });
 
-  it("S-Q-EMPTY-ONLY-OWN: the note above the viewer's own cards, naming the other super admin", async () => {
+  it("only the viewer's own requests wait: their cards, with no \"Nothing waiting\" note (10 AC-8)", async () => {
     const own = queued(1, { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name });
     page({ rows: [own] });
-    const note = `Nothing waiting for your decision. Your own requests are below; ${SUPER_B.full_name} decides them.`;
-    await waitFor(() => expect(textOf(document.body)).toContain(note));
-    const c = cardFor(R(own).ref);
-    const holders = Array.from(document.body.querySelectorAll("*")).filter((el) => textOf(el) === note);
-    const noteEl = holders.find((el) => !Array.from(el.children).some((k) => textOf(k) === note))!;
-    expect(noteEl.compareDocumentPosition(c.card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByText("Nothing waiting for a decision")).toBeNull();
+    await waitFor(() => expect(cardFor(R(own).ref)).toBeTruthy());
+    await settle();
+    expect(textOf(document.body)).not.toContain("Nothing waiting");
+    expect(within(screen.getByRole("group", { name: "Show" })).getByRole("button", { name: "Waiting (1)" })).toBeTruthy();
   });
 });
 
@@ -279,17 +276,24 @@ describe("waiting cards (AC-20, AC-6 and AC-13 on screen, AC-U7, AC-U8, C1)", ()
     expect((textButtons(g, "Approve")[0] as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("S-Q-OWN: the note naming the other super admin, no Approve or Reject, Withdraw stays", async () => {
+  it("S-Q-OWN (10 AC-8): the note that they can decide it, with Approve, Reject and Withdraw", async () => {
     const own = queued(5, { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name });
     page({ rows: [SAME, own] });
-    await waitFor(() => expect(textOf(cardFor(R(own).ref).card)).toContain(
-      `This is your request. You can't approve your own requests, so ${SUPER_B.full_name} decides it.`));
-    const c = cardFor(R(own).ref);
-    expect(textButtons(c.card, "Approve")).toEqual([]);
-    expect(textButtons(c.card, "Reject")).toEqual([]);
-    expect(textButtons(actions(c), "Withdraw").length).toBe(1);
+    await waitFor(() => expect(textOf(cardFor(R(own).ref).card)).toContain("This is your request. You can decide it yourself."));
+    const g = actions(cardFor(R(own).ref));
+    expect(within(g).getAllByRole("button").map(textOf)).toEqual(["Approve", "Reject", "Withdraw"]);
+    expect((textButtons(g, "Approve")[0] as HTMLButtonElement).disabled).toBe(false);
     expect(textOf(cardFor(R(SAME).ref).card)).not.toContain("This is your request.");
-    expect(textOf(document.body)).not.toContain("Nothing waiting for your decision.");
+  });
+
+  it("their own request whose date has passed: Approve disabled, and \"you can ask again\" (10 AC-8)", async () => {
+    const own = queued(6, { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name, extend_until: today });
+    page({ rows: [own] });
+    await waitFor(() => expect(textOf(cardFor(R(own).ref).card)).toContain(
+      `The date asked for (${fmtDate(today)}) has passed, so approving it would change nothing. Reject it with a reason; you can ask again.`));
+    const g = actions(cardFor(R(own).ref));
+    expect((textButtons(g, "Approve")[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((textButtons(g, "Reject")[0] as HTMLButtonElement).disabled).toBe(false);
   });
 
   for (const [label, until] of [["today", today], ["yesterday", addDays(today, -1)]] as const) {
@@ -502,6 +506,24 @@ describe("decision outcomes (C3 S-DEC-*; AC-6, AC-7, AC-8 on screen; AC-U5; D14)
     await waitFor(() => expect(textOf(document.body)).toContain(`Rejected. ${STAFF.full_name} will see your reason on the lead.`));
   });
 
+  it("their own request (10 AC-8): approved and rejected like any other, in words that speak to them", async () => {
+    const own = queued(3, { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name });
+    const second = queued(4, { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name });
+    const { fake } = page({ rows: [own, second] });
+    await decide(R(own).ref, "Approve", "E2E my own call");
+    await waitFor(() => expect(textOf(document.body)).toContain(`Approved. E2E Queue Contact 3 isn't flagged until ${fmtDate(String(own.extend_until))}.`));
+    const { sheet } = await openDecision(R(second).ref, "Reject");
+    expect(textOf(sheet)).toContain("Shown on the lead and kept in the audit log.");
+    expect(textOf(sheet)).not.toContain("sees this on");
+    fireEvent.click(textButtons(sheet, "Cancel")[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Reject request" })).toBeNull());
+    await decide(R(second).ref, "Reject", "E2E not worth it");
+    await waitFor(() => expect(textOf(document.body)).toContain("Rejected. Your reason is kept on the lead."));
+    expect(rpcCalls(fake, "decide_approval").map((r) => r.body)).toEqual([
+      { p_request: R(own).id, p_decision: "approved", p_reason: "E2E my own call" },
+      { p_request: R(second).id, p_decision: "rejected", p_reason: "E2E not worth it" }]);
+  });
+
   it("S-DEC-SAVING: the reason is read-only and the button busy while the decision is on its way", async () => {
     let answer: (a: FakeAnswer) => void = () => {};
     page({ rows: [ROW], rpc: () => new Promise<FakeAnswer>((r) => { answer = r; }) });
@@ -518,7 +540,6 @@ describe("decision outcomes (C3 S-DEC-*; AC-6, AC-7, AC-8 on screen; AC-U5; D14)
       `This request was withdrawn by ${STAFF.full_name} at 9 Dec 2026, 4:10 pm. Nothing was changed.`, true],
     ["S-DEC-ALREADY-CLOSED (no longer needed)", "approval_already_closed",
       "This request closed because the lead was won. Nothing was changed.", true],
-    ["S-DEC-SELF", "approval_self", `You can't decide your own request. ${SUPER_B.full_name} decides it.`, false],
   ];
   for (const [state, hint, message, leaves] of final) {
     it(`${state}: the server's message in role="alert" in place of the field, without taking focus; footer "Close"`, async () => {
@@ -751,6 +772,18 @@ describe("proposal requests (05)", () => {
     fireEvent.change(reason, { target: { value: "E2E worth it for two years" } });
     await act(async () => { fireEvent.click(textButtons(sheet, "Approve")[0]); });
     await waitFor(() => expect(textOf(document.body)).toContain(`Approved. ${STAFF.full_name} can now send proposal PR-00031, version 1.`));
+  });
+
+  it("a super admin's own proposal request (10 AC-8): \"You can now send\", and a rejection keeps the reason on the proposal", async () => {
+    const own = { requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name };
+    proposalsPage([{ ...W1, ...own }]);
+    await screen.findByRole("link", { name: LINK1 });
+    await decide(R(W1).ref, "Approve", "E2E my own call");
+    await waitFor(() => expect(textOf(document.body)).toContain("Approved. You can now send proposal PR-00031, version 1."));
+    cleanup();
+    proposalsPage([{ ...W1, ...own }]);
+    await decide(R(W1).ref, "Reject", "E2E not worth it");
+    await waitFor(() => expect(textOf(document.body)).toContain("Rejected. Your reason is kept on the proposal."));
   });
 
   it("§9.3 Reject: the placeholder, the hint naming the proposal, and the toast", async () => {

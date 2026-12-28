@@ -12,7 +12,7 @@ import { readTarget } from "./restore-test/target.mjs";
 
 // The drill project. Empty means that there is none, and every run is refused. Set it by pull
 // request when the project is made, and empty it again when the project is deleted.
-const DRILL_REF = "";
+const DRILL_REF = "dgvfdrdripozrloaiwzm";
 
 function stop(message) {
   // One line, because GitHub ends the message at the first line break.

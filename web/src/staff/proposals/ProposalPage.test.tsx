@@ -227,14 +227,14 @@ afterEach(() => { delete (navigator as unknown as Record<string, unknown>).clipb
 type Tables = Record<string, FakeRow[]>;
 type Opts2 = {
   versions: ProposalVersionRow[]; lines?: ProposalLineRow[]; requests?: FakeRow[]; me?: Person; lead?: Lead;
-  prices?: PriceListRow[]; tariffs?: FakeRow[];
+  prices?: PriceListRow[]; tariffs?: FakeRow[]; locations?: FakeRow[];
   rpc?: (fn: string, args: Record<string, unknown>, t: Tables) => FakeAnswer;
 };
 
 /** The proposal page on the fake PostgREST with the part-2 settings, locations and lost reasons */
 function open2(o: Opts2, path = `/proposals/${P}`) {
   const tables: Tables = {
-    lead_overview: asRows([o.lead ?? edLead()]), proposal_price_list: asRows(o.prices ?? priceList()), locations: asRows(RICH_LOCATIONS),
+    lead_overview: asRows([o.lead ?? edLead()]), proposal_price_list: asRows(o.prices ?? priceList()), locations: o.locations ?? asRows(RICH_LOCATIONS),
     services: asRows(SERVICE_ROWS), tariffs: o.tariffs ?? asRows(tariffRows()), settings: asRows(PAGE_SETTINGS), staff_users: asRows(PEOPLE),
     proposal_version_overview: asRows(o.versions), proposal_lines: asRows(o.lines ?? [edLine()]),
     approval_overview: o.requests ?? [], proposals: asRows([{ id: P, ref: "PR-00041", lead_id: ED_LEAD }]),
@@ -403,6 +403,11 @@ describe("status panels (ux §6.2)", () => {
     noButton("Ask for approval"); noButton("Make changes"); noButton("Ask again");
   });
 
+  it("S-P-DRAFT-NEEDS-APPROVAL, a super admin (10 AC-8): they or the other one must approve it", async () => {
+    open2({ me: SUPER_A, versions: [draftNeedsApproval()], lines: [belowLine()] });
+    await shows(await panel("Draft: needs approval"), `You or ${SUPER_B.full_name} must approve it before it can be sent.`);
+  });
+
   it('S-P-WAITING, the requester: who asked whom and when, the waiting text, the reason, "Withdraw request" and the note; no "Decide in Approvals"', async () => {
     open2({ versions: [waitingVersion()], lines: [belowLine()], requests: [waitingReq()] });
     const p = await panel("Waiting for approval");
@@ -434,12 +439,12 @@ describe("status panels (ux §6.2)", () => {
     await shows(await panel("Waiting for approval"), `${STAFF.full_name} asked ${BOTH_SUPERS} on ${REQ_AT}.`);
   });
 
-  it('S-P-WAITING, a super admin\'s own request: {deciders} is the other super admin; "Withdraw request", no "Decide in Approvals"', async () => {
+  it('S-P-WAITING, a super admin\'s own request (10 AC-8): who was told, "Withdraw request" and "Decide in Approvals"', async () => {
     const req = waitingReq({ requested_by: SUPER_A.user_id, requester_name: SUPER_A.full_name });
     open2({ me: SUPER_A, versions: [waitingVersion()], lines: [belowLine()], requests: [req] });
     await shows(await panel("Waiting for approval"), `${SUPER_A.full_name} asked ${SUPER_B.full_name} on ${REQ_AT}. Waiting 2 working days.`);
     expect(within(await actions("Waiting for approval")).getByRole("button", { name: "Withdraw request" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Decide in Approvals" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Decide in Approvals" }).getAttribute("href")).toBe("/approvals");
   });
 
   it('S-P-WAITING, overdue: the "Overdue" badge and "It has waited longer than {escalation setting} working days."', async () => {
@@ -796,6 +801,30 @@ describe("send panel (ux §6.3)", () => {
       expect(screen.queryByRole("button", { name: "Copy text" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Mark as sent" })).toBeNull();
     });
+  });
+});
+
+// =============================================================================================
+describe("a location without a billing firm (11 AC-6)", () => {
+  const none = () => asRows(RICH_LOCATIONS.map((l) => ({ ...l, location_billing_models: [] })));
+  const WHY = "E2E Harbour Centre has no billing firm, so this proposal can't go to a client. A super admin can set it in Settings, Entities & billing.";
+  it("ready to send: says why, and copy, print and send are off", async () => {
+    open2({ versions: [approvedFrozen()], lines: [belowLine()], requests: [approvedReq()], locations: none() });
+    const p = await panel("Send this version");
+    expect(textOf(p)).toContain(WHY);
+    for (const name of ["Copy text", "Mark as sent"]) expect((within(p).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(p).getByText("Print or save as PDF").closest("a")!.getAttribute("aria-disabled")).toBe("true");
+  });
+  it("already sent: says why, with nothing to copy or print", async () => {
+    open2({ versions: [sentVersion(day(-1), day(20))], lines: [belowLine()], locations: none() });
+    const p = await panel("Copy or print again");
+    expect(textOf(p)).toContain(WHY);
+    expect(within(p).queryByRole("button", { name: "Copy text" })).toBeNull();
+    expect(within(p).queryByRole("link", { name: "Print" })).toBeNull();
+  });
+  it("with a firm, it says nothing about it", async () => {
+    open2({ versions: [approvedFrozen()], lines: [belowLine()], requests: [approvedReq()] });
+    expect(textOf(await panel("Send this version"))).not.toContain("billing firm");
   });
 });
 
