@@ -6,6 +6,8 @@
 \set ON_ERROR_ROLLBACK on
 \pset tuples_only on
 \o /dev/null
+-- Where a proposal's bounce goes: an ordinary mailbox, because a Google Group refuses Amazon's bounce messages
+\set bounce_box sankar@pulsebay.in
 
 begin;
 
@@ -85,7 +87,9 @@ select _ie_is((select string_agg(p || ' ' || coalesce(_ie_get(p, 'select string_
               'one proposal; super approval_decided,approval_requested,daily_digest,proposal,test; landlord nothing; one nothing; gone nothing',
               'AC-25: staff read the records of proposal emails and no others; landlords, half signed-in and disabled people read none');
 select _ie_is((select string_agg(key || ' ' || value, ', ' order by key) from public.settings where key in ('approval_emails_on', 'proposal_emails', 'proposal_bounce_to')),
-              'approval_emails_on false, proposal_bounce_to "hello@pulsebay.in", proposal_emails "off"', 'AC-22: both switches start off');
+              'approval_emails_on false, proposal_bounce_to "' || :'bounce_box' || '", proposal_emails "off"', 'AC-22: both switches start off');
+select _ie_is((select concat_ws(' ', b ~ '^[a-z0-9.-]+@pulsebay[.]in$', b <> 'hello@pulsebay.in') from (select value #>> '{}' as b from public.settings where key = 'proposal_bounce_to') x), 't t',
+              'Bounces go to one Pulsebay mailbox, and not to the hello@ group');
 select _ie_is((select string_agg(_ie_as('super', format('select set_setting(%L, %L, ''E2E reason'')', k, v), 'fresh'), ', ') from (values ('approval_emails_on', 'true'), ('proposal_emails', '"clients"'), ('proposal_bounce_to', '"x@x.in"')) x(k, v)),
               '42501, 42501, 42501', 'the general settings function refuses these settings');
 
@@ -390,7 +394,7 @@ select _ie_is((select a.note like '%marked sent%Emailed to client-send@ie-client
                 where p.id = (_ie_v('send')).proposal_id order by a.at desc, a.id desc limit 1)::text, 'true', 'AC-9: the lead''s history has the address and the note');
 select _ie_is((select (o.payload - array['lines', 'locations'] = jsonb_build_object('kind', 'proposal', 'note', 'E2E hello from us', 'ref', p.ref, 'version_no', 1, 'sent_on', public.today_ist(), 'valid_until', v.valid_until, 'contact', 'E2E Instant send',
                  'company', 'E2E Instant Co', 'person', 'Ieone Example', 'deposit_paise', 4800000, 'notice_months', v.notice_months, 'term_months', null, 'availability_note', '', 'terms_text', v.terms_text,
-                 'monthly_paise', 4800000, 'gst_paise', o2.gst_paise, 'total_paise', o2.total_paise, 'reply_to', jsonb_build_array('ie-two@pulsebay.in', 'hello@pulsebay.in'), 'bounce_to', 'hello@pulsebay.in'))::text
+                 'monthly_paise', 4800000, 'gst_paise', o2.gst_paise, 'total_paise', o2.total_paise, 'reply_to', jsonb_build_array('ie-two@pulsebay.in', 'hello@pulsebay.in'), 'bounce_to', :'bounce_box'))::text
                  from public.email_outbox o join public.proposal_versions v on v.id = o.about_id join public.proposals p on p.id = v.proposal_id join public.proposal_version_overview o2 on o2.id = v.id where o.about_id = _ie_k('send')),
               'true', 'AC-12: the email holds the saved version''s facts, the note, and where replies and bounces go');
 select _ie_is((select string_agg(k, ',' order by k) from public.email_outbox o, jsonb_object_keys(o.payload #> '{lines,0}') k where o.about_id = _ie_k('send')) || '; ' ||
@@ -477,7 +481,7 @@ select _ie_is((select (array(select k from jsonb_object_keys(t.payload - 'test')
 select _ie_is((select string_agg((array(select k from jsonb_object_keys(t.payload - 'test') k order by 1) = array(select k from jsonb_object_keys(email_approval_payload(t.payload ->> 'kind', _ie_req_of('low'), _ie_u('one'))) k order by 1))::text, ',')
                  from public.email_outbox t where t.kind = 'test' and t.status = 'queued' and t.payload ->> 'kind' like 'approval%'), 'true,true', 'AC-23: and so do the sample approval emails');
 select _ie_is(_ie_test('super', 'proposal', 'true'), 'not refused', 'AC-26: the hosted check sends the sample proposal to Amazon''s test mailbox');
-select _ie_is((select concat_ws(' ', to_email, payload ->> 'probe', payload #>> '{reply_to,0}', payload ->> 'bounce_to') from public.email_outbox where kind = 'test' and to_email like 'success@%'), 'success@simulator.amazonses.com true hello@pulsebay.in hello@pulsebay.in',
+select _ie_is((select concat_ws(' ', to_email, payload ->> 'probe', payload #>> '{reply_to,0}', payload ->> 'bounce_to') from public.email_outbox where kind = 'test' and to_email like 'success@%'), 'success@simulator.amazonses.com true hello@pulsebay.in ' || :'bounce_box',
               'AC-26: with the reply and bounce addresses');
 select _ie_is((select string_agg(f, ', ') from unnest(array['select email_approval_payload(''approval_requested'', gen_random_uuid(), gen_random_uuid())', 'select email_client_payload(gen_random_uuid(), gen_random_uuid(), ''x'')', 'select call_mailer()',
                  'select queue_proposal_email(gen_random_uuid(), ''a@b.in'', ''a@b.in'', ''x'')', 'select email_kind_on(''test'')', 'select client_address_allowed(''a@b.in'')', 'select version_still_offered(gen_random_uuid())', 'select email_sample(''proposal'')',
