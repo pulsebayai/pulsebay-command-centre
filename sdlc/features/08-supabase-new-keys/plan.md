@@ -27,8 +27,8 @@ None.
 - [x] 3. App and build guard: failing tests for AC-1 and AC-5, then the code. Proof: `npm test`, `npm run test:hooks`.
 - [x] 4. Workflows and local script: C1, C3 and the "no old names" check, then the changes. Proof: `npm run test:hooks`, a full local browser run.
 - [x] 5. Documents (FR-6), full local loop, pull request, green CI.
-- [ ] 6. **After the owner's sitting 1:** deploy the functions to dev (Deploy dev functions), full dev regression from the branch, copy its summary. Review in three passes, bring main in, tell the coordinator, merge.
-- [ ] 7. **After Update staging:** full staging regression, then the rehearsal of the live check (`smoke_only`).
+- [x] 6. **After the owner's sitting 1:** deploy the functions to dev (Deploy dev functions), full dev regression from the branch, copy its summary. Review in three passes, bring main in, tell the coordinator, merge.
+- [x] 7. **After Update staging:** full staging regression, then the rehearsal of the live check (`smoke_only`).
 - [ ] 8. **After the owner's sitting 2:** dev and staging regressions again, with the old keys off.
 - [ ] 9. Close-out documents: evidence, roadmap, architecture.md, project memory. Tell "Prepare the first release" that A9 is done.
 
@@ -79,3 +79,26 @@ AC-1 to AC-6: tests in the spec's table, in the regression suite from now on. AC
 **Handoff:** pull request open. Step 6 waits for the owner's part 1. No dev or staging run may start from this branch before that: the new secrets don't exist yet.
 
 **2026-12-27, CI and main.** Run on `7f26a87`: all checks green, browser tests 636 passed, 1 skipped, `admin-access.spec.ts` included. Main (PR 48) brought in; one conflict, in `sdlc/releases/README.md`: its text kept, with the new key name.
+
+**2026-12-28, step 6.** The owner added the four secrets and the Vercel Preview setting (saved as Config: Vercel warns about the public prefix, and this value is public by design). With no other run in progress, `admin` and `mailer` were deployed to dev from the branch (run 52234754975). Dev regression from the branch at `bb65757`: 651 passed, 1 skipped (needs Vercel's headers), 14 of 14 hosted rows (run 52234848070, `evidence/D-branch-52234848070-summary.md`). CI green on the same commit, no open review comment, main already in. Coordinator told, then PR 49 merged (`81040e0`).
+
+**Handoff:** step 7 waits for the owner's "Update staging", one run for 06c and 08. The list should show one migration and two functions. Then a full staging regression from `main` and the `smoke_only` rehearsal. The old keys stay on until both are green.
+
+**2026-12-28, step 7.** The owner ran Update staging (52237541074, list first in 52237305087): 06c's migration applied, `admin` and `mailer` deployed, "Staging has every migration and function in this commit". Full staging regression from `main` at `81040e0`: 668 passed, 14 of 14 hosted rows (run 52237935207). Rehearsal of the live check: 9 passed, 1 skipped, 0 rows created or removed in 10 tables (run 52238062044). Summaries in `evidence/`. Both runs also prove 06c on staging.
+
+**Handoff:** step 8 waits for the owner to switch the old keys off on dev and staging (owner-steps, part 3). Then both regressions from `main` again.
+
+**2026-12-28, step 8 begun.** The owner switched the old keys off on dev at about 12:53 IST. The first dev regression after that, PR 52's from its branch at `08a801d` (which has PR 49), started at 13:00 IST: 651 passed, 1 skipped, 14 of 14 hosted rows, no key or 401 error (run 52248373031, `evidence/D-branch-52248373031-old-keys-off-summary.md`). Staging's old keys are still on. Order agreed with the coordinator: PR 54 on dev and merged, one Update staging for PR 52 and PR 54, the bounce test, staging's old keys off, then both full regressions from `main`.
+
+**2026-12-28, step 8, dev.** Full dev regression from `main` at `1bbd3d6` (PRs 52, 54 and 58 in), old keys off: 652 passed, 1 skipped, 14 of 14 hosted rows (run 52263902809, `evidence/D-main-52263902809-old-keys-off-summary.md`). The leads list passed on its median (2,601 ms), but its first load took 5,279 ms: dev's known slow moments, worth watching. Staging waits for Update staging, the bounce test and its old keys off.
+
+**2026-12-28, step 8, staging: failed.** The owner updated staging for PRs 52, 54 and 58 (run 52277935302), finished the bounce test and switched staging's old keys off. The full regression from `main` at `33dbd17` then failed (run 52279128423, `evidence/S-main-52279128423-failed-summary.md`): the email code was accepted, but the app stayed on "Checking your account…" for all three fixture users, so nothing after it ran.
+- **Cause, confirmed:** Vercel's build carries the old `anon` key, not the publishable one. `VITE_SUPABASE_PUBLISHABLE_KEY` doesn't reach the build, and the app falls back to the old setting without a word. Step 7's green staging run therefore proved the new keys for the functions and the tests, not for the deployed app.
+- **New check, test first:** smoke test 6 reads the app's own scripts and passes only with a publishable key and no old one. Green on a local new-key build, red on a local old-key build, and red on the Preview for the stated reason (run 52282656078, read only). It also runs in prod smoke.
+- **Waits for the owner:** the Vercel setting. Then a new Preview, smoke on it, merge, and the full staging regression again.
+
+**2026-12-28, the Vercel setting.** The owner found it: `VITE_SUPABASE_PUBLISHABLE_KEY` was ticked for Production, not Preview, and has corrected it. A setting reaches only new builds, so this commit's Preview is the first with it.
+
+**2026-12-28, staging with the new Vercel setting.** Smoke on the new Preview at `1e876bf`: 10 passed, test 6 included, 0 rows changed (run 52296936468). Full regression on it, old keys off: 669 passed, 1 failed, 14 of 14 hosted rows (run 52297202437). Sign-in and everything that uses a key pass.
+- **The one failure isn't about keys.** `emails.spec.ts` expected staff to read no email records. That was 06b's rule; 06c's AC-25 lets staff read those of proposal emails (policy `email_outbox_proposals_read`, checked exactly in `tests/rls.sql`). The day's bounce tests left the first such records on staging, and records are never deleted.
+- **C4 (existing test changed; approved by the project coordinator, 2026-12-28, under Sankar's authority of 2026-12-24 for technical and test decisions):** the check becomes "staff read proposal records only". Nothing else in the test changes but its name. On dev and staging it first checks, as a super admin, that records of another kind exist (the coordinator's condition), so it can't pass on an empty table. `tests/rls.sql` keeps the exact rule.

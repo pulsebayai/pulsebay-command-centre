@@ -2,7 +2,7 @@
 // cancels. The test email is refused, because the fixtures have made-up addresses (and a local stack has no mailer).
 import { expect, test } from "@playwright/test";
 import { authFile } from "../helpers/auth-files";
-import { supabaseUrl } from "../helpers/env";
+import { e2eTarget, isHostedTarget, supabaseUrl } from "../helpers/env";
 import { expectZeroRows, rest, savedAccessToken } from "../helpers/rest";
 import { dialog, expectAllTouchTargets, expectNoSideScroll } from "../helpers/approvals";
 
@@ -59,14 +59,25 @@ test.describe("super admin", () => {
 test.describe("staff", () => {
   test.use({ storageState: authFile("staff") });
 
-  test("staff have no Emails tab, and the database refuses them the records, the switch and the test", async ({ page }) => {
+  test("staff have no Emails tab, and the database refuses them other records, the switch and the test", async ({ page }) => {
     await page.goto("/settings/emails");
     await expect(page).toHaveURL(/\/settings\/tariffs$/);
     await expect(page.getByRole("main").getByRole("link", { name: "Landlords", exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "Emails", exact: true })).toHaveCount(0);
 
     const token = savedAccessToken("staff");
-    await expectZeroRows(token, "email_outbox");
+    // 06c AC-25: staff read the records of proposal emails and no others. A bounce test leaves such records, and they are kept for good
+    const others = "email_outbox?select=kind&kind=neq.proposal";
+    if (isHostedTarget(e2eTarget())) {
+      // Every hosted run sends test emails, so there are other records to hide; a local stack has none. A project's very first run would stop here
+      const all = await rest(savedAccessToken("super"), `${others}&limit=1`);
+      expect(all.body, "a super admin reads an email record of another kind, so the next check can't pass on an empty table").toHaveLength(1);
+    }
+    const other = await rest(token, others);
+    expect(other.status, "GET email_outbox answers 200, not an auth error").toBe(200);
+    expect(other.body, "email records of any other kind").toEqual([]);
+    const kinds = ((await rest(token, "email_outbox?select=kind")).body as { kind: string }[]).map((r) => r.kind);
+    expect(kinds.filter((k) => k !== "proposal"), "the kinds of email record that staff read").toEqual([]);
     const url = new URL(supabaseUrl()).origin;
     for (const [fn, body] of [
       ["email_health", {}],
