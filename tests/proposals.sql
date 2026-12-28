@@ -31,6 +31,9 @@ select u.id, u.email, v.full_name, v.role::public.staff_role, v.status::public.u
 
 insert into public.locations (code, name, active) values
   ('PPX1', 'E2E Proposals Centre', true), ('PPX2', 'E2E Proposals Annexe', true), ('PPX3', 'E2E Proposals Closed', false);
+-- A version can only be sent when each location has a billing firm (11)
+insert into public.location_billing_models (location_id, operating_entity_id, model, effective_from, reason)
+select l.id, e.id, 'pulsebay_billed', public.today_ist() - 400, 'E2E' from public.locations l, public.operating_entities e where l.code like 'PPX_' and e.code = 'PBPL';
 insert into public.staff_user_locations (user_id, location_id)
 select s.user_id, l.id from public.staff_users s, public.locations l where s.email = 'pp-landlord@example.test' and l.code = 'PPX1';
 insert into public.services (code, name, term, price_basis) values

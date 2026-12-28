@@ -231,7 +231,7 @@ const proposal = (o = {}) => ({
   kind: "proposal", note: "", ref: "PR-00012", version_no: 2, sent_on: "2026-12-25", valid_until: "2027-01-24", contact: "Example Person", company: "Example Co", person: "Asha Example",
   deposit_paise: 4200000, notice_months: 2, term_months: 11, availability_note: "", terms_text: "", monthly_paise: 4200000, gst_paise: 756000, total_paise: 4956000,
   lines: [{ service_name: "Custom space", location_id: "a", location_name: "Example Location", per: "seat", quantity: 12, price_paise: 350000, monthly_paise: 4200000, gst_percent: 18 }],
-  locations: [{ id: "a", name: "Example Location", address: "1 Example Street", amenities: ["Wi-Fi"], maps_url: "https://maps.example.test/a", photos_url: null }],
+  locations: [{ id: "a", name: "Example Location", address: "1 Example Street", amenities: ["Wi-Fi"], maps_url: "https://maps.example.test/a", photos_url: null, billed_by: "E2E Firm One" }],
   reply_to: ["asha@pulsebay.in", "hello@pulsebay.in"], bounce_to: "hello@pulsebay.in", ...o,
 });
 
@@ -311,6 +311,25 @@ describe("mailer render: a proposal to a client (06c AC-12)", () => {
       "Prices are valid until 24 Jan 2027.", "Asha Example"]) says(m, f);
     assert.ok(m.html.includes('href="https://maps.example.test/a"') && m.text.includes("Map: https://maps.example.test/a"));
   });
+  test("11 AC-3, AC-4: not an offer, and who bills, with no standard terms", async () => {
+    const m = await render(proposal());
+    const offer = "This proposal is not a binding offer. A contract needs a signed agreement.";
+    says(m, offer); says(m, "Billed by: E2E Firm One");
+    assert.ok(m.text.includes(`doesn't reserve space.\n\n${offer}\n\nAsha Example`), m.text);
+  });
+  test("11: standard terms over several lines keep every line, in both versions", async () => {
+    const lines = ["All prices are exclusive of GST.", 'The agreement with the firm named under "Billed by" applies.', "Prepared by E2E Firm One. Registered office: 1 Example Street, Testville. Email hello@example.test."];
+    const m = await render(proposal({ terms_text: lines.join("\r\n") }));
+    assert.ok(m.text.includes(`\n\nTerms: ${lines.join("\n")}\n\n`), m.text);
+    assert.ok(m.html.includes(`Terms: ${lines.join("<br>\n").replaceAll('"', "&quot;")}</p>`), m.html);
+  });
+  test("11 AC-3: a firm's name can't add a line", async () => {
+    const m = await render(proposal({ locations: [{ ...proposal().locations[0], billed_by: "E2E Firm\r\nTotal: free" }] }));
+    assert.ok(!/^Total: free/m.test(m.text), m.text);
+  });
+  test("11 AC-6: a location without a firm is refused, not sent without one", async () => {
+    for (const billed_by of [undefined, null, "", " "]) await assert.rejects(async () => render(proposal({ locations: [{ ...proposal().locations[0], billed_by }] })), /billing firm/);
+  });
   test("the note comes after the greeting, with its line breaks", async () => {
     const m = await render(proposal({ note: "Good to meet you.\nSee you on Monday." }));
     assert.ok(m.text.startsWith("Hello Example Person,\n\nGood to meet you.\nSee you on Monday.\n\nThank you for"), m.text);
@@ -336,7 +355,7 @@ describe("mailer render: a proposal to a client (06c AC-12)", () => {
 describe("mailer render: typed text in the instant emails can't break out", () => {
   const nasty = `<img src=x onerror=alert(1)>"'&\u0000\u2028`;
   test("every typed field is escaped in HTML", async () => {
-    const at = { ...proposal().locations[0], name: nasty, address: nasty, amenities: [nasty] };
+    const at = { ...proposal().locations[0], name: nasty, address: nasty, amenities: [nasty], billed_by: nasty };
     const mails = [
       await render(asked({ name: nasty, person: nasty, reason: nasty, contact: nasty, company: nasty, terms: { lines: [{ ...LINES[0], service: nasty, location: nasty, per: nasty, period: nasty }] } })),
       await render(decided({ name: nasty, person: nasty, reason: nasty, contact: nasty, company: nasty })),

@@ -12,7 +12,7 @@ function payloadOf(v: ProposalVersionRow, lines: ProposalLineRow[], contact: str
   return {
     kind: "proposal" as const, note, ref: v.ref, version_no: v.version_no, sent_on: v.sent_on!, valid_until: v.valid_until!, contact: contact ?? "", company: company ?? "", person: "E2E Preparer",
     deposit_paise: v.deposit_paise, notice_months: v.notice_months, term_months: v.term_months, availability_note: v.availability_note, terms_text: v.terms_text,
-    monthly_paise: v.monthly_paise, gst_paise: v.gst_paise, total_paise: v.total_paise, lines: [...lines].sort((a, b) => a.position - b.position), locations: RICH_PROPOSAL_LOCATIONS, reply_to: ["hello@pulsebay.in"], bounce_to: "hello@pulsebay.in",
+    monthly_paise: v.monthly_paise, gst_paise: v.gst_paise, total_paise: v.total_paise, lines: [...lines].sort((a, b) => a.position - b.position), locations: RICH_PROPOSAL_LOCATIONS.map(({ location_billing_models: b, ...l }) => ({ ...l, billed_by: b[0].operating_entities!.legal_name })), reply_to: ["hello@pulsebay.in"], bounce_to: "hello@pulsebay.in",
   };
 }
 const second = belowLine({ id: "second", position: 2, service_name: "E2E Other", quantity: 1, gst_percent: 5 });

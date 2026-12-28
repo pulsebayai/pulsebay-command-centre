@@ -265,7 +265,10 @@ describe("page header, sections and labels (ux §4.1–§4.4; AC-U1, AC-U7)", ()
     await type(n, "E2E note");
     expect(textOf(notes)).toContain("8 of 500");
     expect(textOf(notes)).toContain(SPACE_PREVIEW);
+    expect(textOf(notes)).toContain("This proposal is not a binding offer. A contract needs a signed agreement.");
     await waitFor(() => expect(textOf(notes)).toContain(`Standard terms (from Settings): ${TERMS}`));
+    // Terms over several lines keep their lines (11)
+    expect(within(notes).getByText(/^Standard terms \(from Settings\)/).className).toContain("whitespace-pre-line");
     // The preview is text, not a form control
     expect(fieldIn(document.body, "What the client also sees")).toBeNull();
   });

@@ -639,11 +639,12 @@ function SendPanel({ version: v, lines, unsaved }: { version: ProposalVersionRow
   const max = addDays(today, VALIDITY_CEILING);
   const date = picked ?? addDays(today, validity);
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= min && date <= max;
-  const off = unsaved || !valid;
+  const off = unsaved || !valid || client.noFirm !== null;
   return (
     <Card className="p-4 space-y-3">
       <h2 className="text-lg font-semibold">Send this version</h2>
       {unsaved && <p className="text-sm text-ink-2">Save your changes first, so the client gets what's saved.</p>}
+      {client.noFirm && <p className="text-sm text-ink-2">{client.noFirm}</p>}
       <ol className="list-decimal pl-5 space-y-4">
         <li>
           <Labelled id={`${base}-until`} caption="Prices valid until"
@@ -683,10 +684,12 @@ function ReducedPanel({ version: v, lines, replacedBy }: { version: ProposalVers
       {replacedBy !== undefined && (
         <p className="text-sm text-ink-2">This is an earlier version. Version {replacedBy} replaced it, so check this is the one the client needs.</p>
       )}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <CopyButton text={() => client.text(v.valid_until ?? todayIST())} />
-        <PrintLink href={`/proposals/${v.proposal_id}/versions/${v.version_no}/print`} label="Print" />
-      </div>
+      {client.noFirm ? <p className="text-sm text-ink-2">{client.noFirm}</p> : (
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <CopyButton text={() => client.text(v.valid_until ?? todayIST())} />
+          <PrintLink href={`/proposals/${v.proposal_id}/versions/${v.version_no}/print`} label="Print" />
+        </div>
+      )}
     </Card>
   );
 }

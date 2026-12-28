@@ -13,7 +13,7 @@ import {
   useCreateProposal, usePriceList, useProposalLines, useProposalTariffs, useSaveProposalDraft,
   type PriceListRow, type ProposalDraft, type ProposalLineRow, type ProposalVersionRow,
 } from "./data";
-import { spaceLine } from "./text";
+import { OFFER_LINE, spaceLine } from "./text";
 import { LineResult, VersionBadge } from "./status";
 
 const MAX_LINES = 20;
@@ -588,7 +588,8 @@ function EditorForm({ lead, version, lines: savedLines, source, prices, location
         <div className="text-sm text-ink-2 space-y-1">
           <p className="font-medium">What the client also sees</p>
           <p>{spaceLine("the valid-until date you pick when sending")}</p>
-          {terms !== null && <p>Standard terms (from Settings): {terms}</p>}
+          <p>{OFFER_LINE}</p>
+          {terms !== null && <p className="whitespace-pre-line">Standard terms (from Settings): {terms}</p>}
         </div>
       </Card>
 

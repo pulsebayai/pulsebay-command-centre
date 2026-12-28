@@ -97,6 +97,9 @@ delete from net.http_request_queue;
 
 -- ── 2. The job at any hour, claiming, and the warning (AC-3, AC-15, AC-18, AC-20, AC-21) ─
 insert into public.locations (code, name) values ('IEX1', 'E2E Instant Centre');
+-- A version can only be sent when each location has a billing firm (11)
+insert into public.location_billing_models (location_id, operating_entity_id, model, effective_from, reason)
+select l.id, e.id, 'pulsebay_billed', public.today_ist() - 400, 'E2E' from public.locations l, public.operating_entities e where l.code like 'IEX1' and e.code = 'PBPL';
 insert into public.services (code, name, term, price_basis) values ('ie_seat', 'E2E Instant Seat', 'long', 'per_seat');
 insert into public.tariffs (service_code, unit, price_paise, deposit_kind, deposit_months, min_commitment_months, min_quantity, effective_from, reason)
 values ('ie_seat', 'month', 400000, 'months', 1.0, 0, 1, public.today_ist() - 30, 'E2E Instant catalogue');
@@ -423,7 +426,7 @@ select _ie_is((select (o.payload - array['lines', 'locations'] = jsonb_build_obj
               'true', 'AC-12: the email holds the saved version''s facts, the note, and where replies and bounces go');
 select _ie_is((select string_agg(k, ',' order by k) from public.email_outbox o, jsonb_object_keys(o.payload #> '{lines,0}') k where o.about_id = _ie_k('send')) || '; ' ||
               (select string_agg(k, ',' order by k) from public.email_outbox o, jsonb_object_keys(o.payload #> '{locations,0}') k where o.about_id = _ie_k('send')),
-              'gst_percent,location_id,location_name,monthly_paise,per,price_paise,quantity,service_name; address,amenities,id,maps_url,name,photos_url', 'AC-12: a line and a location hold these fields and no tariff, manager or phone');
+              'gst_percent,location_id,location_name,monthly_paise,per,price_paise,quantity,service_name; address,amenities,billed_by,id,maps_url,name,photos_url', 'AC-12: a line and a location hold these fields and no tariff, manager or phone');
 select _ie_is(_ie_send('one', 'send', 'client-send@ie-client.in'), '42501 already_sent, unchanged', 'AC-19: a second press gets already_sent');
 select _ie_as('one', format('select request_proposal_approval(%L, ''E2E low price'')', _ie_k('low')));
 select _ie_is(_ie_send('one', 'low', 'client-low@ie-client.in'), '42501 approval_waiting_exists, unchanged', 'AC-10: nor while the approval waits');
