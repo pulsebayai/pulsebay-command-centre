@@ -7,6 +7,8 @@ import { LocationPicker } from "../../shared/LocationPicker";
 import { addDays, toPaise, todayIST } from "../../shared/format";
 import { useAction, useAggregators, useLocations, useRefItems, useServices } from "../settings/data";
 import { useMe } from "../auth/AuthContext";
+import { CustomerPicker, MatchLines, type Picked } from "../customers/CustomerPicker";
+import { useCustomerMatches, useLeadCustomer } from "../customers/data";
 import { STAGE_LABEL, owners, usePeople, type Duplicate, type Lead } from "./data";
 
 type Form = {
@@ -29,9 +31,11 @@ function fromLead(l: Lead | null, me: string): Form {
   };
 }
 
-function payload(f: Form) {
+/** `customer`: the client's record, null when their name is typed in, undefined when it isn't known (the link is then left alone) */
+function payload(f: Form, customer: Picked | null | undefined) {
   return {
-    kind: f.kind, existing_client: f.kind === "expansion" ? f.existing_client : "", contact_name: f.contact_name, designation: f.designation,
+    ...(f.kind === "expansion" && customer !== undefined ? { customer_id: customer?.id ?? null } : {}),
+    kind: f.kind, existing_client: f.kind === "expansion" ? customer?.name ?? f.existing_client : "", contact_name: f.contact_name, designation: f.designation,
     company: f.company, mobile: f.mobile, whatsapp_same: f.whatsapp_same, whatsapp: f.whatsapp_same ? f.mobile : f.whatsapp, email: f.email,
     source: f.source, source_detail: f.source_detail, aggregator_id: f.aggregator_id, aggregator_ref: f.aggregator_ref,
     service_codes: f.service_codes, seats: f.seats, location_ids: f.location_ids, move_in: f.move_in, duration_months: f.duration_months,
@@ -54,11 +58,27 @@ function useDuplicates(f: Form, exclude?: string) {
   return dups;
 }
 
+function DifferentEnquiry({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 text-sm cursor-pointer">
+      <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>I've checked these. This is a different enquiry, so add it anyway.</span>
+    </label>
+  );
+}
+
 export function LeadForm({ lead, onClose }: { lead: Lead | null; onClose: () => void }) {
   const me = useMe();
   const nav = useNavigate();
   const [f, setF] = useState<Form>(() => fromLead(lead, me.user_id));
   const [checked, setChecked] = useState(false);
+  // Which customer an expansion is for: what was picked here, else the link the lead already has
+  const link = useLeadCustomer(lead?.id, lead?.kind === "expansion");
+  const linked: Picked | null | undefined = lead?.kind === "expansion" ? (link.isSuccess ? link.data?.customer ?? null : undefined) : null;
+  const [picked, setPicked] = useState<Picked | null | undefined>(undefined);
+  const customer = picked === undefined ? linked : picked;
+  const [byName, setByName] = useState<boolean | null>(null);
+  const typedIn = byName ?? (!!lead && lead.kind === "expansion" && link.isSuccess && !link.data);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const sources = useRefItems();
   const aggs = useAggregators();
@@ -69,17 +89,18 @@ export function LeadForm({ lead, onClose }: { lead: Lead | null; onClose: () => 
   const src = sources.data?.find((s) => s.list === "lead_source" && s.code === f.source);
   const needsAgg = f.source === "aggregator" || f.source === "consultant";
   const identifiable = !!(f.contact_name.trim() || f.mobile.trim() || f.email.trim() || f.aggregator_ref.trim());
-  useEffect(() => setChecked(false), [dups.length]);
+  const matches = useCustomerMatches({ mobile: f.mobile, whatsapp: f.whatsapp_same ? "" : f.whatsapp, email: f.email, companies: [f.company], exclude: customer?.id }, !lead).matches.filter((m) => m.id !== customer?.id);
+  useEffect(() => setChecked(false), [dups.length, matches.length]);
 
   const save = useAction(async () => {
-    if (lead) { await rpc("update_lead", { p_id: lead.id, p: payload(f) }); return lead.id; }
-    return rpc<string>("create_lead", { p: payload(f), p_duplicates_checked: checked });
+    if (lead) { await rpc("update_lead", { p_id: lead.id, p: payload(f, customer) }); return lead.id; }
+    return rpc<string>("create_lead", { p: payload(f, customer), p_duplicates_checked: checked });
   }, {
-    refresh: ["leads", "lead_activities"], done: lead ? "Lead saved" : "Lead added",
+    refresh: ["leads", "lead_activities", "customers"], done: lead ? "Lead saved" : "Lead added",
   });
   const submit = () => save.mutate(undefined, { onSuccess: (id) => { onClose(); if (!lead && typeof id === "string") nav(`/leads/${id}`); } });
-  const blocked = !identifiable || !f.source || (needsAgg && !f.aggregator_id) || (f.kind === "expansion" && f.existing_client.trim().length < 2)
-    || (!lead && (!f.next_followup || !f.owner_id)) || (!lead && dups.length > 0 && !checked);
+  const blocked = !identifiable || !f.source || (needsAgg && !f.aggregator_id) || (f.kind === "expansion" && customer === null && (!typedIn || f.existing_client.trim().length < 2))
+    || (!lead && (!f.next_followup || !f.owner_id)) || (!lead && dups.length + matches.length > 0 && !checked);
 
   const longServices = useMemo(() => (services.data ?? []).filter((s) => s.term === "long" && s.active), [services.data]);
 
@@ -90,9 +111,16 @@ export function LeadForm({ lead, onClose }: { lead: Lead | null; onClose: () => 
         <Field label="Type">
           <Pills options={[{ value: "new", label: "New enquiry" }, { value: "expansion", label: "Existing client wants more" }]} value={f.kind} onChange={(v) => set("kind", v)} />
         </Field>
-        {f.kind === "expansion" && <Field label="Which client" hint="It will be linked to their customer record once customers are in Command Centre (release 1b).">
-          <Input value={f.existing_client} onChange={(e) => set("existing_client", e.target.value)} />
-        </Field>}
+        {f.kind === "new" && linked && <p className="text-sm text-ink-3">This lead will no longer be linked to {linked.name}.</p>}
+        {f.kind === "expansion" && (customer === undefined
+          ? <p className="text-sm text-ink-3">{link.isError ? "Couldn't load which customer this is for. Saving won't change it." : "Checking the customer…"}</p>
+          : typedIn && !customer ? <div>
+            <Field label="Which client" hint="Only for a client who isn't in Command Centre yet."><Input value={f.existing_client} onChange={(e) => set("existing_client", e.target.value)} /></Field>
+            <Button type="button" variant="quiet" className="h-9" onClick={() => setByName(false)}>Pick from the list</Button>
+          </div> : <div>
+            <Field label="Which client"><CustomerPicker value={customer} onChange={setPicked} /></Field>
+            {!customer && <Button type="button" variant="quiet" className="h-9" onClick={() => { setPicked(null); setByName(true); }}>They aren't in the list</Button>}
+          </div>)}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Name"><Input value={f.contact_name} onChange={(e) => set("contact_name", e.target.value)} autoFocus={!lead} /></Field>
@@ -106,6 +134,13 @@ export function LeadForm({ lead, onClose }: { lead: Lead | null; onClose: () => 
         <Toggle checked={f.whatsapp_same} onChange={(v) => set("whatsapp_same", v)} label="WhatsApp is the same as the mobile" />
         {!f.whatsapp_same && <Field label="WhatsApp number"><Input inputMode="tel" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} /></Field>}
 
+        {matches.length > 0 && (
+          <div className="rounded-xl border border-amber/40 bg-[#FBF1DC] p-3 space-y-2">
+            <p className="text-sm font-medium text-ink flex items-center gap-2"><AlertTriangle className="size-4 text-amber" /> They may already be a customer</p>
+            <MatchLines matches={matches} action={(m) => <Button type="button" variant="outline" className="h-9" onClick={() => { setPicked({ id: m.id, name: m.name }); set("kind", "expansion"); }}>It's for {m.name}</Button>} />
+            {dups.length === 0 && <DifferentEnquiry checked={checked} onChange={setChecked} />}
+          </div>
+        )}
         {dups.length > 0 && (
           <div className="rounded-xl border border-amber/40 bg-[#FBF1DC] p-3 space-y-2">
             <p className="text-sm font-medium text-ink flex items-center gap-2"><AlertTriangle className="size-4 text-amber" /> {lead ? "Other leads look similar" : "We may already have this lead"}</p>
@@ -117,10 +152,7 @@ export function LeadForm({ lead, onClose }: { lead: Lead | null; onClose: () => 
                 </li>
               ))}
             </ul>
-            {!lead && <label className="flex items-start gap-2 text-sm cursor-pointer">
-              <input type="checkbox" className="mt-1" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-              <span>I've checked these. This is a different enquiry, so add it anyway.</span>
-            </label>}
+            {!lead && <DifferentEnquiry checked={checked} onChange={setChecked} />}
           </div>
         )}
 

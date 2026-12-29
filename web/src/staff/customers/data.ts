@@ -86,3 +86,21 @@ export function useCustomerMatches(args: { mobile?: string; whatsapp?: string; e
   }, [key, enabled]);
   return state;
 }
+
+/** The customer a lead belongs to, if any */
+export type LeadCustomer = { how: "won_new" | "won_existing" | "expansion"; customer: Pick<CustomerRow, "id" | "name" | "customer_no" | "state"> };
+export const useLeadCustomer = (leadId?: string, enabled = true) => useQuery({
+  queryKey: ["customers", "of-lead", leadId], enabled: !!leadId && enabled,
+  queryFn: async () => {
+    const link = must(await supabase.from("lead_customers").select("customer_id,how").eq("lead_id", leadId!).maybeSingle()) as { customer_id: string; how: LeadCustomer["how"] } | null;
+    if (!link) return null;
+    const customer = must(await supabase.from("customer_overview").select("*").eq("id", link.customer_id).maybeSingle()) as CustomerRow | null;
+    return customer ? { how: link.how, customer } as LeadCustomer : null;
+  },
+});
+
+/** The record that this lead's undone win left closed. Winning the lead again as a new customer reopens it */
+export const useClosedRecord = (leadId: string) => useQuery({
+  queryKey: ["customers", "closed-of-lead", leadId],
+  queryFn: async () => must(await supabase.from("customer_overview").select("*").eq("source_lead_id", leadId).eq("state", "closed").maybeSingle()) as CustomerRow | null,
+});
