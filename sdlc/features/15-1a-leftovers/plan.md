@@ -1,5 +1,5 @@
 # Plan: Left over from 1a (15)
-Status: part A approved by the project coordinator (2026-12-29); parts B to D not planned yet · Branch: `claude/project-thread-zvgzkl`
+Status: part A approved by the project coordinator (2026-12-29); parts B to D: draft, spec in ./spec.md · Branch: `claude/project-thread-zvgzkl`
 
 Four small parts: **A** the phone menu (roadmap 13), **B** telling the other super admin about a tariff change (PRD 4.4, AC-18), **C** an audit log screen, **D** removing the unused fallbacks to Supabase's old keys. Only B needs a migration. B to D get their own spec here before they start.
 
@@ -17,6 +17,15 @@ Four small parts: **A** the phone menu (roadmap 13), **B** telling the other sup
 
 - [x] A1. Test first: `web/e2e/specs/phone-menu.spec.ts`. Red on today's menu, all roles: "a tap in the middle of Home reaches it: expected true, received false".
 - [x] A2. The change. Proof: that file, the whole local browser suite, lint, typecheck, unit tests.
+
+## Parts B to D
+Each step is a failing `test:` commit, then the code. Not started: waits for the coordinator's approval of `spec.md`.
+- [ ] C1. The screen: list, filters, detail, paging. Red: no "Audit log" tab. Proof: `npx vitest run src/staff/settings`.
+- [ ] C2. Browser test: super admin, refused roles, 390 px; the CSP routes.
+- [ ] B1. Migration 18: the email kind, its content and the three functions. Red: nothing queued. Proof: `npm run test:db`, with `tests/settings.sql` unedited.
+- [ ] B2. The email's wording in `render.ts` and the switch's text. Proof: the mailer's tests.
+- [ ] D1. The fallbacks go. A security review of `admin` of its own, as 08 had.
+- [ ] Full suite, review of the whole diff. After 1a is live: dev, with 14.
 
 ## Session log
 **2026-12-29, part A.**
