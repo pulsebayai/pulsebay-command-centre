@@ -104,3 +104,38 @@ export const useClosedRecord = (leadId: string) => useQuery({
   queryKey: ["customers", "closed-of-lead", leadId],
   queryFn: async () => must(await supabase.from("customer_overview").select("*").eq("source_lead_id", leadId).eq("state", "closed").maybeSingle()) as CustomerRow | null,
 });
+
+export const useCustomer = (id: string) => useQuery({
+  queryKey: ["customers", "one", id],
+  queryFn: async () => must(await supabase.from("customer_overview").select("*").eq("id", id).maybeSingle()) as CustomerRow | null,
+});
+/** The main company first, then in the order they were added */
+export const useCustomerEntities = (id: string) => useQuery({
+  queryKey: ["customers", "entities", id],
+  queryFn: async () => must(await supabase.from("legal_entities").select("*").eq("customer_id", id).order("is_main", { ascending: false }).order("created_at").order("id")) as EntityRow[],
+});
+export const useCustomerContacts = (id: string) => useQuery({
+  queryKey: ["customers", "contacts", id],
+  queryFn: async () => must(await supabase.from("customer_contacts").select("*").eq("customer_id", id).order("created_at").order("id")) as ContactRow[],
+});
+export type CustomerLead = Pick<Lead, "id" | "ref" | "contact_name" | "company" | "mobile" | "email" | "aggregator_ref" | "stage" | "kind" | "created_at" | "closed_at">;
+/** Leads linked to the customer. `source` adds the lead a closed record came from, whose link went with the undo */
+export const useCustomerLeads = (id: string, source: string | null) => useQuery({
+  queryKey: ["customers", "leads", id, source],
+  queryFn: async () => {
+    const links = must(await supabase.from("lead_customers").select("lead_id").eq("customer_id", id)) as { lead_id: string }[];
+    const ids = [...new Set([...links.map((l) => l.lead_id), ...(source ? [source] : [])])];
+    if (!ids.length) return [];
+    return must(await supabase.from("leads").select("id,ref,contact_name,company,mobile,email,aggregator_ref,stage,kind,created_at,closed_at")
+      .in("id", ids).order("created_at", { ascending: false })) as CustomerLead[];
+  },
+});
+export type CustomerEvent = { id: number; at: string; type: string; record_id: string | null; actor: string | null; data: Record<string, string | null> };
+export const HISTORY_LIMIT = 200;
+export const useCustomerEvents = (id: string) => useQuery({
+  queryKey: ["customers", "events", id],
+  queryFn: async () => must(await supabase.from("business_events").select("id,at,type,record_id,actor,data").eq("customer_id", id)
+    .order("at", { ascending: false }).order("id", { ascending: false }).limit(HISTORY_LIMIT)) as CustomerEvent[],
+});
+
+export const entityName = (e: Pick<EntityRow, "legal_name" | "trade_name" | "proposed_name">) => e.legal_name || e.trade_name || e.proposed_name || "Unnamed company";
