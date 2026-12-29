@@ -324,7 +324,7 @@ select _do_open('do-super', 'audit');
 select _do_is(((select count(*) from email_outbox where kind = 'files_alert') - current_setting('do.mails')::int)::text, '2', 'AC-6 and only the first in an hour');
 
 select _do_is(email_payload('monday_summary', _do_k('super')) ->> 'files', '4', 'the Monday summary counts the documents that need attention');
-select _do_is(_do_run(format('select kind || (about_id is not null) from claim_emails(%L, 1)', (select decrypted_secret from vault.decrypted_secrets where name = 'mailer_secret'))), 'files_alerttrue', 'the mailer takes an alert');
+select _do_is(_do_run(format('select kind || (payload ? ''what'') from claim_emails(%L, 1)', (select decrypted_secret from vault.decrypted_secrets where name = 'mailer_secret'))), 'files_alerttrue', 'the mailer takes an alert');
 select _do_is(_do_as('do-super', 'select * from document_problems()'), 'permission denied for function document_problems', 'the list of problems is for the emails only');
 
 -- ── 9. Off again, and who may call what (AC-13) ─────────────────────────────────────────
