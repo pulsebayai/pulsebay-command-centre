@@ -1,0 +1,1596 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Pulsebay Command Centre: customer files, in the main AWS account (feature 16). Run infra/aws/backup.json in the backup account first. How to run it: infra/aws/README.md",
+  "Parameters": {
+    "Use": {
+      "Type": "String",
+      "AllowedValues": [
+        "real",
+        "test",
+        "drill"
+      ],
+      "Description": "real: production's files. test: made-up files for dev and staging, no backup. drill: the restore test"
+    },
+    "BackupAccountId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "([0-9]{12})?",
+      "Description": "real and drill: the backup account's 12-digit number. test: leave empty"
+    },
+    "BackupKeyArn": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(arn:aws:kms:ap-south-1:[0-9]{12}:key/[A-Za-z0-9-]+)?",
+      "Description": "real and drill: BackupKeyArn from the backup account's stack, Outputs. test: leave empty"
+    }
+  },
+  "Rules": {
+    "Mumbai": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "ap-south-1"
+            ]
+          },
+          "AssertDescription": "Switch the console to Asia Pacific (Mumbai) first."
+        }
+      ]
+    },
+    "BackupIsNamed": {
+      "RuleCondition": {
+        "Fn::Not": [
+          {
+            "Fn::Equals": [
+              {
+                "Ref": "Use"
+              },
+              "test"
+            ]
+          }
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "BackupAccountId"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Give the backup account's number."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "BackupKeyArn"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Give the backup key's address."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "BackupAccountId"
+                  },
+                  {
+                    "Ref": "AWS::AccountId"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "This is the backup account. Sign in to the main one."
+        }
+      ]
+    }
+  },
+  "Mappings": {
+    "Names": {
+      "real": {
+        "Bucket": "pulsebay-cc-files",
+        "Scan": "pulsebay-cc-files-scan",
+        "Copy": "pulsebay-cc-files-copy",
+        "Origins": [
+          "https://cc.pulsebay.in",
+          "https://onboard.pulsebay.in"
+        ]
+      },
+      "test": {
+        "Bucket": "pulsebay-cc-files-test",
+        "Scan": "pulsebay-cc-files-test-scan",
+        "Copy": "unused",
+        "Origins": [
+          "https://*-pulsebay-ai.vercel.app",
+          "http://localhost:5173",
+          "http://127.0.0.1:4173"
+        ]
+      },
+      "drill": {
+        "Bucket": "pulsebay-cc-files-drill",
+        "Scan": "pulsebay-cc-files-drill-scan",
+        "Copy": "pulsebay-cc-files-drill-copy",
+        "Origins": [
+          "https://drill.invalid"
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "IsReal": {
+      "Fn::Equals": [
+        {
+          "Ref": "Use"
+        },
+        "real"
+      ]
+    },
+    "IsTest": {
+      "Fn::Equals": [
+        {
+          "Ref": "Use"
+        },
+        "test"
+      ]
+    },
+    "IsDrill": {
+      "Fn::Equals": [
+        {
+          "Ref": "Use"
+        },
+        "drill"
+      ]
+    },
+    "HasBackup": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "Use"
+            },
+            "test"
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "FilesKey": {
+      "Type": "AWS::KMS::Key",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Description": {
+          "Fn::Sub": "Customer files (${Use})"
+        },
+        "EnableKeyRotation": true,
+        "PendingWindowInDays": 30,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ThisAccountDecidesByItsOwnPermissions",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            },
+            {
+              "Fn::If": [
+                "HasBackup",
+                {
+                  "Sid": "ARestoreFromTheBackupAccount",
+                  "Effect": "Allow",
+                  "Principal": {
+                    "AWS": {
+                      "Fn::Sub": "arn:aws:iam::${BackupAccountId}:root"
+                    }
+                  },
+                  "Action": "kms:GenerateDataKey",
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "FilesBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Metadata": {
+        "Why": "Nothing here removes a file by itself: one may wait for its review, and accepted ones are kept until the app deletes them"
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketName": {
+          "Fn::FindInMap": [
+            "Names",
+            {
+              "Ref": "Use"
+            },
+            "Bucket"
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Fn::GetAtt": [
+                    "FilesKey",
+                    "Arn"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedMethods": [
+                "POST"
+              ],
+              "AllowedOrigins": {
+                "Fn::FindInMap": [
+                  "Names",
+                  {
+                    "Ref": "Use"
+                  },
+                  "Origins"
+                ]
+              },
+              "MaxAge": 3600
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "half-finished-uploads",
+              "Status": "Enabled",
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              }
+            }
+          ]
+        },
+        "ReplicationConfiguration": {
+          "Fn::If": [
+            "HasBackup",
+            {
+              "Role": {
+                "Fn::GetAtt": [
+                  "CopyRole",
+                  "Arn"
+                ]
+              },
+              "Rules": [
+                {
+                  "Id": "verified",
+                  "Priority": 1,
+                  "Status": "Enabled",
+                  "Filter": {
+                    "Prefix": "verified/"
+                  },
+                  "DeleteMarkerReplication": {
+                    "Status": "Enabled"
+                  },
+                  "SourceSelectionCriteria": {
+                    "SseKmsEncryptedObjects": {
+                      "Status": "Enabled"
+                    }
+                  },
+                  "Destination": {
+                    "Bucket": {
+                      "Fn::If": [
+                        "IsDrill",
+                        "arn:aws:s3:::pulsebay-cc-files-drill-backup",
+                        "arn:aws:s3:::pulsebay-cc-files-backup"
+                      ]
+                    },
+                    "EncryptionConfiguration": {
+                      "ReplicaKmsKeyID": {
+                        "Ref": "BackupKeyArn"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Id": "lists",
+                  "Priority": 2,
+                  "Status": "Enabled",
+                  "Filter": {
+                    "Prefix": "lists/"
+                  },
+                  "DeleteMarkerReplication": {
+                    "Status": "Enabled"
+                  },
+                  "SourceSelectionCriteria": {
+                    "SseKmsEncryptedObjects": {
+                      "Status": "Enabled"
+                    }
+                  },
+                  "Destination": {
+                    "Bucket": {
+                      "Fn::If": [
+                        "IsDrill",
+                        "arn:aws:s3:::pulsebay-cc-files-drill-backup",
+                        "arn:aws:s3:::pulsebay-cc-files-backup"
+                      ]
+                    },
+                    "EncryptionConfiguration": {
+                      "ReplicaKmsKeyID": {
+                        "Ref": "BackupKeyArn"
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        }
+      }
+    },
+    "FilesBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "FilesBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "OnlyEncryptedConnections",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                },
+                {
+                  "Fn::Sub": "arn:aws:s3:::${FilesBucket}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Sid": "OnlyRecentTls",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                },
+                {
+                  "Fn::Sub": "arn:aws:s3:::${FilesBucket}/*"
+                }
+              ],
+              "Condition": {
+                "NumericLessThan": {
+                  "s3:TlsVersion": "1.2"
+                }
+              }
+            },
+            {
+              "Sid": "OnlyKmsEncryption",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${FilesBucket}/*"
+              },
+              "Condition": {
+                "Null": {
+                  "s3:x-amz-server-side-encryption": "false"
+                },
+                "StringNotEquals": {
+                  "s3:x-amz-server-side-encryption": "aws:kms"
+                }
+              }
+            },
+            {
+              "Sid": "OnlyThisKey",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${FilesBucket}/*"
+              },
+              "Condition": {
+                "Null": {
+                  "s3:x-amz-server-side-encryption-aws-kms-key-id": "false"
+                },
+                "StringNotEquals": {
+                  "s3:x-amz-server-side-encryption-aws-kms-key-id": {
+                    "Fn::GetAtt": [
+                      "FilesKey",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "NothingUnscannedIsRead",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": [
+                "s3:GetObject",
+                "s3:GetObjectVersion"
+              ],
+              "Resource": {
+                "Fn::If": [
+                  "IsTest",
+                  [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/incoming/*"
+                    }
+                  ],
+                  [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    }
+                  ]
+                ]
+              },
+              "Condition": {
+                "StringNotEquals": {
+                  "s3:ExistingObjectTag/GuardDutyMalwareScanStatus": "NO_THREATS_FOUND"
+                },
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "ScanRole",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "OnlyTheScannerMarksAFile",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": [
+                "s3:PutObjectTagging",
+                "s3:PutObjectVersionTagging",
+                "s3:DeleteObjectTagging",
+                "s3:DeleteObjectVersionTagging"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${FilesBucket}/*"
+              },
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "ScanRole",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Fn::If": [
+                "HasBackup",
+                {
+                  "Sid": "ARestorePutsAcceptedFilesBack",
+                  "Effect": "Allow",
+                  "Principal": {
+                    "AWS": {
+                      "Fn::Sub": "arn:aws:iam::${BackupAccountId}:root"
+                    }
+                  },
+                  "Action": "s3:PutObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            },
+            {
+              "Fn::If": [
+                "HasBackup",
+                {
+                  "Sid": "ARestoreSeesWhatIsHere",
+                  "Effect": "Allow",
+                  "Principal": {
+                    "AWS": {
+                      "Fn::Sub": "arn:aws:iam::${BackupAccountId}:root"
+                    }
+                  },
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "ScanRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "Why": "Amazon's own list of permissions for GuardDuty Malware Protection for S3"
+      },
+      "Properties": {
+        "RoleName": {
+          "Fn::FindInMap": [
+            "Names",
+            {
+              "Ref": "Use"
+            },
+            "Scan"
+          ]
+        },
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "malware-protection-plan.guardduty.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "scan",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "ItsOwnRule",
+                  "Effect": "Allow",
+                  "Action": [
+                    "events:PutRule",
+                    "events:DeleteRule",
+                    "events:PutTargets",
+                    "events:RemoveTargets"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*"
+                  },
+                  "Condition": {
+                    "StringLike": {
+                      "events:ManagedBy": "malware-protection-plan.guardduty.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Sid": "SeeItsOwnRule",
+                  "Effect": "Allow",
+                  "Action": [
+                    "events:DescribeRule",
+                    "events:ListTargetsByRule"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*"
+                  }
+                },
+                {
+                  "Sid": "MarkFiles",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObjectTagging",
+                    "s3:GetObjectTagging",
+                    "s3:PutObjectVersionTagging",
+                    "s3:GetObjectVersionTagging"
+                  ],
+                  "Resource": {
+                    "Fn::If": [
+                      "IsReal",
+                      "arn:aws:s3:::pulsebay-cc-files/*",
+                      {
+                        "Fn::If": [
+                          "IsTest",
+                          "arn:aws:s3:::pulsebay-cc-files-test/*",
+                          "arn:aws:s3:::pulsebay-cc-files-drill/*"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Sid": "HearOfNewFiles",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutBucketNotification",
+                    "s3:GetBucketNotification"
+                  ],
+                  "Resource": {
+                    "Fn::If": [
+                      "IsReal",
+                      "arn:aws:s3:::pulsebay-cc-files",
+                      {
+                        "Fn::If": [
+                          "IsTest",
+                          "arn:aws:s3:::pulsebay-cc-files-test",
+                          "arn:aws:s3:::pulsebay-cc-files-drill"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Sid": "ItsTestFile",
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": {
+                    "Fn::If": [
+                      "IsReal",
+                      "arn:aws:s3:::pulsebay-cc-files/malware-protection-resource-validation-object",
+                      {
+                        "Fn::If": [
+                          "IsTest",
+                          "arn:aws:s3:::pulsebay-cc-files-test/malware-protection-resource-validation-object",
+                          "arn:aws:s3:::pulsebay-cc-files-drill/malware-protection-resource-validation-object"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Sid": "WhoseBucket",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucket",
+                  "Resource": {
+                    "Fn::If": [
+                      "IsReal",
+                      "arn:aws:s3:::pulsebay-cc-files",
+                      {
+                        "Fn::If": [
+                          "IsTest",
+                          "arn:aws:s3:::pulsebay-cc-files-test",
+                          "arn:aws:s3:::pulsebay-cc-files-drill"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Sid": "ReadToScan",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:GetObjectVersion"
+                  ],
+                  "Resource": {
+                    "Fn::If": [
+                      "IsReal",
+                      "arn:aws:s3:::pulsebay-cc-files/*",
+                      {
+                        "Fn::If": [
+                          "IsTest",
+                          "arn:aws:s3:::pulsebay-cc-files-test/*",
+                          "arn:aws:s3:::pulsebay-cc-files-drill/*"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Sid": "UseTheKey",
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "FilesKey",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringLike": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Scan": {
+      "Type": "AWS::GuardDuty::MalwareProtectionPlan",
+      "DependsOn": [
+        "FilesBucketPolicy"
+      ],
+      "Properties": {
+        "Role": {
+          "Fn::GetAtt": [
+            "ScanRole",
+            "Arn"
+          ]
+        },
+        "Actions": {
+          "Tagging": {
+            "Status": "ENABLED"
+          }
+        },
+        "ProtectedResource": {
+          "S3Bucket": {
+            "BucketName": {
+              "Ref": "FilesBucket"
+            },
+            "ObjectPrefixes": {
+              "Fn::If": [
+                "IsTest",
+                [
+                  "dev/incoming/",
+                  "staging/incoming/"
+                ],
+                [
+                  "incoming/"
+                ]
+              ]
+            }
+          }
+        }
+      }
+    },
+    "CopyRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "HasBackup",
+      "Properties": {
+        "RoleName": {
+          "Fn::FindInMap": [
+            "Names",
+            {
+              "Ref": "Use"
+            },
+            "Copy"
+          ]
+        },
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "s3.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "copy",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "SeeTheRules",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetReplicationConfiguration",
+                    "s3:ListBucket"
+                  ],
+                  "Resource": {
+                    "Fn::If": [
+                      "IsReal",
+                      "arn:aws:s3:::pulsebay-cc-files",
+                      {
+                        "Fn::If": [
+                          "IsTest",
+                          "arn:aws:s3:::pulsebay-cc-files-test",
+                          "arn:aws:s3:::pulsebay-cc-files-drill"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "Sid": "ReadAcceptedFiles",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObjectVersionForReplication",
+                    "s3:GetObjectVersionAcl",
+                    "s3:GetObjectVersionTagging"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::If": [
+                        "IsReal",
+                        "arn:aws:s3:::pulsebay-cc-files/verified/*",
+                        {
+                          "Fn::If": [
+                            "IsTest",
+                            "arn:aws:s3:::pulsebay-cc-files-test/verified/*",
+                            "arn:aws:s3:::pulsebay-cc-files-drill/verified/*"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "Fn::If": [
+                        "IsReal",
+                        "arn:aws:s3:::pulsebay-cc-files/lists/*",
+                        {
+                          "Fn::If": [
+                            "IsTest",
+                            "arn:aws:s3:::pulsebay-cc-files-test/lists/*",
+                            "arn:aws:s3:::pulsebay-cc-files-drill/lists/*"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Sid": "AddCopies",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:ReplicateObject",
+                    "s3:ReplicateDelete"
+                  ],
+                  "Resource": {
+                    "Fn::If": [
+                      "IsDrill",
+                      "arn:aws:s3:::pulsebay-cc-files-drill-backup/*",
+                      "arn:aws:s3:::pulsebay-cc-files-backup/*"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "OpenWithThisKey",
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "FilesKey",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Sid": "LockWithTheBackupKey",
+                  "Effect": "Allow",
+                  "Action": "kms:Encrypt",
+                  "Resource": {
+                    "Ref": "BackupKeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "AppUser": {
+      "Type": "AWS::IAM::User",
+      "Condition": "IsReal",
+      "Metadata": {
+        "Why": "The key itself is made in the console, so it never shows in this stack"
+      },
+      "Properties": {
+        "UserName": "pulsebay-cc-files-app",
+        "Policies": [
+          {
+            "PolicyName": "files",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Store",
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/lists/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "Read",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadScanResult",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersionTagging",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "RemoveOneVersion",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ListItsOwnFolder",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                    }
+                  ],
+                  "Condition": {
+                    "StringLike": {
+                      "s3:prefix": [
+                        "incoming/*",
+                        "verified/*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "UseTheKey",
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "FilesKey",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ListTheCopies",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": [
+                    {
+                      "Fn::If": [
+                        "IsDrill",
+                        "arn:aws:s3:::pulsebay-cc-files-drill-backup",
+                        "arn:aws:s3:::pulsebay-cc-files-backup"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Sid": "LockWithTheBackupKey",
+                  "Effect": "Allow",
+                  "Action": "kms:Encrypt",
+                  "Resource": [
+                    {
+                      "Ref": "BackupKeyArn"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DevUser": {
+      "Type": "AWS::IAM::User",
+      "Condition": "IsTest",
+      "Properties": {
+        "UserName": "pulsebay-cc-files-dev",
+        "Policies": [
+          {
+            "PolicyName": "files",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Store",
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/verified/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/lists/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "Read",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadScanResult",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersionTagging",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/incoming/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "RemoveOneVersion",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ListItsOwnFolder",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                    }
+                  ],
+                  "Condition": {
+                    "StringLike": {
+                      "s3:prefix": [
+                        "dev/incoming/*",
+                        "dev/verified/*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "UseTheKey",
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "FilesKey",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "StagingUser": {
+      "Type": "AWS::IAM::User",
+      "Condition": "IsTest",
+      "Properties": {
+        "UserName": "pulsebay-cc-files-staging",
+        "Policies": [
+          {
+            "PolicyName": "files",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Store",
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/verified/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/lists/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "Read",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadScanResult",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersionTagging",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/incoming/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "RemoveOneVersion",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ListItsOwnFolder",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                    }
+                  ],
+                  "Condition": {
+                    "StringLike": {
+                      "s3:prefix": [
+                        "staging/incoming/*",
+                        "staging/verified/*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "UseTheKey",
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "FilesKey",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "GitHub": {
+      "Type": "AWS::IAM::OIDCProvider",
+      "Condition": "IsDrill",
+      "Metadata": {
+        "Why": "The drill signs in from GitHub without a stored key. An AWS account can hold one such provider"
+      },
+      "Properties": {
+        "Url": "https://token.actions.githubusercontent.com",
+        "ClientIdList": [
+          "sts.amazonaws.com"
+        ]
+      }
+    },
+    "DrillApp": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "IsDrill",
+      "Metadata": {
+        "Why": "The same rights as the app's key"
+      },
+      "Properties": {
+        "RoleName": "pulsebay-cc-files-drill-app",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHub"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": "repo:pulsebayai@341257753/pulsebay-command-centre@1475333459:ref:refs/heads/main"
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "files",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Store",
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/lists/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "Read",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadScanResult",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObjectVersionTagging",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "RemoveOneVersion",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObjectVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/incoming/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ListItsOwnFolder",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                    }
+                  ],
+                  "Condition": {
+                    "StringLike": {
+                      "s3:prefix": [
+                        "incoming/*",
+                        "verified/*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "UseTheKey",
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey",
+                    "kms:Decrypt"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "FilesKey",
+                        "Arn"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ListTheCopies",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucketVersions",
+                  "Resource": [
+                    {
+                      "Fn::If": [
+                        "IsDrill",
+                        "arn:aws:s3:::pulsebay-cc-files-drill-backup",
+                        "arn:aws:s3:::pulsebay-cc-files-backup"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Sid": "LockWithTheBackupKey",
+                  "Effect": "Allow",
+                  "Action": "kms:Encrypt",
+                  "Resource": [
+                    {
+                      "Ref": "BackupKeyArn"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "DrillNobody": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "IsDrill",
+      "Metadata": {
+        "Why": "Signed in, without any right"
+      },
+      "Properties": {
+        "RoleName": "pulsebay-cc-files-drill-nobody",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHub"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": "repo:pulsebayai@341257753/pulsebay-command-centre@1475333459:ref:refs/heads/main"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "DrillThief": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "IsDrill",
+      "Metadata": {
+        "Why": "R6: a stolen administrator of the main account, inside the drill. The backup has to refuse it"
+      },
+      "Properties": {
+        "RoleName": "pulsebay-cc-files-drill-thief",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHub"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": "repo:pulsebayai@341257753/pulsebay-command-centre@1475333459:ref:refs/heads/main"
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "everything-in-the-drill",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "TheFiles",
+                  "Effect": "Allow",
+                  "Action": "s3:*",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${FilesBucket}/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "TheKey",
+                  "Effect": "Allow",
+                  "Action": "kms:*",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "FilesKey",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "ItAsksForTheBackupToo",
+                  "Effect": "Allow",
+                  "Action": "s3:*",
+                  "Resource": [
+                    {
+                      "Fn::If": [
+                        "IsDrill",
+                        "arn:aws:s3:::pulsebay-cc-files-drill-backup",
+                        "arn:aws:s3:::pulsebay-cc-files-backup"
+                      ]
+                    },
+                    {
+                      "Fn::If": [
+                        "IsDrill",
+                        "arn:aws:s3:::pulsebay-cc-files-drill-backup/*",
+                        "arn:aws:s3:::pulsebay-cc-files-backup/*"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "Sid": "AndItsKey",
+                  "Effect": "Allow",
+                  "Action": "kms:*",
+                  "Resource": {
+                    "Ref": "BackupKeyArn"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "BucketName": {
+      "Description": "FILES_BUCKET",
+      "Value": {
+        "Ref": "FilesBucket"
+      }
+    },
+    "FilesKeyArn": {
+      "Description": "FILES_KMS_KEY",
+      "Value": {
+        "Fn::GetAtt": [
+          "FilesKey",
+          "Arn"
+        ]
+      }
+    }
+  }
+}

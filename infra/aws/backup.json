@@ -1,0 +1,876 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Pulsebay Command Centre: the locked copy of customer files, in the backup AWS account (feature 16). Run this one before infra/aws/main.json. How to run it: infra/aws/README.md",
+  "Parameters": {
+    "Use": {
+      "Type": "String",
+      "AllowedValues": [
+        "real",
+        "drill"
+      ],
+      "Description": "real: locked for 90 days, which nobody can undo. drill: the restore test, locked for 1 day"
+    },
+    "MainAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}",
+      "Description": "The main account's 12-digit number"
+    },
+    "AlertEmailOne": {
+      "Type": "String",
+      "AllowedPattern": "[^@\\s]+@[^@\\s]+\\.[^@\\s]+",
+      "Description": "Told of every removal, changed setting and root sign-in here"
+    },
+    "AlertEmailTwo": {
+      "Type": "String",
+      "AllowedPattern": "[^@\\s]+@[^@\\s]+\\.[^@\\s]+",
+      "Description": "The other super admin"
+    }
+  },
+  "Rules": {
+    "Mumbai": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "ap-south-1"
+            ]
+          },
+          "AssertDescription": "Switch the console to Asia Pacific (Mumbai) first."
+        }
+      ]
+    },
+    "NotTheMainAccount": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "MainAccountId"
+                  },
+                  {
+                    "Ref": "AWS::AccountId"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "This is the main account. Sign in to the backup one."
+        }
+      ]
+    }
+  },
+  "Mappings": {
+    "Names": {
+      "real": {
+        "Bucket": "pulsebay-cc-files-backup",
+        "Days": 90
+      },
+      "drill": {
+        "Bucket": "pulsebay-cc-files-drill-backup",
+        "Days": 1
+      }
+    }
+  },
+  "Conditions": {
+    "IsDrill": {
+      "Fn::Equals": [
+        {
+          "Ref": "Use"
+        },
+        "drill"
+      ]
+    }
+  },
+  "Resources": {
+    "BackupKey": {
+      "Type": "AWS::KMS::Key",
+      "Metadata": {
+        "Why": "The main account can lock with this key and never unlock. The app's right is for ID and bank numbers (17): their keys are stored locked twice, once with this one"
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Description": {
+          "Fn::Sub": "Copies of customer files (${Use})"
+        },
+        "EnableKeyRotation": true,
+        "PendingWindowInDays": 30,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ThisAccountDecidesByItsOwnPermissions",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            },
+            {
+              "Sid": "TheCopierLocksCopies",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${MainAccountId}:root"
+                }
+              },
+              "Action": "kms:Encrypt",
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "kms:ViaService": {
+                    "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                  },
+                  "aws:PrincipalArn": {
+                    "Fn::If": [
+                      "IsDrill",
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:role/pulsebay-cc-files-drill-copy"
+                      },
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:role/pulsebay-cc-files-copy"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "TheAppLocksValues",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${MainAccountId}:root"
+                }
+              },
+              "Action": "kms:Encrypt",
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::If": [
+                      "IsDrill",
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:role/pulsebay-cc-files-drill-app"
+                      },
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:user/pulsebay-cc-files-app"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "BackupBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Metadata": {
+        "Why": "Compliance mode: nobody, not even this account's root user, can remove a copy before its days are over. A copy leaves only that many days after its file was deleted or replaced"
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketName": {
+          "Fn::FindInMap": [
+            "Names",
+            {
+              "Ref": "Use"
+            },
+            "Bucket"
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "ObjectLockEnabled": true,
+        "ObjectLockConfiguration": {
+          "ObjectLockEnabled": "Enabled",
+          "Rule": {
+            "DefaultRetention": {
+              "Mode": "COMPLIANCE",
+              "Days": {
+                "Fn::FindInMap": [
+                  "Names",
+                  {
+                    "Ref": "Use"
+                  },
+                  "Days"
+                ]
+              }
+            }
+          }
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Fn::GetAtt": [
+                    "BackupKey",
+                    "Arn"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "deleted-or-replaced",
+              "Status": "Enabled",
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": {
+                  "Fn::FindInMap": [
+                    "Names",
+                    {
+                      "Ref": "Use"
+                    },
+                    "Days"
+                  ]
+                }
+              }
+            },
+            {
+              "Id": "leftover-delete-markers",
+              "Status": "Enabled",
+              "ExpiredObjectDeleteMarker": true
+            }
+          ]
+        }
+      }
+    },
+    "BackupBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "BackupBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "OnlyEncryptedConnections",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:s3:::${BackupBucket}"
+                },
+                {
+                  "Fn::Sub": "arn:aws:s3:::${BackupBucket}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Sid": "OnlyRecentTls",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:s3:::${BackupBucket}"
+                },
+                {
+                  "Fn::Sub": "arn:aws:s3:::${BackupBucket}/*"
+                }
+              ],
+              "Condition": {
+                "NumericLessThan": {
+                  "s3:TlsVersion": "1.2"
+                }
+              }
+            },
+            {
+              "Sid": "TheCopierAddsCopies",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${MainAccountId}:root"
+                }
+              },
+              "Action": [
+                "s3:ReplicateObject",
+                "s3:ReplicateDelete"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${BackupBucket}/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::If": [
+                      "IsDrill",
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:role/pulsebay-cc-files-drill-copy"
+                      },
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:role/pulsebay-cc-files-copy"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "TheNightlyCheckLists",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${MainAccountId}:root"
+                }
+              },
+              "Action": "s3:ListBucketVersions",
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${BackupBucket}"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::If": [
+                      "IsDrill",
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:role/pulsebay-cc-files-drill-app"
+                      },
+                      {
+                        "Fn::Sub": "arn:aws:iam::${MainAccountId}:user/pulsebay-cc-files-app"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "LogBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Metadata": {
+        "Why": "The record of what was done in this account"
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "pulsebay-cc-files-${Use}-trail-${AWS::AccountId}"
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "one-year",
+              "Status": "Enabled",
+              "ExpirationInDays": 365,
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    "LogBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "LogBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "OnlyEncryptedConnections",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:s3:::${LogBucket}"
+                },
+                {
+                  "Fn::Sub": "arn:aws:s3:::${LogBucket}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Sid": "OnlyRecentTls",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:aws:s3:::${LogBucket}"
+                },
+                {
+                  "Fn::Sub": "arn:aws:s3:::${LogBucket}/*"
+                }
+              ],
+              "Condition": {
+                "NumericLessThan": {
+                  "s3:TlsVersion": "1.2"
+                }
+              }
+            },
+            {
+              "Sid": "TheTrailLooks",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Action": "s3:GetBucketAcl",
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${LogBucket}"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:aws:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${LogBucket}"
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "TheTrailWrites",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "arn:aws:s3:::${LogBucket}/AWSLogs/${AWS::AccountId}/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "s3:x-amz-acl": "bucket-owner-full-control",
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:aws:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/${LogBucket}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Log": {
+      "Type": "AWS::Logs::LogGroup",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "${BackupBucket}"
+        },
+        "RetentionInDays": 365
+      }
+    },
+    "TrailRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${BackupBucket}-trail"
+        },
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "write",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Write",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "Log",
+                      "Arn"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Trail": {
+      "Type": "AWS::CloudTrail::Trail",
+      "Metadata": {
+        "Why": "Every region, because a root sign-in is recorded in another one"
+      },
+      "DependsOn": [
+        "LogBucketPolicy"
+      ],
+      "Properties": {
+        "TrailName": {
+          "Ref": "LogBucket"
+        },
+        "IsLogging": true,
+        "IsMultiRegionTrail": true,
+        "IncludeGlobalServiceEvents": true,
+        "EnableLogFileValidation": true,
+        "S3BucketName": {
+          "Ref": "LogBucket"
+        },
+        "CloudWatchLogsLogGroupArn": {
+          "Fn::GetAtt": [
+            "Log",
+            "Arn"
+          ]
+        },
+        "CloudWatchLogsRoleArn": {
+          "Fn::GetAtt": [
+            "TrailRole",
+            "Arn"
+          ]
+        },
+        "EventSelectors": [
+          {
+            "ReadWriteType": "WriteOnly",
+            "IncludeManagementEvents": true,
+            "DataResources": [
+              {
+                "Type": "AWS::S3::Object",
+                "Values": [
+                  {
+                    "Fn::Sub": "arn:aws:s3:::${BackupBucket}/"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "RootUsed": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ ($.userIdentity.type = \"Root\") && ($.eventType != \"AwsServiceEvent\") }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "${BackupBucket}"
+            },
+            "MetricName": "root-used",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "Removed": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ (($.eventName = \"Delete*\") || ($.eventName = \"Disable*\") || ($.eventName = \"Schedule*\") || ($.eventName = \"Stop*\") || ($.eventName = \"Unsubscribe\") || ($.eventName = \"Detach*\") || ($.eventName = \"Remove*\") || ($.eventName = \"Update*\") || ($.eventName = \"Set*\") || ($.eventName = \"Cancel*\")) }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "${BackupBucket}"
+            },
+            "MetricName": "changed",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "Changed": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "Log"
+        },
+        "FilterPattern": "{ (($.eventName = \"Put*\") || ($.eventName = \"Create*\") || ($.eventName = \"Attach*\") || ($.eventName = \"Add*\") || ($.eventName = \"Start*\")) && ($.eventName != \"PutObject\") && ($.eventName != \"CreateLogStream\") && ($.eventName != \"CreateMultipartUpload\") }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "${BackupBucket}"
+            },
+            "MetricName": "changed",
+            "MetricValue": "1"
+          }
+        ]
+      }
+    },
+    "RootAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${BackupBucket}-root-used"
+        },
+        "AlarmDescription": "Someone used the root sign-in of Pulsebay's backup account. If it wasn't one of you two, open the restore runbook, part 'If the backup account is in danger'.",
+        "Namespace": {
+          "Fn::Sub": "${BackupBucket}"
+        },
+        "MetricName": "root-used",
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "ChangedAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${BackupBucket}-changed"
+        },
+        "AlarmDescription": "Something was removed or a setting was changed in Pulsebay's backup account. If it wasn't one of you two, open the restore runbook, part 'If the backup account is in danger'.",
+        "Namespace": {
+          "Fn::Sub": "${BackupBucket}"
+        },
+        "MetricName": "changed",
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "Alerts": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "TopicName": {
+          "Fn::Sub": "${BackupBucket}-alerts"
+        }
+      }
+    },
+    "AlertOne": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "TopicArn": {
+          "Ref": "Alerts"
+        },
+        "Protocol": "email",
+        "Endpoint": {
+          "Ref": "AlertEmailOne"
+        }
+      }
+    },
+    "AlertTwo": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "TopicArn": {
+          "Ref": "Alerts"
+        },
+        "Protocol": "email",
+        "Endpoint": {
+          "Ref": "AlertEmailTwo"
+        }
+      }
+    },
+    "GitHub": {
+      "Type": "AWS::IAM::OIDCProvider",
+      "Condition": "IsDrill",
+      "Metadata": {
+        "Why": "The drill signs in from GitHub without a stored key. An AWS account can hold one such provider"
+      },
+      "Properties": {
+        "Url": "https://token.actions.githubusercontent.com",
+        "ClientIdList": [
+          "sts.amazonaws.com"
+        ]
+      }
+    },
+    "DrillRestore": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "IsDrill",
+      "Metadata": {
+        "Why": "R4, R7 and R8: this account's administrator, who restores and may still not delete a locked copy"
+      },
+      "Properties": {
+        "RoleName": "pulsebay-cc-files-drill-restore",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": {
+                  "Ref": "GitHub"
+                }
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+                  "token.actions.githubusercontent.com:sub": "repo:pulsebayai@341257753/pulsebay-command-centre@1475333459:ref:refs/heads/main"
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "administrator-of-the-drill",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "TheCopies",
+                  "Effect": "Allow",
+                  "Action": "s3:*",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${BackupBucket}"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::${BackupBucket}/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "TheirKey",
+                  "Effect": "Allow",
+                  "Action": "kms:*",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "BackupKey",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "PutBack",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:ListBucketVersions"
+                  ],
+                  "Resource": [
+                    "arn:aws:s3:::pulsebay-cc-files-drill",
+                    "arn:aws:s3:::pulsebay-cc-files-drill/verified/*"
+                  ]
+                },
+                {
+                  "Sid": "WithTheMainKey",
+                  "Effect": "Allow",
+                  "Action": "kms:GenerateDataKey",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:kms:${AWS::Region}:${MainAccountId}:key/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "BackupKeyArn": {
+      "Description": "Give this to infra/aws/main.json",
+      "Value": {
+        "Fn::GetAtt": [
+          "BackupKey",
+          "Arn"
+        ]
+      }
+    },
+    "BackupBucketName": {
+      "Description": "FILES_BACKUP_BUCKET",
+      "Value": {
+        "Ref": "BackupBucket"
+      }
+    }
+  }
+}
