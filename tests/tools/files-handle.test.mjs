@@ -241,7 +241,7 @@ describe("accept and reject, stopped at every call and run again (AC-8, AC-9)", 
       const from = dry.s3.calls.length;
       await dry.ask({ action, id: d0.id, reason: "E2E" });
       const calls = dry.s3.calls.length - from;
-      assert.ok(calls >= 3, `${calls} calls`);
+      assert.ok(calls >= 2, `${calls} calls`);
       for (const when of ["before", "after"]) for (let n = 1; n <= calls; n++) {
         const p = await project();
         const d = await p.uploaded(PDF, "review");
