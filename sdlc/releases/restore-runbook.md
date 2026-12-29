@@ -3,7 +3,7 @@
 Two parts: the **restore test** (made-up data, a temporary project) and a **real restore** of production. The file part is added with onboarding (release 1b), when the app first stores files.
 
 **Approved by Sankar on 26 December 2026:**
-- **Targets:** at most 24 hours of data lost, and back within 8 business hours. The first test measures whether we meet them.
+- **Targets:** at most 24 hours of data lost, and back within 8 business hours. The first test met both on 29 December 2026 (`R1a/evidence/restore-test-2026-12-29.md`).
 - **People:** Sankar and Raja are the two who can carry out a restore.
 - **Order:** the database restore test passes before release 1a. The file restore test passes before customer onboarding (1b) takes its first real document. PRD 14.1 asks for the whole restore drill before 1a, but 1a stores no files; the order here is the owner's decision.
 
@@ -67,18 +67,19 @@ About 30 minutes in all, over two days or so. The project costs about 1.3 US cen
 |---|---|
 | "Something changed since the baseline" | Nothing was damaged. Find out what wrote to the project; then start again with a new project |
 | "That backup is from before the baseline" | Wait for the next daily backup |
+| "password authentication failed", just after a restore | Wait two minutes and run `verify` again. It happened in the first test and cleared by itself |
 | "still the damaged database" | The restore hasn't happened or hasn't finished |
 | "before the baseline, so it can't be compared" (after the restore) | An older backup was restored. Restore the right one and run `verify` again |
 | "a scheduled job has not run since the restore" | Look at **Integrations → Cron** in the project before running it again |
 
 ## Part 2: a real restore of production
-Draft until the restore test has passed once. The targets and the two people are approved (above).
+The restore test passed on 29 December 2026. The targets and the two people are approved (above).
 
 1. **Decide.** Sankar or Raja calls it; the other agrees before anything is overwritten. Write down what went wrong and when. A restore loses everything saved after the backup, so first ask whether a smaller repair would do.
 2. **Look first, if there is time.** Restore the backup to a *new* project to see what is in it. Its scheduled jobs start at once, and it doesn't get the edge functions, sign-in settings or API keys. Delete it afterwards: it holds real data.
 3. **Close the app** to users and tell staff.
-4. **Pick the moment.** Finish outside 09:00 to 12:00 India time. The restored database doesn't know which emails went out after the backup, and its jobs restart immediately, so in those hours the morning's emails could go twice. If it can't wait, tell staff to expect a repeat.
-5. **Restore in place** from **Database → Backups**. Note the start and finish times. In place, the app's address, sign-in settings and functions stay as they are.
+4. **Pick the moment.** Finish outside 09:00 to 12:00 India time. The restored database doesn't know which emails went out after the backup, and its jobs restart immediately, so in those hours the morning's emails could go twice. At any hour, an approval or proposal email that was still waiting when the backup was taken can go again, if the restore finishes within 3 hours of it. If it can't wait, tell staff to expect a repeat.
+5. **Restore in place** from **Database → Backups**. Note the start and finish times. For a minute or two afterwards the database may refuse its own password: wait and try again before changing anything. In place, the app's address, sign-in settings and functions stay as they are.
 6. **Bring it up to date:** apply any migration newer than the backup, and reset the password of any database role made by hand.
 7. **Check before opening:** the newest lead, proposal and audit entry are what the backup's time suggests; one super admin and one staff member can sign in; Settings, Emails is as it should be.
 8. **Enter again** what was lost since the backup, from emails and notes. References given out after the backup may be used again for different records, so check any that were already sent to a client.
