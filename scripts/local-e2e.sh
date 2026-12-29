@@ -163,6 +163,12 @@ fi
 # From here on the trap may stop the scratch stack: the copy carries only the scratch name.
 renamed=1
 
+# 5a. Made-up settings for the files function (16). They point it at the stand-in for Amazon S3 that
+# Playwright starts; the function's code accepts such an address only for localhost.
+if [ -d "$scratch/supabase/functions/files" ]; then
+  cp "$root/tests/tools/fixtures/files.env" "$scratch/supabase/functions/.env"
+fi
+
 # 6. Start the stack (CI's list; Mailpit kept) and reset the database. start prints the stack's
 # status, keys included, so its output goes to a file in the scratch folder: nothing of it is
 # shown on success, and on failure it is shown with every key and secret value masked.

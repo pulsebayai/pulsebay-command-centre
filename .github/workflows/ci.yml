@@ -180,6 +180,10 @@ jobs:
         with:
           version: 3.5.0
 
+      # 16: made-up settings that point the files function at the stand-in for Amazon S3.
+      - name: Settings for the files function
+        run: cp tests/tools/fixtures/files.env supabase/functions/.env
+
       - name: Start Supabase (background)
         run: |
           # The step shell runs with -e, so the exit code is captured with || rather than $?.
