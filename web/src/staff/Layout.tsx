@@ -33,21 +33,22 @@ export function Layout() {
   return (
     <div className="min-h-screen flex flex-col">
       <header className="bg-ink text-white">
-        <div className="max-w-6xl mx-auto px-4 md:px-6 h-14 flex items-center gap-6">
+        <div className="max-w-6xl mx-auto px-4 md:px-6 flex flex-wrap items-center justify-between gap-x-6 xl:flex-nowrap xl:h-14">
           <Logo light />
-          <nav className="flex items-center gap-1 flex-1 overflow-x-auto">
+          {/* On a phone or tablet the menu has its own row, icon above label, and wraps rather than scrolls: every item stays in sight */}
+          <nav className="order-last -mx-4 w-[calc(100%+2rem)] flex flex-wrap border-t border-white/10 px-0.5 md:mx-0 md:w-full xl:order-none xl:w-auto xl:flex-1 xl:flex-nowrap xl:items-center xl:gap-1 xl:border-0 xl:px-0 xl:overflow-x-auto">
             {items.map((i) => (
               <NavLink key={i.to} to={i.to} end={i.end} aria-label={i.about ? i.label : i.count ? `${i.label}, ${i.count} waiting` : undefined}
                 aria-describedby={i.about ? "home-count" : undefined}
-                className={({ isActive }) => cx("inline-flex items-center gap-2 h-9 px-3 rounded-lg text-sm font-medium",
+                className={({ isActive }) => cx("relative flex flex-col items-center justify-center gap-0.5 h-12 min-w-13 flex-1 text-[11px] font-medium xl:static xl:inline-flex xl:flex-none xl:flex-row xl:gap-2 xl:h-9 xl:min-w-0 xl:px-3 xl:rounded-lg xl:text-sm",
                   isActive ? "bg-white/15 text-white" : "text-[#B9CCE0] hover:text-white")}>
                 <i.icon className="size-4" /> {i.label}
-                {!!i.count && <span aria-hidden="true" className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-white/20 text-white text-xs font-semibold">{i.count}</span>}
+                {!!i.count && <span aria-hidden="true" className="absolute left-1/2 top-0.5 ml-1.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-white text-ink text-[10px] font-semibold xl:static xl:ml-0 xl:min-w-5 xl:h-5 xl:px-1.5 xl:bg-white/20 xl:text-white xl:text-xs">{i.count}</span>}
               </NavLink>
             ))}
             {items.filter((i) => i.about).map((i) => <span key={i.to} id="home-count" hidden>{i.about}</span>)}
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex h-14 items-center gap-3">
             <div className="hidden md:block text-right leading-tight">
               <p className="text-sm font-medium">{me.full_name || me.email}</p>
               <p className="text-xs text-[#B9CCE0]">{ROLE_LABEL[me.role]}{me.kyc_verifier ? " · KYC verifier" : ""}</p>
