@@ -30,20 +30,17 @@ function reply(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-/** This project's keys: the new kind when Supabase provides it, else the old one */
+/** This project's keys. Without one, making its client fails, so nothing is done */
 export function apiKeys(env: Record<string, string | undefined>): { publishable?: string; secret?: string } {
-  const newKey = (list: string | undefined) => {
+  const keyIn = (list: string | undefined) => {
     try {
       const key = JSON.parse(list || "{}")?.default;
       return typeof key === "string" && key ? key : undefined;
     } catch {
-      return undefined; // Not readable: use the old key.
+      return undefined; // Not readable
     }
   };
-  return {
-    publishable: newKey(env.SUPABASE_PUBLISHABLE_KEYS) ?? env.SUPABASE_ANON_KEY,
-    secret: newKey(env.SUPABASE_SECRET_KEYS) ?? env.SUPABASE_SERVICE_ROLE_KEY,
-  };
+  return { publishable: keyIn(env.SUPABASE_PUBLISHABLE_KEYS), secret: keyIn(env.SUPABASE_SECRET_KEYS) };
 }
 
 /** The refusal to send, or null when the database accepted the caller and gave the person's email */
