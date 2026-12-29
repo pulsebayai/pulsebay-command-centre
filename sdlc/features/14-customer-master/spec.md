@@ -24,7 +24,8 @@ The check compares mobile and email with active contacts, and company with custo
 ### FR-4 Leads won during 1a
 They have no customer. The Customers page shows "N won leads have no customer record yet" above the list. Each opens its lead, where "Create customer record" runs the same form.
 
-### FR-5 Undoing a win *(who may do it: Sankar's decision)*
+### FR-5 Undoing a win
+- Any staff member may do it, with a reason (Sankar, 2026-12-29).
 - From the won lead: "This didn't go ahead", with a reason and a next follow-up date.
 - The lead returns to In discussion. A customer this win created is closed, not deleted. A link this win made to an existing customer is removed; an expansion lead keeps its link.
 - Refused when the customer it created has a PBC- number (`customer_has_number`) or another lead (`customer_has_other_leads`).

@@ -22,7 +22,7 @@ One session. Each step has a `test:` commit that fails for its stated reason, th
 ## Steps
 "Proof" always includes lint and typecheck with 0 errors.
 
-- [ ] **0. Go-ahead.** Coordinator: documents, T1 to T8, C1 to C5. Sankar: who may undo a win. Every command in `CLAUDE.md` once, as the baseline.
+- [ ] **0. Go-ahead.** Coordinator: documents, T1 to T8, C1 to C5 (approved 2026-12-29). Sankar: who may undo a win (any staff member, 2026-12-29). Every command in `CLAUDE.md` once, as the baseline.
 - [ ] **1. Tables, guards and access (AC-11, AC-12, part of AC-15).** Red: `relation "customers" does not exist`. Proof: `npm run test:db`.
 - [ ] **2. Winning, linking and duplicates (AC-1 to AC-4, AC-6).** Red: `function win_lead does not exist`. The race script uses two real sessions, as 04's does. Proof: as step 1.
 - [ ] **3. Undo, and the lead functions (AC-5, AC-13).** `tests/leads.sql` passes unedited. Red: `function undo_won_lead does not exist`; a `customer_id` in the payload makes no link.
@@ -48,5 +48,5 @@ None yet.
 
 ## Session log
 **2026-12-29.** Read the PRD (v1.2), the technical design, architecture.md and the 1a code. The coordinator agreed the order of 1b's features (14 to 21) and the rule on merging. Documents drafted. The question on undoing a win went to Sankar on a decision card.
-- The coordinator approved the three documents, T1 to T8 and C1 to C5, with two points for the spec, both now in FR-5 and AC-5: an accepted proposal stays accepted after an undo, and the duplicate check runs when a closed customer is reopened. Who may undo a win is still with Sankar; the work carries on with the recommendation.
+- The coordinator approved the three documents, T1 to T8 and C1 to C5, with two points for the spec, both now in FR-5 and AC-5: an accepted proposal stays accepted after an undo, and the duplicate check runs when a closed customer is reopened. Sankar chose: any staff member may undo a win, with a reason (11:26 UTC).
 - Next: 15's phone menu, then step 1.
