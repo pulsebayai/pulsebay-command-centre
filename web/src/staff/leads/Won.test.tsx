@@ -92,7 +92,7 @@ describe("Mark as won: a new customer", () => {
     page({ lead: lead() });
     const w = await sheet("Won", "Mark as won");
     await type(w.box(NOTE), "E2E desks");
-    expect(w.btn("Mark won").disabled).toBe(false);
+    await waitFor(() => expect(w.btn("Mark won").disabled).toBe(false));
     await type(w.box(label), " ");
     expect(w.btn("Mark won").disabled).toBe(true);
   });
@@ -103,7 +103,7 @@ describe("Mark as won: a new customer", () => {
     await type(w.box(NOTE), "E2E desks");
     expect(w.btn("Mark won").disabled).toBe(true);
     await click(await w.s.findByRole("button", { name: "E2E Beta" }));
-    expect(w.btn("Mark won").disabled).toBe(false);
+    await waitFor(() => expect(w.btn("Mark won").disabled).toBe(false));
   });
 });
 
