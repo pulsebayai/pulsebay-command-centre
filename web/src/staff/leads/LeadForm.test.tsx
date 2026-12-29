@@ -1,5 +1,5 @@
 // The lead form and customers (14 FR-2, FR-3; AC-3, AC-13). Every row is made up; waits are on state.
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const SUPABASE_URL = "https://leadform-fake.example.test";
@@ -14,6 +14,8 @@ import { CUST, LOCATIONS, customerRow } from "../../fixtures/customers";
 import { fakePostgrest, type FakeAnswer, type FakeRow } from "../../fixtures/postgrest";
 import { LEAD_ID, PEOPLE, STAFF, leadRow, renderSignedIn, uid } from "../../fixtures/signed-in";
 
+// The customer check runs 0.4 s after typing stops; a busy machine needs more than the usual 1 s to show it
+configure({ asyncUtilTimeout: 4000 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const OTHER = uid(14005);

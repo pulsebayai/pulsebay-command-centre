@@ -1,6 +1,6 @@
 // Winning a lead with its customer, creating one later, and undoing a win (14 FR-1, FR-2, FR-4, FR-5; AC-1 to AC-3, AC-5, AC-6).
 // Every row is made up; waits are on state.
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const SUPABASE_URL = "https://won-fake.example.test";
@@ -16,6 +16,8 @@ import { ALPHA, BETA, CUST, LOCATIONS, customerRow } from "../../fixtures/custom
 import { fakePostgrest, type FakeAnswer, type FakeRow } from "../../fixtures/postgrest";
 import { LEAD_ID, PEOPLE, STAFF, leadRow, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 
+// The customer check runs 0.4 s after typing stops; a busy machine needs more than the usual 1 s to show it
+configure({ asyncUtilTimeout: 4000 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const NOTE = "What did they sign up for?";

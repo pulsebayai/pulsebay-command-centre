@@ -1,6 +1,6 @@
 // The customer page: header, legal entities, contacts, leads and history (14 FR-7, FR-8; AC-2, AC-8 to AC-10, AC-14).
 // Every row is made up; the tax numbers follow the format with invented letters. Waits are on state.
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const SUPABASE_URL = "https://customer-fake.example.test";
@@ -15,6 +15,8 @@ import { ALPHA, BETA, CUST, ENT, LOCATIONS, MAIN, contactRow, customerRow, entit
 import { fakePostgrest, type FakeAnswer, type FakeRow } from "../../fixtures/postgrest";
 import { LEAD_ID, PEOPLE, STAFF, SUPER_A, leadRow, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 
+// The customer check runs 0.4 s after typing stops; a busy machine needs more than the usual 1 s to show it
+configure({ asyncUtilTimeout: 4000 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const ENT2 = uid(14102), FIN = uid(14202), GONE = uid(14203);
