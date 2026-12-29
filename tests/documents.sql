@@ -28,7 +28,7 @@ create function public._do_as(p_who text, p_sql text, p_level text default 'aal2
 declare r text;
 begin
   perform _as(p_who || '@example.test', p_level);
-  if p_age > 0 then
+  if p_level = 'aal2' then
     perform set_config('request.jwt.claims', jsonb_set(current_setting('request.jwt.claims')::jsonb, '{amr}',
       jsonb_build_array(jsonb_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint - p_age * 60)))::text, false);
   end if;
@@ -179,7 +179,8 @@ select _do_is(_do_move('d1', 'accepted', '{"version":"w1"}') || ' ' || _do_state
 select _do_is(_do_move('d1', 'accepted', '{"version":"w1","key":"k1"}') || ' ' || _do_move('d1', 'accepted', '{"version":"w2","key":"k2"}'), 'accepted accepted', 'AC-8 filed; told twice, nothing changes');
 select _do_is((select concat_ws(' ', accepted_version, key_id, purged_at is null) from document_files where document_id = _do_k('d1')), 'w1 k1 t', 'the accepted copy is the first one, and the original is still to be removed');
 select _do_is(_do_as('do-check', $$select document_accept(_do_k('d1'))$$), 'accepted', 'AC-8 accepting what is accepted changes nothing');
-select _do_is(_do_move('d1', 'purged') || ' ' || (select (purged_at is not null)::text from document_files where document_id = _do_k('d1')), 'accepted true', 'the original is gone');
+select _do_is(_do_move('d1', 'purged'), 'accepted', 'the files function says the d1 file is deleted');
+select _do_is((select (purged_at is not null)::text from document_files where document_id = _do_k('d1')), 'true', 'the original is gone');
 select _do_is((select (decided_by = _do_k('check'))::text || (decided_at is not null) from documents where id = _do_k('d1')), 'truetrue', 'who accepted it, and when');
 
 select set_config('do.d2', _do_as('do-staff', format('select document_start(_do_k(''cone''), _do_k(''eone''), ''incorporation'', _do_k(''d1''), ''E2E second.pdf'', ''application/pdf'', 10)')), false);
@@ -192,7 +193,8 @@ select _do_is(_do_as('do-staff', $$select document_reject(_do_k('d2'), 'E2E blur
 select _do_is(_do_as('do-check', $$select document_reject(_do_k('d2'), 'E2E blurred')$$) || ' ' || _do_as('do-super', $$select document_reject(_do_k('d2'), 'E2E other')$$), 'rejected rejected', 'AC-8 rejected; again changes nothing');
 select _do_is((select reject_reason || ' ' || (decided_by = _do_k('check')) from documents where id = _do_k('d2')), 'E2E blurred true', 'the first reason and person stand');
 select _do_is(_do_as('do-check', $$select document_accept(_do_k('d2'))$$) || ' ' || _do_open('do-super', 'audit', '', 0, 'd2'), 'document_decided document_not_ready', 'a rejected file can''t be accepted or opened');
-select _do_is(_do_move('d2', 'purged') || ' ' || (select (purged_at is not null)::text from document_files where document_id = _do_k('d2')), 'rejected true', 'its deletion is recorded');
+select _do_is(_do_move('d2', 'purged'), 'rejected', 'the files function says the d2 file is deleted');
+select _do_is((select (purged_at is not null)::text from document_files where document_id = _do_k('d2')), 'true', 'its deletion is recorded');
 select set_config('do.d3', _do_as('do-staff', $$select document_start(_do_k('cone'), _do_k('eone'), 'incorporation', _do_k('d1'), 'E2E third.pdf', 'application/pdf', 10)$$), false);
 select _do_is((select concat_ws(' ', version_no, replaces = _do_k('d1')) from documents where id = _do_k('d3')), '3 t', 'after a rejection the same version can be replaced again');
 select _do_is(_do_move('d3', 'scanning', '{"version":"v1","size":10}') || ' ' || _do_move('d3', 'infected') || ' ' || _do_as('do-check', $$select document_accept(_do_k('d3'))$$), 'scanning infected document_not_ready', 'AC-4 a virus: it ends there');
