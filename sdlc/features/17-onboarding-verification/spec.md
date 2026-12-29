@@ -1,5 +1,5 @@
 # Spec: Onboarding and verification (17)
-Status: draft for the project coordinator · 2026-12-29 · Intent: ./intent.md
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F3 · 2026-12-29 · Intent: ./intent.md
 Written for the recommended answers F1 to F3. "If Aadhaar stays" at the end lists what changes otherwise.
 
 ## Requirements

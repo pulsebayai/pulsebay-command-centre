@@ -1,10 +1,10 @@
 # Plan: Onboarding and verification (17)
-Status: draft for the project coordinator · 2026-12-29 · Spec: ./spec.md
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F3 · 2026-12-29 · Spec: ./spec.md
 
-**Not to be built yet.** The coordinator decides when, because three pull requests (78, 79, 81) already wait for 1a. This plan needs no AWS account and nothing from the owner except the answers to F1 to F3.
+**Not to be built yet.** Building starts when 14, 15 and 16 (pull requests 78, 79 and 81) are on `main` (coordinator, 2026-12-29). This plan needs no AWS account and nothing from the owner except the answers to F1 to F3.
 
 ## Where it is built
-Branch `claude/17-onboarding-verification` holds these documents. The code comes later on the same name, restarted from 16's branch or, once 14 to 16 are merged, from `main`. Schema lock from step 1 until merged. **Recommendation: wait until 14, 15 and 16 are on `main`.** 17 re-makes the action list and widens the approvals table, both live in 1a, so a fix to 1a in the meantime would have to be carried by hand into a fourth stacked branch.
+Branch `claude/17-onboarding-verification`, restarted from `main` once 14 to 16 are merged. Schema lock from step 1 until merged. The reason for waiting: 17 re-makes the action list and widens the approvals table, both live in 1a, so a fix to 1a in the meantime would have to be carried by hand into a fourth stacked branch.
 
 ## Files that change
 | Path | New or changed | Step |
@@ -49,4 +49,4 @@ Each is a failing `test:` commit, then the code. Steps 1 to 6 also confirm that 
 | F1 answered the other way | the spec's last part has it ready: half a step more |
 
 ## Session log
-**2026-12-29.** Intent, spec and plan drafted. F1 to F3 asked in one card. Nothing built.
+**2026-12-29.** Intent, spec and plan drafted. F1 to F3 asked in one card. Nothing built. The coordinator approved the documents, T1 to T11 and C1 to C6, and tells the owner about T3 and the board resolution template, which change what the PRD promises. Building waits until 14, 15 and 16 are on `main`.

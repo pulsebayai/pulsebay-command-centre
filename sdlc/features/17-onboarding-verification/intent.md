@@ -1,5 +1,5 @@
 # Intent: Onboarding and verification (17)
-Status: draft for the project coordinator · 2026-12-29 · Release 1b · Branch: `claude/17-onboarding-verification`
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F3 · 2026-12-29 · Release 1b · Branch: `claude/17-onboarding-verification`
 
 ## Problem
 The Master sheet says "KYC: Yes" or "No" for each customer. It doesn't say which paper is missing, who checked it, or what was let through and until when. Customers have no number of their own. After 14 and 16, Command Centre has the customer and a safe place for files, but nothing says which files are needed or when a customer is ready for an agreement.
