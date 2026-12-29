@@ -436,7 +436,7 @@ select _cu_is((select string_agg(w || ' ' || q, ' | ') from cu_calls, (values ('
               'AC-11 a landlord, a disabled user and staff before the second step can run none of the eleven');
 select _cu_is((select string_agg(q, ' | ') from cu_calls where _cu_as('nobody', q) not like 'permission denied for function %'), null, 'AC-11 nor can a signed-out visitor');
 select _cu_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%customer%' and has_function_privilege('authenticated', p.oid, 'execute') and p.proname not like '\_%'),
-              'contact_left, contact_still_here, create_customer_for_won_lead, create_lead, find_duplicate_customers, link_lead_customer, save_customer, save_customer_contact, save_legal_entity, set_customer_owner, set_main_entity, undo_won_lead, update_lead, win_lead',
+              'contact_left, contact_still_here, create_customer_for_won_lead, create_lead, document_start, find_duplicate_customers, link_lead_customer, save_customer, save_customer_contact, save_legal_entity, set_customer_owner, set_main_entity, undo_won_lead, update_lead, win_lead',
               'AC-11 the browser can call these functions and no helper');
 -- AC-12: no function here issues a number
 select _cu_is((select string_agg(proname, ', ') from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* 'customer_no\s*=(?!=)|insert into customers[^;]*customer_no' and proname not like '\_%'), null, 'AC-12 no function sets a customer number');
