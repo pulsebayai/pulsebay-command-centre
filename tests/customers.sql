@@ -220,4 +220,97 @@ select _cu_is(_cu_as('cu-one', $$select create_customer_for_won_lead(_cu_k('old'
 select _cu_is((select c.name || '/' || x.how || '/' || l.won_note from lead_customers x join customers c on c.id = x.customer_id join leads l on l.id = x.lead_id where x.lead_id = _cu_k('old')), 'E2E Old Customer/won_new/Won in 1a', 'AC-6 and the win itself is unchanged');
 select _cu_is(_cu_as('cu-one', $$select create_customer_for_won_lead(_cu_k('old'), _cu_new('E2E Old Twice'), true)$$), 'lead_has_customer', 'AC-6 only once');
 
+-- ── 3. Undoing a win, and the lead functions (AC-5, AC-13) ───────────────────────────────
+-- Anyone on the team may undo, with a reason (Sankar, 2026-12-29)
+select _cu_lead(n) from unnest(array['Undo', 'Exist', 'Num', 'Busy', 'Busy2', 'Again']) n;
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('undo'), 'Cabin for 4', _cu_new('E2E Undo Customer', '{"company_type":"llp"}'))$$), 'ok', 'a lead to undo');
+select set_config('cu.undoc', _cu_cust('undo')::text, false);
+-- An accepted proposal on it, which must not change
+insert into public.proposals (lead_id, created_by) values (_cu_k('undo'), _cu_k('one'));
+insert into public.proposal_versions (proposal_id, version_no, created_by, frozen_at, sent_at, sent_by, sent_on, valid_until, followup_days, outcome, outcome_at, outcome_by, outcome_note)
+select id, 1, _cu_k('one'), now(), now(), _cu_k('one'), today_ist(), today_ist() + 30, '{2,5}', 'accepted', now(), _cu_k('one'), 'E2E yes' from public.proposals where lead_id = _cu_k('undo');
+create temp table cu_prop as select to_jsonb(v) as j from public.proposal_versions v join public.proposals p on p.id = v.proposal_id where p.lead_id = _cu_k('undo');
+
+select _cu_is(_cu_as('cu-two', $$select undo_won_lead(_cu_k('undo'), ' ', today_ist() + 2)$$), 'Give a reason for the change.', 'AC-5 undoing needs a reason');
+select _cu_is(_cu_as('cu-two', $$select undo_won_lead(_cu_k('undo'), 'Backed out', null)$$), 'Set the next follow-up date.', 'AC-5 and a follow-up date');
+select _cu_is(_cu_as('cu-two', $$select undo_won_lead(_cu_k('undo'), 'Backed out', today_ist() - 1)$$), 'Set the next follow-up date.', 'AC-5 which isn''t in the past');
+select _cu_is(_cu_as('cu-two', $$select undo_won_lead(_cu_k('exist'), 'Backed out', today_ist())$$), 'Only a won lead can be undone.', 'AC-5 only a won lead');
+select _cu_is(_cu_as('cu-two', $$select undo_won_lead(_cu_k('undo'), 'Client backed out before starting', today_ist() + 2)$$), 'ok', 'AC-5 any staff member can undo a win');
+select _cu_is((select concat_ws('/', stage, next_followup = today_ist() + 2, closed_at is null, won_note = '') from leads where id = _cu_k('undo')), 'in_discussion/t/t/t', 'AC-5 the lead is In discussion with its follow-up');
+select _cu_is((select concat_ws('/', state, closed_reason, closed_by = _cu_k('two')) from customer_overview where id = _cu_k('undoc')), 'closed/Client backed out before starting/t', 'AC-5 the customer it created is closed with the reason');
+select _cu_is(coalesce(_cu_cust('undo')::text, 'none'), 'none', 'AC-5 the lead has no customer now');
+select _cu_is((select note from lead_activities where lead_id = _cu_k('undo') and note like 'Win undone%'), 'Win undone: Client backed out before starting', 'AC-5 the lead''s history says so');
+select _cu_is((select string_agg(type, ',' order by type) from business_events where (record_id = _cu_k('undo') or customer_id = _cu_k('undoc')) and type in ('LEAD_WIN_UNDONE', 'CUSTOMER_CLOSED')), 'CUSTOMER_CLOSED,LEAD_WIN_UNDONE', 'AC-5 both are recorded');
+select _cu_is((select reason from audit_events where entity = 'customers' and entity_id = _cu_k('undoc')::text and action = 'update' order by id desc limit 1), 'Client backed out before starting', 'AC-5 the audit log has the reason');
+select _cu_is((select (j = (select to_jsonb(v) from public.proposal_versions v join public.proposals p on p.id = v.proposal_id where p.lead_id = _cu_k('undo')))::text from cu_prop), 'true', 'AC-5 the accepted proposal is unchanged');
+
+-- Winning again: the same record, with what staff save
+update legal_entities set legal_name = 'E2E Undo Legal LLP' where customer_id = _cu_k('undoc');
+insert into customer_contacts (customer_id, name, roles) values (_cu_k('undoc'), 'E2E Undo Finance', '{finance}');
+select set_config('cu.before', (select count(*)::text from customers), false);
+-- Meanwhile another lead made the same customer
+select _cu_lead('Rival', jsonb_build_object('email', 'undo@cust.example.test'));
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('rival'), 'Cabin', _cu_new('E2E Undo Customer'))$$), 'ok', 'a closed customer is no duplicate for another lead');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('undo'), 'Cabin for 5', _cu_new('E2E Undo Customer'))$$), 'customer_duplicate', 'AC-5 reopening runs the duplicate check again');
+select _cu_is((select state from customer_overview where id = _cu_k('undoc')) || '/' || (select stage from leads where id = _cu_k('undo')), 'closed/in_discussion', 'AC-5 and changes nothing when refused');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('undo'), 'Cabin for 5', _cu_new('E2E Undo Renamed', jsonb_build_object('contact_name', 'E2E New Lead Person', 'company_type', 'llp', 'location_ids', jsonb_build_array(_cu_k('cuc')))), true)$$), 'ok', 'AC-5 ticked, it reopens');
+select _cu_is((_cu_cust('undo') = _cu_k('undoc'))::text || '/' || ((select count(*) from customers) - current_setting('cu.before')::int), 'true/1', 'AC-5 it is the same record: the only new customer is the rival''s');
+select _cu_is((select concat_ws('/', state, name, array_to_string(location_names, '+'), legal_name, company_type, contact_name, closed_reason is null) from customer_overview where id = _cu_k('undoc')),
+              'provisional/E2E Undo Renamed/E2E Cust Gamma/E2E Undo Legal LLP/llp/E2E New Lead Person/t', 'AC-5 with the saved locations, name and contact, and the details typed earlier');
+select _cu_is((select count(*)::text from customer_contacts where customer_id = _cu_k('undoc')), '2', 'AC-5 the other contact is still there');
+select _cu_is((select count(*)::text from business_events where customer_id = _cu_k('undoc') and type = 'CUSTOMER_REOPENED'), '1', 'AC-5 CUSTOMER_REOPENED is recorded');
+select _cu_is(_cu_as('cu-one', $$select undo_won_lead(_cu_k('undo'), 'Backed out again', today_ist())$$), 'ok', 'it can be undone again');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('undo'), 'Cabin', jsonb_build_object('customer_id', _cu_cust('rival')))$$), 'ok', 'AC-5 or won for the matching customer');
+select _cu_is((select state from customer_overview where id = _cu_k('undoc')), 'closed', 'AC-5 which leaves the first record closed');
+-- A type that no longer fits the numbers already saved
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('again'), 'Cabin', _cu_new('E2E Again Customer', '{"company_type":"llp"}'))$$), 'ok', 'another lead won');
+update legal_entities set registration_no = 'ZZZ-0000' where customer_id = _cu_cust('again');
+select _cu_is(_cu_as('cu-one', $$select undo_won_lead(_cu_k('again'), 'Mistake', today_ist())$$), 'ok', 'undone');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('again'), 'Cabin', _cu_new('E2E Again Customer', '{"company_type":"to_be_registered"}'))$$), 'company_type_has_numbers', 'reopening with another company type is refused when numbers are saved');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('again'), 'Cabin', _cu_new('E2E Again Customer', '{"company_type":"llp"}'))$$), 'ok', 'and fine with the same one');
+
+-- The other links
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('exist'), 'Desk', jsonb_build_object('customer_id', _cu_cust('win')))$$), 'ok', 'a win for an existing customer');
+select _cu_is(_cu_as('cu-one', $$select undo_won_lead(_cu_k('exist'), 'Mistake', today_ist())$$), 'ok', 'AC-5 can be undone too');
+select _cu_is(coalesce(_cu_cust('exist')::text, 'none') || '/' || (select state from customer_overview where id = _cu_cust('win')), 'none/provisional', 'AC-5 the link goes and the customer stays open');
+select _cu_is(_cu_as('cu-one', $$select undo_won_lead(_cu_k('more'), 'Mistake', today_ist())$$), 'ok', 'AC-5 an expansion win can be undone');
+select _cu_is((_cu_cust('more') = _cu_cust('win'))::text, 'true', 'AC-5 and the lead stays with its customer');
+select _cu_is(_cu_as('cu-one', $$select mark_lead_won(_cu_k('exist'), 'Won in 1a')$$) || _cu_as('cu-one', $$select undo_won_lead(_cu_k('exist'), 'Mistake', today_ist())$$), 'okok', 'AC-5 a lead won in 1a, with no customer, can be undone');
+-- Refusals
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('num'), 'Cabin', _cu_new('E2E Num Customer'))$$) || _cu_as('cu-one', $$select win_lead(_cu_k('busy'), 'Cabin', _cu_new('E2E Busy Customer'))$$)
+              || _cu_as('cu-one', $$select win_lead(_cu_k('busy2'), 'Cabin', jsonb_build_object('customer_id', _cu_cust('busy')))$$), 'okokok', 'three more wins');
+update customers set customer_no = 'PBC-00077' where id = _cu_cust('num');
+select set_config('cu.before', _cu_whole('num') || _cu_whole('busy'), false);
+select _cu_is(_cu_as('cu-one', $$select undo_won_lead(_cu_k('num'), 'Mistake', today_ist())$$), 'customer_has_number', 'AC-5 not once the customer has its number');
+select _cu_is(_cu_as('cu-one', $$select undo_won_lead(_cu_k('busy'), 'Mistake', today_ist())$$), 'customer_has_other_leads', 'AC-5 nor while the customer has another lead');
+select _cu_is(_cu_whole('num') || _cu_whole('busy'), current_setting('cu.before'), 'AC-5 both leave everything as it was');
+
+-- create_lead and update_lead (AC-13)
+create function public._cu_form(p_n text, p jsonb default '{}') returns jsonb language sql stable as $$
+  select jsonb_build_object('contact_name', 'E2E ' || p_n, 'email', lower(p_n) || '@form.example.test', 'source', 'website', 'next_followup', public.today_ist() + 1) || p $$;
+create function public._cu_id(p_n text) returns uuid language sql stable security definer as $$ select id from public.leads where email = lower(p_n) || '@form.example.test' $$;
+grant execute on function public._cu_form(text, jsonb), public._cu_id(text) to authenticated, anon;
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Plain'))$$), 'ok', 'AC-13 a lead without customer_id is added as before');
+select _cu_is(coalesce(_cu_cust('x')::text, 'none') || (select count(*) from lead_customers where lead_id = _cu_id('plain')), 'none0', 'AC-13 with no customer');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Dup', '{"mobile":"9111100001"}'))$$), 'customer_duplicate', 'AC-3 adding a lead for someone who is a customer is refused until checked');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Dup', '{"mobile":"9111100001"}'), true)$$), 'ok', 'AC-3 and goes through when ticked');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Exp', jsonb_build_object('kind', 'expansion', 'mobile', '9111100001', 'customer_id', _cu_cust('win'))), true)$$), 'ok', 'FR-3 an expansion lead with its customer picked');
+select _cu_is((select l.existing_client || '/' || x.how || '/' || (x.customer_id = _cu_cust('win')) from leads l join lead_customers x on x.lead_id = l.id where l.id = _cu_id('exp')), 'E2E Win Customer/expansion/true', 'FR-3 it is linked and carries the customer''s name');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Own', jsonb_build_object('kind', 'expansion', 'email', 'finance@own.example.test', 'company', 'E2E Num Customer', 'customer_id', _cu_cust('num'))))$$), 'ok', 'FR-3 the picked customer itself is no duplicate');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Odd', jsonb_build_object('customer_id', _cu_cust('win'))), true)$$), 'Only an "existing client wants more" lead can be linked here.', 'a new enquiry can''t name a customer');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Shut', jsonb_build_object('kind', 'expansion', 'customer_id', _cu_k('undoc'))), true)$$), 'customer_closed', 'nor an expansion a closed one');
+select _cu_is(_cu_as('cu-one', $$select create_lead(_cu_form('Typed', '{"kind":"expansion","existing_client":"E2E Not here yet"}'))$$), 'ok', 'FR-3 a client who isn''t here yet can be typed in');
+select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_id('typed'), _cu_form('Typed', jsonb_build_object('kind', 'expansion', 'customer_id', _cu_cust('num'))))$$), 'ok', 'FR-3 and picked later');
+select _cu_is((select customer_id::text from lead_customers where lead_id = _cu_id('typed')), _cu_cust('num')::text, 'FR-3 which links it');
+select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_id('typed'), _cu_form('Typed', '{"kind":"expansion","existing_client":"E2E Num Customer","notes":"E2E changed"}'))$$), 'ok', 'AC-13 a payload without customer_id');
+select _cu_is((select count(*)::text from lead_customers where lead_id = _cu_id('typed')), '1', 'AC-13 leaves the link alone');
+select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_id('typed'), _cu_form('Typed', '{"kind":"expansion","existing_client":"E2E Someone else","customer_id":null}'))$$), 'ok', 'an empty customer_id');
+select _cu_is((select count(*)::text from lead_customers where lead_id = _cu_id('typed')), '0', 'removes it');
+select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_id('exp'), _cu_form('Exp', '{"mobile":"9111100001"}'))$$), 'ok', 'AC-13 changing a lead to New enquiry');
+select _cu_is((select count(*) from lead_customers where lead_id = _cu_id('exp')) || '/' || (select note from lead_activities where lead_id = _cu_id('exp') and note like 'No longer%'), '0/No longer linked to customer: E2E Win Customer', 'AC-13 removes the link, with a note');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('more'), 'More cabins', '{}')$$), 'ok', 'the expansion lead is won again');
+select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_k('more'), _cu_form('More'))$$), 'ok', 'AC-13 changing a won lead to New enquiry');
+select _cu_is((_cu_cust('more') = _cu_cust('win'))::text, 'true', 'AC-13 keeps its customer');
+select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_k('more'), _cu_form('More', jsonb_build_object('kind', 'expansion', 'customer_id', _cu_cust('num'))))$$), 'customer_link_won', 'AC-13 and it can''t be moved to another');
+
 rollback;
