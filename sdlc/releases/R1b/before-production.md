@@ -9,3 +9,5 @@ Started 2026-12-29. Each 1b item adds its own lines. This list comes on top of t
 ## Before customer files are switched on in production
 - [ ] The file restore test has passed and is signed (`../restore-runbook.md`, part 3). It comes before the real buckets' 90-day lock, which can't be undone.
 - [ ] A decision on roadmap item 23, a full copy of the database in the locked bucket.
+- [ ] 18's privacy notice and consent are live. No real identity paper goes in before that (17).
+- [ ] The KYC verifiers are named in Team.
