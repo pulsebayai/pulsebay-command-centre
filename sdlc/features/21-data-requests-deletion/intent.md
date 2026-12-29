@@ -1,5 +1,5 @@
 # Intent: Data requests and deletion (21)
-Status: approved by the project coordinator, subject to the owner's answers to F1 to F7 · 2026-12-29 · Release 1b · Depends on 17; uses 18's consent records
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F8 · 2026-12-29 · Release 1b · Depends on 17; uses 18's consent records
 
 ## Problem
 Pulsebay's privacy policy has been live since 28 December 2026. It promises that people can see, correct or delete their details, that we answer within one month, and that an enquiry's details go 2 years after it is closed. Today each of those is done by hand and nothing shows that it was done. The audit log also keeps a copy of every name and number, by design, and can't be changed. From 13 May 2027 the data protection law adds duties and penalties.
@@ -42,6 +42,7 @@ Pulsebay's privacy policy has been live since 28 December 2026. It promises that
 | F5 | Is the monthly deletion approved one by one? | One yes for the whole list, after taking out any that should stay, with a reason |
 | F6 | The old Converted Leads sheet still has the details of lost leads. What happens to them? | Clear the rows of leads lost more than 2 years ago now, and again each year, until the sheet is deleted. You or Raja do it by hand |
 | F7 | May we keep the bare phone number or email of someone who said STOP, only to make sure nobody contacts them again? | No. Keeping it is what they asked us not to do. If they turn up in a new list, they are treated as new |
+| F8 | How long do we keep the name and phone number on a closed request? (Added with the spec) | A delete request: removed when it is closed. The others: one year |
 
 ## What the PRD fixes
 10.5 (audit and retention), 10.7 (requests), 8 (DataRequest, ConsentRecord), NFR-04, AC-30.
