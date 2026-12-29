@@ -35,21 +35,22 @@ Done on 28 December: the bounce reached sankar@pulsebay.in, and proposal emails 
 ## 3. Load the database
 **This is the one time the Ubuntu machine is needed.** Everything else is done in the browser. Production's database password never goes to GitHub or to Claude, so its first loading runs from your own Terminal.
 
-It uses a folder of its own, so your dev and staging folders don't change. Claude gives you the two values in `<…>`.
+It uses a folder of its own, so your dev and staging folders don't change.
 ```bash
 cd ~/projects/pulsebay-command-centre                              # the project folder
 git switch main                                                    # the main branch
 git pull                                                           # latest from GitHub
-git worktree add --detach ../pulsebay-cc-production <commit>       # a separate folder for production
+git worktree add --detach ../pulsebay-cc-production cfdddfe       # a separate folder for production
 cd ../pulsebay-cc-production                                       # work there from now on
 supabase login                                                     # sign in as ai@pulsebay.in, the Pro account
-supabase link --project-ref <project-id>                           # links only this folder; asks for the database password
+supabase projects list                                             # xjgkztbtkstgpnqeclkp must be named pulsebay-cc, not Pulsebay Hub; if not, stop
+supabase link --project-ref xjgkztbtkstgpnqeclkp                           # links only this folder; asks for the database password
 cat supabase/.temp/project-ref                                     # must print production's Project ID; if not, stop
 supabase db push --remote --dry-run                                # lists every file, 16 on 28 December; changes nothing
 supabase db push --remote                                          # loads them; check the project name, then answer Y
 supabase migration list --remote                                   # all of them now on both sides
-supabase functions deploy admin --project-ref <project-id>         # the account function
-supabase functions deploy mailer --project-ref <project-id>        # the email function
+supabase functions deploy admin --project-ref xjgkztbtkstgpnqeclkp         # the account function
+supabase functions deploy mailer --project-ref xjgkztbtkstgpnqeclkp        # the email function
 ```
 Then, in production's **SQL editor**:
 1. Open [seed.sql](https://github.com/pulsebayai/pulsebay-command-centre/blob/main/supabase/seed.sql), copy all of it, paste and **Run**. It names you and Raja as super admins.
@@ -57,6 +58,8 @@ Then, in production's **SQL editor**:
    ```sql
    select count(*) from pg_proc where proname = 'rls_auto_enable';
    ```
+
+The database files and functions in `cfdddfe` are the same as in the release version, `f5e85b2`.
 
 `supabase login` replaces the account this machine was signed in with. That is fine: dev and staging are now updated from GitHub.
 
@@ -89,7 +92,7 @@ If a migration fails, stop and send Claude the message without any address or pa
 2. The same for `rajak@pulsebay.in`.
 
 ## 5. Staging checklist
-**Done on 29 December.** After production's address is added, Claude asks you to sign in on staging once more and open Home; that is all.
+**Done on 29 December.** Production's address has been added since, so please sign in on staging once more and open Home; that is all.
 
 On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up data. Tell Claude about anything that looks wrong.
 - [x] Sign out and in again: email code, then authenticator code.
@@ -105,7 +108,7 @@ On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up 
 - [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
-Only after you have given your sign-off in the thread. Claude tells you which version to promote.
+Only after you have given your sign-off in the thread. The version to promote is `f5e85b2`.
 
 **A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**).
 
@@ -115,7 +118,7 @@ Then add three new entries, each for **Production only**:
 
 | Name | Value |
 |---|---|
-| `VITE_SUPABASE_URL` | production's address: `https://<project-id>.supabase.co` |
+| `VITE_SUPABASE_URL` | production's address: `https://xjgkztbtkstgpnqeclkp.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | production's publishable key, which starts with `sb_publishable_`. **Never** the one that starts with `sb_secret_`: this value is visible to anyone who opens the site |
 | `VITE_APP_ENV` | `production` |
 
@@ -137,7 +140,7 @@ A setting reaches only builds made after you save it. If you correct something a
 
 **C. Promote**
 1. **Settings → Build and Deployment → Ignored Build Step**: **Automatic**. Without this, the next step ends as "Canceled".
-2. **Deployments**: find the version Claude names. Open its **…** menu, **Promote to Production**. Check that the box lists both domains, and confirm.
+2. **Deployments**: find the version `f5e85b2` on `main`. Open its **…** menu, **Promote to Production**. Check that the box lists both domains, and confirm.
 3. Wait until it shows **Ready** and **Current**. Tell Claude.
 
 ## 7. Live check, settings and emails
