@@ -131,4 +131,11 @@ describe("editing an expansion lead", () => {
     await click(btn(s, "Save"));
     await waitFor(() => expect(sent("update_lead")[0]?.p).toMatchObject({ kind: "new" }));
   });
+
+  it("on a won lead the link stays, so nothing says that it goes (AC-13)", async () => {
+    const { s } = form({ lead: { ...lead, stage: "won", is_open: false }, links: [{ lead_id: LEAD_ID, customer_id: CUST, how: "expansion" }] });
+    await s.findByText("E2E Zeta Works");
+    await click(btn(s, "New enquiry"));
+    expect(s.queryByText(/will no longer be linked/)).toBeNull();
+  });
 });

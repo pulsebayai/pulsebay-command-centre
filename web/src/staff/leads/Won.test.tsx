@@ -106,6 +106,22 @@ describe("Mark as won: a new customer", () => {
   });
 });
 
+it("can't be saved while what is already known is still loading", async () => {
+  page({ lead: lead() });
+  const base = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  vi.stubGlobal("fetch", (async (...a: Parameters<typeof fetch>) => {
+    if (String(a[0] instanceof Request ? a[0].url : a[0]).includes("source_lead_id=eq.")) await held;
+    return base(...a);
+  }) as typeof fetch);
+  const w = await sheet("Won", "Mark as won");
+  await type(w.box(NOTE), "E2E desks");
+  expect(w.btn("Mark won").disabled).toBe(true);
+  await act(async () => { release(); });
+  await waitFor(() => expect(w.btn("Mark won").disabled).toBe(false));
+});
+
 describe("Mark as won: already a customer? (AC-3)", () => {
   it("a match blocks until it is ticked as a different customer", async () => {
     const { calls } = page({ lead: lead(), matches: [MATCH] });

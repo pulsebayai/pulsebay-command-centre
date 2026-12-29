@@ -164,7 +164,12 @@ select _cu_is(_cu_whole('bad'), current_setting('cu.before'), 'AC-1 after every 
 select _cu_lead('More', jsonb_build_object('kind', 'expansion', 'existing_client', 'E2E Win Customer'));
 select _cu_is(_cu_as('cu-two', $$select link_lead_customer(_cu_k('more'), _cu_cust('win'))$$), 'ok', 'an expansion lead can be linked to its customer');
 select set_config('cu.before', (select count(*)::text from customers), false);
-select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('more'), 'Two more cabins', _cu_new('E2E Not wanted'))$$), 'This lead is already for E2E Win Customer.', 'a linked expansion can''t make another customer');
+-- Postgres logs every refusal, so none may name a customer or a contact (spec 14, Privacy)
+select _cu_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                where n.nspname = 'public' and p.proname in ('customer_lock', 'customer_for_lead', 'win_lead', 'create_customer_for_won_lead', 'link_lead_customer', 'undo_won_lead', 'save_customer',
+                      'set_customer_owner', 'save_legal_entity', 'set_main_entity', 'save_customer_contact', 'contact_left', 'contact_still_here')
+                  and p.prosrc ~ 'perform (refuse|require)\([^;]*\m(c|cur|e)\.(name|mobile|whatsapp|email|legal_name|trade_name|pan|gstin)\M *(\|\||,)'), null, 'no refusal quotes a customer''s or a contact''s details');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('more'), 'Two more cabins', _cu_new('E2E Not wanted'))$$), 'This lead is already for another customer.', 'a linked expansion can''t make another customer');
 select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('more'), 'Two more cabins', '{}')$$), 'ok', 'AC-2 winning a linked expansion asks nothing about the customer');
 select _cu_is((select count(*)::text from customers) || '/' || (select how from lead_customers where lead_id = _cu_k('more')) || '/' || (_cu_cust('more') = _cu_cust('win'))::text, current_setting('cu.before') || '/expansion/true', 'AC-2 no customer is added, and the lead is on the existing one');
 select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('same'), 'Meeting room pack', jsonb_build_object('customer_id', _cu_cust('win')))$$), 'ok', 'a new enquiry can be won for an existing customer');
