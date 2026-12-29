@@ -2904,7 +2904,9 @@ const VERCEL_FIVE = [
   ['Permissions-Policy', 'camera=(), microphone=(), geolocation=()'],
 ];
 const CSP_KEYS = ['Content-Security-Policy', 'Content-Security-Policy-Report-Only'];
-const FR61_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+// R1a step B7: production's own Supabase project, listed after staging's. Both, exactly.
+const PROD_REF = 'xjgkztbtkstgpnqeclkp';
+const FR61_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co https://xjgkztbtkstgpnqeclkp.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 const VERCEL_GIT = { deploymentEnabled: { 'vercel-production': false } };
 
 /** Every { key, value } header entry in vercel.json, with its block's source. */
@@ -3061,7 +3063,7 @@ describe('00c FR-6.1 / FR-3.2: the staging host constant, vercel.json leg (step 
     const connect = csp.flatMap((h) => String(h.value).split(';').map((d) => d.trim()).filter((d) => /^connect-src(\s|$)/.test(d)));
     assert.equal(connect.length, 1, `web/vercel.json has ${connect.length} connect-src directive(s), expected exactly one`);
     const refs = [...new Set([...connect[0].matchAll(/\bhttps:\/\/([a-z]{20})\.supabase\.co\b/g)].map((m) => m[1]).filter((r) => r !== DEV_REF))];
-    assert.deepStrictEqual(refs, [STAGING_REF], 'web/vercel.json connect-src');
+    assert.deepStrictEqual(refs, [STAGING_REF, PROD_REF], 'web/vercel.json connect-src');
     const guardText = readRepoFile(join('web', 'e2e', 'fixtures', 'guard.ts'));
     const rowText = readRepoFile(join('scripts', 'row-counts.mjs'));
     assert.ok(guardText.includes(`${STAGING_REF}.supabase.co`) && rowText.includes(`${STAGING_REF}.supabase.co`), 'guard.ts and row-counts.mjs hold the same host');

@@ -1,7 +1,7 @@
 # Release 1a: go-live checklist
 27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production doesn't exist yet, and the version that knows production's address still has to be tested. Sankar finished the staging walk-through on 29 December. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
+**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production is being set up (part B), and then Sankar's sign-off. The release version is fixed and tested, and Sankar finished the staging walk-through on 29 December. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
 
 - Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
@@ -72,23 +72,23 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | B1 | Sankar says yes to creating production | Sankar | A9, done. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | Done, 29 December: "yes lets go ahead and create production". It covers creating it, without real data; going live is C5 |
-| B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | To do |
-| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | To do |
+| B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | Project created, 29 December: `xjgkztbtkstgpnqeclkp`, neither dev's nor staging's. B3 checks its name before anything is written |
+| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | In progress: Sankar has the commands |
 | B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
-| B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | To do |
+| B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | Done, 29 December: PR 77, tests first; full green run 52515010758 |
 
 ### C. Prove the exact version to be released
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do after B7. On 28 December nothing is waiting: the database files and functions on `main` are those Sankar put on staging in run 52277935302 |
-| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | Passed on 28 December for the version without B7: full tests 52299947745, rehearsal 52296936468 (10 passed, no rows changed). Only a test file and documents changed between the two and `main`. **Both run once more after B7** |
+| C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | Done, 29 December, without a new list from Sankar: the database files and functions of the release commit are those he put on staging (run 52277935302), and the staging tests confirm it: 16 of 16 migrations, no differences |
+| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | Done, 29 December, on the release commit `f5e85b2`: full tests 52516514734 (670 passed, 0 failed, 14 of 14 hosted checks), rehearsal 52516535418 (10 passed, no rows changed). **From here nothing else joins this release** |
 | C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Done, 29 December: Sankar went through every point and "everything looks good", except the last one, use on a phone (K1 below). He called it not that important, so nothing is fixed or repeated now. He confirms it at sign-off (C5) |
-| C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
+| C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | Written: `../R1a.md`. The sign-off and the live check are added when they happen |
 | C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread. It also accepts K1 below knowingly: going live although the PRD asks for phone use (NFR-09) | To do |
 
-**The release version (28 December).** The app and database code of 1a is settled: `main` at `5fbf2ce`, the same code as tested at `3fcdffa`. The release commit itself can be named only after B7, because production's address isn't known before the project exists, and an app without it can't reach production.
+**The release version: `f5e85b27cb7b02a1de61cebf1a94e80123f8b00f`** (29 December). It is the one tested in C2 and the one to promote in D4. Later changes on `main`, documents included, are not part of 1a. If anything in the app or the database must still change for 1a, C1 to C3 start again.
 
 **Known problem, to be accepted at sign-off (C5):**
 
@@ -96,9 +96,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|
 | K1 | **On a phone, the menu at the top is cut off after the Home icon.** Leads, Enquiries, Approvals, Settings and Team can't be reached from it. The page under it reads well. The menu is meant to slide sideways, but on a phone the part left for it is only about as wide as one icon. The browser tests for phones open each page by its address, so they didn't see it | Sankar, 29 December: his team works on computers and phone use is very rare, "so no that important". **When he said so, he hadn't been told that the PRD asks for it:** NFR-09 says that the action list, approvals and customer lookup work on phones, and feature 04's own spec says that Approvals can be reached on one. The PRD's list for accepting 1a (14.2) doesn't mention phones. So the plan is to go live without it, and C5 asks him to accept that knowingly. Roadmap item 13 |
 
-**Why C3 may start first.** B7 adds one address to one line of `web/vercel.json` and nothing that a person can see. After B7, C1 and C2 are repeated on the release commit, and Sankar signs in once on staging and opens Home. If anything else changes, C3 is repeated for what it touches.
-
-The release commit is the one tested in C2 after B7. C4 changes only documents, so the release still uses the C2 version.
+**Left from C3:** Sankar walked through staging before B7, which added production's address to one line of `web/vercel.json` and nothing that a person can see. So he only signs in once more on staging and opens Home. Status: to do.
 
 ### D. Go live (one morning, about two hours)
 | # | Step | Who | Waits for | Done when | Status |
@@ -106,7 +104,7 @@ The release commit is the one tested in C2 after B7. C4 changes only documents, 
 | D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | Entries left over from staging are gone from Production first. All three show for Production only, with the exact names, and the key is production's own publishable key. No `VITE_SUPABASE_ANON_KEY` is set for Production | To do |
 | D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | To do |
 | D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do |
-| D4 | Allow production builds, then promote the C2 version (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
+| D4 | Allow production builds, then promote the release version, `f5e85b2` (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
 | D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green, smoke test 6 included: the app was built with a new key. **D6 and everything after it wait for this.** If test 6 is red, correct D1 and promote again, because a changed setting counts only in a new build. The test sees the kind of key, not whose it is; D6 shows that it is production's own | To do |
 | D6 | Both super admins sign in and set up an authenticator | Sankar, Raja | D5 | Both see Home, and no test strip at the top | To do |
 | D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in; the standard terms are the approved text | To do |
