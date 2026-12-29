@@ -41,7 +41,7 @@ function Record({ c }: { c: CustomerRow }) {
       <div className="flex flex-wrap items-start gap-3 mb-5">
         <div className="flex-1 min-w-0 basis-64">
           <h1 className="text-2xl font-semibold break-words">{c.name}</h1>
-          <p className="text-sm mt-1.5">{c.state === "provisional" ? <Badge tone="amber">Provisional: the number is issued when their documents are verified</Badge> : <CustomerNumber customer={c} />}</p>
+          <p className="text-sm mt-1.5">{c.state === "provisional" ? <span className="text-amber font-medium">Provisional: the number is issued when their documents are verified</span> : <CustomerNumber customer={c} />}</p>
           <p className="text-sm text-ink-3 mt-1.5">Owner: <b className="text-ink-2">{c.owner_name}</b> · {c.location_names.join(", ")}</p>
           {!open && <p className="text-sm text-ink-2 mt-1.5">Closed on {fmtDate(c.closed_at)}: {c.closed_reason}. Winning the lead again opens this record.</p>}
         </div>
@@ -50,7 +50,7 @@ function Record({ c }: { c: CustomerRow }) {
           <Button variant="outline" onClick={() => setPanel("owner")}>Change owner</Button>
         </div>}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2 items-start">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-2 items-start">
         <Companies c={c} read={entities} open={open} onEdit={(entity) => setPanel({ entity })} />
         <Contacts read={contacts} entities={entities.data ?? []} open={open} onEdit={(contact) => setPanel({ contact })} onLeft={(left) => setPanel({ left })} />
         <Leads c={c} />
@@ -100,7 +100,7 @@ function Companies({ c, read, open, onEdit }: { c: CustomerRow; read: ReturnType
                   <Button variant="quiet" className="h-9" aria-label={`Edit ${name}`} onClick={() => onEdit(e)}><Pencil className="size-4" /> Edit</Button>
                 </span>}
               </div>
-              <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1">{entityLines(e, name).map(([k, v]) => (
+              <dl className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1">{entityLines(e, name).map(([k, v]) => (
                 <div key={k} className="contents"><dt className="text-ink-3">{k}</dt><dd className={v === NOT_ADDED || v === LATER ? "text-ink-3" : "break-words min-w-0 whitespace-pre-wrap"}>{v}</dd></div>
               ))}</dl>
             </li>
