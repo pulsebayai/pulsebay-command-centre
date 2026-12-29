@@ -1,5 +1,5 @@
 # Plan: Data requests and deletion (21)
-Status: draft for the project coordinator · 2026-12-29 · Spec: ./spec.md
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F8 · 2026-12-29 · Spec: ./spec.md
 
 **Not to be built yet.** After 18 is on `main`. Branches: `feat/21-data-requests-deletion` for 21a, `feat/21b-retention` for 21b, each from `main`. 21a holds the architecture and schema locks from step 1, 21b the schema lock.
 
@@ -44,3 +44,4 @@ Each step is a failing `test:` commit, then the code. Every database step also c
 
 ## Session log
 **2026-12-29.** Spec and plan drafted on recommended answers. F8 added. Found: blanking a lead writes the old name into the audit log again, so the order and AC-6 are fixed in the spec. Nothing built, no card posted.
+**2026-12-29, 21:36 IST.** The coordinator approved the spec and plan, T1 to T15, C1 to C5 and the split into 21a and 21b, subject to F1 to F8. 21b may follow later if 1b runs late.

@@ -1,5 +1,5 @@
 # Plan: Customer import (20)
-Status: draft for the project coordinator · 2026-12-29 · Spec: ./spec.md
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F8 · 2026-12-29 · Spec: ./spec.md
 
 **Not to be built yet.** After 17 is on `main`; 18 and 19 aren't needed, though [F4] only makes sense once 18 is live. Branch `feat/20-customer-import` from `main`, one pull request, schema lock from step 2.
 
@@ -38,3 +38,4 @@ Each step is a failing `test:` commit, then the code. Every database step also c
 
 ## Session log
 **2026-12-29.** Spec and plan drafted on recommended answers, before the headings are known. Nothing built, no card posted.
+**2026-12-29, 21:36 IST.** The coordinator approved the spec and plan, T1 to T12 and C1 to C4, subject to F1 to F8 and the headings.

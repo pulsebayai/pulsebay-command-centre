@@ -1,5 +1,5 @@
 # Spec: Customer import (20)
-Status: draft for the project coordinator · 2026-12-29 · Intent: ./intent.md
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F8 · 2026-12-29 · Intent: ./intent.md
 **Every line marked [F1] to [F8] rests on a recommended answer that Sankar hasn't given yet. Lines marked [H] rest on the sheet's headings, which nobody has sent yet.** "If the answer is different" at the end says what changes.
 
 ## The path of a row
