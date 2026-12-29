@@ -54,8 +54,15 @@ select 'proposal', 'e2e-rls-proposal', gen_random_uuid(), public.today_ist(), us
   from public.staff_users where email = 'rls-super@example.test';
 insert into public.short_term_enquiries (name, email, note) values ('E2E RLS Enquirer', 'rls-enquiry@example.test', 'E2E RLS enquiry');
 
+-- 14: a customer with one row in each of its tables
+with c as (insert into public.customers (name, owner_id, source_lead_id) select 'E2E RLS Customer', owner_id, id from public.leads where email = 'rls-lead@example.test' returning id, source_lead_id),
+l as (insert into public.customer_locations (customer_id, location_id) select c.id, x.id from c, public.locations x where x.code = 'RLSX'),
+e as (insert into public.legal_entities (customer_id, is_main) select id, true from c),
+p as (insert into public.customer_contacts (customer_id, name, roles) select id, 'E2E RLS Person', '{spoc}' from c)
+insert into public.lead_customers (lead_id, customer_id, how) select source_lead_id, id, 'won_new' from c;
+
 -- Row counts of every matrix relation as the caller sees them (security invoker: RLS applies to
--- the caller). The 20 RLS tables, then the seven security_invoker views.
+-- the caller). The 25 RLS tables, then the eight security_invoker views.
 create function public._rls_counts() returns jsonb language plpgsql as $$
 declare r text; out jsonb := '{}';
 begin
@@ -64,8 +71,10 @@ begin
                            'operating_entities','location_billing_models','landlords','landlord_locations',
                            'services','tariffs','ref_items','aggregators','holidays',
                            'leads','lead_activities','short_term_enquiries','email_outbox',
+                           'customers','customer_locations','legal_entities','customer_contacts','lead_customers',
                            'lead_overview','current_tariffs','current_billing_models',
-                           'action_items','action_summary','lead_first_contact','proposal_email_state'] loop
+                           'action_items','action_summary','lead_first_contact','proposal_email_state',
+                           'customer_overview'] loop
     execute format('select jsonb_set($1, array[%L], to_jsonb((select count(*) from public.%I)))', r, r) into out using out;
   end loop;
   return out;
@@ -120,10 +129,10 @@ begin
 end $$;
 
 -- ── 1. Who sees what (characterization: green before FR-11's migration and unchanged after) ──
-select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 27
+select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 33
           and (select bool_and(expected > 0) from rls_expect
                 where persona in ('aal2 landlord', 'aal2 disabled staff') and rule <> 'no row'),
-          'who sees what: all 27 relations hold rows, and the landlord and the disabled staff member each own rows to see'
+          'who sees what: all 33 relations hold rows, and the landlord and the disabled staff member each own rows to see'
           || coalesce(' (empty: ' || (select string_agg(rel, ', ' order by rel) from rls_all where n = 0) || ')', ''));
 
 select set_config('request.jwt.claims', '', false);
@@ -169,7 +178,7 @@ reset role;
 select _rls_check('aal2 user with no staff account');
 select set_config('request.jwt.claims', '', false);
 
--- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b and the 1 of 06c, same name, table, command, kind and roles, and no WITH CHECK.
+-- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b, the 1 of 06c and the 10 of 14, same name, table, command, kind and roles, and no WITH CHECK.
 with t(rel, grp) as (values
   ('settings', 'f'), ('locations', 'f'), ('staff_users', 'f'), ('staff_user_locations', 'f'), ('staff_invites', 'f'),
   ('audit_events', 'f'), ('business_events', 'f'), ('email_outbox', 'f'),
@@ -177,7 +186,8 @@ with t(rel, grp) as (values
   ('services', 's'), ('tariffs', 's'), ('ref_items', 's'), ('aggregators', 's'), ('holidays', 's'),
   ('leads', 's'), ('lead_activities', 's'), ('short_term_enquiries', 's'),
   ('approval_requests', 's'),
-  ('proposals', 's'), ('proposal_versions', 's'), ('proposal_lines', 's')),
+  ('proposals', 's'), ('proposal_versions', 's'), ('proposal_lines', 's'),
+  ('customers', 's'), ('customer_locations', 's'), ('legal_entities', 's'), ('customer_contacts', 's'), ('lead_customers', 's')),
 want as (
   select rel || '.require_aal2 RESTRICTIVE ALL {authenticated}' as p from t
   union all select rel || '.staff_read PERMISSIVE SELECT {authenticated}' from t where grp = 's'
@@ -193,8 +203,8 @@ d as (
   select (select string_agg(p, ', ' order by p) from (select p from have except select p from want) x) as extra,
          (select string_agg(p, ', ' order by p) from (select p from want except select p from have) y) as missing,
          (select count(*) from want) as n)
-select _t(extra is null and missing is null and n = 49,
-          'public holds exactly the 49 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b and 06c (name, table, command, kind, roles; no WITH CHECK)'
+select _t(extra is null and missing is null and n = 59,
+          'public holds exactly the 59 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b, 06c and 14 (name, table, command, kind, roles; no WITH CHECK)'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;

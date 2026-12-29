@@ -3,7 +3,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 ./tests/reset.sh >/dev/null
-for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/rls.sql tests/approvals.sql tests/proposals.sql tests/action-list.sql tests/emails.sql tests/instant-emails.sql tests/billing-firm.sql; do
+for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/rls.sql tests/approvals.sql tests/proposals.sql tests/action-list.sql tests/emails.sql tests/instant-emails.sql tests/billing-firm.sql tests/customers.sql; do
   if [ "$TESTS_FILE_MARKERS" = 1 ]; then echo "## $f"; fi
   psql -h "${PGHOST:-/tmp}" -p "${PGPORT:-5433}" -U postgres -d cctest -v ON_ERROR_STOP=1 -f $f 2>&1 | sed "s/^psql:[^ ]* NOTICE:  //" | grep -v "^ *$"
 done
