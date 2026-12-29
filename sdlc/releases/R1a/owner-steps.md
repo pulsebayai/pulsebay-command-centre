@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) is done. Steps 2 to 4 (production) come next, once you have said yes to creating production. Steps 6 to 8 wait for your sign-off.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) is done. Steps 2 to 4 (production) come next: you said yes to creating production on 29 December. Steps 6 to 8 wait for your sign-off.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -101,7 +101,7 @@ On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up 
 - [x] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
 - [x] Record another proposal as declined, with a reason.
 - [x] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
-- [ ] Do Home, Approvals and one lead again on your phone. **Not passed:** the menu is cut off on a phone. You accepted this for release 1a; it is on the list of later work.
+- [ ] Do Home, Approvals and one lead again on your phone. **Not passed:** the menu is cut off on a phone. You called it not that important, and it is on the list of later work. The PRD does ask for phone use, so Claude asks you once more at sign-off.
 - [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
