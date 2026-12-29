@@ -206,7 +206,7 @@ begin
   select * into c from customers where id = p_customer for update;
   perform require(found, 'Customer not found.');
   if c.closed_at is not null then
-    perform refuse('customer_closed', c.name || ' is closed. Win its lead again to reopen it.');
+    perform refuse('customer_closed', 'This customer is closed. Win its lead again to reopen it.');
   end if;
   return c;
 end $$;
@@ -248,7 +248,7 @@ begin
   select * into v_link from lead_customers where lead_id = p_lead.id;
   if found then
     c := customer_lock(v_link.customer_id);
-    perform require(v_picked is null and v_name = '' or v_picked = c.id, 'This lead is already for ' || c.name || '.');
+    perform require(v_picked is null and v_name = '' or v_picked = c.id, 'This lead is already for another customer.');
     return c.id;
   end if;
   if v_picked is not null then
@@ -368,10 +368,10 @@ begin
   if v_link.how = 'won_new' then
     c := customer_lock(v_link.customer_id);
     if c.customer_no is not null then
-      perform refuse('customer_has_number', format('%s has the customer number %s, so this win can''t be undone. They leave through the exit steps instead.', c.name, c.customer_no));
+      perform refuse('customer_has_number', format('This customer has the number %s, so this win can''t be undone. They leave through the exit steps instead.', c.customer_no));
     end if;
     if exists (select 1 from lead_customers where customer_id = c.id and lead_id <> p_lead) then
-      perform refuse('customer_has_other_leads', c.name || ' has other leads. Move or undo those first.');
+      perform refuse('customer_has_other_leads', 'This customer has other leads. Move or undo those first.');
     end if;
     update customers set closed_at = now(), closed_by = auth.uid(), closed_reason = trim(p_reason), updated_at = now() where id = c.id;
     perform log_event('CUSTOMER_CLOSED', c.id, 'customer', c.id, jsonb_build_object('lead_id', p_lead));
@@ -602,7 +602,7 @@ begin
   if p_id is not null then
     select * into cur from customer_contacts where id = p_id and customer_id = c.id for update;
     perform require(found, 'Contact not found.');
-    if cur.left_on is not null then perform refuse('contact_has_left', cur.name || ' has left. Choose "Still works there" first.'); end if;
+    if cur.left_on is not null then perform refuse('contact_has_left', 'This contact has left. Choose "Still works there" first.'); end if;
   end if;
   perform require(length(trim(coalesce(p ->> 'name', ''))) between 1 and 200, 'Enter the contact''s name.');
   perform require(v_mobile = '' or length(regexp_replace(v_mobile, '\D', '', 'g')) between 10 and 15, 'The mobile number should have 10 digits (or include the country code).');
@@ -619,7 +619,7 @@ begin
   if 'spoc' = any (v_roles) then
     perform customer_free_main_contact(c.id, p_id);
   elsif 'spoc' = any (cur.roles) then
-    perform refuse('main_contact_needed', cur.name || ' is the main contact. Give that role to someone else first.');
+    perform refuse('main_contact_needed', 'This is the main contact. Give that role to someone else first.');
   end if;
   if p_id is null then
     insert into customer_contacts (customer_id, name, designation, mobile, whatsapp, email, roles, entity_id, created_by)
@@ -643,12 +643,12 @@ begin
   perform require(found, 'Contact not found.');
   c := customer_lock(v_customer);
   select * into cur from customer_contacts where id = p_contact for update;
-  if cur.left_on is not null then perform refuse('contact_has_left', cur.name || ' has already left.'); end if;
+  if cur.left_on is not null then perform refuse('contact_has_left', 'This contact has already left.'); end if;
   perform require(p_left_on is not null, 'Enter the date they left.');
   perform require(p_left_on <= public.today_ist(), 'The date can be today or earlier.');
   v_main := 'spoc' = any (cur.roles);
   if v_main and not exists (select 1 from customer_contacts where id = p_new_main and id <> p_contact and customer_id = c.id and left_on is null) then
-    perform refuse('main_contact_needed', cur.name || ' is the main contact. Pick who takes over.');
+    perform refuse('main_contact_needed', 'This is the main contact. Pick who takes over.');
   end if;
   update customer_contacts set left_on = p_left_on, left_note = trim(coalesce(p_note, '')), updated_at = now() where id = p_contact;
   if v_main then

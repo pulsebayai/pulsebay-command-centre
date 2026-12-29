@@ -18,7 +18,8 @@ const isDuplicate = (e: unknown) => e instanceof RpcError && e.hint === "custome
  */
 export function useCustomerChoice(lead: Lead, error: unknown) {
   const link = useLeadCustomer(lead.id, lead.kind === "expansion");
-  const closed = useClosedRecord(lead.id).data ?? null;
+  const earlier = useClosedRecord(lead.id);
+  const closed = earlier.data ?? null;
   const versions = useLeadProposals(lead.id);
   const [accepted] = (versions.data ?? []).filter((v) => v.outcome === "accepted" && v.outcome_at).sort((a, b) => Date.parse(b.outcome_at!) - Date.parse(a.outcome_at!));
   const lines = useProposalLines(accepted?.id);
@@ -48,8 +49,10 @@ export function useCustomerChoice(lead: Lead, error: unknown) {
   const mustTick = check.matches.length > 0 || refused;
 
   const waiting = lead.kind === "expansion" && link.isLoading;
+  // Saving before these arrive would save the lead's details over better ones
+  const loading = earlier.isLoading || versions.isLoading || lines.isLoading;
   const ready = !waiting && !link.isError && (linked ? true : mode === "existing" ? !!picked
-    : f.name.trim().length >= 2 && !!f.contact_name.trim() && f.location_ids.length > 0 && (!mustTick || ticked));
+    : !loading && f.name.trim().length >= 2 && !!f.contact_name.trim() && f.location_ids.length > 0 && (!mustTick || ticked));
   const payload = linked ? { customer_id: linked.id } : mode === "existing" ? { customer_id: picked?.id }
     : { name: f.name.trim(), contact_name: f.contact_name.trim(), company_type: f.company_type, location_ids: f.location_ids };
 

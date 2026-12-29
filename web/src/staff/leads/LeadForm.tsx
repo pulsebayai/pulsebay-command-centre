@@ -111,7 +111,7 @@ export function LeadForm({ lead, onClose }: { lead: Lead | null; onClose: () => 
         <Field label="Type">
           <Pills options={[{ value: "new", label: "New enquiry" }, { value: "expansion", label: "Existing client wants more" }]} value={f.kind} onChange={(v) => set("kind", v)} />
         </Field>
-        {f.kind === "new" && linked && <p className="text-sm text-ink-3">This lead will no longer be linked to {linked.name}.</p>}
+        {f.kind === "new" && linked && lead?.stage !== "won" && <p className="text-sm text-ink-3">This lead will no longer be linked to {linked.name}.</p>}
         {f.kind === "expansion" && (customer === undefined
           ? <p className="text-sm text-ink-3">{link.isError ? "Couldn't load which customer this is for. Saving won't change it." : "Checking the customer…"}</p>
           : typedIn && !customer ? <div>
