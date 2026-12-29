@@ -1,5 +1,5 @@
 # Roadmap: Pulsebay Command Centre
-Updated: 2026-12-28 · Architecture lock: free (used by 08's close-out, 2026-12-28) · Schema lock: free (used by 11, 2026-12-28)
+Updated: 2026-12-29 · Architecture lock: free (used by 08's close-out, 2026-12-28) · Schema lock: free (used by 11, 2026-12-28)
 
 | # | Feature slug | One-line intent | Product metric | Depends on | Touches (entities / screens / shared code) | Arch change? | Batch | Release | Status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -21,6 +21,7 @@ Updated: 2026-12-28 · Architecture lock: free (used by 08's close-out, 2026-12-
 | 10 | own-approvals | A super admin may approve or reject their own below-tariff prices and extensions, with a reason and a fresh code; the other super admin is told. Staff still decide nothing (Sankar, 2026-12-28; reverses 04's rule) | M1, M3 | 04, 05a, 06c | `approval_requests`, approval emails (small migration, schema lock); Approvals, lead and proposal pages, Home | no | — | R1a | shipped (merged 2026-12-28, PR #54; dev proof green, run 52252813715; staging green, run 52299947745) |
 | 11 | proposal-billing-firm | Every proposal says it isn't a binding offer and that a contract needs a signed agreement, and names the firm that bills each location, on the printable page, in Copy text and in the email; it can't be sent while a location has no billing firm (Sankar, 2026-12-28) | M3 | 05a, 06c, 10 | proposal page, print page, proposal emails, `billing_firm_on` (small migration, schema lock) | no | — | R1a | shipped (merged 2026-12-28, PR #58; dev proof green, run 52259233436) |
 | 12 | proposal-company-line | Pulsebay's own details (registered name, CIN, registered office, contact) as a fixed line on every proposal that can't be emptied. For R1a they are part of the standard terms in Settings, which a super admin can empty | M3 | 11 | proposal wording, Settings | no | — | to be decided | planned |
+| 13 | phone-navigation | On a phone the top menu is cut off after the Home icon, so the other pages can't be reached from it. Make every menu item reachable at 390 px, with a browser test that uses the menu itself (today's phone tests open pages by address). Found by Sankar on staging, 2026-12-29; accepted for R1a, because the team works on computers. Closes the gap to PRD NFR-09 | — | 01 | `Layout`, phone e2e | no | — | to be decided | planned |
 
 Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, proposals awaiting reply, won and lost, conversion, lost reasons, attempts per staff member; not in §14.2's R1a list; 06a builds only the first-contact figure, Sankar 2026-12-23) · error monitoring (Sentry or similar, prod included; decide before R1b; moved out of 00c on 2026-12-11) · R1b customers, onboarding and KYC (S3, portal, Hub link) · R1c subscriptions, agreements and activation · R1d invoices, landlords, Customer 360 and exit · Phase 2 (Zoho sync, PDFs, commission reports).
 

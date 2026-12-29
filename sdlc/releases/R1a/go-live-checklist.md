@@ -1,7 +1,7 @@
 # Release 1a: go-live checklist
 27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production doesn't exist yet, and the staging walk-through is still to come. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
+**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production doesn't exist yet, and the version that knows production's address still has to be tested. Sankar finished the staging walk-through on 29 December. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
 
 - Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
@@ -84,11 +84,17 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do after B7. On 28 December nothing is waiting: the database files and functions on `main` are those Sankar put on staging in run 52277935302 |
 | C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | Passed on 28 December for the version without B7: full tests 52299947745, rehearsal 52296936468 (10 passed, no rows changed). Only a test file and documents changed between the two and `main`. **Both run once more after B7** |
-| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Ready to start |
+| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Done, 29 December: Sankar went through every point and "everything looks good", except the last one, use on a phone (K1 below). He accepts it for 1a, so nothing is fixed and nothing is repeated now |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
 | C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread | To do |
 
 **The release version (28 December).** The app and database code of 1a is settled: `main` at `5fbf2ce`, the same code as tested at `3fcdffa`. The release commit itself can be named only after B7, because production's address isn't known before the project exists, and an app without it can't reach production.
+
+**Known problem, accepted for 1a:**
+
+| # | Problem | Decision |
+|---|---|---|
+| K1 | **On a phone, the menu at the top is cut off after the Home icon.** Leads, Enquiries, Approvals, Settings and Team can't be reached from it. The page under it reads well. The menu is meant to slide sideways, but on a phone the part left for it is only about as wide as one icon. The browser tests for phones open each page by its address, so they didn't see it | Sankar, 29 December: his team works on computers and phone use is very rare, "so no that important". It departs from the PRD's NFR-09 (action list, approvals and customer lookup work on phones) and from feature 04's own spec. The PRD's list for accepting 1a (14.2) doesn't mention phones, so it doesn't hold up the release. Roadmap item 13 |
 
 **Why C3 may start first.** B7 adds one address to one line of `web/vercel.json` and nothing that a person can see. After B7, C1 and C2 are repeated on the release commit, and Sankar signs in once on staging and opens Home. If anything else changes, C3 is repeated for what it touches.
 

@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) can be done now. Steps 2 to 4 (production) can be done beside it, once you have said yes to creating production. Steps 6 to 8 wait for your sign-off.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) is done. Steps 2 to 4 (production) come next, once you have said yes to creating production. Steps 6 to 8 wait for your sign-off.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -12,7 +12,7 @@
 | 2 | Create production | 10 min |
 | 3 | Load the database (Terminal) | 20 min |
 | 4 | Sign-in, Amazon keys, two logins | 40 min |
-| 5 | Staging checklist | 45 min |
+| 5 | Staging checklist | Done |
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
@@ -89,17 +89,19 @@ If a migration fails, stop and send Claude the message without any address or pa
 2. The same for `rajak@pulsebay.in`.
 
 ## 5. Staging checklist
+**Done on 29 December.** After production's address is added, Claude asks you to sign in on staging once more and open Home; that is all.
+
 On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up data. Tell Claude about anything that looks wrong.
-- [ ] Sign out and in again: email code, then authenticator code.
-- [ ] Look at Home, Leads, a lead, a proposal, Approvals, Team and each Settings tab.
-- [ ] Add a lead without a follow-up date: it is refused. Add one with a date: it is saved.
-- [ ] Add the same mobile number again: it warns that the lead may already exist.
-- [ ] Log a contact and set the next follow-up.
-- [ ] Make a proposal at the normal price, mark it sent, then record it as accepted.
-- [ ] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
-- [ ] Record another proposal as declined, with a reason.
-- [ ] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
-- [ ] Do Home, Approvals and one lead again on your phone.
+- [x] Sign out and in again: email code, then authenticator code.
+- [x] Look at Home, Leads, a lead, a proposal, Approvals, Team and each Settings tab.
+- [x] Add a lead without a follow-up date: it is refused. Add one with a date: it is saved.
+- [x] Add the same mobile number again: it warns that the lead may already exist.
+- [x] Log a contact and set the next follow-up.
+- [x] Make a proposal at the normal price, mark it sent, then record it as accepted.
+- [x] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
+- [x] Record another proposal as declined, with a reason.
+- [x] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
+- [ ] Do Home, Approvals and one lead again on your phone. **Not passed:** the menu is cut off on a phone. You accepted this for release 1a; it is on the list of later work.
 - [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
