@@ -154,9 +154,9 @@ function Contacts({ read, entities, open, onEdit, onLeft }: { read: ReturnType<t
                 {p.email && <a className="text-pulse" href={`mailto:${p.email}`}>{p.email}</a>}
                 {!p.mobile && !p.whatsapp && !p.email && <span className="text-ink-3">No phone number or email</span>}
               </p>
-              {open && <p className="flex flex-wrap gap-x-4">
-                <Button variant="quiet" className="h-9 px-0" aria-label={`Edit ${p.name}`} onClick={() => onEdit(p)}>Edit</Button>
-                <Button variant="quiet" className="h-9 px-0" aria-label={`${p.name} left the company`} onClick={() => onLeft(p)}>Left the company</Button>
+              {open && <p className="flex flex-wrap -ml-4">
+                <Button variant="quiet" className="h-9" aria-label={`Edit ${p.name}`} onClick={() => onEdit(p)}>Edit</Button>
+                <Button variant="quiet" className="h-9" aria-label={`${p.name} left the company`} onClick={() => onLeft(p)}>Left the company</Button>
               </p>}
             </li>
           );
