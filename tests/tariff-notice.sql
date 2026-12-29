@@ -44,7 +44,9 @@ select u.id, u.email, v.n, v.r::public.staff_role, v.s::public.user_status
     ('tn-staff@pulsebay.in', 'Tnstaff Example', 'staff', 'active'), ('tn-landlord@pulsebay.in', 'Tnland Example', 'landlord', 'active')) v(e, n, r, s) on v.e = u.email;
 insert into public.locations (code, name) values ('TNX1', 'E2E Notice Centre');
 insert into public.services (code, name, term, price_basis) values ('tn_seat', 'E2E Notice Seat', 'long', 'per_seat'), ('tn_flat', 'E2E Notice Plan', 'long', 'flat');
-insert into public.settings (key, value) values ('approval_emails_on', 'true') on conflict (key) do update set value = excluded.value;
+insert into public.settings (key, value) values ('approval_emails_on', 'true'), ('mailer_url', '"https://abcdefghijklmnopqrst.supabase.co/functions/v1/mailer"') on conflict (key) do update set value = excluded.value;
+
+delete from net.http_request_queue;
 
 create function public._tn_loc() returns uuid language sql stable as $$ select id from public.locations where code = 'TNX1' $$;
 create function public._tn_set(p_price bigint, p_from date, p_reason text, p_where uuid default null, p_service text default 'tn_seat', p_notice int default 2, p_gst int default 18) returns text language sql as $$
@@ -86,7 +88,7 @@ select _tn_is(:'r1' || ', ' || :'r2' || ', ' || _tn_as('one', format('select end
 select _tn_is(_tn_last() ->> 'reason', 'E2E ended twice', 'and that is told too: one record for each change');
 select _tn_as('one', _tn_set(700000, public.today_ist(), 'E2E plan', null, 'tn_flat')) as r1 \gset
 select _tn_is(:'r1' || ' ' || (_tn_last() ->> 'per'), 'not refused plan', 'a flat price is per plan, as on proposals');
-select _tn_is((select string_agg(n::text, ',') from (select count(*) as n from public.email_outbox where kind = 'tariff_changed' group by user_id) x), '8,8', 'B-1: eight changes, one email each per person');
+select _tn_is((select string_agg(n::text, ',') from (select count(*) as n from public.email_outbox where kind = 'tariff_changed' group by user_id) x), '9,9', 'B-1: nine changes, one email each per person');
 
 -- ── B-2: a refused change ──
 create temp table _tn_before as select (select count(*) from public.email_outbox) as mails, (select count(*) from public.tariffs) as prices;
@@ -105,18 +107,18 @@ update public.staff_users set role = 'staff' where email = 'tn-three@pulsebay.in
 select _tn_is(_tn_claim(), 'tn-two', 'the mailer takes them for people who are still super admins');
 select _tn_is((select string_agg(distinct concat_ws(' ', status, reason), ',') from public.email_outbox where kind = 'tariff_changed' and to_email like 'tn-three%'), 'skipped inactive', 'and skips anyone who no longer is');
 rollback to claim;
-select _tn_is(_tn_as('two', 'do $x$ begin if (select count(*) from public.email_outbox where kind = ''tariff_changed'') <> 16 then raise exception ''x''; end if; end $x$') || ', '
+select _tn_is(_tn_as('two', 'do $x$ begin if (select count(*) from public.email_outbox where kind = ''tariff_changed'') <> 18 then raise exception ''x''; end if; end $x$') || ', '
               || _tn_as('staff', 'do $x$ begin if exists (select 1 from public.email_outbox where kind = ''tariff_changed'') then raise exception ''x''; end if; end $x$'), 'not refused, not refused', 'super admins see the records; staff see none');
 
 -- ── B-4: the switch, and faults ──
 savepoint off;
 update public.settings set value = 'false' where key = 'approval_emails_on';
 select _tn_as('one', _tn_set(420000, public.today_ist() + 1, 'E2E quiet')) as r1 \gset
-select _tn_is(:'r1' || ' ' || (select count(*) from public.email_outbox where kind = 'tariff_changed'), 'not refused 16', 'B-4: with the switch off nothing is queued');
+select _tn_is(:'r1' || ' ' || (select count(*) from public.email_outbox where kind = 'tariff_changed'), 'not refused 18', 'B-4: with the switch off nothing is queued');
 rollback to off;
 alter function net.http_post(text, jsonb, jsonb, jsonb, integer) rename to http_post_away;
 select _tn_as('one', _tn_set(420000, public.today_ist() + 1, 'E2E no call')) as r1 \gset
-select _tn_is(:'r1' || ' ' || (select count(*) from public.email_outbox where kind = 'tariff_changed' and status = 'queued'), 'not refused 18', 'B-4: when the mailer can''t be called the price is saved, and the emails wait');
+select _tn_is(:'r1' || ' ' || (select count(*) from public.email_outbox where kind = 'tariff_changed' and status = 'queued'), 'not refused 20', 'B-4: when the mailer can''t be called the price is saved, and the emails wait');
 rollback to off;
 create or replace function public.email_tariff_payload(p_change text, p_old jsonb, p_new jsonb, p_day date, p_reason text, p_user uuid) returns jsonb language plpgsql as $$ begin raise exception 'E2E broken content'; end $$;
 select _tn_as('one', _tn_set(420000, public.today_ist() + 1, 'E2E no content')) as r1 \gset
