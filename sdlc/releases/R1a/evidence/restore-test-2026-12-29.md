@@ -1,5 +1,5 @@
 # Database restore test, 29 December 2026
-Result: **passed, 7 of 7 checks.** Signed off by Sankar on 29 December 2026, 10:05 India time ("approved", in the project thread).
+Result: **passed, 7 of 7 checks.** Signed off by Sankar on 29 December 2026, 10:05 India time ("approved", in the project thread). Sankar deleted the temporary project and the GitHub secret `DRILL_DB_URL` the same day, confirmed in the thread at 10:11; Claude has no access to check either.
 
 Made-up data on the temporary Supabase project `pulsebay-cc-drill` (Pro account, Mumbai). Dev, staging and production were not touched. Steps: `sdlc/releases/restore-runbook.md`, part 1.
 
