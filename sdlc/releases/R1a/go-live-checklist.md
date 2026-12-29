@@ -1,7 +1,7 @@
 # Release 1a: go-live checklist
 27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and the staging walk-through is still to come. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
+**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production doesn't exist yet, and the staging walk-through is still to come. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
 
 - Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
@@ -20,7 +20,7 @@ Yes for the features. "Shipped" here means merged and proven on dev, not live. I
 | 06b daily and Monday emails | Shipped, also on staging | PR 34; runs 51750660951 (dev), 52047524024 (staging) |
 | 06c approval and proposal emails | Shipped, also on staging | PR 41; runs 52050576954, 52053046527 (dev), 52237935207 (staging) |
 | 07 import | Dropped by Sankar, 27 December | PR 47; leads are typed in (step E1) |
-| 09 restore test | **Not finished.** The scripts are merged; the test has not run | PR 42 |
+| 09 restore test | Passed 29 December 2026, 7 of 7 checks | `evidence/restore-test-2026-12-29.md` |
 | 08 new Supabase keys | Shipped, also on staging. The old keys are off on dev and staging | PRs 49, 68; runs 52263902809 (dev), 52299947745 (staging) |
 | 10 super admins decide their own requests | Shipped, also on staging. Sankar chose this on 28 December; it changes the approvals rule of feature 04 | PR 54; runs 52252813715 (dev), 52299947745 (staging) |
 | 11 billing firm on proposals | Shipped, also on staging | PR 58; runs 52259233436 (dev), 52299947745 (staging) |
@@ -52,7 +52,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | Done: run 52237935207, 668 passed, for 06c and 08 |
 | A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Done: Sankar confirmed on 28 December |
 | A4 | Prove that a bounced proposal reaches sankar@pulsebay.in (owner step 1). Bounces moved there on 28 December, because hello@ is a Google Group and none arrived | Sankar | **Update staging** once more, for the new bounce address | The bounce message is in that mailbox | Done: 28 December, on staging, from the app to Amazon's bounce address. Sankar: "bounce test passed", and proposal emails are back to Off |
-| A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
+| A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Passed 29 December; sign-off and deleting the project are open |
 | A6 | CA's answers on GST (C2, C3). The legal questions for 1a (L2, L5, L6, L12) are settled: approved by the owner on Claude's research, no lawyer consulted | Sankar | The CA | The CA's answer is recorded | Done, 28 December: the CA's answer, as Sankar reported it, is 18% on all services, always as CGST and SGST, never IGST, even for clients registered outside Puducherry, because the service is supplied in Puducherry |
 | A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked.** Sankar decided on 28 December that 1a goes live with it open and the desk stays on sale |
 | A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | Papers ready with Sankar (28 December). Sankar types them into production in D7 |
