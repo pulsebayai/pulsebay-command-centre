@@ -90,6 +90,17 @@ select _tn_as('one', _tn_set(700000, public.today_ist(), 'E2E plan', null, 'tn_f
 select _tn_is(:'r1' || ' ' || (_tn_last() ->> 'per'), 'not refused plan', 'a flat price is per plan, as on proposals');
 select _tn_is((select string_agg(n::text, ',') from (select count(*) as n from public.email_outbox where kind = 'tariff_changed' group by user_id) x), '9,9', 'B-1: nine changes, one email each per person');
 
+-- Two earlier prices that end on the same day (one ended by hand, one closed by the next price): cancelling still works, as before
+savepoint twins;
+select _tn_as('one', _tn_set(500000, public.today_ist(), 'E2E ended by hand', _tn_loc(), 'tn_flat')) as r1 \gset
+select _tn_as('one', format('select end_tariff(%L, %L, ''E2E ends'')', _tn_id(500000), public.today_ist() + 9)) as r2 \gset
+select _tn_as('one', _tn_set(510000, public.today_ist() + 4, 'E2E starts sooner', _tn_loc(), 'tn_flat')) as r3 \gset
+select _tn_as('one', _tn_set(520000, public.today_ist() + 10, 'E2E later', _tn_loc(), 'tn_flat')) as r4 \gset
+select _tn_as('one', format('select cancel_scheduled_tariff(%L, ''E2E no'')', _tn_id(520000))) as r5 \gset
+select _tn_is(concat_ws(', ', :'r1', :'r2', :'r3', :'r4', :'r5'), 'not refused, not refused, not refused, not refused, not refused', 'B-6: a price is cancelled even when two earlier ones end on the same day');
+select _tn_is(_tn_last() #>> '{new,price_paise}', '510000', 'and the notice names the latest of them');
+rollback to twins;
+
 -- ── B-2: a refused change ──
 create temp table _tn_before as select (select count(*) from public.email_outbox) as mails, (select count(*) from public.tariffs) as prices;
 select _tn_is(concat_ws(', ', _tn_as('one', _tn_set(410000, public.today_ist() + 1, '')), _tn_as('one', _tn_set(410000, public.today_ist() + 1, 'E2E no code'), 'aal2'), _tn_as('staff', _tn_set(410000, public.today_ist() + 1, 'E2E staff')),
