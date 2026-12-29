@@ -64,7 +64,7 @@ Each value gets its own data key. The key is stored twice: wrapped by the main k
 
 ## Edge function `files`
 Same shape as `admin`: `index.ts` wires the keys, `handle.ts` holds the logic and is tested without a network. Actions for people: `start`, `status`, `open`, `accept`, `reject`. For the timed job, with a secret made and kept by the database, as `mailer` does: `sweep` (every 5 minutes), `nightly`.
-It signs with `aws4fetch`, already used by `mailer`.
+It signs requests itself, checked against Amazon's published examples.
 
 ## Technical choices (for the coordinator)
 - **T1 A third branch, `claude/16-file-storage`, stacked on 15's**, with its own draft pull request. It changes the security header and adds an edge function, so it should be reviewed and undone apart from 15.
