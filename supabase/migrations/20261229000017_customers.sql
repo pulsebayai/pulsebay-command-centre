@@ -243,7 +243,7 @@ create or replace function public.customer_for_lead(p_lead public.leads, p jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_link lead_customers; v_picked uuid := nullif(p ->> 'customer_id', '')::uuid; c customers; v_id uuid;
         v_name text := trim(coalesce(p ->> 'name', '')); v_person text := trim(coalesce(p ->> 'contact_name', ''));
-        v_type text; v_locs uuid[];
+        v_type text; v_locs uuid[]; e legal_entities;
 begin
   select * into v_link from lead_customers where lead_id = p_lead.id;
   if found then
@@ -267,6 +267,26 @@ begin
        select 1 from find_duplicate_customers(p_lead.mobile, p_lead.whatsapp, p_lead.email, array[v_name, p_lead.company])) then
     perform refuse('customer_duplicate', 'This looks like a customer we already have. Check the matches first.');
   end if;
+  -- This lead's win was undone before: the same record opens again, with everything typed in earlier
+  select * into c from customers where source_lead_id = p_lead.id for update;
+  if found then
+    select * into e from legal_entities where customer_id = c.id and is_main for update;
+    if e.company_type is distinct from v_type then
+      if e.registration_no is not null or e.pan is not null or e.gstin is not null then
+        perform refuse('company_type_has_numbers', 'The saved record has registration or tax numbers for its company type. Keep the type here and change it on the customer''s page.');
+      end if;
+      update legal_entities set company_type = v_type, intended_form = null, proposed_name = '', updated_at = now() where id = e.id;
+    end if;
+    update customers set name = v_name, owner_id = p_lead.owner_id, closed_at = null, closed_by = null, closed_reason = null, updated_at = now() where id = c.id;
+    delete from customer_locations where customer_id = c.id and location_id <> all (v_locs);
+    insert into customer_locations (customer_id, location_id) select c.id, unnest(v_locs) on conflict do nothing;
+    update customer_contacts set name = v_person, updated_at = now() where customer_id = c.id and 'spoc' = any (roles) and left_on is null and name <> v_person;
+    insert into lead_customers (lead_id, customer_id, how, linked_by) values (p_lead.id, c.id, 'won_new', auth.uid());
+    perform lead_note(p_lead.id, 'Customer record reopened: ' || v_name);
+    perform log_event('CUSTOMER_REOPENED', c.id, 'customer', c.id, jsonb_build_object('lead_id', p_lead.id));
+    return c.id;
+  end if;
+
   insert into customers (name, owner_id, source_lead_id, created_by) values (v_name, p_lead.owner_id, p_lead.id, auth.uid()) returning id into v_id;
   insert into customer_locations (customer_id, location_id) select v_id, unnest(v_locs);
   insert into legal_entities (customer_id, is_main, company_type, trade_name, created_by) values (v_id, true, v_type, trim(p_lead.company), auth.uid());
@@ -331,6 +351,123 @@ begin
   perform lead_note(p_lead, 'Linked to customer: ' || c.name);
 end $$;
 
+-- The win was a mistake, or the client backed out before starting. Any staff member, with a reason (Sankar, 2026-12-29).
+-- A customer this win created is closed; a link it made is removed; an expansion lead stays with its customer.
+-- An accepted proposal stays accepted: it records what the client agreed to that day
+create or replace function public.undo_won_lead(p_lead uuid, p_reason text, p_next_followup date) returns void
+language plpgsql security definer set search_path = public as $$
+declare cur leads; v_link lead_customers; c customers;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can undo a win.');
+  select * into cur from leads where id = p_lead for update;
+  perform require(found and cur.stage = 'won', 'Only a won lead can be undone.');
+  perform need_reason(p_reason);
+  perform require(length(trim(p_reason)) <= 1000, 'Keep the reason under 1,000 characters.');
+  perform require(p_next_followup is not null and p_next_followup >= public.today_ist(), 'Set the next follow-up date.');
+  select * into v_link from lead_customers where lead_id = p_lead;
+  if v_link.how = 'won_new' then
+    c := customer_lock(v_link.customer_id);
+    if c.customer_no is not null then
+      perform refuse('customer_has_number', format('%s has the customer number %s, so this win can''t be undone. They leave through the exit steps instead.', c.name, c.customer_no));
+    end if;
+    if exists (select 1 from lead_customers where customer_id = c.id and lead_id <> p_lead) then
+      perform refuse('customer_has_other_leads', c.name || ' has other leads. Move or undo those first.');
+    end if;
+    update customers set closed_at = now(), closed_by = auth.uid(), closed_reason = trim(p_reason), updated_at = now() where id = c.id;
+    perform log_event('CUSTOMER_CLOSED', c.id, 'customer', c.id, jsonb_build_object('lead_id', p_lead));
+  end if;
+  if v_link.how in ('won_new', 'won_existing') then
+    delete from lead_customers where lead_id = p_lead;
+  end if;
+  update leads set stage = 'in_discussion', stage_changed_at = now(), next_followup = p_next_followup, won_note = '', closed_at = null, updated_at = now()
+   where id = p_lead;
+  perform lead_note(p_lead, 'Win undone: ' || trim(p_reason));
+  perform log_event('LEAD_WIN_UNDONE', null, 'lead', p_lead, '{}');
+end $$;
+
+-- ════════════════════════════════════════════════════════════════════════
+-- create_lead and update_lead are migration 4's with the customer added (T3): "customer_id" in the payload links an
+-- expansion lead, and a new lead for someone who is already a customer is refused until checked. Nothing else differs
+-- ════════════════════════════════════════════════════════════════════════
+-- A picked customer fills in the client's name, and only an expansion lead can have one
+create or replace function public.lead_payload_customer(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if nullif(p->>'customer_id', '') is null then return p; end if;
+  perform require(coalesce(p->>'kind', 'new') = 'expansion', 'Only an "existing client wants more" lead can be linked here.');
+  return p || jsonb_build_object('existing_client', coalesce((select name from customers where id = (p->>'customer_id')::uuid), ''));
+end $$;
+
+create or replace function public.create_lead(p jsonb, p_duplicates_checked boolean default false) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_owner uuid := coalesce(nullif(p->>'owner_id', '')::uuid, auth.uid()); v_next date := nullif(p->>'next_followup', '')::date;
+        v_customer uuid := nullif(p->>'customer_id', '')::uuid;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can add leads.');
+  p := lead_payload_customer(p);
+  perform check_lead_fields(p);
+  perform require(exists (select 1 from staff_users where user_id = v_owner and status = 'active' and role in ('staff', 'super_admin')),
+                  'Pick an owner from the Pulsebay team.');
+  perform require(v_next is not null, 'Set the next follow-up date.');
+  perform require(v_next >= public.today_ist(), 'The next follow-up can be today or later.');
+  perform require(coalesce(p_duplicates_checked, false) or not exists (
+                    select 1 from find_duplicate_leads(p->>'mobile', p->>'email', p->>'company')),
+                  'This looks like a lead we already have. Check the matches first.');
+  if not coalesce(p_duplicates_checked, false) and exists (
+       select 1 from find_duplicate_customers(p->>'mobile', p->>'whatsapp', p->>'email', array[p->>'company'], p_exclude => v_customer)) then
+    perform refuse('customer_duplicate', 'This looks like a customer we already have. Check the matches first.');
+  end if;
+  insert into leads (kind, existing_client, contact_name, designation, company, mobile, whatsapp, email, source, source_detail,
+                     aggregator_id, aggregator_ref, service_codes, seats, location_ids, move_in, duration_months, budget_paise, notes,
+                     owner_id, next_followup, created_by)
+  values (coalesce(p->>'kind', 'new'), trim(coalesce(p->>'existing_client', '')), trim(coalesce(p->>'contact_name', '')),
+          trim(coalesce(p->>'designation', '')), trim(coalesce(p->>'company', '')), trim(coalesce(p->>'mobile', '')),
+          trim(coalesce(nullif(p->>'whatsapp', ''), case when (p->>'whatsapp_same')::boolean then p->>'mobile' end, '')),
+          lower(trim(coalesce(p->>'email', ''))), p->>'source', trim(coalesce(p->>'source_detail', '')),
+          nullif(p->>'aggregator_id', '')::uuid, trim(coalesce(p->>'aggregator_ref', '')),
+          coalesce(array(select jsonb_array_elements_text(p->'service_codes')), '{}'),
+          nullif(p->>'seats', '')::int,
+          coalesce(array(select jsonb_array_elements_text(p->'location_ids')::uuid), '{}'),
+          nullif(p->>'move_in', '')::date, nullif(p->>'duration_months', '')::int, nullif(p->>'budget_paise', '')::bigint,
+          trim(coalesce(p->>'notes', '')), v_owner, v_next, auth.uid())
+  returning id into v_id;
+  perform log_event('LEAD_CREATED', null, 'lead', v_id, jsonb_build_object('source', p->>'source'));
+  if v_customer is not null then perform link_lead_customer(v_id, v_customer); end if;
+  return v_id;
+end $$;
+
+create or replace function public.update_lead(p_id uuid, p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare cur leads; v_link lead_customers;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change leads.');
+  select * into cur from leads where id = p_id for update;
+  perform require(found, 'Lead not found.');
+  p := lead_payload_customer(p);
+  perform check_lead_fields(p);
+  update leads set kind = coalesce(p->>'kind', 'new'), existing_client = trim(coalesce(p->>'existing_client', '')),
+         contact_name = trim(coalesce(p->>'contact_name', '')), designation = trim(coalesce(p->>'designation', '')),
+         company = trim(coalesce(p->>'company', '')), mobile = trim(coalesce(p->>'mobile', '')),
+         whatsapp = trim(coalesce(nullif(p->>'whatsapp', ''), case when (p->>'whatsapp_same')::boolean then p->>'mobile' end, '')),
+         email = lower(trim(coalesce(p->>'email', ''))), source = p->>'source', source_detail = trim(coalesce(p->>'source_detail', '')),
+         aggregator_id = nullif(p->>'aggregator_id', '')::uuid, aggregator_ref = trim(coalesce(p->>'aggregator_ref', '')),
+         service_codes = coalesce(array(select jsonb_array_elements_text(p->'service_codes')), '{}'),
+         seats = nullif(p->>'seats', '')::int,
+         location_ids = coalesce(array(select jsonb_array_elements_text(p->'location_ids')::uuid), '{}'),
+         move_in = nullif(p->>'move_in', '')::date, duration_months = nullif(p->>'duration_months', '')::int,
+         budget_paise = nullif(p->>'budget_paise', '')::bigint, notes = trim(coalesce(p->>'notes', '')),
+         availability_note = trim(coalesce(p->>'availability_note', cur.availability_note)), updated_at = now()
+   where id = p_id;
+  -- The customer: picked, taken off, or left alone when the payload doesn't mention it
+  select * into v_link from lead_customers where lead_id = p_id;
+  if nullif(p->>'customer_id', '') is not null then
+    perform link_lead_customer(p_id, (p->>'customer_id')::uuid);
+  elsif v_link.lead_id is not null and cur.stage <> 'won' and (p ? 'customer_id' or coalesce(p->>'kind', 'new') = 'new') then
+    delete from lead_customers where lead_id = p_id;
+    perform lead_note(p_id, 'No longer linked to customer: ' || (select name from customers where id = v_link.customer_id));
+  end if;
+end $$;
+
 -- ════════════════════════════════════════════════════════════════════════
 -- Row-level security and privileges
 -- ════════════════════════════════════════════════════════════════════════
@@ -351,13 +488,14 @@ grant select on public.customers, public.customer_locations, public.legal_entiti
 
 revoke all on function public.customer_kept_guard(), public.customer_number_guard(), public.customer_check_lock(),
   public.customer_lock(uuid), public.customer_link(uuid, uuid, text), public.customer_location_ids(jsonb), public.check_company_type(text),
-  public.customer_for_lead(public.leads, jsonb, boolean)
+  public.customer_for_lead(public.leads, jsonb, boolean), public.lead_payload_customer(jsonb)
   from public, anon, authenticated, service_role;
 do $$ declare f text; begin
   foreach f in array array[
     'public.find_duplicate_customers(text, text, text, text[], text, text, text, uuid)',
     'public.win_lead(uuid, text, jsonb, boolean)', 'public.create_customer_for_won_lead(uuid, jsonb, boolean)',
-    'public.link_lead_customer(uuid, uuid)'] loop
+    'public.link_lead_customer(uuid, uuid)', 'public.undo_won_lead(uuid, text, date)',
+    'public.create_lead(jsonb, boolean)', 'public.update_lead(uuid, jsonb)'] loop
     execute format('revoke all on function %s from public, anon, service_role', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
