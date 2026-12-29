@@ -179,6 +179,6 @@ export default defineConfig({
           timeout: 60_000,
         },
         // 16: the stand-in for Amazon S3 that the local stack's files function uses (tests/tools/fixtures/files.env)
-        ...(target === "local" ? [{ command: "node tests/tools/fixtures/fake-s3.mjs 4174", cwd: path.resolve(webDir, ".."), port: 4174, reuseExistingServer: false, timeout: 20_000 }] : []),
+        ...(target === "local" ? [{ command: "node tests/tools/fixtures/fake-s3.mjs 4174", cwd: path.resolve(webDir, ".."), port: 4174, reuseExistingServer: !process.env.CI, timeout: 20_000 }] : []),
       ],
 });
