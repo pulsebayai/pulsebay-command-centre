@@ -325,6 +325,7 @@ describe("after an outcome (AC-5, AC-6, AC-7)", () => {
     } });
     const s = await openFrom("Accepted", "Mark won", "Mark as won");
     await change(field(s, "What did they sign up for?"), "E2E six desks from January");
+    await waitFor(() => expect((button(s, "Mark won") as HTMLButtonElement).disabled).toBe(false));
     await click(button(s, "Mark won"));
     await waitFor(() => expect(calls(fake, "win_lead").map((r) => r.body)).toEqual([{ p_lead: ED_LEAD, p_note: "E2E six desks from January",
       p_customer: { name: "E2E Proposals Test Co", contact_name: "E2E Proposals Contact", company_type: null, location_ids: [HARBOUR] }, p_duplicates_checked: false }]));

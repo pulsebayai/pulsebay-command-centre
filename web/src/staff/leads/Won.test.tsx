@@ -43,7 +43,8 @@ function page(o: Opts) {
   renderSignedIn(<LeadDetail />, { me: STAFF, route: "/leads/:id", path: `/leads/${LEAD_ID}` });
   return { fake, calls: (fn: string) => fake.requests.filter((r) => r.path === `/rest/v1/rpc/${fn}`).map((r) => r.body) };
 }
-const click = (el: HTMLElement) => act(async () => { fireEvent.click(el); });
+/** Waits for a button to be ready first, as a person would: the form can't be saved while it is still loading */
+const click = async (el: HTMLElement) => { await waitFor(() => expect((el as HTMLButtonElement).disabled ?? false).toBe(false)); await act(async () => { fireEvent.click(el); }); };
 const type = (el: HTMLElement, value: string) => act(async () => { fireEvent.change(el, { target: { value } }); });
 async function sheet(button: string, title: string) {
   await click(await screen.findByRole("button", { name: button }));
