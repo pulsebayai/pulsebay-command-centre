@@ -114,4 +114,110 @@ select _cu_is((select state from public.customer_overview where id = '00000000-0
 select _cu_is((select string_agg(entity, ',' order by entity) from (select distinct entity from public.audit_events where entity in (select rel from cu_rel) and action = 'insert') x),
               'customer_contacts,customer_locations,customers,lead_customers,legal_entities', 'every insert is in the audit log');
 
+-- ── 2. Winning, linking and duplicates (AC-1 to AC-4, AC-6) ──────────────────────────────
+-- A lead, kept as cu.<name>. Mobile and email are its own unless given
+create sequence public._cu_n;
+create function public._cu_lead(p_n text, p jsonb default '{}') returns void language plpgsql as $$
+declare v uuid; n int := nextval('public._cu_n');
+begin
+  insert into public.leads (contact_name, designation, company, mobile, whatsapp, email, source, owner_id, next_followup, kind, existing_client, location_ids)
+  values ('E2E ' || p_n || ' Person', 'Director', coalesce(p ->> 'company', 'E2E ' || p_n || ' Works'), coalesce(p ->> 'mobile', '90000' || lpad(n::text, 5, '0')),
+          coalesce(p ->> 'whatsapp', ''), coalesce(p ->> 'email', lower(p_n) || '@cust.example.test'), 'website', _cu_k('one'), public.today_ist() + 1,
+          coalesce(p ->> 'kind', 'new'), coalesce(p ->> 'existing_client', ''), array[_cu_k('cua')])
+  returning id into v;
+  perform set_config('cu.' || lower(p_n), v::text, false);
+end $$;
+-- What the Won form sends for a new customer
+create function public._cu_new(p_name text, p_more jsonb default '{}') returns jsonb language sql stable as $$
+  select jsonb_build_object('name', p_name, 'contact_name', p_name || ' Contact', 'company_type', null, 'location_ids', jsonb_build_array(_cu_k('cua'), _cu_k('cub'))) || p_more $$;
+create function public._cu_cust(p_lead text) returns uuid language sql stable security definer as $$ select customer_id from public.lead_customers where lead_id = _cu_k(p_lead) $$;
+grant execute on function public._cu_new(text, jsonb), public._cu_cust(text) to authenticated, anon;
+
+select _cu_lead(n) from unnest(array['Win', 'Bad', 'Same', 'Old', 'Diff']) n;
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('win'), 'Closed cabin for 6', _cu_new('E2E Win Customer'))$$), 'ok', 'AC-1 staff win a lead as a new customer');
+select _cu_is((select stage || '/' || won_note || '/' || (closed_at is not null)::text || '/' || (next_followup is null)::text from leads where id = _cu_k('win')), 'won/Closed cabin for 6/true/true', 'AC-1 the lead is won, as mark_lead_won does it');
+select _cu_is((select concat_ws('/', c.name, c.state, coalesce(c.customer_no, '-'), c.owner_id = _cu_k('one'), c.source_lead_id = _cu_k('win'), array_to_string(c.location_names, '+'), c.legal_name = '', c.trade_name, coalesce(c.company_type, '-'))
+                 from customer_overview c where id = _cu_cust('win')),
+              'E2E Win Customer/provisional/-/t/t/E2E Cust Alpha+E2E Cust Beta/t/E2E Win Works/-', 'AC-1 one provisional customer: the lead''s owner, both locations, the company as trade name, legal name empty');
+select _cu_is((select string_agg(concat_ws('/', name, designation, (mobile = (select mobile from leads where id = _cu_k('win')))::text, email, array_to_string(roles, '+')), ' | ') from customer_contacts where customer_id = _cu_cust('win')),
+              'E2E Win Customer Contact/Director/true/win@cust.example.test/spoc', 'AC-1 one main contact, with the lead''s designation, mobile and email');
+select _cu_is((select count(*) || '/' || bool_and(is_main) from legal_entities where customer_id = _cu_cust('win')), '1/true', 'AC-1 one legal entity, the main one');
+select _cu_is((select how from lead_customers where lead_id = _cu_k('win')), 'won_new', 'AC-1 the lead is linked to it');
+select _cu_is((select string_agg(type, ',' order by type) from business_events where record_id = _cu_k('win') or customer_id = _cu_cust('win')), 'CUSTOMER_CREATED,LEAD_WON', 'AC-1 LEAD_WON and CUSTOMER_CREATED are recorded, once each');
+select _cu_is((select string_agg(note, ' | ' order by note) from lead_activities where lead_id = _cu_k('win')), 'Customer record created: E2E Win Customer | Won: Closed cabin for 6', 'AC-1 the lead''s history says both');
+
+-- Everything or nothing
+create function public._cu_whole(p_lead text) returns text language sql stable as $$
+  select concat_ws('/', (select stage from leads where id = _cu_k(p_lead)), (select count(*) from customers), (select count(*) from legal_entities), (select count(*) from customer_contacts),
+                        (select count(*) from customer_locations), (select count(*) from lead_customers), (select count(*) from business_events), (select count(*) from lead_activities)) $$;
+select set_config('cu.before', _cu_whole('bad'), false);
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'ok', _cu_new('E2E Bad'))$$), 'Say what they signed up for.', 'winning needs what they signed up for');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', _cu_new(' '))$$), 'Enter the customer''s name.', 'a new customer needs a name');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', _cu_new('E2E Bad', '{"contact_name":""}'))$$), 'Enter the main contact''s name.', 'and a main contact');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', _cu_new('E2E Bad', '{"location_ids":[]}'))$$), 'Pick at least one location.', 'and a location');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', _cu_new('E2E Bad', '{"location_ids":["00000000-0000-4000-8000-000000000999"]}'))$$), 'Unknown location.', 'which exists');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', _cu_new('E2E Bad', '{"company_type":"club"}'))$$), 'Unknown company type.', 'and a known company type, or none');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', '{"customer_id":"00000000-0000-4000-8000-000000000999"}')$$), 'Customer not found.', 'an existing customer must exist');
+select _cu_is(_cu_whole('bad'), current_setting('cu.before'), 'AC-1 after every refusal the lead is open and nothing was created or logged');
+
+-- AC-2: more business from a customer
+select _cu_lead('More', jsonb_build_object('kind', 'expansion', 'existing_client', 'E2E Win Customer'));
+select _cu_is(_cu_as('cu-two', $$select link_lead_customer(_cu_k('more'), _cu_cust('win'))$$), 'ok', 'an expansion lead can be linked to its customer');
+select set_config('cu.before', (select count(*)::text from customers), false);
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('more'), 'Two more cabins', _cu_new('E2E Not wanted'))$$), 'This lead is already for E2E Win Customer.', 'a linked expansion can''t make another customer');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('more'), 'Two more cabins', '{}')$$), 'ok', 'AC-2 winning a linked expansion asks nothing about the customer');
+select _cu_is((select count(*)::text from customers) || '/' || (select how from lead_customers where lead_id = _cu_k('more')) || '/' || (_cu_cust('more') = _cu_cust('win'))::text, current_setting('cu.before') || '/expansion/true', 'AC-2 no customer is added, and the lead is on the existing one');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('same'), 'Meeting room pack', jsonb_build_object('customer_id', _cu_cust('win')))$$), 'ok', 'a new enquiry can be won for an existing customer');
+select _cu_is((select how from lead_customers where lead_id = _cu_k('same')), 'won_existing', 'and is linked as such');
+select _cu_is(_cu_as('cu-two', $$select link_lead_customer(_cu_k('bad'), _cu_cust('win'))$$), 'Only an "existing client wants more" lead can be linked here.', 'a new enquiry isn''t linked before it is won');
+select _cu_is(_cu_as('cu-two', $$select link_lead_customer(_cu_k('more'), _cu_k('raw'))$$), 'customer_link_won', 'a won lead stays with its customer');
+
+-- AC-3: already a customer?
+create function public._cu_match(p_who text, p_args text) returns text language plpgsql as $$
+declare r text;
+begin
+  perform _as(p_who || '@example.test', 'aal2'); set local role authenticated;
+  execute format('select string_agg(name || '': '' || matched_on, '' | '' order by name) from find_duplicate_customers(%s)', p_args) into r;
+  reset role; perform set_config('request.jwt.claims', '', false);
+  return r;
+end $$;
+update customer_contacts set mobile = '+91 91111 00001', whatsapp = '91111 00002', email = 'win@cust.example.test' where customer_id = _cu_cust('win');
+update legal_entities set legal_name = 'E2E Winner Holdings Private Limited', pan = 'ZZZZZ0000Z', gstin = '34ZZZZZ0000Z1Z5', registration_no = 'U00000PY2099PTC000000' where customer_id = _cu_cust('win');
+select _cu_is(_cu_match('cu-two', $$p_mobile => '09111100001'$$), 'E2E Win Customer: mobile', 'AC-3 the same mobile in another format matches');
+select _cu_is(_cu_match('cu-two', $$p_mobile => '9111100002'$$), 'E2E Win Customer: mobile', 'AC-3 so does their WhatsApp number');
+select _cu_is(_cu_match('cu-two', $$p_email => 'WIN@cust.example.test '$$), 'E2E Win Customer: email', 'AC-3 the email matches regardless of capitals');
+select _cu_is(_cu_match('cu-two', $$p_companies => array['e2e win customer pvt ltd']$$), 'E2E Win Customer: company', 'AC-3 the customer name matches');
+select _cu_is(_cu_match('cu-two', $$p_companies => array['', 'E2E WINNER HOLDINGS']$$), 'E2E Win Customer: company', 'AC-3 the legal name matches');
+select _cu_is(_cu_match('cu-two', $$p_companies => array['E2E Win Works LLP']$$), 'E2E Win Customer: company', 'AC-3 the trade name matches');
+select _cu_is(_cu_match('cu-two', $$p_pan => 'ZZZZZ0000Z', p_gstin => '34ZZZZZ0000Z1Z5', p_registration_no => 'U00000PY2099PTC000000'$$), 'E2E Win Customer: PAN, GSTIN, registration number', 'AC-3 tax and registration numbers match');
+select _cu_is(_cu_match('cu-two', $$p_mobile => '9111100003', p_email => 'other@cust.example.test', p_companies => array['E2E Winners', 'co'], p_pan => 'ZZZZZ0001Z'$$), null, 'AC-3 a different mobile, email, name and PAN match nobody');
+select _cu_is(_cu_match('cu-two', format('p_email => ''win@cust.example.test'', p_exclude => %L::uuid', _cu_cust('win'))), null, 'a customer isn''t a duplicate of itself');
+select _cu_is(_cu_match('cu-lord', $$p_email => 'win@cust.example.test'$$), null, 'AC-11 a landlord gets no match');
+select _cu_lead('Twin', jsonb_build_object('email', 'win@cust.example.test'));
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('twin'), 'Cabin', _cu_new('E2E Twin Customer'))$$), 'customer_duplicate', 'AC-3 creating a customer who matches is refused');
+select _cu_is((select stage from leads where id = _cu_k('twin')), 'new', 'and the lead stays open');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', _cu_new('E2E Win Customer'))$$), 'customer_duplicate', 'AC-3 the name typed in the form is checked too');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('twin'), 'Cabin', _cu_new('E2E Twin Customer'), true)$$), 'ok', 'AC-3 after ticking "a different customer" it goes through');
+select _cu_is((select (count(*) = 2)::text from find_duplicate_customers(p_email => 'win@cust.example.test')), 'false', 'without a signed-in user the check returns nothing');
+-- Near misses: a contact who left, a closed customer
+update customer_contacts set left_on = today_ist() where customer_id = _cu_cust('twin');
+select _cu_is(_cu_match('cu-two', $$p_email => 'win@cust.example.test'$$), 'E2E Win Customer: email', 'AC-3 a contact who has left doesn''t match');
+update customer_contacts set left_on = null where customer_id = _cu_cust('twin');
+update customers set closed_at = now(), closed_by = _cu_k('one'), closed_reason = 'E2E closed' where id = _cu_cust('twin');
+select _cu_is(_cu_match('cu-two', $$p_email => 'win@cust.example.test'$$), 'E2E Win Customer: email', 'AC-3 a closed customer doesn''t match');
+select _cu_is(_cu_as('cu-two', $$select win_lead(_cu_k('bad'), 'Desk', jsonb_build_object('customer_id', _cu_cust('twin')))$$), 'customer_closed', 'a closed customer can''t be picked');
+
+-- AC-4 (one session; the race is in customers-race.sh)
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('win'), 'Again', _cu_new('E2E Again'), true)$$), 'lead_already_won', 'AC-4 a won lead can''t be won again');
+update leads set stage = 'lost', lost_reason = 'no_response', next_followup = null where id = _cu_k('diff');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('diff'), 'Again', _cu_new('E2E Again'), true)$$), 'Only an open lead can be won.', 'nor a lost one');
+
+-- AC-6: won in release 1a, so no customer
+select _cu_is(_cu_as('cu-one', $$select mark_lead_won(_cu_k('old'), 'Won in 1a')$$), 'ok', 'T2 mark_lead_won still works, and makes no customer');
+select _cu_is(coalesce(_cu_cust('old')::text, 'none'), 'none', 'such a lead has no customer');
+select _cu_is(_cu_as('cu-one', $$select create_customer_for_won_lead(_cu_k('bad'), _cu_new('E2E Too early'))$$), 'Only a won lead can get a customer record.', 'AC-6 not for an open lead');
+select _cu_is(_cu_as('cu-one', $$select create_customer_for_won_lead(_cu_k('old'), _cu_new('E2E Old Customer'))$$), 'ok', 'AC-6 it gets a customer record through the same form');
+select _cu_is((select c.name || '/' || x.how || '/' || l.won_note from lead_customers x join customers c on c.id = x.customer_id join leads l on l.id = x.lead_id where x.lead_id = _cu_k('old')), 'E2E Old Customer/won_new/Won in 1a', 'AC-6 and the win itself is unchanged');
+select _cu_is(_cu_as('cu-one', $$select create_customer_for_won_lead(_cu_k('old'), _cu_new('E2E Old Twice'), true)$$), 'lead_has_customer', 'AC-6 only once');
+
 rollback;
