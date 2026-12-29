@@ -101,6 +101,7 @@ describe("links to open a file (AC-7)", () => {
     const u = new URL(link);
     assert.equal(u.searchParams.get("X-Amz-Expires"), "60");
     assert.equal(u.searchParams.get("versionId"), v.id);
+    assert.doesNotMatch(link, /\+/, "a space is written %20, as it was signed");
     assert.equal(u.searchParams.get("response-content-disposition"), 'inline; filename="document.pdf"');
     assert.equal(u.searchParams.get("response-cache-control"), "no-store");
     assert.equal(await (await fake.fetch(link)).text(), "first");

@@ -235,8 +235,8 @@ select _do_is((select count(distinct decrypted_secret)::text from vault.decrypte
 select _do_is((select string_agg(concat_ws(' ', j ->> 'version', j ->> 'size', j ->> 'key'), ', ') from jsonb_array_elements(_do_srv('select documents_accepted(null, 500)')::jsonb) j where (j ->> 'id')::uuid = _do_k('d1')), 'w1 1300 k1', 'the nightly check gets the accepted files');
 select _do_is(_do_srv(format('select documents_accepted(%L, 500)', (select max(id::text) from documents))), '[]', 'page by page, to the end');
 
-create function public._do_checked(p_main text, p_backup text) returns text language sql as $$
-  select _do_srv(format('select documents_checked(%L)', jsonb_build_array(jsonb_build_object('id', _do_k('d1'), 'main', p_main, 'backup', p_backup))::text)) $$;
+create function public._do_checked(p_main text, p_backup text, p_version text default null) returns text language sql as $$
+  select _do_srv(format('select documents_checked(%L)', jsonb_build_array(jsonb_build_object('id', _do_k('d1'), 'main', p_main, 'backup', p_backup, 'version', p_version))::text)) $$;
 select _do_is(_do_as('do-staff', 'select files_available()::text'), 'true', 'files are available');
 select _do_checked('missing', 'ok');
 select _do_is(_do_as('do-staff', 'select files_available()::text') || ' ' || _do_open('do-super', 'audit'), 'false files_unavailable', 'AC-10 an accepted file missing from the main bucket: not available, and nothing opens');
@@ -250,6 +250,11 @@ select _do_checked('ok', 'missing');
 select _do_is((select (backup_seen_at is not null)::text || backup_problem from document_files where document_id = _do_k('d1')), 'truemissing', 'AC-11 a copy that has gone missing');
 select _do_checked('ok', 'none');
 select _do_is((select backup_problem from document_files where document_id = _do_k('d1')), 'missing', 'a run without a backup to look at (dev, staging) says nothing about it');
+select _do_checked('ok', 'none', 'w7');
+select _do_is((select concat_ws(' ', _do_srv($$select document_work(_do_k('d1'))$$)::jsonb ->> 'accepted_version', _do_srv('select documents_accepted(null, 500)')::jsonb #>> '{0,version}', accepted_version) from document_files where document_id = _do_k('d1')),
+              'w7 w7 w1', 'AC-10 put back from the backup it has a new S3 version: that one is used, and the first is still on record');
+select _do_checked('ok', 'none');
+select _do_is(_do_srv($$select document_work(_do_k('d1')) ->> 'accepted_version'$$), 'w7', 'and it stays in use');
 
 -- ── 9. Off again, and who may call what (AC-13) ─────────────────────────────────────────
 select _do_is(_do_as('do-super', $$select set_files_mode('off', null, 'E2E files off')$$), '', 'files are turned off');
