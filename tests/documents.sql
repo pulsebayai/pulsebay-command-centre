@@ -256,10 +256,82 @@ select _do_is((select concat_ws(' ', _do_srv($$select document_work(_do_k('d1'))
 select _do_checked('ok', 'none');
 select _do_is(_do_srv($$select document_work(_do_k('d1')) ->> 'accepted_version'$$), 'w7', 'and it stays in use');
 
+-- ── 8b. Alerts (FR-3, FR-4, FR-6, AC-6, AC-11) ─────────────────────────────────────────
+update public.staff_users set status = 'disabled' where role = 'super_admin' and email <> 'do-super@example.test';
+insert into auth.users (email) values ('do-mail@pulsebay.in');
+insert into public.staff_users (user_id, email, full_name, role) select id, email, 'E2E Docs Mail', 'super_admin' from auth.users where email = 'do-mail@pulsebay.in';
+insert into public.settings (key, value) values ('approval_emails_on', 'false'), ('mailer_url', '"https://abcdefghijklmnopqrst.supabase.co/functions/v1/mailer"') on conflict (key) do update set value = excluded.value;
+create function public._do_mails() returns text language sql as $$
+  select coalesce(string_agg(split_part(to_email, '@', 1) || ' ' || status || coalesce(' ' || reason, ''), ', ' order by to_email), 'none') from email_outbox where kind = 'files_alert' $$;
+create function public._do_mail() returns jsonb language sql as $$ select payload from email_outbox where kind = 'files_alert' and payload is not null order by created_at desc, ctid desc limit 1 $$;
+-- Moves a document's last change back in time, as if hours had passed
+create function public._do_age(p text, p_hours int) returns void language sql as $$
+  alter table documents disable trigger documents_guard;
+  update documents set updated_at = now() - make_interval(hours => p_hours), decided_at = case when decided_at is not null then now() - make_interval(hours => p_hours) end where id = _do_k(p);
+  alter table documents enable trigger documents_guard; $$;
+create function public._do_new(p text) returns void language plpgsql as $$ begin
+  perform set_config('do.' || p, _do_as('do-staff', _do_start('cone', 'eone', 'gst', format('''E2E %s.pdf'', ''application/pdf'', 10', p))), false); end $$;
+
+select _do_checked('ok', 'ok');
+select files_alerts();
+select _do_is(_do_mails(), 'none', 'all well: no alert');
+select _do_checked('missing', 'missing');
+select files_alerts();
+select _do_is(_do_mails(), 'none', 'with staff emails switched off nothing is queued');
+update public.settings set value = 'true' where key = 'approval_emails_on';
+delete from net.http_request_queue;
+select files_tick('sweep');
+select _do_is(_do_mails(), 'do-mail queued, do-super skipped test_address', 'AC-11 switched on: every super admin is told, and the job does it even when there is nothing else to do');
+select _do_is((_do_mail() - 'hour')::text, jsonb_build_object('kind', 'files_alert', 'what', 'problems', 'name', 'E2E', 'ref', 'Files', 'n', 1, 'rows', jsonb_build_array(jsonb_build_object(
+                'customer', 'E2E Docs One', 'customer_id', _do_k('cone'), 'kind', 'incorporation', 'version', 1, 'problem', 'missing_main')))::text, 'it names the customer and the kind of document, never the file');
+select files_tick('sweep');
+select _do_is((select count(*)::text from email_outbox where kind = 'files_alert'), '2', 'AC-11 the same problem is told once');
+select _do_checked('ok', 'different');
+select files_alerts();
+select _do_is(_do_mail() #>> '{rows,0,problem}' || (select count(*) from email_outbox where kind = 'files_alert'), 'backup_different4', 'AC-11 another problem is told');
+select _do_checked('ok', 'ok');
+select files_alerts();
+select _do_checked('ok', 'different');
+select files_alerts();
+select _do_is((select count(*)::text from email_outbox where kind = 'files_alert'), '6', 'put right and wrong again: told again');
+select _do_checked('ok', 'ok');
+select files_alerts();
+
+select _do_new('a1'), _do_new('a2'), _do_new('a3'), _do_new('a4');
+select _do_move(k, 'scanning', '{"version":"v1","size":10}') from unnest(array['a1', 'a2', 'a3', 'a4']) k;
+select _do_move(k, 'review', jsonb_build_object('sha256', repeat('d', 64))::text) from unnest(array['a1', 'a3', 'a4']) k;
+select _do_as('do-super', $$select document_reject(_do_k('a1'), 'E2E')$$), _do_as('do-super', $$select document_accept(_do_k('a3'))$$), _do_as('do-super', $$select document_accept(_do_k('a4'))$$);
+select _do_move('a4', 'accepted', '{"version":"w1","key":"k1"}');
+select _do_move('a4', 'purged');
+select _do_age(k, 3) from unnest(array['a1', 'a2', 'a3']) k;
+select _do_age('a4', 47);
+select _do_is((select string_agg(problem, ',') from document_problems()), null, 'nothing is late after 3 hours, or unchecked after 47');
+select _do_age(k, 5) from unnest(array['a1', 'a2', 'a3']) k;
+select _do_age('a4', 49);
+select _do_is((select string_agg(k || ' ' || problem, ', ' order by k) from document_problems() join unnest(array['a1', 'a2', 'a3', 'a4']) k on _do_k(k) = document_id),
+              'a1 not_deleted, a2 stuck, a3 stuck, a4 unchecked', 'after 4 hours: a rejected file still there, a scan and a copy that got stuck; after 2 days: a file the nightly check never saw');
+select files_alerts();
+select _do_is(_do_mail() ->> 'n' || ' ' || jsonb_array_length(_do_mail() -> 'rows'), '4 4', 'one email for them all');
+select _do_srv(format('select documents_checked(%L)', jsonb_build_array(jsonb_build_object('id', _do_k('a4'), 'main', 'ok', 'backup', 'missing'))::text));
+select _do_is((select problem from document_problems() where document_id = _do_k('a4')), 'backup_late', 'AC-11 24 hours after it was accepted a copy that never came is late');
+
+-- The 21st opening in an hour, told once
+select set_config('do.mails', (select count(*)::text from email_outbox where kind = 'files_alert'), false);
+insert into document_access (document_id, person_id, purpose, result) select _do_k('d1'), _do_k('super'), 'audit', 'allowed' from generate_series(1, 20);
+select _do_open('do-super', 'audit');
+select _do_is(_do_mail() ->> 'what' || ' ' || (_do_mail() ->> 'person'), 'opened_many E2E Docs Super', 'AC-6 the first refusal for opening too many is told to every super admin, whoever it was');
+select _do_open('do-super', 'audit');
+select _do_is(((select count(*) from email_outbox where kind = 'files_alert') - current_setting('do.mails')::int)::text, '2', 'AC-6 and only the first in an hour');
+
+select _do_is(email_payload('monday_summary', _do_k('super')) ->> 'files', '4', 'the Monday summary counts the documents that need attention');
+select _do_is(_do_run(format('select kind || (about_id is not null) from claim_emails(%L, 1)', (select decrypted_secret from vault.decrypted_secrets where name = 'mailer_secret'))), 'files_alerttrue', 'the mailer takes an alert');
+select _do_is(_do_as('do-super', 'select * from document_problems()'), 'permission denied for function document_problems', 'the list of problems is for the emails only');
+
 -- ── 9. Off again, and who may call what (AC-13) ─────────────────────────────────────────
 select _do_is(_do_as('do-super', $$select set_files_mode('off', null, 'E2E files off')$$), '', 'files are turned off');
 delete from net.http_request_queue;
 select files_tick('sweep'), files_tick('nightly');
+select files_alerts();
 select _do_is((select count(*)::text from net.http_request_queue), '0', 'AC-13 switched off, the jobs call nobody');
 select _do_is(_do_open('do-super', 'audit') || ' ' || _do_as('do-super', $$select document_accept(_do_k('d1'))$$) || ' ' || _do_as('do-super', $$select document_check(_do_k('d1'))$$), 'files_off files_off files_off', 'AC-13 nothing opens and nothing moves');
 select _do_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'document%' or p.proname like '%files%') and p.proname not like '\_%' and has_function_privilege('authenticated', p.oid, 'execute')),

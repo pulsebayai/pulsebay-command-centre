@@ -432,3 +432,44 @@ describe("mailer render: a price change (15 B-3)", () => {
     assert.equal(m.subject, "Test: Price changed: Custom space, Example Location"); says(m, "This is a test email.");
   });
 });
+
+// ── 16: files that need attention, for the super admins ──
+const CUSTOMER = "00000000-0000-4000-8000-000000000009";
+const files = (o = {}) => ({ kind: "files_alert", what: "problems", name: "Raja", hour: 9, ref: "Files", n: 1,
+  rows: [{ customer: "Example Co", customer_id: CUSTOMER, kind: "gst", version: 2, problem: "not_deleted" }], ...o });
+
+describe("mailer render: files that need attention (16 FR-3, FR-4, FR-6)", () => {
+  test("which document, what is wrong and the way to the customer", async () => {
+    const m = await render(files());
+    assert.equal(m.subject, "Files: 1 document needs attention");
+    for (const f of ["Good morning Raja,", "Example Co: GST certificate, version 2", "It was turned down more than 4 hours ago, but the file isn’t deleted yet."]) says(m, f);
+    assert.ok(m.html.includes(`href="${APP}/customers/${CUSTOMER}"`) && m.text.includes(`${APP}/customers/${CUSTOMER}`));
+  });
+  test("every problem has its own words, and one nobody knows is refused", async () => {
+    const words = [];
+    for (const problem of ["missing_main", "backup_missing", "backup_different", "backup_late", "not_deleted", "stuck", "unchecked"]) {
+      const { text } = await render(files({ rows: [{ ...files().rows[0], problem }] }));
+      words.push(text.match(/version 2\n {2}(.+)/)[1]);
+    }
+    assert.equal(new Set(words).size, 7);
+    await assert.rejects(render(files({ rows: [{ ...files().rows[0], problem: "other" }] })));
+    await assert.rejects(render(files({ rows: [{ ...files().rows[0], kind: "other" }] })));
+    await assert.rejects(render(files({ what: "other" })));
+  });
+  test("more than ten: the first ten and how many more", async () => {
+    const m = await render(files({ n: 12, rows: Array(10).fill(files().rows[0]) }));
+    assert.equal(m.subject, "Files: 12 documents need attention"); says(m, "and 2 more");
+  });
+  test("someone who opened many documents", async () => {
+    const m = await render(files({ what: "opened_many", person: "Asha <b>Example</b>", n: undefined, rows: undefined }));
+    assert.equal(m.subject, "Files: many documents opened in an hour");
+    says(m, "Asha <b>Example</b> opened 20 customer documents within an hour, and tried to open another. It was refused.");
+    assert.ok(!m.html.includes("<b>Example</b>"));
+  });
+  test("the Monday summary has a line about files only where files are switched on", async () => {
+    assert.ok(!(await render(summary())).text.includes("Customer files"));
+    says(await render(summary({ files: 0 })), "Nothing is wrong with any customer file.");
+    says(await render(summary({ files: 1 })), "1 document needs attention.");
+    says(await render(summary({ files: 3 })), "3 documents need attention.");
+  });
+});

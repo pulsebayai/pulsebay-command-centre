@@ -224,6 +224,19 @@ describe("06c AC-22: the approval emails switch", () => {
   });
 });
 
+describe("16: alerts about customer files", () => {
+  it("the approval emails card says that they follow the same switch", async () => {
+    await tab({ settings: { ...SWITCHES, approval_emails_on: true } });
+    expect(textOf(await card("Approval emails"))).toContain("So are alerts about customer files.");
+  });
+  it("an alert shows as one, and fails after 3 hours like the others", async () => {
+    await tab({ settings: SWITCHES, rows: [record(1, { kind: "files_alert", counts: { ref: "Files" }, user_id: SUPER_A.user_id, to_email: SUPER_A.email, status: "failed", reason: "too_late" })] });
+    const [row] = await items(1);
+    expect(row).toContain("File alert");
+    expect(row).toContain("Failed: it didn't go within 3 hours");
+  });
+});
+
 describe("15 T3: the approval emails switch also covers price changes", () => {
   it.each([true, false])("the card says so, and that turning it off stops both (on: %s)", async (on) => {
     await tab({ settings: { ...SWITCHES, approval_emails_on: on } });
