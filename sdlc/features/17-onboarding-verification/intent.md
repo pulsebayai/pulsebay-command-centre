@@ -1,5 +1,5 @@
 # Intent: Onboarding and verification (17)
-Status: approved by the project coordinator, subject to the owner's answers to F1 to F3 · 2026-12-29 · Release 1b · Branch: `claude/17-onboarding-verification`
+Status: approved by the project coordinator, F1 to F3 answered by the owner · 2026-12-29 · Release 1b · Branch: `claude/17-onboarding-verification`
 
 ## Problem
 The Master sheet says "KYC: Yes" or "No" for each customer. It doesn't say which paper is missing, who checked it, or what was let through and until when. Customers have no number of their own. After 14 and 16, Command Centre has the customer and a safe place for files, but nothing says which files are needed or when a customer is ready for an agreement.
@@ -23,14 +23,16 @@ The Master sheet says "KYC: Yes" or "No" for each customer. It doesn't say which
 | Agreements, and the papers Pulsebay gives a registration-desk client | 1c |
 | Beneficial owners | parked with L1; the checklist can take another line later |
 
-## Functional decisions, for Sankar in one card
-| # | Question | Recommended |
-|---|---|---|
-| F1 | Which ID may a signatory give? The PRD says masked Aadhaar, passport or voter ID | Passport, voter ID or driving licence. No Aadhaar |
-| F2 | Is a partnership deed asked for? The PRD leaves it out | Yes, required for a partnership firm |
-| F3 | May the person who added a paper also verify it? The PRD doesn't say | Yes, and the record names both |
+## Functional decisions
+Answered by Sankar on one card, 2026-12-29.
 
-**Why F1.** The research for the lawyer (L7, 24 December 2026) found masked copies probably lawful if they are optional and the person agrees, but no rule that says so plainly, and called the position unclear. A second look on 29 December found nothing firmer. No lawyer has confirmed it, and the PRD wants that before it is collected. Leaving Aadhaar out removes the question, and it can be allowed later. Keeping it means a "this copy is masked" tick, a recorded check, and same-day deletion of unmasked files; the spec has that version ready.
+| # | Question | Decided |
+|---|---|---|
+| F1 | Which ID may a signatory give? | Passport, voter ID, driving licence, or an Aadhaar copy with the first 8 digits hidden. I had recommended leaving Aadhaar out |
+| F2 | Is a partnership deed asked for? The PRD leaves it out | Yes, required for a partnership firm |
+| F3 | May the person who added a paper also verify it? | Yes, and the record names both |
+
+**About F1.** The research for the lawyer (L7) found masked copies probably lawful if they are optional and the person agrees, but no rule that says so plainly. No lawyer has confirmed it, and the card said so. So Aadhaar is never asked for by itself: the other three are always offered beside it, an unmasked copy is deleted at once, and the review in March 2027 looks at it again.
 
 ## Measures
 - Customers with a number and no open required paper or approved exception: 0.

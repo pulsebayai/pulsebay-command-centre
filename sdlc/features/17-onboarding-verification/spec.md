@@ -1,6 +1,6 @@
 # Spec: Onboarding and verification (17)
-Status: approved by the project coordinator, subject to the owner's answers to F1 to F3 · 2026-12-29 · Intent: ./intent.md
-Written for the recommended answers F1 to F3. "If Aadhaar stays" at the end lists what changes otherwise.
+Status: approved by the project coordinator, F1 to F3 answered by the owner · 2026-12-29 · Intent: ./intent.md
+The owner allowed masked Aadhaar copies (F1), so FR-4a and AC-5a come from the version the coordinator approved for that answer.
 
 ## Requirements
 ### FR-1 The checklist
@@ -35,11 +35,18 @@ Settings gets "Onboarding" for super admins: when the extra address proof and th
 - Staff can also ask one customer for either item, with a reason that is recorded.
 
 ### FR-4 People's papers
-- New kinds: signatory's ID (passport, voter ID or driving licence), address proof, proprietor's PAN, and partnership deed (a company paper). The first three belong to one contact, so they are listed under that person.
+- New kinds: signatory's ID (passport, voter ID, driving licence or masked Aadhaar), address proof, proprietor's PAN, and partnership deed (a company paper). The first three belong to one contact, so they are listed under that person.
 - Adding one asks: which person, which kind of ID, and a tick that the person gave it to us for this purpose. 18 adds the notice and the consent itself.
 - **ID numbers are never typed.** The verifier records only what they checked: the name matches, and the expiry date for a passport or driving licence. A paper already expired can't be accepted.
 - Opening, accepting, rejecting, the 60-second link and the access record are 16's, unchanged. Rejecting deletes the file at once.
-- "It shows an Aadhaar number" is a ready-made reason for rejecting any paper.
+- "It shows a full Aadhaar number" is a ready-made reason for rejecting any paper.
+
+### FR-4a Masked Aadhaar
+- Aadhaar is listed last, with "Any one of these will do" above the four kinds, so nobody is asked for it in particular.
+- Adding one needs a second tick: "This copy is masked: only the last 4 digits show."
+- Accepting one needs the verifier's own tick, "I checked that only the last 4 digits show", recorded with their name and the time.
+- An unmasked copy is rejected. That deletes the file at once with every version, and it was never in the backup. Staff are told to ask for a masked copy or another ID, and to delete the email it came with.
+- The number, or its last 4 digits, is never typed anywhere.
 
 ### FR-5 Verifying
 - "Verify and issue the number" appears for a verifier or super admin when every required item is Verified or Not applicable. It needs a fresh code.
@@ -120,6 +127,7 @@ Functions for browsers: `set_onboarding_policy`, `set_registration_desk`, `mark_
 - **AC-3** "Not applicable": refused for staff who aren't verifiers, without a reason, and with an old code; undone puts the item back; refused once there is a number.
 - **AC-4** A policy change applies to customers without a number only; versions can't be edited; staff who aren't super admins are refused.
 - **AC-5** People's papers: refused without a contact, for a contact who left, for a kind of ID not on the list, without the tick. An expired paper can't be accepted. A proprietor's PAN is accepted for a proprietorship only.
+- **AC-5a** (PRD AC-05) A masked Aadhaar: refused without the first tick; can't be accepted without the verifier's; the check is on record with name and time; rejecting as unmasked removes every version, and the record that it came, was rejected and was deleted stays. Near miss: the ticks aren't asked for a passport.
 - **AC-6** Verify: refused while one required item is open, for a non-verifier, with an old code, on a closed customer. Issues exactly one number.
 - **AC-7** Two people verifying two customers at the same moment get two consecutive numbers; two verifying the same one get one number. A failed verification leaves no gap.
 - **AC-8** Exceptions: every open required item must be listed; reason, active person and date needed; staff can't approve; approval issues the number; a changed checklist is refused and nothing is issued; a rejection issues nothing.
@@ -141,9 +149,6 @@ No expectation is weakened.
 - **C4** Action list tests and `mail-wording.test.tsx` gain the new rules; existing rows stay as they are.
 - **C5** `approvals.sql`: the exact list of types gains one.
 - **C6** Fixtures: empty answers for the new views.
-
-## If Aadhaar stays (F1 answered the other way)
-"Masked Aadhaar" joins the kinds of ID. Adding one needs "This copy is masked: only the last 4 digits show". Accepting one needs the verifier's own tick, recorded with name and time. An unmasked one is rejected, which deletes it at once with every version, and staff are told to ask for a masked copy or another ID. It adds one acceptance criterion (PRD AC-05) and about half a step.
 
 ## Privacy
 Identity papers are the most sensitive thing Pulsebay will hold. Test files are generated and marked "SPECIMEN, NOT A REAL DOCUMENT". **No real ID goes in before the file restore test is signed and 18's notice and consent are live;** 17 adds that line to `sdlc/releases/R1b/before-production.md`.
