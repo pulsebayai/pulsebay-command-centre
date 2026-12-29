@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://extensions-fake.example.test");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
 import { Extensions } from "./Extensions";
