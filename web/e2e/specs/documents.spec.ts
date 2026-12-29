@@ -109,7 +109,7 @@ test("a super admin opens, accepts and rejects; what was opened is recorded", as
   await expect(next).toBeHidden();
   await item(page, "GST certificate").getByText("Other versions (1)").click();
   await expect(item(page, "GST certificate")).toContainText("Waiting for review", { timeout: 20_000 });
-  await button(card(page), "Reject version 2 of GST certificate").click();
+  await button(card(page), "Reject GST certificate").click();
   const no = dialog(page, "Reject: GST certificate");
   await no.getByRole("textbox", { name: /^Reason/ }).fill("E2E page 2 is missing");
   await button(no, "Reject").click();
