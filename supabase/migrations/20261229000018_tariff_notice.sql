@@ -218,7 +218,7 @@ end $$;
 
 create or replace function public.cancel_scheduled_tariff(p_id uuid, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
-declare t tariffs; v_back tariffs;
+declare t tariffs;
 begin
   perform require(public.is_super(), 'Only a super admin can cancel a scheduled price.');
   perform require(public.mfa_fresh(10), 'Enter your authenticator code again to continue.');
@@ -231,10 +231,11 @@ begin
   delete from tariffs where id = p_id;
   update tariffs set effective_to = null
    where service_code = t.service_code and location_id is not distinct from t.location_id and unit = t.unit
-     and effective_to = t.effective_from - 1
-  returning * into v_back;
+     and effective_to = t.effective_from - 1;
   perform set_config('pb.version_cancel', '', true);
-  perform queue_tariff_email('cancelled', p_id, to_jsonb(t), to_jsonb(v_back), t.effective_from, trim(p_reason));
+  perform queue_tariff_email('cancelled', p_id, to_jsonb(t),
+    (select to_jsonb(n) from tariffs n where n.service_code = t.service_code and n.location_id is not distinct from t.location_id and n.unit = t.unit
+        and n.effective_to is null order by n.effective_from desc limit 1), t.effective_from, trim(p_reason));
 end $$;
 
 revoke all on function public.email_tariff_payload(text, jsonb, jsonb, date, text, uuid), public.tariff_values(jsonb),
