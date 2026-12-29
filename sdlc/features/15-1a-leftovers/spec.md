@@ -1,5 +1,5 @@
 # Spec: Left over from 1a, parts B to D (15)
-Status: draft for the project coordinator · 2026-12-29 · Part A (phone menu) is in ./plan.md
+Status: approved by the project coordinator · 2026-12-29 · Part A (phone menu) is in ./plan.md
 
 ## B. Tell the other super admin about a price change
 PRD 4.4: "High-risk actions notify the other super admin." PRD AC-18: a super admin changes the tariff. Sankar accepted going live without it (F1, 2026-12-27).
@@ -8,7 +8,7 @@ PRD 4.4: "High-risk actions notify the other super admin." PRD AC-18: a super ad
 - **Who:** every other active super admin. The person who made the change gets nothing.
 - **What it says:** who; the service; the location, or "All locations"; the old and new price with their unit; the first or last day; deposit, notice and minimum commitment when they changed; the reason; a link to Settings, Tariffs.
 - **How:** 06b's outbox and mailer, in the same transaction as the change. An email problem never stops the price change.
-- It follows the existing **approval emails** switch, whose text in Settings then says "approvals and price changes". It starts off, as today.
+- It follows the existing **approval emails** switch, whose text in Settings then says plainly that it covers approvals and price changes, and that turning it off stops both. It starts off, as today.
 
 **Acceptance**
 - B-1 Each of the three changes queues one email per other active super admin, and none to the person who made it, staff, landlords or anyone switched off.
@@ -50,7 +50,7 @@ PRD 2.1 and the roles table (super admin: "audit log"). The log has been written
 - **T3 No new switch.** A fourth one would be one more thing to set at go-live, for the same two readers.
 - **T4 C reads the table directly** through its existing rule, paging by id. No new function, so there is nothing for the CSP read rule to allow.
 - **T5 Order: C, B, D.** C has no database need of its own beyond the index. D goes last, because it touches about 30 test files.
-- **T6 Same branch and PR as 14**, as separate commits, because neither may merge before 1a is live. If you would rather keep PR 78 small, I need your word for a second branch.
+- **T6 A second branch, `claude/15-1a-leftovers`, stacked on 14's**, with its own draft pull request, so that D's change to `admin` is reviewed, and if needed undone, apart from customer records (the coordinator's choice). Neither merges before 1a is live.
 
 ## Changes to existing tests (for the coordinator)
 - **C1** About 30 web test files set `VITE_SUPABASE_ANON_KEY` to a dummy value: the name becomes `VITE_SUPABASE_PUBLISHABLE_KEY`. Nothing else in them changes.
@@ -59,6 +59,7 @@ PRD 2.1 and the roles table (super admin: "audit log"). The log has been written
 - **C4** The approval emails card's text in Settings (B).
 
 ## Left out
+- **Proposed for the roadmap, not built (coordinator, 2026-12-29):** telling the other super admin when a billing firm's bank details change, because a wrong account sends clients' money astray. The coordinator asks Sankar later.
 - Notices for other high-risk actions, such as billing changes and team changes. The PRD names no list; only the tariff has its own acceptance test. The audit log screen shows the others. Adding billing changes later is small.
 - 21's work: blanking a deleted lead's details in the audit log.
 

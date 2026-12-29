@@ -31,7 +31,7 @@ One session. Each step has a `test:` commit that fails for its stated reason, th
 - [x] **6. Won sheet, lead form, lead page (FR-1 to FR-5).** C1. Red: `win_lead` is never called; no customer picker. Proof: `npx vitest run src/staff/leads src/staff/proposals`.
 - [x] **7. Customer page (FR-7, FR-8).** Red: module not found. Proof: `npx vitest run src/staff/customers`.
 - [x] **8. Browser tests.** Lead to won to customer page; expansion; undo; landlord refused; 390 px. Proof: `npm run test:e2e:local`.
-- [ ] **9. Full suite and review.** Every command in `CLAUDE.md`; `REVIEW.md`'s three passes over the full diff; draft PR with the AC → test → result table; screenshots to the coordinator.
+- [x] **9. Full suite and review.** Every command in `CLAUDE.md`; `REVIEW.md`'s three passes over the full diff; draft PR with the AC → test → result table; screenshots to the coordinator.
 - [ ] **10. After 1a is live, on the coordinator's word.** Merge `main` in, Migrate dev, dev regression from the branch, merge before the next nightly, then ask Sankar for "Update staging".
 - [ ] **11. Close.** Architecture notes, roadmap row.
 
@@ -61,3 +61,4 @@ One session. Each step has a `test:` commit that fails for its stated reason, th
 - Review against `REVIEW.md`, three passes over the full diff. Bugs: the Won form could be saved before the earlier record or the accepted proposal had loaded, which would have saved the lead's details over better ones (Important, fixed); a won lead's form said that its link would go, though it stays (Nit, fixed). Security: eight refusals quoted a customer's or contact's name, and Postgres logs refusals (Important, fixed, with a check over every function). Compliance: nothing open. Each fix had its failing test first.
 - Not run here: the `admin` function can't start in this container (its library can't be downloaded), so `admin-access` and part of `team` fail here and must be green in GitHub's checks.
 - Next: steps 10 and 11, on the coordinator's word once 1a is live.
+- GitHub's full run on PR 78 at `387b88e`: every check green, browser suite 668 passed, 1 skipped (needs Vercel's headers), the `admin-access` and `team` tests included.
