@@ -9,6 +9,8 @@ import { useAction, useLocations } from "../settings/data";
 import { STAGE_LABEL, leadTitle, owners, personName, usePeople } from "../leads/data";
 import { ContactSheet, LeftSheet } from "./ContactSheets";
 import { CustomerNumber } from "./CustomersPage";
+import { Documents } from "./Documents";
+import { kindLabel, type DocumentKind } from "./documents-data";
 import { EntitySheet, regNoLabel } from "./EntitySheet";
 import {
   CUSTOMER_REFRESH, HISTORY_LIMIT, entityName, roleLabel, typeLabel, useCustomer, useCustomerContacts, useCustomerEntities, useCustomerEvents, useCustomerLeads,
@@ -53,6 +55,7 @@ function Record({ c }: { c: CustomerRow }) {
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-2 items-start">
         <Companies c={c} read={entities} open={open} onEdit={(entity) => setPanel({ entity })} />
         <Contacts read={contacts} entities={entities.data ?? []} open={open} onEdit={(contact) => setPanel({ contact })} onLeft={(left) => setPanel({ left })} />
+        <Documents c={c} entities={entities.data ?? []} open={open} />
         <Leads c={c} />
         <History c={c} entities={entities.data ?? []} contacts={contacts.data ?? []} />
       </div>
@@ -65,9 +68,9 @@ function Record({ c }: { c: CustomerRow }) {
   );
 }
 
-type Read = { isLoading: boolean; error: unknown; refetch: () => unknown };
+export type Read = { isLoading: boolean; error: unknown; refetch: () => unknown };
 /** One part of the page. A failed read spoils only its own part */
-function Part({ title, failed, read, action, children }: { title: string; failed: string; read: Read; action?: ReactNode; children: ReactNode }) {
+export function Part({ title, failed, read, action, children }: { title: string; failed: string; read: Read; action?: ReactNode; children: ReactNode }) {
   return (
     <Card>
       <section aria-label={title}>
@@ -209,6 +212,11 @@ function History({ c, entities, contacts }: { c: CustomerRow; entities: EntityRo
       case "SIGNATORY_ADDED": return `${contact(e.record_id)} signs for ${company(e.data.entity_id)}`;
       case "CONTACT_LEFT": return `${contact(e.record_id)} left the company`;
       case "CONTACT_BACK": return `${contact(e.record_id)} still works there`;
+      case "DOCUMENT_ADDED": return `Document added: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "DOCUMENT_ACCEPTED": return `Document accepted: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "DOCUMENT_REJECTED": return `Document rejected: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "DOCUMENT_INFECTED": return `A virus was found in a file: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "DOCUMENT_UNREADABLE": return `A file couldn't be read: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       // A later feature's event shows readably before this list learns it
       default: { const t = e.type.toLowerCase().replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1); }
     }

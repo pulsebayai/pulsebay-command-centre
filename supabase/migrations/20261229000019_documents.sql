@@ -407,6 +407,8 @@ begin
     select * into o from documents where id = p_replaces and customer_id = c.id;
     perform require(found, 'Document not found.');
     perform require(o.kind = p_kind and o.entity_id = p_entity, 'A new version must be the same kind of document for the same legal entity.');
+    -- Trying again after an upload that failed on the way: that try is given up
+    update documents set state = 'unfinished', updated_at = now() where series_id = o.series_id and state = 'uploading' and created_by = auth.uid();
     if exists (select 1 from documents where series_id = o.series_id and version_no > o.version_no and state not in ('rejected', 'infected', 'unreadable', 'unfinished')) then
       perform refuse('document_replaced', 'Someone has added a newer version already.');
     end if;

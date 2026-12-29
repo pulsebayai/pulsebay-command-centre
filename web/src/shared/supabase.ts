@@ -29,18 +29,21 @@ export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown
   return data as T;
 }
 
-/** Call the `admin` edge function. */
-export async function admin<T = unknown>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke("admin", { body });
+/** Call an edge function. Its own message, and code if it gave one, are in the response body */
+async function edge<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
-    // The function's own message is in the response body
     const ctx = (error as { context?: Response }).context;
-    let msg = error.message;
-    try { if (ctx) msg = (await ctx.json()).error ?? msg; } catch { /* keep the generic message */ }
+    let msg = error.message, code: string | undefined;
+    try { if (ctx) { const said = await ctx.json(); msg = said.error ?? msg; code = said.code; } } catch { /* keep the generic message */ }
+    if (code) throw new RpcError(msg, code);
     throw new Error(friendly(msg));
   }
   return data as T;
 }
+export const admin = <T = unknown>(body: Record<string, unknown>) => edge<T>("admin", body);
+/** Customer documents (16) */
+export const files = <T = unknown>(body: { action: "start" | "status" | "open" | "accept" | "reject" } & Record<string, unknown>) => edge<T>("files", body);
 
 export function friendly(msg: string): string {
   if (/JWT expired|invalid JWT|session.*(missing|expired)/i.test(msg)) return "Your session expired. Please sign in again.";
