@@ -15,5 +15,11 @@ Four small parts: **A** the phone menu (roadmap 13), **B** telling the other sup
 
 **Merging.** It has no migration, but shares one branch with 14, so it goes to `main` with 14 once 1a is live. The owner has accepted that phone use is rare.
 
-- [ ] A1. Test first: `web/e2e/specs/phone-menu.spec.ts`. Red on today's menu, all roles: "a tap in the middle of Home reaches it: expected true, received false".
-- [ ] A2. The change. Proof: that file, the whole local browser suite, lint, typecheck, unit tests.
+- [x] A1. Test first: `web/e2e/specs/phone-menu.spec.ts`. Red on today's menu, all roles: "a tap in the middle of Home reaches it: expected true, received false".
+- [x] A2. The change. Proof: that file, the whole local browser suite, lint, typecheck, unit tests.
+
+## Session log
+**2026-12-29, part A.**
+- Red (A1), menu unchanged: 6 of 6 failed (three roles at 390 and 360 px) with "a tap in the middle of Home reaches it", expected true, received false. The widths 768, 1024 and 1280 were added after a screenshot showed that a tablet still hid three items, so the breakpoint moved from 768 to 1280 px.
+- Green (A2): every phone-menu test, lint, typecheck, 1,043 unit tests. Whole local browser suite: 644 passed, 7 failed, 5 did not run after a failure, 1 skipped.
+- The 7 come from the cloud container, not from the change: 2 guard tests start a second Playwright that looks for Chrome in its default folder ("Executable doesn't exist"), and 4 `admin-access` tests got BOOT_ERROR because the `admin` function can't fetch its library there; `team.spec.ts` step 1 invites through the same function. **CI must show all of them green before merge.**
