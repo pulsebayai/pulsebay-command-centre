@@ -1,7 +1,7 @@
 # Plan: Onboarding and verification (17)
-Status: approved by the project coordinator, subject to the owner's answers to F1 to F3 · 2026-12-29 · Spec: ./spec.md
+Status: approved by the project coordinator, F1 to F3 answered by the owner · 2026-12-29 · Spec: ./spec.md
 
-**Not to be built yet.** Building starts when 14, 15 and 16 (pull requests 78, 79 and 81) are on `main` (coordinator, 2026-12-29). This plan needs no AWS account and nothing from the owner except the answers to F1 to F3.
+**Not to be built yet.** Building starts when 14, 15 and 16 (pull requests 78, 79 and 81) are on `main` (coordinator, 2026-12-29). This plan needs no AWS account and nothing more from the owner.
 
 ## Where it is built
 Branch `claude/17-onboarding-verification`, restarted from `main` once 14 to 16 are merged. Schema lock from step 1 until merged. The reason for waiting: 17 re-makes the action list and widens the approvals table, both live in 1a, so a fix to 1a in the meantime would have to be carried by hand into a fourth stacked branch.
@@ -23,10 +23,10 @@ Branch `claude/17-onboarding-verification`, restarted from `main` once 14 to 16 
 ## Steps
 Each is a failing `test:` commit, then the code. Steps 1 to 6 also confirm that each new test fails for its stated reason and no other (security rules, migration).
 
-- [ ] **0. Go-ahead.** Coordinator: documents, T1 to T11, C1 to C6, and when to build. Sankar: F1 to F3. Every command in `CLAUDE.md` once, as the baseline.
+- [ ] **0. Go-ahead.** Coordinator: documents, T1 to T11, C1 to C6, and when to build. Sankar: F1 to F3 (answered 2026-12-29). Every command in `CLAUDE.md` once, as the baseline.
 - [ ] **1. Tables, guards, access.** AC-13, AC-16. Red: `relation "customer_verifications" does not exist`.
 - [ ] **2. Policy, checklist and states.** AC-1 to AC-4. Every cell of the table is a row in the test. Red: `relation "customer_checklist" does not exist`.
-- [ ] **3. People's papers in the database.** AC-5. C2. Red: an ID with its person is still refused `kind_not_yet`.
+- [ ] **3. People's papers in the database.** AC-5, AC-5a. C2. Red: an ID with its person is still refused `kind_not_yet`.
 - [ ] **4. Verify, number, exceptions, approvals.** AC-6 to AC-10. C3, C5. The race script uses two real sessions. Red: `function verify_customer does not exist`.
 - [ ] **5. Pondicherry GST and the action list.** AC-11, AC-12. First a comparison of every existing row, saved before the view is changed and green on the old view. Red: no `onboarding_idle` row.
 - [ ] **6. The files function.** AC-5, AC-13. Against the stand-in S3. Red: the person never reaches the database.
@@ -46,7 +46,9 @@ Each is a failing `test:` commit, then the code. Steps 1 to 6 also confirm that 
 | The checklist view is slow on the customers list | it is read for one customer; the list reads `customer_onboarding`. Speed is measured with 300 customers and 2,400 papers in step 2 |
 | Verified by mistake | the number stays, the paper can be replaced, and what was there at the time is on record |
 | Someone adds an ID before the notice exists | files are off in production until the conditions in `before-production.md` are met |
-| F1 answered the other way | the spec's last part has it ready: half a step more |
+| Someone sends an unmasked Aadhaar | two ticks, a recorded check, deletion at once with every version (FR-4a) |
 
 ## Session log
 **2026-12-29.** Intent, spec and plan drafted. F1 to F3 asked in one card. Nothing built. The coordinator approved the documents, T1 to T11 and C1 to C6, and tells the owner about T3 and the board resolution template, which change what the PRD promises. Building waits until 14, 15 and 16 are on `main`.
+
+**2026-12-29, the owner's answer.** Masked Aadhaar is allowed beside the other three IDs; the deed is required; one person may add and check a paper. FR-4a and AC-5a added, about half a step more in steps 3, 6 and 8.

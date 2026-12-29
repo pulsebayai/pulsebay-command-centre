@@ -1,6 +1,6 @@
 # Intent: Client portal (18)
 Status: draft for the project coordinator · 2026-12-29 · Release 1b · Depends on 14, 16 and 17
-Intent only. The spec waits for the answers to F1 to F7, which the coordinator asks the owner at a time of their choosing.
+The spec and plan are written on the recommended answers to F1 to F8. The coordinator asks the owner at a time of their choosing.
 
 ## Problem
 New customers send their company papers and IDs by email and WhatsApp. They sit in inboxes and phones, nobody can show that the person agreed to it, and staff retype what the client already knows. The client can't see what is still missing, so they ask.
@@ -44,6 +44,7 @@ For one card, later. Each has a recommendation, so none stops the spec from bein
 | F5 | May one person be invited for more than one customer, such as an aggregator's manager or a consultant with several clients? The PRD says one customer each | Yes. They pick one after signing in and never see two together. Otherwise they need a different email address for each client |
 | F6 | May staff still add papers for a client who sends them by email? 1b's acceptance says new customers onboard "only through the portal", but 6.6 lets staff upload | Yes, but the client's own contact still agrees in the portal before the customer is verified |
 | F7 | Who may send an invite, and does anyone approve it? | Any staff member, with no approval, once a super admin has switched client invites on |
+| F8 | How long does access last once the customer has their number? (found while writing the spec) | An aggregator's ends that day. The client's own contacts keep theirs until staff remove them or they leave, because agreements arrive there in 1c |
 
 **The notice itself needs the owner's approval** before real clients see it, as the 1a texts did. It is drafted with the spec. No lawyer has confirmed the draft contents in the lawyer document (L8).
 
