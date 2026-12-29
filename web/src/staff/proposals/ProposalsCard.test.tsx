@@ -406,7 +406,8 @@ describe("Won and Lost sheets: fallbacks when a read fails (ux §3, designer 202
   const approvalsFail = (req: FakeRequest) => (req.path === "/rest/v1/approval_overview" ? fail500 : undefined);
 
   async function sheet(button: "Won" | "Lost", o: { requests?: FakeRow[]; fail?: (req: FakeRequest) => FakeAnswer | undefined }) {
-    const fake = page({ versions: [ver()], requests: o.requests ?? [], fail: o.fail });
+    // The Won form (14) needs a location: this lead has one
+    const fake = page({ lead: { ...openLead(), location_ids: [uid(6599)] }, versions: [ver()], requests: o.requests ?? [], fail: o.fail });
     const open = await screen.findByRole("button", { name: button });
     await act(async () => { fireEvent.click(open); });
     return { fake, s: screen.getByRole("dialog", { name: button === "Won" ? "Mark as won" : "Close as lost" }) };
@@ -414,9 +415,9 @@ describe("Won and Lost sheets: fallbacks when a read fails (ux §3, designer 202
   /** Fills the sheet and presses its main button; the rpc must go out whatever the reads did */
   async function finish(button: "Won" | "Lost", s: HTMLElement, fake: ReturnType<typeof fakePostgrest>) {
     if (button === "Won") {
-      await act(async () => { fireEvent.change(within(s).getByRole("textbox"), { target: { value: "E2E 6 seats at Harbour" } }); });
+      await act(async () => { fireEvent.change(within(s).getByRole("textbox", { name: /^What did they sign up for/ }), { target: { value: "E2E 6 seats at Harbour" } }); });
       await act(async () => { fireEvent.click(within(s).getByRole("button", { name: "Mark won" })); });
-      await waitFor(() => expect(fake.requests.filter((r) => r.path === "/rest/v1/rpc/mark_lead_won").length).toBe(1));
+      await waitFor(() => expect(fake.requests.filter((r) => r.path === "/rest/v1/rpc/win_lead").length).toBe(1));
     } else {
       const select = within(s).getByRole("combobox") as HTMLSelectElement;
       await waitFor(() => expect(Array.from(select.options).some((o) => o.value === "plans_changed")).toBe(true));
