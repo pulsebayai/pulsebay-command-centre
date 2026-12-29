@@ -29,7 +29,7 @@ export function Documents({ c, entities, open }: { c: CustomerRow; entities: Ent
   const verifier = me.isSuper || me.kyc_verifier;
   const usable = on && available.data === true;
   const may: May = { add: on && open, review: verifier && usable, open: verifier && usable, see: me.isSuper };
-  // A document's versions together, the one in use first (or the newest, when none is)
+  // A document's versions together: first the newest that hasn't been refused, then the others
   const series = [...new Set((list.data ?? []).map((d) => d.series_id))].map((id) => (list.data ?? []).filter((d) => d.series_id === id)
     .sort((a, b) => Number(b.is_latest) - Number(a.is_latest) || b.version_no - a.version_no));
   const read = { isLoading: list.isLoading || settings.isLoading, error: list.error ?? settings.error, refetch: () => Promise.all([list.refetch(), settings.refetch(), on && available.refetch()]) };
