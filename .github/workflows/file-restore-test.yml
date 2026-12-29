@@ -1,0 +1,38 @@
+# The file restore test (16, and 09's S4 and S5): proves that customer files come back from the locked backup, and that nobody
+# with the main AWS account can harm it. Made-up files, two drill buckets that infra/aws makes. It signs in to AWS with GitHub's
+# own identity, so no AWS key is stored. Started by hand; sdlc/releases/restore-runbook.md has the steps before and after it.
+name: File restore test
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: file-restore-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  file-restore-test:
+    name: file-restore-test
+    # The drill's roles accept main only; without this a run from a branch would fail with a riddle.
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22.x
+
+      # The account numbers aren't passwords, but they stay out of the log.
+      - name: Run the test
+        env:
+          DRILL_MAIN_ACCOUNT: ${{ secrets.DRILL_MAIN_ACCOUNT }}
+          DRILL_BACKUP_ACCOUNT: ${{ secrets.DRILL_BACKUP_ACCOUNT }}
+        run: node scripts/file-restore-test.mjs

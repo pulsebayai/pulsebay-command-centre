@@ -1,6 +1,6 @@
 # Backup and restore runbook
 
-Two parts: the **restore test** (made-up data, a temporary project) and a **real restore** of production. The file part is added with onboarding (release 1b), when the app first stores files.
+Parts 1 and 2 are about the database: the **restore test** (made-up data, a temporary project) and a **real restore** of production. Parts 3 to 5 are about customer files, which the app stores from release 1b.
 
 **Approved by Sankar on 26 December 2026:**
 - **Targets:** at most 24 hours of data lost, and back within 8 business hours. The first test met both on 29 December 2026 (`R1a/evidence/restore-test-2026-12-29.md`).
@@ -86,3 +86,37 @@ The restore test passed on 29 December 2026. The targets and the two people are 
 9. **Reopen, tell staff, and write the record.** If personal data was exposed or lost, the incident duties in PRD 10.6 also apply, with their own deadlines.
 
 **Limits today:** daily backups are kept for 7 days, so damage noticed later can't be undone from them. Deleting the Supabase project deletes its backups too.
+
+## Part 3: the file restore test
+It proves that customer files come back from the locked copy in the second Amazon account, and that nobody holding the main account can harm that copy. Made-up files only, in two buckets of their own (`infra/aws/README.md`, `Use` = `drill`). Repeat it every quarter, and after any change to `infra/aws`.
+
+| # | Who | Step |
+|---|---|---|
+| 1 | Owner | Run `backup.json`, then `main.json`, with `Use` = `drill`. Claude writes the click-by-click steps when the backup account exists |
+| 2 | Owner | Save the two account numbers on GitHub as `DRILL_MAIN_ACCOUNT` and `DRILL_BACKUP_ACCOUNT`. They aren't passwords, but they stay out of chats and logs |
+| 3 | Claude | Run **File restore test** from `main`. It takes up to three hours, most of it waiting for Amazon |
+| 4 | Claude | Copy the table it prints into the release's evidence folder, with the date, the commit and the run link |
+| 5 | Owner | Read and sign the record |
+
+**It passes only when all eleven checks, R1 to R11, say pass in one run.** A run that breaks off turns the drill's main key back on. If it couldn't, cancel the key's deletion in the main account within 7 days.
+
+The alert emails of the backup account arrive during the test, because it does what they watch for. That is a check of its own: both super admins should have one. After a passed test, keep the drill's buckets for the next one; they cost cents.
+
+## Part 4: a real restore of customer files
+1. **Decide** as in part 2. If the database is restored too, do that first.
+2. **Switch customer files off** in Settings, Customer files. Nobody can open or add a file while you work.
+3. **What is missing?** The daily list in the backup bucket (`lists/`) names every file, its hash and its size, even if the database is gone.
+4. **Two people for the backup account:** one holds the password, the other the two-step device. Work in its browser terminal (CloudShell), so nothing is saved on a computer. Claude prepares the commands for that day; they only copy from the backup to `verified/` in the main bucket.
+5. **If the main key is gone,** run `main.json` again for a new bucket and key first, and change the app's settings to them.
+6. **Switch files on** and start the nightly check (Claude gives you the line to run). It reads each file that came back, compares its hash, and adopts it. While one accepted file is missing, the app opens none and says so.
+7. **Check:** one super admin opens one file per kind. Staff who aren't verifiers can't open any.
+8. **Reopen, tell staff, and write the record.** Files added after the last copy are lost: ask those clients again. Copies normally take minutes, and the nightly check reports one that is a day late.
+
+A single file that was deleted or replaced by mistake comes back the same way, for 90 days.
+
+## Part 5: if the backup account is in danger
+An alert email came and neither of you did it, or a password or the two-step device is lost.
+1. Call each other. Don't use a link in an email: type the address yourself.
+2. Sign in to the backup account, change its password and the two-step device, and close every other session and access key.
+3. Copies less than 90 days old can't have been removed by anyone. Older ones can: compare the bucket with the newest list in `lists/` the same day.
+4. Tell Claude what the alert said. If someone else was inside, personal data may have been exposed, and the incident duties in PRD 10.6 apply.
