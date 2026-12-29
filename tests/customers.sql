@@ -313,4 +313,132 @@ select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_k('more'), _cu_form('Mor
 select _cu_is((_cu_cust('more') = _cu_cust('win'))::text, 'true', 'AC-13 keeps its customer');
 select _cu_is(_cu_as('cu-one', $$select update_lead(_cu_k('more'), _cu_form('More', jsonb_build_object('kind', 'expansion', 'customer_id', _cu_cust('num'))))$$), 'customer_link_won', 'AC-13 and it can''t be moved to another');
 
+-- ── 4. The customer's details, entities and contacts (AC-7 to AC-11) ─────────────────────
+select _cu_lead('Main');
+select _cu_is(_cu_as('cu-one', $$select win_lead(_cu_k('main'), 'Cabin', _cu_new('E2E Main Customer'))$$), 'ok', 'a customer to work on');
+select set_config('cu.m', _cu_cust('main')::text, false);
+select set_config('cu.me', (select id::text from legal_entities where customer_id = _cu_k('m')), false);
+select set_config('cu.p1', (select id::text from customer_contacts where customer_id = _cu_k('m')), false);
+
+-- Name, locations, owner
+select _cu_is(_cu_as('cu-one', $$select save_customer(_cu_k('m'), jsonb_build_object('name', ' E2E Main Renamed ', 'location_ids', jsonb_build_array(_cu_k('cub'), _cu_k('cuc'))))$$), 'ok', 'staff change a customer''s name and locations');
+select _cu_is((select name || '/' || array_to_string(location_names, '+') from customer_overview where id = _cu_k('m')), 'E2E Main Renamed/E2E Cust Beta+E2E Cust Gamma', 'both are saved');
+select _cu_is(_cu_as('cu-one', $$select save_customer(_cu_k('m'), '{"name":"E2E Main Renamed","location_ids":[]}')$$), 'Pick at least one location.', 'AC-7 a customer keeps at least one location');
+select _cu_is(_cu_as('cu-one', $$select save_customer(_cu_k('m'), jsonb_build_object('name', 'x', 'location_ids', jsonb_build_array(_cu_k('cub'))))$$), 'Enter the customer''s name.', 'and a name');
+select _cu_is(_cu_as('cu-one', $$select set_customer_owner(_cu_k('m'), _cu_k('two'), 'E2E handover')$$), 'ok', 'staff change the owner');
+select _cu_is((select owner_name from customer_overview where id = _cu_k('m')) || '/' || (select reason from audit_events where entity = 'customers' and entity_id = _cu_k('m')::text order by id desc limit 1), 'E2E Cust Two/E2E handover', 'with the reason in the audit log');
+select _cu_is(_cu_as('cu-one', $$select set_customer_owner(_cu_k('m'), _cu_k('lord'), 'E2E')$$), 'Pick an owner from the Pulsebay team.', 'a landlord can''t own a customer');
+select _cu_is(_cu_as('cu-one', $$select set_customer_owner(_cu_k('m'), _cu_k('off'), 'E2E')$$), 'Pick an owner from the Pulsebay team.', 'nor can a disabled user');
+
+-- AC-9: number formats, for the main entity
+create function public._cu_ent(p jsonb, p_reason text default null) returns text language sql as $$
+  select _cu_as('cu-one', format('select save_legal_entity(%L, %L, %L, %L)', _cu_k('me'), _cu_k('m'), p, p_reason)) $$;
+create function public._cu_reg(p_type text, p_no text) returns text language sql as $$ select _cu_ent(jsonb_build_object('company_type', p_type, 'registration_no', p_no), 'E2E format') $$;
+select _cu_is(_cu_reg('private_limited', ' u00000py2099ptc000001 '), 'ok', 'AC-9 a CIN, typed in small letters');
+select _cu_is((select registration_no from legal_entities where id = _cu_k('me')), 'U00000PY2099PTC000001', 'AC-9 is kept in capitals');
+select _cu_is((select string_agg(distinct _cu_reg('private_limited', n), '|') from unnest(array['U00000PY2099PTC00001', 'X00000PY2099PTC000001', 'U0000APY2099PTC000001', 'ZZZ-0000']) n), 'registration_no_format', 'AC-9 a CIN that is short, starts with another letter, has a letter among its digits, or is an LLPIN');
+select _cu_is(_cu_reg('public_limited', 'L00000PY2099PLC000001') || _cu_reg('opc', 'U00000PY2099OPC000001'), 'okok', 'AC-9 a public company and a one-person company have a CIN too');
+select _cu_is(_cu_reg('llp', 'zzz-0001'), 'ok', 'AC-9 an LLPIN');
+select _cu_is((select string_agg(distinct _cu_reg('llp', n), '|') from unnest(array['ZZZ-001', 'ZZ-0001', 'ZZZ0001', 'U00000PY2099PTC000001']) n), 'registration_no_format', 'AC-9 an LLPIN that is short, has two letters, no dash, or is a CIN');
+select _cu_is(_cu_reg('partnership', 'E2E/12/2099') || _cu_reg('partnership', null), 'okok', 'AC-9 a firm''s number is free text, and optional');
+select _cu_is(_cu_ent('{"registration_no":"U00000PY2099PTC000001"}'), 'company_type_needed', 'AC-9 a registration number needs a company type');
+select _cu_is(_cu_ent('{"company_type":"private_limited","pan":"zzzzz0001z","gstin":"34zzzzz0001z1z5","udyam":"udyam-py-00-0000001"}'), 'ok', 'AC-9 a PAN, a GSTIN that contains it, and an Udyam number');
+select _cu_is((select string_agg(distinct _cu_ent(jsonb_build_object('company_type', 'private_limited', 'pan', n), 'E2E'), '|') from unnest(array['ZZZZZ0001', 'ZZZZ00001Z', '00000ZZZZZ']) n), 'pan_format', 'AC-9 a PAN that is short or has letters and digits in the wrong places');
+select _cu_is((select string_agg(distinct _cu_ent(jsonb_build_object('company_type', 'private_limited', 'pan', 'ZZZZZ0001Z', 'gstin', n), 'E2E'), '|') from unnest(array['34ZZZZZ0001Z1Z', 'AAZZZZZ0001Z1Z5', '34ZZZZZ0001Z1A5']) n), 'gstin_format', 'AC-9 a GSTIN that is short, has no state number, or has no Z');
+select _cu_is(_cu_ent('{"company_type":"private_limited","pan":"ZZZZZ0001Z","gstin":"34ZZZZZ0002Z1Z5"}', 'E2E'), 'gstin_other_pan', 'AC-9 a GSTIN that contains another PAN');
+select _cu_is((select string_agg(distinct _cu_ent(jsonb_build_object('company_type', 'private_limited', 'udyam', n), 'E2E'), '|') from unnest(array['UDYAM-PY-00-000001', 'PY-00-0000001']) n), 'udyam_format', 'AC-9 an Udyam number that is short or has no prefix');
+select _cu_is(_cu_ent('{"company_type":"proprietorship","pan":"ZZZZZ0001Z"}', 'E2E'), 'pan_is_personal', 'AC-9 a proprietor''s PAN is refused');
+select _cu_is((select string_agg(distinct _cu_ent(jsonb_build_object('company_type', 'to_be_registered', 'intended_form', 'llp', 'proposed_name', 'E2E Soon LLP') || x, 'E2E'), '|')
+                 from unnest(array['{"registration_no":"ZZZ-0001"}', '{"pan":"ZZZZZ0001Z"}', '{"gstin":"34ZZZZZ0001Z1Z5"}']::jsonb[]) x), 'numbers_after_registration', 'AC-9 a company to be registered has none of the three numbers');
+select _cu_is(_cu_ent('{"company_type":"to_be_registered","proposed_name":"E2E Soon LLP"}', 'E2E'), 'Pick what it will be registered as.', 'it says what it will be');
+select _cu_is(_cu_ent('{"company_type":"to_be_registered","intended_form":"to_be_registered"}', 'E2E'), 'Pick what it will be registered as.', 'which is a real form');
+select _cu_is(_cu_ent('{"company_type":"to_be_registered","intended_form":"llp","proposed_name":"E2E Soon LLP"}', 'E2E not registered after all'), 'ok', 'a company to be registered, with its form and proposed name');
+select _cu_is(_cu_ent('{"company_type":"llp","legal_name":"E2E Soon LLP","registration_no":"ZZZ-0009","pan":"ZZZZZ0009Z"}'), 'ok', 'once registered it takes its real type and numbers, no reason needed');
+select _cu_is((select concat_ws('/', customer_id = _cu_k('m'), company_type, intended_form is null, proposed_name = '') from legal_entities where id = _cu_k('me')), 't/llp/t/t', 'the same customer and entity');
+
+-- AC-10: changing what is filled in needs a reason
+select set_config('cu.full', '{"company_type":"llp","legal_name":"E2E Soon LLP","registration_no":"ZZZ-0009","pan":"ZZZZZ0009Z","gstin":"34ZZZZZ0009Z1Z5","trade_name":"E2E Soon"}', false);
+select _cu_is(_cu_ent(current_setting('cu.full')::jsonb), 'ok', 'AC-10 filling in an empty field needs no reason');
+select _cu_is(_cu_ent(current_setting('cu.full')::jsonb || '{"trade_name":"E2E Sooner","registered_address":"1 E2E Street"}'), 'ok', 'AC-10 nor does another field');
+select _cu_is((select string_agg(k || ': ' || _cu_ent(current_setting('cu.full')::jsonb || jsonb_build_object(k, v)), ' | ' order by k)
+                 from (values ('legal_name', 'E2E Other LLP'), ('registration_no', 'ZZZ-0010'), ('gstin', '33ZZZZZ0009Z1Z5'), ('legal_name', '')) x(k, v)),
+              'gstin: reason_needed | legal_name: reason_needed | legal_name: reason_needed | registration_no: reason_needed', 'AC-10 changing or clearing a legal name, registration number or GSTIN needs one');
+select _cu_is(_cu_ent(current_setting('cu.full')::jsonb || '{"pan":"ZZZZZ0010Z","gstin":"34ZZZZZ0010Z1Z5"}'), 'reason_needed', 'AC-10 so does a PAN');
+select _cu_is(_cu_ent(current_setting('cu.full')::jsonb || '{"legal_name":"E2E Other LLP"}', 'E2E name changed at the registrar'), 'ok', 'AC-10 with a reason it is saved');
+select _cu_is((select concat_ws('/', before ->> 'legal_name', after ->> 'legal_name', reason) from audit_events where entity = 'legal_entities' and entity_id = _cu_k('me')::text order by id desc limit 1),
+              'E2E Soon LLP/E2E Other LLP/E2E name changed at the registrar', 'AC-10 the audit log has before, after and reason');
+
+-- The same number on another customer (FR-2), and more than one entity
+select _cu_is(_cu_as('cu-one', $$select save_legal_entity(null, _cu_cust('win'), '{"company_type":"llp","legal_name":"E2E Copy","pan":"ZZZZZ0009Z"}', null)$$), 'customer_duplicate', 'AC-3 a PAN that another customer has is refused until checked');
+select _cu_is(_cu_as('cu-one', $$select save_legal_entity(null, _cu_cust('win'), '{"company_type":"llp","legal_name":"E2E Copy","pan":"ZZZZZ0009Z"}', null, true)$$), 'ok', 'AC-3 and saved when ticked');
+select _cu_is(_cu_as('cu-one', $$select save_legal_entity(null, _cu_k('m'), '{"legal_name":"E2E Second LLP","company_type":"llp"}', null)$$), 'ok', 'a second entity');
+select set_config('cu.e2', (select id::text from legal_entities where legal_name = 'E2E Second LLP'), false);
+select _cu_is((select string_agg(legal_name || ':' || is_main, ',' order by legal_name) from legal_entities where customer_id = _cu_k('m')), 'E2E Other LLP:true,E2E Second LLP:false', 'AC-7 the first stays the main one');
+select _cu_is(_cu_as('cu-one', $$select set_main_entity(_cu_k('e2'))$$), 'ok', 'the other can be made the main one');
+select _cu_is((select string_agg(legal_name || ':' || is_main, ',' order by legal_name) from legal_entities where customer_id = _cu_k('m')), 'E2E Other LLP:false,E2E Second LLP:true', 'AC-7 always exactly one');
+select _cu_is(_cu_as('cu-one', $$select save_legal_entity(_cu_k('e2'), _cu_cust('win'), '{"legal_name":"E2E Moved"}', 'E2E')$$), 'Legal entity not found.', 'an entity can''t be saved under another customer');
+
+-- Contacts (AC-7, AC-8)
+create function public._cu_con(p_id uuid, p jsonb) returns text language sql as $$
+  select _cu_as('cu-one', format('select save_customer_contact(%L, %L, %L)', p_id, _cu_k('m'), p)) $$;
+create function public._cu_who() returns text language sql stable as $$
+  select string_agg(name || ':' || coalesce(nullif(array_to_string(roles, '+'), ''), '-') || case when left_on is not null then ':left' else '' end, ', ' order by name) from customer_contacts where customer_id = _cu_k('m') $$;
+select _cu_is(_cu_con(null, '{"name":"E2E B Finance","roles":["finance","hr","finance"],"mobile":"98765 00001","email":" B@cust.example.test "}'), 'ok', 'a contact with two roles');
+select set_config('cu.p2', (select id::text from customer_contacts where name = 'E2E B Finance'), false);
+select _cu_is((select array_to_string(roles, '+') || '/' || email from customer_contacts where id = _cu_k('p2')), 'finance+hr/b@cust.example.test', 'each role once');
+select _cu_is(_cu_con(null, '{"name":" ","roles":["hr"]}') || ' | ' || _cu_con(null, '{"name":"E2E C","roles":[]}') || ' | ' || _cu_con(null, '{"name":"E2E C","roles":["boss"]}'), 'Enter the contact''s name. | Pick at least one role. | Unknown role.', 'a contact needs a name and a known role');
+select _cu_is(_cu_con(null, '{"name":"E2E C","roles":["hr"],"mobile":"123"}'), 'The mobile number should have 10 digits (or include the country code).', 'a short mobile is refused');
+select _cu_is(_cu_con(null, '{"name":"E2E C","roles":["hr"],"email":"nope"}'), 'Enter a valid email or leave it blank.', 'so is a wrong email');
+select _cu_is(_cu_con(null, '{"name":"E2E C","roles":["signatory"]}'), 'Pick which company they sign for.', 'a signatory needs a company');
+select _cu_is(_cu_con(null, jsonb_build_object('name', 'E2E C', 'roles', '["signatory"]'::jsonb, 'entity_id', (select id from legal_entities where customer_id = _cu_cust('win') limit 1))), 'Pick which company they sign for.', 'one of this customer''s');
+select _cu_is(_cu_con(null, jsonb_build_object('name', 'E2E C Signs', 'roles', '["signatory"]'::jsonb, 'entity_id', _cu_k('e2'))), 'ok', 'an authorised signatory');
+select set_config('cu.p3', (select id::text from customer_contacts where name = 'E2E C Signs'), false);
+select _cu_is((select count(*)::text from business_events where customer_id = _cu_k('m') and type = 'SIGNATORY_ADDED'), '1', 'SIGNATORY_ADDED is recorded');
+select _cu_is(_cu_con(_cu_k('p1'), '{"name":"E2E A Main","roles":["communications"]}'), 'main_contact_needed', 'AC-7 the main contact''s role can''t just be taken away');
+select _cu_is(_cu_con(_cu_k('p1'), '{"name":"E2E A Main","roles":["spoc","communications"]}'), 'ok', 'the main contact, renamed');
+select _cu_is(_cu_con(_cu_k('p2'), '{"name":"E2E B Finance","roles":["spoc","finance"]}'), 'ok', 'giving the role to someone else');
+select _cu_is(_cu_who(), 'E2E A Main:communications, E2E B Finance:spoc+finance, E2E C Signs:signatory', 'AC-7 moves it');
+create function public._cu_leave(p_id uuid, p_on date, p_new uuid default null) returns text language sql as $$ select _cu_as('cu-one', format('select contact_left(%L, %L, %L, %L)', p_id, p_on, 'E2E moved on', p_new)) $$;
+select _cu_is(_cu_leave(_cu_k('p1'), public.today_ist() + 1) || ' | ' || _cu_leave(_cu_k('p1'), null), 'The date can be today or earlier. | Enter the date they left.', 'AC-8 a date in the future, or none, is refused');
+select _cu_is(_cu_leave(_cu_k('p2'), public.today_ist()), 'main_contact_needed', 'AC-7 a main contact who leaves needs a successor');
+select _cu_is(_cu_leave(_cu_k('p2'), public.today_ist(), _cu_k('p2')), 'main_contact_needed', 'AC-7 who isn''t the same person');
+select _cu_is(_cu_leave(_cu_k('p1'), public.today_ist() - 3), 'ok', 'AC-8 another contact can just leave');
+select _cu_is(_cu_leave(_cu_k('p2'), public.today_ist(), _cu_k('p1')), 'main_contact_needed', 'AC-8 someone who left can''t be the successor');
+select _cu_is(_cu_leave(_cu_k('p2'), public.today_ist(), _cu_k('p3')), 'ok', 'AC-7 the successor is chosen in the same step');
+select _cu_is(_cu_who(), 'E2E A Main:communications:left, E2E B Finance:spoc+finance:left, E2E C Signs:spoc+signatory', 'AC-7 one active main contact');
+select _cu_is(_cu_con(_cu_k('p1'), '{"name":"E2E A Main","roles":["signatory"]}'), 'contact_has_left', 'AC-8 someone who left gets no new role');
+select _cu_is(_cu_leave(_cu_k('p1'), public.today_ist()), 'contact_has_left', 'AC-8 nor leaves twice');
+select _cu_is(_cu_as('cu-one', $$select contact_still_here(_cu_k('p2'))$$), 'ok', 'AC-8 a mistake is put right');
+select _cu_is(_cu_who(), 'E2E A Main:communications:left, E2E B Finance:finance, E2E C Signs:spoc+signatory', 'AC-8 they are back, without taking the main role');
+select _cu_is(_cu_as('cu-one', $$select contact_still_here(_cu_k('p2'))$$), 'They haven''t left.', 'only for someone who left');
+select _cu_is((select string_agg(type, ',' order by type) from business_events where customer_id = _cu_k('m') and type like 'CONTACT%'), 'CONTACT_BACK,CONTACT_LEFT,CONTACT_LEFT', 'leaving and coming back are recorded');
+
+-- A closed customer is read-only
+select _cu_is((select string_agg(distinct _cu_as('cu-one', q), '|') from unnest(array[
+                $$select save_customer(_cu_k('undoc'), jsonb_build_object('name', 'E2E Zombie', 'location_ids', jsonb_build_array(_cu_k('cua'))))$$,
+                $$select set_customer_owner(_cu_k('undoc'), _cu_k('two'), 'E2E')$$,
+                $$select save_legal_entity(null, _cu_k('undoc'), '{"legal_name":"E2E"}', null)$$,
+                $$select save_customer_contact(null, _cu_k('undoc'), '{"name":"E2E","roles":["hr"]}')$$]) q), 'customer_closed', 'a closed customer can''t be changed');
+
+-- AC-11: nobody but the team runs any of them
+create temp table cu_calls (q text);
+insert into cu_calls values ($$select win_lead(_cu_k('bad'), 'Desk', '{}')$$), ($$select create_customer_for_won_lead(_cu_k('bad'), '{}')$$), ($$select undo_won_lead(_cu_k('main'), 'E2E', today_ist())$$),
+  ($$select link_lead_customer(_cu_k('bad'), _cu_k('m'))$$), ($$select save_customer(_cu_k('m'), '{}')$$), ($$select set_customer_owner(_cu_k('m'), _cu_k('one'), 'E2E')$$),
+  ($$select save_legal_entity(null, _cu_k('m'), '{}', null)$$), ($$select set_main_entity(_cu_k('me'))$$), ($$select save_customer_contact(null, _cu_k('m'), '{}')$$),
+  ($$select contact_left(_cu_k('p3'), today_ist(), '', null)$$), ($$select contact_still_here(_cu_k('p1'))$$);
+grant select on cu_calls to authenticated, anon;
+select _cu_is((select string_agg(w || ' ' || q, ' | ') from cu_calls, (values ('cu-lord', 'aal2'), ('cu-off', 'aal2'), ('cu-one', 'aal1')) p(w, l) where _cu_as(w, q, l) not like 'Only the Pulsebay team can %'), null,
+              'AC-11 a landlord, a disabled user and staff before the second step can run none of the eleven');
+select _cu_is((select string_agg(q, ' | ') from cu_calls where _cu_as('nobody', q) not like 'permission denied for function %'), null, 'AC-11 nor can a signed-out visitor');
+select _cu_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%customer%' and has_function_privilege('authenticated', p.oid, 'execute') and p.proname not like '\_%'),
+              'contact_left, contact_still_here, create_customer_for_won_lead, create_lead, find_duplicate_customers, link_lead_customer, save_customer, save_customer_contact, save_legal_entity, set_customer_owner, set_main_entity, undo_won_lead, update_lead, win_lead',
+              'AC-11 the browser can call these functions and no helper');
+-- AC-12: no function here issues a number
+select _cu_is((select string_agg(proname, ', ') from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* 'customer_no\s*=(?!=)|insert into customers[^;]*customer_no' and proname not like '\_%'), null, 'AC-12 no function sets a customer number');
+-- AC-7 over everything these tests did through the functions
+select _cu_is((select string_agg(c.name, ', ') from customers c where c.closed_at is null and c.source_lead_id is not null and c.id <> _cu_k('raw')
+                 and ((select count(*) from legal_entities where customer_id = c.id and is_main) <> 1 or not exists (select 1 from customer_locations where customer_id = c.id)
+                   or (select count(*) from customer_contacts where customer_id = c.id and 'spoc' = any (roles) and left_on is null) <> 1)), null,
+              'AC-7 every open customer has one main entity, one main contact and a location');
+
 rollback;
