@@ -71,7 +71,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| B1 | Sankar says yes to creating production | Sankar | A9, done. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | To do |
+| B1 | Sankar says yes to creating production | Sankar | A9, done. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | Done, 29 December: "yes lets go ahead and create production". It covers creating it, without real data; going live is C5 |
 | B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | To do |
 | B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | To do |
 | B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
@@ -84,17 +84,17 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do after B7. On 28 December nothing is waiting: the database files and functions on `main` are those Sankar put on staging in run 52277935302 |
 | C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | Passed on 28 December for the version without B7: full tests 52299947745, rehearsal 52296936468 (10 passed, no rows changed). Only a test file and documents changed between the two and `main`. **Both run once more after B7** |
-| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Done, 29 December: Sankar went through every point and "everything looks good", except the last one, use on a phone (K1 below). He accepts it for 1a, so nothing is fixed and nothing is repeated now |
+| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Done, 29 December: Sankar went through every point and "everything looks good", except the last one, use on a phone (K1 below). He called it not that important, so nothing is fixed or repeated now. He confirms it at sign-off (C5) |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread. It also accepts K1 below knowingly: going live although the PRD asks for phone use (NFR-09) | To do |
 
 **The release version (28 December).** The app and database code of 1a is settled: `main` at `5fbf2ce`, the same code as tested at `3fcdffa`. The release commit itself can be named only after B7, because production's address isn't known before the project exists, and an app without it can't reach production.
 
-**Known problem, accepted for 1a:**
+**Known problem, to be accepted at sign-off (C5):**
 
 | # | Problem | Decision |
 |---|---|---|
-| K1 | **On a phone, the menu at the top is cut off after the Home icon.** Leads, Enquiries, Approvals, Settings and Team can't be reached from it. The page under it reads well. The menu is meant to slide sideways, but on a phone the part left for it is only about as wide as one icon. The browser tests for phones open each page by its address, so they didn't see it | Sankar, 29 December: his team works on computers and phone use is very rare, "so no that important". It departs from the PRD's NFR-09 (action list, approvals and customer lookup work on phones) and from feature 04's own spec. The PRD's list for accepting 1a (14.2) doesn't mention phones, so it doesn't hold up the release. Roadmap item 13 |
+| K1 | **On a phone, the menu at the top is cut off after the Home icon.** Leads, Enquiries, Approvals, Settings and Team can't be reached from it. The page under it reads well. The menu is meant to slide sideways, but on a phone the part left for it is only about as wide as one icon. The browser tests for phones open each page by its address, so they didn't see it | Sankar, 29 December: his team works on computers and phone use is very rare, "so no that important". **When he said so, he hadn't been told that the PRD asks for it:** NFR-09 says that the action list, approvals and customer lookup work on phones, and feature 04's own spec says that Approvals can be reached on one. The PRD's list for accepting 1a (14.2) doesn't mention phones. So the plan is to go live without it, and C5 asks him to accept that knowingly. Roadmap item 13 |
 
 **Why C3 may start first.** B7 adds one address to one line of `web/vercel.json` and nothing that a person can see. After B7, C1 and C2 are repeated on the release commit, and Sankar signs in once on staging and opens Home. If anything else changes, C3 is repeated for what it touches.
 
