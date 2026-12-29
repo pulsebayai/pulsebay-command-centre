@@ -39,7 +39,7 @@ function SwitchSheet({ on, onClose }: { on: boolean; onClose: () => void }) {
       <Button busy={save.isPending} disabled={reason.trim().length < 3} onClick={() => save.mutate(undefined)}>{verb}</Button>
     </>}>
       <div className="space-y-4">
-        <p className="text-sm text-ink-2">{on ? "Only turn this on after the restore test has passed." : "Nothing can be added, opened or reviewed until it is on again. No file is deleted."}</p>
+        <p className="text-sm text-ink-2">{on ? (ON === "on" ? "Only turn this on after the restore test has passed and its record is signed." : "For made-up files only.") : "Nothing can be added, opened or reviewed until it is on again. No file is deleted."}</p>
         <Field label="Reason"><Input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></Field>
         <ErrorNote error={save.error} />
       </div>

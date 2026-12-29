@@ -81,8 +81,9 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
   async function acceptedCopy(d: Work): Promise<string> {
     const same = async (version: string) => (await sha256(await s3!.read(verified(d), version))) === d.sha256;
     let good: string | undefined;
+    // Two calls may have copied at the same moment. Both copies are right, and either may be the one on record, so only a wrong one goes
     for (const v of await versionsOf(verified(d))) {
-      if (!good && v.latest && !v.marker && await same(v.id)) good = v.id;
+      if (!v.marker && await same(v.id)) good ??= v.id;
       else await s3!.remove(verified(d), v.id);
     }
     if (good) return good;
@@ -121,6 +122,8 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
         return false;
       default:   // It has ended one way or the other: nothing stays where it was uploaded
         if (d.purged) return false;
+        // Given up for a new try, its upload may still be on the way. The job comes back for it
+        if (d.state === "unfinished" && now() - Date.parse(d.created_at) <= GIVE_UP_MS) return false;
         for (const v of await versionsOf(incoming(d))) await s3!.remove(incoming(d), v.id);
         await moved(d, "purged");
         return true;
