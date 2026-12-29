@@ -27,7 +27,7 @@ function page(o: Opts = {}) {
   const fake = fakePostgrest({
     url: SUPABASE_URL,
     tables: { customer_overview: o.customer === null ? [] : [o.customer ?? customerRow()], legal_entities: o.entities ?? [entityRow()], customer_contacts: o.contacts ?? [contactRow()],
-      lead_customers: o.links ?? [], leads: o.leads ?? [], business_events: o.events ?? [], staff_users: PEOPLE as unknown as FakeRow[], locations: LOCATIONS },
+      lead_customers: o.links ?? [], leads: o.leads ?? [], business_events: o.events ?? [], staff_users: PEOPLE as unknown as FakeRow[], locations: LOCATIONS, document_overview: [], settings: [] },
     fail: (r) => (r.path === `/rest/v1/${down.broken}` ? { status: 500, body: { message: "E2E down" } } : undefined),
     rpc: (fn): FakeAnswer => (fn === "find_duplicate_customers" ? { status: 200, body: o.matches ?? [] } : (o.save ?? (() => ({ status: 200, body: null })))()),
   });

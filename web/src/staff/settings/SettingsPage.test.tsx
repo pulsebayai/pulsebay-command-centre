@@ -54,7 +54,7 @@ describe("characterization: the tabs", () => {
 describe("06b AC-18: Emails, for super admins only", () => {
   it("a super admin sees it, and can open it", async () => {
     open(SUPER_A, "/settings/emails");
-    expect(tabs()).toEqual([...SIX, "Emails", "Audit log"]);
+    expect(tabs()).toEqual([...SIX, "Customer files", "Emails", "Audit log"]);
     expect(current()).toEqual(["Emails"]);
     await screen.findByRole("heading", { name: "Scheduled emails" });
   });

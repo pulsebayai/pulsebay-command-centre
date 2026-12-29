@@ -212,6 +212,16 @@ select _do_is(_do_run('update documents set customer_id = _do_k(''ctwo'') where 
 select _do_is(_do_run('update document_files set first_version = ''v9'' where document_id = _do_k(''d1'')') || ' ' || _do_run('update document_files set sha256 = repeat(''c'', 64) where document_id = _do_k(''d1'')') || ' ' || _do_run('delete from document_files'),
               'Where a file is kept can''t be changed. Where a file is kept can''t be changed. Document records are kept.', 'AC-5 where a file is kept is written once');
 
+-- An upload that failed on the way doesn't stop the same person from trying again
+select set_config('do.t1', _do_as('do-staff', _do_start('cone', 'eone', 'udyam')), false);
+select _do_move('t1', 'scanning', '{"version":"v1","size":10}');
+select _do_move('t1', 'review', jsonb_build_object('sha256', repeat('e', 64))::text);
+\set again 'select document_start(_do_k(''cone''), _do_k(''eone''), ''udyam'', _do_k(''t1''), ''x.pdf'', ''application/pdf'', 10)'
+select set_config('do.t2', _do_as('do-staff', :'again'), false);
+select _do_is(_do_as('do-super', :'again'), 'document_replaced', 'while one person uploads a new version, another can''t start one');
+select set_config('do.t3', _do_as('do-staff', :'again'), false);
+select _do_is((select string_agg(state || ' ' || version_no, ', ' order by version_no) from documents where series_id = _do_k('t1')), 'review 1, unfinished 2, uploading 3', 'the same person tries again: the first try is given up');
+
 -- ── 7. What the team sees ───────────────────────────────────────────────────────────────
 select _do_is(_do_as('do-staff', $$select string_agg(concat_ws(' ', version_no, state, is_latest, added_by_name, decided_by_name, reject_reason), '; ' order by version_no) from document_overview where series_id = _do_k('d1')$$),
               '1 accepted t E2E Docs Staff E2E Docs Verifier; 2 rejected f E2E Docs Staff E2E Docs Verifier E2E blurred; 3 infected f E2E Docs Staff; 4 unreadable f E2E Docs Staff; 5 unfinished f E2E Docs Staff',
@@ -223,6 +233,7 @@ select _do_is(_do_as('do-staff', 'update documents set state = ''accepted''') ||
 -- ── 8. The timed job (FR-2, FR-6, AC-10, AC-11, AC-13) ──────────────────────────────────
 create function public._do_todo() returns text language sql as $$
   select string_agg(k || ' ' || (j ->> 'state'), ', ' order by k) from jsonb_array_elements(_do_srv('select documents_to_do(500)')::jsonb) j join unnest(array['d1', 'd2', 'd3', 'd4', 'd5']) k on _do_k(k) = (j ->> 'id')::uuid $$;
+select _do_move('t2', 'purged');
 select _do_is(_do_todo(), 'd3 infected, d4 unreadable, d5 unfinished', 'left to do: what still has a file to delete, and nothing that is finished');
 select _do_move(k, 'purged') from unnest(array['d3', 'd4', 'd5']) k;
 select _do_is(_do_todo(), null, 'and then nothing');

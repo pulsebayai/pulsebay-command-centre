@@ -8,7 +8,8 @@ vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
-import { wording } from "../../../../supabase/functions/mailer/render";
+import { DOCUMENT_KINDS, wording } from "../../../../supabase/functions/mailer/render";
+import { KINDS } from "../customers/documents-data";
 import { ActionList } from "./ActionList";
 import { LOCATIONS, actionRow, day, summaryOf } from "../../fixtures/actions";
 import { fakePostgrest, type FakeRow } from "../../fixtures/postgrest";
@@ -46,4 +47,8 @@ describe("the digest and Home say the same thing for every rule", () => {
     else expect(lines[1]).toContain(String(row.lead_contact_name));
     expect(link.getAttribute("href")).toBe(mail.to);
   });
+});
+
+it("16: a file alert names each kind of document as the customer page does", () => {
+  expect(DOCUMENT_KINDS).toEqual(Object.fromEntries(KINDS.map((k) => [k.value, k.label])));
 });

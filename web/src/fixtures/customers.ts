@@ -39,3 +39,12 @@ export function contactRow(over: Partial<FakeRow> = {}): FakeRow {
     roles: ["spoc"], left_on: null, left_note: "", created_by: STAFF.user_id, created_at: "2026-12-29T05:00:00+00:00", updated_at: "2026-12-29T05:00:00+00:00", ...over,
   };
 }
+
+/** A document_overview row (every column): a GST certificate waiting for review, added by STAFF */
+export function documentRow(n: number, over: Partial<FakeRow> = {}): FakeRow {
+  return {
+    id: uid(16000 + n), customer_id: CUST, entity_id: ENT, area: "company", kind: "gst", series_id: uid(16000 + n), version_no: 1, replaces: null, state: "review",
+    file_name: `E2E file ${n}.pdf`, content_type: "application/pdf", size_bytes: 1_300_000, created_by: STAFF.user_id, created_at: "2026-12-29T05:00:00+00:00", added_by_name: STAFF.full_name,
+    decided_at: null, decided_by_name: null, reject_reason: null, is_latest: true, ...over,
+  };
+}
