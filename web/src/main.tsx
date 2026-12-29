@@ -24,6 +24,7 @@ const Team = lazy(() => import("./staff/pages/Team"));
 const Settings = lazy(() => import("./staff/settings/SettingsPage"));
 const Leads = lazy(() => import("./staff/leads/LeadsPage"));
 const LeadDetail = lazy(() => import("./staff/leads/LeadDetail"));
+const Customers = lazy(() => import("./staff/customers/CustomersPage"));
 const Enquiries = lazy(() => import("./staff/leads/EnquiriesPage"));
 const Approvals = lazy(() => import("./staff/approvals/ApprovalsPage"));
 const NewProposal = lazy(() => import("./staff/proposals/NewProposalPage"));
@@ -77,6 +78,7 @@ function StaffGate() {
             <Route path="leads/:id/proposals/new" element={<NewProposal />} />
             <Route path="proposals/:id" element={<Proposal />} />
             <Route path="proposals/:id/versions/:n" element={<Proposal />} />
+            <Route path="customers" element={<Customers />} />
             <Route path="enquiries" element={<Enquiries />} />
             <Route path="approvals" element={<Approvals />} />
             <Route path="settings" element={<Settings />} />
