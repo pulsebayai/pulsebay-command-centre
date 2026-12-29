@@ -56,6 +56,7 @@ create table if not exists public.document_files (
   first_version    text,                                   -- the one S3 version that was scanned. Only this one is ever used
   sha256           text constraint file_hash_format check (sha256 ~ '^[0-9a-f]{64}$'),
   accepted_version text,
+  restored_version text,                                   -- its version after it was put back from the backup
   key_id           text,
   purged_at        timestamptz,                            -- nothing is left where it was uploaded
   missing_since    timestamptz,                            -- accepted, but gone from the main bucket or different
@@ -342,7 +343,7 @@ end $$;
 create or replace function public.document_work(p_document uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', d.id, 'state', d.state, 'content_type', d.content_type, 'size', d.size_bytes, 'created_at', d.created_at,
-                            's3_name', f.s3_name, 'first_version', f.first_version, 'sha256', f.sha256, 'accepted_version', f.accepted_version, 'purged', f.purged_at is not null)
+                            's3_name', f.s3_name, 'first_version', f.first_version, 'sha256', f.sha256, 'accepted_version', coalesce(f.restored_version, f.accepted_version), 'purged', f.purged_at is not null)
     from documents d join document_files f on f.document_id = d.id where d.id = p_document
 $$;
 
@@ -386,15 +387,17 @@ $$;
 
 create or replace function public.documents_accepted(p_after uuid, p_limit int) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', id, 's3_name', s3_name, 'version', accepted_version, 'size', size_bytes, 'sha256', sha256, 'key', key_id) order by id), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 's3_name', s3_name, 'version', coalesce(restored_version, accepted_version), 'size', size_bytes, 'sha256', sha256, 'key', key_id) order by id), '[]')
     from (select d.id, d.size_bytes, f.* from documents d join document_files f on f.document_id = d.id
            where d.state = 'accepted' and (p_after is null or d.id > p_after) order by d.id limit least(p_limit, 1000)) x
 $$;
 
--- What the nightly check found. backup: ok, missing, different, or none where there is no backup to look at
+-- What the nightly check found. backup: ok, missing, different, or none where there is no backup to look at.
+-- version: the one in the bucket now, sent only when its content is right
 create or replace function public.documents_checked(p jsonb) returns void
 language sql security definer set search_path = public as $$
   update document_files f set checked_at = now(),
+         restored_version = case when r ->> 'version' is distinct from f.accepted_version then coalesce(r ->> 'version', f.restored_version) end,
          missing_since = case when r ->> 'main' = 'ok' then null else coalesce(f.missing_since, now()) end,
          backup_seen_at = case when r ->> 'backup' = 'ok' then coalesce(f.backup_seen_at, now()) else f.backup_seen_at end,
          backup_problem = case r ->> 'backup' when 'ok' then null when 'different' then 'different'
