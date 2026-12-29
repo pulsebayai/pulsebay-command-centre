@@ -8,9 +8,9 @@ import { useAction, useSettings } from "./data";
 import { DAYS, MOST, resultText, useEmailHealth, useEmailRecords, type EmailKind, type EmailRecord } from "./emails-data";
 
 const KIND: Record<EmailKind, string> = { daily_digest: "Daily digest", monday_summary: "Monday summary",
-  approval_requested: "Approval needed", approval_decided: "Approval decided", proposal: "Proposal", test: "Test email" };
+  approval_requested: "Approval needed", approval_decided: "Approval decided", proposal: "Proposal", tariff_changed: "Price change", test: "Test email" };
 
-const TESTS = ["daily_digest", "monday_summary", "approval_requested", "approval_decided", "proposal"] as const;
+const TESTS = ["daily_digest", "monday_summary", "approval_requested", "approval_decided", "proposal", "tariff_changed"] as const;
 
 /** Super admins only (SettingsPage doesn't offer the tab to anyone else, and the database refuses them) */
 export function EmailsTab() {
@@ -107,6 +107,9 @@ function ApprovalEmailsCard({ on }: { on: boolean }) {
           ? "Approval emails are on. Super admins hear at once when someone asks for approval, and the person who asked hears the answer."
           : "Approval emails are off. Requests still show on Approvals."}
       </p>
+      <p className="text-sm text-ink-2">
+        This switch covers price changes too: the other super admins are told when someone changes a price in Settings. Turning it off stops both.
+      </p>
       <Button variant={on ? "outline" : "primary"} onClick={() => setAsking(true)}>{on ? "Turn off approval emails" : "Turn on approval emails"}</Button>
       {asking && <ApprovalEmailsSheet on={!on} onClose={() => setAsking(false)} />}
     </Card>
@@ -123,7 +126,7 @@ function ApprovalEmailsSheet({ on, onClose }: { on: boolean; onClose: () => void
       <Button busy={save.isPending} disabled={reason.trim().length < 3} onClick={() => save.mutate({ what: "approvals", value: on ? "on" : "off", reason })}>{verb}</Button>
     </>}>
       <div className="space-y-4">
-        <p className="text-sm text-ink-2">{on ? "Requests and decisions from now on send an email. Older ones don't." : HELD}</p>
+        <p className="text-sm text-ink-2">{on ? "Requests, decisions and price changes from now on send an email. Older ones don't." : `${HELD} This stops the emails about price changes too.`}</p>
         <Reason value={reason} onChange={setReason} />
         <ErrorNote error={save.error} />
       </div>
