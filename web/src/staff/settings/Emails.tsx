@@ -8,7 +8,7 @@ import { useAction, useSettings } from "./data";
 import { DAYS, MOST, resultText, useEmailHealth, useEmailRecords, type EmailKind, type EmailRecord } from "./emails-data";
 
 const KIND: Record<EmailKind, string> = { daily_digest: "Daily digest", monday_summary: "Monday summary",
-  approval_requested: "Approval needed", approval_decided: "Approval decided", proposal: "Proposal", tariff_changed: "Price change", test: "Test email" };
+  approval_requested: "Approval needed", approval_decided: "Approval decided", proposal: "Proposal", tariff_changed: "Price change", files_alert: "File alert", test: "Test email" };
 
 const TESTS = ["daily_digest", "monday_summary", "approval_requested", "approval_decided", "proposal", "tariff_changed"] as const;
 
@@ -108,7 +108,7 @@ function ApprovalEmailsCard({ on }: { on: boolean }) {
           : "Approval emails are off. Requests still show on Approvals."}
       </p>
       <p className="text-sm text-ink-2">
-        This switch covers price changes too: the other super admins are told when someone changes a price in Settings. Turning it off stops both.
+        This switch covers price changes too: the other super admins are told when someone changes a price in Settings. Turning it off stops both. Alerts about customer files follow this switch too.
       </p>
       <Button variant={on ? "outline" : "primary"} onClick={() => setAsking(true)}>{on ? "Turn off approval emails" : "Turn on approval emails"}</Button>
       {asking && <ApprovalEmailsSheet on={!on} onClose={() => setAsking(false)} />}

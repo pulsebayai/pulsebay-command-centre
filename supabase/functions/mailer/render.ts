@@ -25,6 +25,8 @@ export type Summary = {
   first_contact: { in_time: number; counted: number };
   approvals: { n: number; oldest_days: number | null };
   failed_emails: number;
+  /** Documents that need attention (16). Absent while customer files are switched off */
+  files?: number;
 };
 type Terms = {
   lines?: { service: string; location: string; per: string; period: string; quantity?: number; tariff_paise: number; requested_paise: number }[];
@@ -53,7 +55,11 @@ export type PriceChange = {
   kind: "tariff_changed"; test?: boolean; change: string; name: string; hour: number; ref: string; person: string; reason: string; service: string; location: string | null;
   per: string; period: string; day: string; old: Price | null; new: Price | null;
 };
-export type Payload = Digest | Summary | Asked | Decided | PriceChange | Proposal;
+export type FilesAlert = {
+  kind: "files_alert"; test?: boolean; name: string; hour: number; ref: string; what: string; person?: string; n?: number;
+  rows?: { customer: string; customer_id: string; kind: string; version: number; problem: string }[];
+};
+export type Payload = Digest | Summary | Asked | Decided | PriceChange | FilesAlert | Proposal;
 export type Mail = { subject: string; html: string; text: string };
 
 const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -154,6 +160,7 @@ function summaryBlocks(p: Summary): Block[] {
     { heading: "Scheduled emails" },
     { say: p.failed_emails === 0 ? "None failed in the last 7 days."
       : `${plural(p.failed_emails, "failed or wasn't confirmed", "failed or weren't confirmed")} in the last 7 days.` },
+    ...(p.files === undefined ? [] : [{ heading: "Customer files" }, { say: p.files ? needAttention(p.files) + "." : "Nothing is wrong with any customer file." }]),
     { say: "Super admins get this on the first working day of each week.", quiet: true },
   ];
 }
@@ -341,6 +348,43 @@ function priceBlocks(p: PriceChange): Block[] {
   ];
 }
 
+// ── Files that need attention ──
+
+const needAttention = (n: number) => plural(n, "document needs attention", "documents need attention");
+/** As the customer page says them (web/src/staff/customers/documents-data.ts); mail-wording.test.tsx compares the two */
+export const DOCUMENT_KINDS: Record<string, string> = {
+  incorporation: "Incorporation certificate", entity_pan: "Company PAN", gst: "GST certificate", udyam: "Udyam certificate",
+  signing_authority: "Signing authority", company_other: "Other company paper",
+};
+const PROBLEMS: Record<string, string> = {
+  missing_main: "The file is missing from the store, or isn’t the one that was accepted. Nothing can be opened until it is back.",
+  backup_missing: "Its backup copy is missing.",
+  backup_different: "Its backup copy isn’t the same as the file.",
+  backup_late: "It was accepted more than 24 hours ago, but it isn’t in the backup yet.",
+  not_deleted: "It was turned down more than 4 hours ago, but the file isn’t deleted yet.",
+  stuck: "It has been waiting for more than 4 hours for its scan or its copy.",
+  unchecked: "The nightly check hasn’t looked at it for 2 days.",
+};
+function known(words: Record<string, string>, key: string): string {
+  if (!Object.hasOwn(words, key)) throw new Error("unknown word");
+  return words[key];
+}
+
+function filesMail(p: FilesAlert): { subject: string; blocks: Block[] } {
+  const quiet: Block = { say: "Super admins get this when something about customer files needs a look.", quiet: true };
+  if (p.what === "opened_many") {
+    return { subject: "Files: many documents opened in an hour", blocks: [
+      { say: `${line(p.person)} opened 20 customer documents within an hour, and tried to open another. It was refused.` },
+      { say: "On a customer’s page, each document shows who opened it, when and why." },
+      { link: "Open customers", to: "/customers", button: true }, quiet] };
+  }
+  if (p.what !== "problems" || !p.rows?.length) throw new Error("unknown kind of file alert");
+  const n = Number(p.n);
+  return { subject: `Files: ${needAttention(n)}`, blocks: [
+    ...p.rows.map((r): Block => ({ item: `${line(r.customer)}: ${known(DOCUMENT_KINDS, r.kind)}, version ${Number(r.version)}`, to: `/customers/${id(r.customer_id)}`, more: [known(PROBLEMS, r.problem)] })),
+    ...(n > p.rows.length ? [{ say: `and ${n - p.rows.length} more` }] : []), quiet] };
+}
+
 function toHtml(b: Block, app: string): string {
   if ("heading" in b) return `<h2 style="margin:24px 0 8px;font-size:16px;color:#1E3A54">${esc(b.heading)}</h2>`;
   if ("say" in b) return `<p style="margin:0 0 8px${b.quiet ? ";color:#4A5F73;font-size:13px" : ""}">${esc(b.say)}</p>`;
@@ -405,6 +449,7 @@ function parts(p: Exclude<Payload, Proposal>): { subject: string; blocks: Block[
       const blocks = priceBlocks(p);
       return { subject: `${CHANGES[p.change].subject}: ${place(p)}`, blocks, hello: greeting(p.hour) };
     }
+    case "files_alert": return { ...filesMail(p), hello: greeting(p.hour) };
     default: throw new Error("unknown kind of email");
   }
 }

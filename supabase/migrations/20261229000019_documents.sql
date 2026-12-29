@@ -2,6 +2,7 @@
 --   * documents: a customer's company papers and how far each one is; audited, never deleted
 --   * document_files: where each file is kept. No browser and no API key can read it
 --   * document_access: every try to open a file, allowed or refused; append-only
+--   * files_alert: one more kind of email, for the super admins, and a line in the Monday summary
 --   * files_mode: off, test or on. Off everywhere until a super admin turns it on
 -- The files themselves are in S3. The `files` edge function moves them: it asks the database first as the person
 -- (document_start, _check, _open, _accept, _reject), then does its part with the functions only service_role has.
@@ -62,7 +63,8 @@ create table if not exists public.document_files (
   missing_since    timestamptz,                            -- accepted, but gone from the main bucket or different
   backup_seen_at   timestamptz,
   backup_problem   text check (backup_problem in ('missing', 'different', 'late')),
-  checked_at       timestamptz
+  checked_at       timestamptz,
+  told             text                                    -- the problem the super admins were last told about
 );
 create index if not exists document_files_missing_idx on public.document_files (document_id) where missing_since is not null;
 create index if not exists document_files_unpurged_idx on public.document_files (document_id) where purged_at is null;
@@ -207,12 +209,174 @@ begin
   insert into settings (key, value) values ('files_mode', to_jsonb(p_mode)) on conflict (key) do update set value = excluded.value, updated_at = now();
 end $$;
 
+-- ════════════════════════════════════════════════════════════════════════
+-- Alerts for the super admins. They follow the approval emails switch and use the same outbox and mailer.
+-- Below, claim_emails, email_kind_on, email_counts and email_payload are as they were, plus the new kind or line.
+-- ════════════════════════════════════════════════════════════════════════
+alter table public.email_outbox drop constraint if exists email_outbox_kind_check;
+alter table public.email_outbox add constraint email_outbox_kind_check
+  check (kind in ('daily_digest', 'monday_summary', 'test', 'approval_requested', 'approval_decided', 'proposal', 'tariff_changed', 'files_alert'));
+alter table public.email_outbox drop constraint if exists email_about;
+alter table public.email_outbox add constraint email_about
+  check ((kind in ('approval_requested', 'approval_decided', 'proposal', 'tariff_changed', 'files_alert')) = (about_id is not null));
+
+-- What is wrong now, one line per document. Nothing while files are switched off
+create or replace function public.document_problems() returns table (document_id uuid, problem text)
+language sql stable security definer set search_path = public as $$
+  select * from (
+    select d.id, case
+        when d.state = 'accepted' and f.missing_since is not null then 'missing_main'
+        when d.state = 'accepted' and f.backup_problem is not null then 'backup_' || f.backup_problem
+        when d.state = 'accepted' and coalesce(f.checked_at, d.decided_at) < now() - interval '48 hours' then 'unchecked'
+        when d.state in ('rejected', 'infected', 'unreadable') and f.purged_at is null and d.updated_at < now() - interval '4 hours' then 'not_deleted'
+        when d.state in ('scanning', 'accepting') and d.updated_at < now() - interval '4 hours' then 'stuck' end as problem
+      from documents d join document_files f on f.document_id = d.id where files_mode() <> 'off') x
+   where x.problem is not null
+$$;
+
+create or replace function public.email_kind_on(p_kind text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case when p_kind = 'test' then true
+              when p_kind in ('daily_digest', 'monday_summary') then emails_on()
+              when p_kind in ('approval_requested', 'approval_decided', 'tariff_changed', 'files_alert') then coalesce((select value = 'true'::jsonb from settings where key = 'approval_emails_on'), false)
+              when p_kind = 'proposal' then coalesce((select value in ('"team"'::jsonb, '"clients"'::jsonb) from settings where key = 'proposal_emails'), false)
+              else false end
+$$;
+
+create or replace function public.email_counts(p jsonb) returns jsonb
+language sql immutable as $$
+  select case when p ->> 'kind' = 'daily_digest' then jsonb_build_object('overdue', p #> '{overdue,n}', 'today', p #> '{today,n}', 'week', p -> 'week', 'approvals', p -> 'approvals')
+    when p ->> 'kind' in ('approval_requested', 'approval_decided', 'proposal', 'tariff_changed', 'files_alert') then jsonb_build_object('ref', p -> 'ref')
+    else jsonb_build_object('late', (select coalesce(sum((o ->> 'n')::int), 0) from jsonb_array_elements(p -> 'late') o), 'in_time', p #> '{first_contact,in_time}',
+                            'counted', p #> '{first_contact,counted}', 'approvals', p #> '{approvals,n}', 'failed_emails', p -> 'failed_emails') end
+$$;
+
+create or replace function public.claim_emails(p_secret text, p_limit int)
+returns table (id uuid, kind text, to_email text, payload jsonb, app_url text)
+language plpgsql security definer set search_path = public as $$
+declare e email_outbox; n int := 0; v_kinds text[]; v_instant boolean;
+begin
+  perform check_mailer_secret(p_secret);
+  select array_agg(k) into v_kinds from unnest(array['test', 'daily_digest', 'monday_summary', 'approval_requested', 'approval_decided', 'proposal', 'tariff_changed', 'files_alert']) k where email_kind_on(k);
+  while n < least(greatest(p_limit, 0), 20) loop
+    select o.* into e from email_outbox o
+     where o.status = 'queued' and o.next_try_at <= now() and o.kind = any (v_kinds) and (o.kind = 'test' or o.about_id is not null or o.for_day = today_ist())
+     order by o.next_try_at, o.id limit 1 for update skip locked;
+    exit when not found;
+    v_instant := e.about_id is not null;
+    if (e.kind = 'test' and e.created_at < now() - interval '10 minutes') or (v_instant and e.created_at < now() - interval '3 hours') then
+      perform finish_row(e.id, 'failed', 'too_late');
+    -- a proposal goes to the client whatever has happened to its sender's account
+    elsif e.kind <> 'proposal' and not exists (select 1 from staff_users s where s.user_id = e.user_id and s.status = 'active'
+                        and (s.role = 'super_admin' or (s.role = 'staff' and e.kind in ('daily_digest', 'approval_decided')))) then
+      perform finish_row(e.id, 'skipped', 'inactive');
+    elsif e.kind = 'approval_requested' and not exists (select 1 from approval_requests r where r.id = e.about_id and r.decision is null) then
+      perform finish_row(e.id, 'skipped', 'no_longer_waiting');
+    elsif e.kind = 'proposal' and not version_still_offered(e.about_id) then
+      perform finish_row(e.id, 'skipped', 'overtaken');
+    elsif not (case when e.kind = 'proposal' then client_address_allowed(e.to_email) else address_allowed(e.to_email) end) then
+      perform finish_row(e.id, 'skipped', 'not_allowed');
+    else
+      update email_outbox o set status = 'sending', claimed_at = now(), attempts = o.attempts + 1 where o.id = e.id;
+      n := n + 1;
+      id := e.id; kind := e.kind; to_email := e.to_email; payload := e.payload;
+      app_url := (select value #>> '{}' from settings where key = 'app_url');
+      return next;
+    end if;
+  end loop;
+end $$;
+
+create or replace function public.email_payload(p_kind text, p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare u staff_users; v_name text; v_today date := today_ist(); v_monday date := date_trunc('week', today_ist())::date; r jsonb;
+begin
+  select * into u from staff_users where user_id = p_user;
+  v_name := split_part(trim(u.full_name), ' ', 1);
+  if p_kind = 'daily_digest' then
+    with mine as materialized (
+      select a.*, row_number() over (partition by a.bucket order by a.due_on, a.key) as n from action_items a where a.owner_id = p_user),
+    parts as (
+      select b.bucket, count(m.key) as n,
+             coalesce(jsonb_agg(jsonb_build_object('rule', m.rule, 'bucket', m.bucket, 'due_on', m.due_on, 'lead_id', m.lead_id, 'lead_ref', m.lead_ref,
+               'contact', m.lead_contact_name, 'company', m.lead_company, 'proposal_id', m.proposal_id, 'proposal_ref', m.proposal_ref,
+               'version_no', m.version_no, 'step_days', m.step_days, 'valid_until', m.valid_until) order by m.n) filter (where m.n <= 15), '[]') as rows
+        from unnest(array['overdue', 'today']) b(bucket) left join mine m on m.bucket = b.bucket group by b.bucket)
+    select jsonb_build_object('kind', p_kind, 'name', v_name, 'day', v_today,
+             'overdue', (select jsonb_build_object('n', n, 'rows', rows) from parts where bucket = 'overdue'),
+             'today', (select jsonb_build_object('n', n, 'rows', rows) from parts where bucket = 'today'),
+             'week', (select count(*) from mine where bucket = 'week'),
+             -- a super admin can decide any waiting request, their own included
+             'approvals', case when u.role = 'super_admin' then
+               (select count(*) from approval_requests where decision is null) end)
+      into r;
+  elsif p_kind = 'monday_summary' then
+    select jsonb_build_object('kind', p_kind, 'name', v_name, 'day', v_today, 'weekly', v_today <> v_monday,
+             'late_days', setting_int('escalation_working_days', 3),
+             'late', (select coalesce(jsonb_agg(jsonb_build_object('owner', owner_name, 'active', owner_active, 'n', escalated, 'oldest', oldest_due_on)
+                                                order by escalated desc, owner_name), '[]') from action_summary where escalated > 0),
+             'first_contact', (select jsonb_build_object('in_time', count(*) filter (where state = 'in_time'), 'counted', count(*))
+                                 from lead_first_contact where state in ('in_time', 'late', 'missed') and created_on > v_today - 30),
+             'approvals', (select jsonb_build_object('n', count(*), 'oldest_days', max(working_days_between((requested_at at time zone 'Asia/Kolkata')::date, v_today)))
+                             from approval_requests where decision is null),
+             'failed_emails', (select count(*) from email_outbox where kind <> 'test' and status in ('failed', 'unsure') and finished_at > now() - interval '7 days'))
+             || case when files_mode() = 'off' then '{}' else jsonb_build_object('files', (select count(*) from document_problems())) end
+      into r;
+  else
+    raise exception 'Unknown kind of email: %', p_kind;
+  end if;
+  return r;
+end $$;
+
+-- An alert must never stand in the way of what it is about, so every part catches its own faults, as queue_tariff_email does
+create or replace function public.queue_files_alert(p_about uuid, p_data jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare u staff_users; v_payload jsonb; v_reason text;
+begin
+  begin
+    if not email_kind_on('files_alert') then return false; end if;
+    for u in select * from staff_users s where s.status = 'active' and s.role = 'super_admin' order by s.email loop
+      v_reason := case when is_made_up_address(u.email) then 'test_address' when not address_allowed(lower(trim(u.email))) then 'not_allowed' end;
+      v_payload := case when v_reason is null then p_data || jsonb_build_object('kind', 'files_alert', 'ref', 'Files', 'name', split_part(trim(u.full_name), ' ', 1),
+                                                                               'hour', extract(hour from now() at time zone 'Asia/Kolkata')::int) end;
+      insert into email_outbox (kind, key, about_id, for_day, user_id, to_email, payload, counts, status, reason, finished_at)
+      values ('files_alert', 'files_alert:' || gen_random_uuid(), p_about, today_ist(), u.user_id, lower(trim(u.email)), v_payload, '{"ref": "Files"}',
+              case when v_reason is null then 'queued' else 'skipped' end, v_reason, case when v_reason is not null then now() end);
+    end loop;
+  exception when others then
+    raise warning 'A file alert could not be recorded (%).', sqlstate;
+    return false;
+  end;
+  perform call_mailer();
+  return true;
+end $$;
+
+-- Tells each problem once: again only when it changes, or comes back after it was put right
+create or replace function public.files_alerts() returns void
+language plpgsql security definer set search_path = public as $$
+declare v_rows jsonb; v_n int; v_about uuid;
+begin
+  update document_files f set told = null where f.told is not null and not exists (select 1 from document_problems() p where p.document_id = f.document_id);
+  select count(*), min(x.id::text)::uuid, jsonb_agg(jsonb_build_object('customer', x.name, 'customer_id', x.customer_id, 'kind', x.kind, 'version', x.version_no, 'problem', x.problem)
+                                                    order by x.n) filter (where x.n <= 10)
+    into v_n, v_about, v_rows
+    from (select d.id, c.name, d.customer_id, d.kind, d.version_no, p.problem, row_number() over (order by c.name, d.created_at, d.id) as n
+            from document_problems() p join document_files f on f.document_id = p.document_id join documents d on d.id = p.document_id join customers c on c.id = d.customer_id
+           where f.told is distinct from p.problem) x;
+  if v_n = 0 then return; end if;
+  if queue_files_alert(v_about, jsonb_build_object('what', 'problems', 'n', v_n, 'rows', v_rows)) then
+    update document_files f set told = p.problem from document_problems() p where p.document_id = f.document_id and f.told is distinct from p.problem;
+  end if;
+end $$;
+
 create or replace function public.files_tick(p_action text) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_url text := (select value #>> '{}' from settings where key = 'files_url');
 begin
   delete from cron.job_run_details where jobid in (select jobid from cron.job where jobname in ('files-sweep', 'files-nightly')) and start_time < now() - interval '30 days';
   if files_mode() = 'off' or v_url is null then return; end if;
+  if p_action = 'sweep' then
+    begin perform files_alerts(); exception when others then raise warning 'File alerts could not be worked out (%).', sqlstate; end;
+  end if;
   if p_action = 'sweep' and jsonb_array_length(documents_to_do(1)) = 0 then return; end if;
   -- Nothing about a document in the call. The function asks the database what there is to do
   perform net.http_post(url := v_url, body := jsonb_build_object('action', p_action), timeout_milliseconds := 120000,
@@ -286,6 +450,9 @@ begin
     when not files_available() then 'files_unavailable'
     when (select count(*) from document_access where person_id = auth.uid() and result = 'allowed' and at > now() - interval '1 hour') >= 20 then 'too_many_opened'
   end;
+  if v_code = 'too_many_opened' and not exists (select 1 from document_access where person_id = auth.uid() and result = v_code and at > now() - interval '1 hour') then
+    perform queue_files_alert(p_document, jsonb_build_object('what', 'opened_many', 'person', staff_name(auth.uid())));
+  end if;
   insert into document_access (document_id, person_id, purpose, words, result) values (p_document, auth.uid(), v_purpose, left(v_words, 200), coalesce(v_code, 'allowed'));
   if v_code is null then return jsonb_build_object('ok', true); end if;
   return jsonb_build_object('ok', false, 'code', v_code, 'message', case v_code
@@ -426,7 +593,8 @@ revoke all on public.documents, public.document_files, public.document_access, p
 grant select on public.documents, public.document_access, public.document_overview to authenticated;
 
 revoke all on function public.document_kept_guard(), public.document_guard(), public.document_file_guard(), public.document_access_guard(),
-  public.files_mode(), public.files_secret(), public.files_tick(text), public.document_for_decision(uuid)
+  public.files_mode(), public.files_secret(), public.files_tick(text), public.document_for_decision(uuid),
+  public.document_problems(), public.queue_files_alert(uuid, jsonb), public.files_alerts()
   from public, anon, authenticated, service_role;
 do $$ declare f text; begin
   foreach f in array array['public.set_files_mode(text, text, text)', 'public.files_available()',
