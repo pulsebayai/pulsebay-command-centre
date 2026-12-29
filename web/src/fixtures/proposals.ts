@@ -24,14 +24,18 @@ export const T_CABIN = pid(4202);
 export const T_DESK = pid(4203);
 export const REQUEST = pid(7201);
 
+/** A billing row of a location, as useProposalLocations returns it */
+export const firm = (legal_name: string, effective_from = "2026-04-01", effective_to: string | null = null) =>
+  ({ effective_from, effective_to, operating_entities: { legal_name } });
+
 /** The two made-up locations, as useProposalLocations returns them */
 export const LOCATIONS: ProposalLocation[] = [
   { id: HARBOUR, name: "E2E Harbour Centre", address: "12 Example Street, Testville 600001",
     amenities: ["Air conditioning", "High-speed internet", "Pantry"],
-    maps_url: "https://maps.example.test/harbour", photos_url: "https://photos.example.test/harbour" },
+    maps_url: "https://maps.example.test/harbour", photos_url: "https://photos.example.test/harbour", location_billing_models: [firm("E2E Firm One")] },
   { id: LAKESIDE, name: "E2E Lakeside Centre", address: "34 Sample Road, Testville 600002",
     amenities: ["Parking", "Pantry"],
-    maps_url: "https://maps.example.test/lakeside", photos_url: "https://photos.example.test/lakeside" },
+    maps_url: "https://maps.example.test/lakeside", photos_url: "https://photos.example.test/lakeside", location_billing_models: [firm("E2E Firm Two")] },
 ];
 
 const gst = (monthly: number, pct: number) => Math.round((monthly * pct) / 100);

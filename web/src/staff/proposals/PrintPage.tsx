@@ -5,9 +5,9 @@ import { addDays, fmtDate, plural, rupees, todayIST } from "../../shared/format"
 import { Button, Empty, ErrorNote, Spinner } from "../../shared/ui";
 import { useMe } from "../auth/AuthContext";
 import { useSettings } from "../settings/data";
-import { useProposal, useProposalLines, useProposalLocations, type ProposalLineRow, type ProposalVersionRow } from "./data";
+import { useProposal, useProposalLines, useProposalLocations, type ProposalLineRow, type ProposalLocation, type ProposalVersionRow } from "./data";
 import { NoProposalAccess } from "./ProposalEditor";
-import { spaceLine } from "./text";
+import { OFFER_LINE, billedBy, noFirmText, spaceLine } from "./text";
 
 const VALIDITY_CEILING = 120;
 const NOT_READY = "Only a version that's ready to send, or already sent, can be printed.";
@@ -63,13 +63,17 @@ function PrintView() {
   if (!v) return <Empty title="Proposal not found" />;
   const back = `/proposals/${v.proposal_id}/versions/${v.version_no}`;
   const ending = notReadyEnding(v);
-  if (ending) return (
+  if (ending) return <NotPrintable back={back} why={`${NOT_READY} ${ending}`} />;
+  return <Printable version={v} back={back} />;
+}
+
+function NotPrintable({ back, why }: { back: string; why: string }) {
+  return (
     <Empty title="This version can't be printed"
       action={<Link to={back} className="inline-flex items-center gap-1 h-11 px-3 text-pulse hover:underline"><ArrowLeft className="size-4" aria-hidden="true" />Back to proposal</Link>}>
-      {`${NOT_READY} ${ending}`}
+      {why}
     </Empty>
   );
-  return <Printable version={v} back={back} />;
 }
 
 function Printable({ version: v, back }: { version: ProposalVersionRow; back: string }) {
@@ -98,6 +102,9 @@ function Printable({ version: v, back }: { version: ProposalVersionRow; back: st
   // A sent version prints its stored date; an unsent one the link's date, else today + the validity days (S-PR-BAD-DATE)
   const sent = v.sent_at !== null && v.sent_on !== null;
   const today = todayIST();
+  const billingDay = sent ? v.sent_on! : today;
+  const noFirm = noFirmText(lines.data, locations.data ?? [], billingDay);
+  if (noFirm) return <NotPrintable back={back} why={noFirm} />;
   let validUntil: string;
   let badDate = false;
   if (sent && v.valid_until) validUntil = v.valid_until;
@@ -136,14 +143,14 @@ function Printable({ version: v, back }: { version: ProposalVersionRow; back: st
         )}
       </div>
 
-      <ProposalContent version={v} lines={lines.data} locations={locations.data ?? []} validUntil={validUntil} prepared={prepared} />
+      <ProposalContent version={v} lines={lines.data} locations={locations.data ?? []} validUntil={validUntil} prepared={prepared} billingDay={billingDay} />
     </div>
   );
 }
 
-function ProposalContent({ version: v, lines, locations, validUntil, prepared }: {
-  version: ProposalVersionRow; lines: ProposalLineRow[]; locations: { id: string; name: string; address: string; amenities: string[];
-    maps_url: string | null; photos_url: string | null }[]; validUntil: string; prepared: string;
+function ProposalContent({ version: v, lines, locations, validUntil, prepared, billingDay }: {
+  version: ProposalVersionRow; lines: ProposalLineRow[]; locations: ProposalLocation[]; validUntil: string; prepared: string;
+  /** The day that decides the billing firm: the sent date, or today */ billingDay: string;
 }) {
   const sorted = [...lines].sort((a, b) => a.position - b.position);
   const order: string[] = [];
@@ -181,6 +188,7 @@ function ProposalContent({ version: v, lines, locations, validUntil, prepared }:
             {loc?.amenities?.length ? <p>Amenities: {loc.amenities.join(", ")}</p> : null}
             {loc?.maps_url && <p className="break-all">Map: <a href={loc.maps_url} className="underline">{loc.maps_url}</a></p>}
             {loc?.photos_url && <p className="break-all">Photos: <a href={loc.photos_url} className="underline">{loc.photos_url}</a></p>}
+            <p>Billed by: {billedBy(loc, billingDay)}</p>
             <table className="w-full border-collapse text-left text-sm">
               <thead className="max-sm:hidden">
                 <tr className="border-b border-ink">
@@ -214,7 +222,10 @@ function ProposalContent({ version: v, lines, locations, validUntil, prepared }:
         ))}
       </dl>
 
-      <p className="border-2 border-ink rounded-lg p-3">{spaceLine(fmtDate(validUntil))}</p>
+      <div className="border-2 border-ink rounded-lg p-3 space-y-2">
+        <p>{spaceLine(fmtDate(validUntil))}</p>
+        <p>{OFFER_LINE}</p>
+      </div>
 
       {v.availability_note.trim() && (
         <section className="space-y-1">

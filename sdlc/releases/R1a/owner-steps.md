@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Production is not created (step 2) until the app has moved to Supabase's new kind of keys (roadmap 08). Steps 2 and 6 are already written for the new keys.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) can be done now. Steps 2 to 4 (production) can be done beside it, once you have said yes to creating production. Steps 6 to 8 wait for your sign-off.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -8,7 +8,7 @@
 
 | Step | What | Time |
 |---|---|---|
-| 1 | Bounce test on staging | 10 min |
+| 1 | Bounce test on staging | Done |
 | 2 | Create production | 10 min |
 | 3 | Load the database (Terminal) | 20 min |
 | 4 | Sign-in, Amazon keys, two logins | 40 min |
@@ -16,17 +16,12 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
+| 9 | Email to CERT-In. On hold until just before go-live | 5 min |
 
 Times are estimates.
 
 ## 1. Bounce test on staging
-After "Update staging" has run. Use made-up details only.
-1. Open [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app) and sign in.
-2. **Settings → Emails → Change proposal emails**: choose **Pulsebay addresses only**, give a reason, **Save**.
-3. Add a made-up lead with the email `bounce-test-1a@pulsebay.in`. First make sure that nobody has that address and that your Google account doesn't collect mail for unknown addresses.
-4. Make a proposal for it at the normal price, and press **Send by email**.
-5. Within about 15 minutes, look in the hello@pulsebay.in inbox, and its spam folder, for a delivery failure message. Tell Claude whether it came.
-6. Set proposal emails back to **Off**.
+Done on 28 December: the bounce reached sankar@pulsebay.in, and proposal emails on staging are back to Off.
 
 ## 2. Create production
 1. Sign in at supabase.com with the Pro account (`ai@pulsebay.in`). The organisation must show **Pro**: free projects have no backups.
@@ -50,9 +45,9 @@ cd ../pulsebay-cc-production                                       # work there 
 supabase login                                                     # sign in as ai@pulsebay.in, the Pro account
 supabase link --project-ref <project-id>                           # links only this folder; asks for the database password
 cat supabase/.temp/project-ref                                     # must print production's Project ID; if not, stop
-supabase db push --remote --dry-run                                # lists 13 files; changes nothing
+supabase db push --remote --dry-run                                # lists every file, 16 on 28 December; changes nothing
 supabase db push --remote                                          # loads them; check the project name, then answer Y
-supabase migration list --remote                                   # all 13 now on both sides
+supabase migration list --remote                                   # all of them now on both sides
 supabase functions deploy admin --project-ref <project-id>         # the account function
 supabase functions deploy mailer --project-ref <project-id>        # the email function
 ```
@@ -101,22 +96,36 @@ On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up 
 - [ ] Add the same mobile number again: it warns that the lead may already exist.
 - [ ] Log a contact and set the next follow-up.
 - [ ] Make a proposal at the normal price, mark it sent, then record it as accepted.
-- [ ] Make one below the normal price: it can't be sent. Raja approves it, and then it can. (Raja needs a staging login. If he has none, ask Claude for the steps.)
+- [ ] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
 - [ ] Record another proposal as declined, with a reason.
-- [ ] Open the printable proposal page.
+- [ ] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
 - [ ] Do Home, Approvals and one lead again on your phone.
-- [ ] The test emails arrived and looked right.
+- [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
 Only after you have given your sign-off in the thread. Claude tells you which version to promote.
 
-**A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**). Add three, each for **Production only**:
+**A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**).
+
+First look for entries that are already there with one of the names below. If one is ticked for **Production**, untick Production, leave Preview ticked and save: it holds staging's value. If an entry has only Production ticked, stop and tell Claude.
+
+Then add three new entries, each for **Production only**:
 
 | Name | Value |
 |---|---|
 | `VITE_SUPABASE_URL` | production's address: `https://<project-id>.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | production's publishable key, which starts with `sb_publishable_`. **Never** the one that starts with `sb_secret_`: this value is visible to anyone who opens the site |
 | `VITE_APP_ENV` | `production` |
+
+Before you go on, check each of these. On staging, one setting that didn't reach the app stopped everyone from signing in.
+1. The names are exactly as above, in capitals, with no spaces before or after the name or the value.
+2. Each one shows **Production**, and only Production.
+3. The key is the one from the **production** project: open **pulsebay-cc** in Supabase, **Settings → API Keys**, and compare. Staging's and dev's keys look alike.
+4. There is no `VITE_SUPABASE_ANON_KEY` for Production. If there is, stop and tell Claude.
+
+The live check in step 7 sees that the key is of the right kind, not whose it is, so point 3 is up to you.
+
+A setting reaches only builds made after you save it. If you correct something after step C, do step C again.
 
 **B. Domains**
 1. **Settings → Domains**: add `cc.pulsebay.in` and `onboard.pulsebay.in`, both for Production.
@@ -132,7 +141,7 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 ## 7. Live check, settings and emails
 **A. Live check** (it only reads)
 1. Open [Regression](https://github.com/pulsebayai/pulsebay-command-centre/actions/workflows/regression.yml), **Run workflow**, branch `main`, environment **prod**. Leave both boxes unticked.
-2. When it is green, tell Claude. If it is red, send Claude the link and go no further.
+2. When it is green, tell Claude. If it is red, send Claude the link and go no further: don't sign in, invite anyone or turn on emails. One of its tests checks that the app was built with the right kind of key.
 
 **B. Sign in**
 1. You and Raja each open https://cc.pulsebay.in, sign in with the emailed code and set up an authenticator. Keep its backup or a second device: if both of you lose your phones, only the Supabase dashboard can let you back in.
@@ -142,7 +151,7 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 1. **Entities & billing:** for each of the three firms, fill in GSTIN, PAN, address and bank account from the papers. Press **Confirm** once the CA has checked them.
 2. **Tariffs:** compare every price with pulsebay.in.
 3. **Locations:** check addresses, managers and phone numbers, and add the map and photo links.
-4. **Follow-ups & holidays:** add the 2027 public holidays. Sundays are already days off and Saturdays count as working days. Replace **Standard terms on proposals** with the lawyer's wording.
+4. **Follow-ups & holidays:** add the 2027 public holidays. Sundays are already days off and Saturdays count as working days. Replace **Standard terms on proposals** with the text in `proposal-standard-terms.md` (project's files, folder `release-1a`), once proposals show **Billed by**.
 
 **D. Emails** (**Settings → Emails**)
 1. Under **Test email**, send yourself each of the five. Check that all arrive.
@@ -159,4 +168,13 @@ Only after you have given your sign-off in the thread. Claude tells you which ve
 2. The app doesn't send an invitation. Tell them to open https://cc.pulsebay.in and sign in with that address, with an authenticator app ready on their phone.
 3. Don't invite landlords yet.
 
+4. Before any lead is typed in, the privacy policy on pulsebay.in must be back to your approved wording (Claude tells you when), and staff must have the first-message text saved as a quick reply in WhatsApp and a template in Gmail. They send it with the first message to every new lead.
+5. Tell staff: if anyone replies STOP or asks to be removed, send nothing more and tell you the same day.
+
 Then the team types in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af).
+
+## 9. Email to CERT-In
+You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
+**Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, you have both partner letters, Google's data terms are accepted, and Vercel is on Pro. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
+
+**On hold, as you decided on 28 December:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3). Claude raises it once more just before go-live; nothing to do until then.

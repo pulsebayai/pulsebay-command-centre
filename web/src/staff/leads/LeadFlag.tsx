@@ -7,7 +7,7 @@ import { RpcError } from "../../shared/supabase";
 import { addDays, fmtDate, plural, todayIST } from "../../shared/format";
 import { useMe } from "../auth/AuthContext";
 import { useSettings } from "../settings/data";
-import { APPROVAL_REFRESH, deciders, useRequestExtension, type ApprovalRow } from "../approvals/data";
+import { APPROVAL_REFRESH, SENT_OWN, approvers, deciders, useRequestExtension, type ApprovalRow } from "../approvals/data";
 import { OverdueBadge, waitingText } from "../approvals/status";
 import { WithdrawSheet } from "../approvals/WithdrawSheet";
 import type { Lead, LeadExtension, Person } from "./data";
@@ -68,12 +68,11 @@ export function LeadFlag({ lead, ext, requests, people }: {
     if (ext === undefined || sorted === undefined) {
       body = <Banner><p className="text-ink-2">{firstLine}</p></Banner>;
     } else if (waiting) {
-      const own = waiting.requested_by === me.user_id;
-      const canWithdraw = own || me.isSuper;
+      const canWithdraw = waiting.requested_by === me.user_id || me.isSuper;
       body = (
-        <Banner actions={(canWithdraw || (me.isSuper && !own)) && <>
-          {canWithdraw && <Button variant="ghost" className="h-9" onClick={() => setSheet("withdraw")}>Withdraw request</Button>}
-          {me.isSuper && !own && <Link to="/approvals" className="text-sm font-semibold text-pulse hover:underline">Decide in Approvals</Link>}
+        <Banner actions={canWithdraw && <>
+          <Button variant="ghost" className="h-9" onClick={() => setSheet("withdraw")}>Withdraw request</Button>
+          {me.isSuper && <Link to="/approvals" className="text-sm font-semibold text-pulse hover:underline">Decide in Approvals</Link>}
         </>}>
           <p className="text-ink-2">{firstLine} {waiting.requester_name} asked {deciders(people, waiting.requested_by)} for more time until {fmtDate(waiting.extend_until)} on {fmtDate(waiting.requested_at)}. {waitingText(waiting.waiting_working_days)}.</p>
           {waiting.overdue && <p className="text-ink-2 mt-1 flex flex-wrap items-center gap-2"><OverdueBadge /> It has waited longer than {plural(escalation, "working day")}.</p>}
@@ -95,7 +94,7 @@ export function LeadFlag({ lead, ext, requests, people }: {
     } else {
       body = (
         <Banner actions={<Button variant="outline" className="h-9" onClick={() => setSheet("ask")}>Ask for more time</Button>}>
-          <p className="text-ink-2">{firstLine} Close it as lost with a reason, or ask {deciders(people, me.user_id)} for more time if there's a real chance.</p>
+          <p className="text-ink-2">{firstLine} Close it as lost with a reason, or ask {me.isSuper ? "" : `${deciders(people, me.user_id)} `}for more time if there's a real chance.</p>
         </Banner>
       );
     }
@@ -143,14 +142,14 @@ function AskSheet({ lead, people, silentDays, onClose, onDone }: {
 }) {
   const me = useMe();
   const qc = useQueryClient();
-  const who = deciders(people, me.user_id);
+  const who = approvers(people, me, "You");
   const today = todayIST();
   const min = addDays(today, 1);
   const max = addDays(today, silentDays);
   const [picked, setPicked] = useState<string | null>(null);
   const date = picked ?? max;
   const [reason, setReason] = useState("");
-  const save = useRequestExtension({ done: `Request sent to ${who}`, onDone });
+  const save = useRequestExtension({ done: me.isSuper ? SENT_OWN : `Request sent to ${who}`, onDone });
   const err = save.error;
   const hint = err instanceof RpcError ? err.hint : undefined;
   const refused = !!hint && ASK_REFUSALS.has(hint);
@@ -166,12 +165,11 @@ function AskSheet({ lead, people, silentDays, onClose, onDone }: {
           <Button busy={save.isPending} disabled={!dateOk || !reasonOk}
             onClick={() => save.mutate({ p_lead: lead.id, p_until: date, p_reason: reason })}>Send request</Button></>}>
       <div className="space-y-4">
-        <p className="text-sm text-ink-2">{who} will decide. Until then the lead stays flagged, and you can keep working it as normal.</p>
-        {me.isSuper && <p className="text-sm text-ink-2">You can't approve your own request, so {who} decides this one.</p>}
+        <p className="text-sm text-ink-2">{who} {me.isSuper ? "can decide it in Approvals" : "will decide"}. Until then the lead stays flagged, and you can keep working it as normal.</p>
         <Field label="Keep it open until" hint={`Up to ${silentDays} days from today (latest ${fmtDate(max)}). Pick an earlier date if you expect an answer sooner.`}>
           <Input type="date" min={min} max={max} value={date} readOnly={save.isPending} onChange={(e) => setPicked(e.target.value)} />
         </Field>
-        <Field label="Why it's worth keeping" hint={`Required. ${who} see this when they decide.`}>
+        <Field label="Why it's worth keeping" hint={me.isSuper ? "Required. It is kept with the request." : `Required. ${who} see this when they decide.`}>
           <Textarea rows={3} value={reason} readOnly={save.isPending} onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. They're waiting for budget sign-off at their board meeting on 20 Dec" />
         </Field>

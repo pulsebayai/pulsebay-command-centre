@@ -1,9 +1,9 @@
 # Release 1a: go-live checklist
 27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev. Three things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and no lawyer or CA answer has been received. Going live and using real data are Sankar's decisions.
+**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production doesn't exist yet, the database restore test hasn't run, and the staging walk-through is still to come. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
 
-- Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 8 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
+- Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
 
 ## 1. Is everything in 1a shipped?
@@ -18,10 +18,12 @@ Yes for the features. "Shipped" here means merged and proven on dev, not live. I
 | 05a, 05b proposals and outcomes | Shipped | PRs 20, 24; runs 51269164799, 51552413451 |
 | 06a action list | Shipped | PRs 28, 32; run 51624173303 |
 | 06b daily and Monday emails | Shipped, also on staging | PR 34; runs 51750660951 (dev), 52047524024 (staging) |
-| 06c approval and proposal emails | Shipped on dev, **not on staging** | PR 41; runs 52050576954, 52053046527 |
+| 06c approval and proposal emails | Shipped, also on staging | PR 41; runs 52050576954, 52053046527 (dev), 52237935207 (staging) |
 | 07 import | Dropped by Sankar, 27 December | PR 47; leads are typed in (step E1) |
 | 09 restore test | **Not finished.** The scripts are merged; the test has not run | PR 42 |
-| 08 new Supabase keys | **In progress.** Added to the plan before production is created (T1) | – |
+| 08 new Supabase keys | Shipped, also on staging. The old keys are off on dev and staging | PRs 49, 68; runs 52263902809 (dev), 52299947745 (staging) |
+| 10 super admins decide their own requests | Shipped, also on staging. Sankar chose this on 28 December; it changes the approvals rule of feature 04 | PR 54; runs 52252813715 (dev), 52299947745 (staging) |
+| 11 billing firm on proposals | Shipped, also on staging | PR 58; runs 52259233436 (dev), 52299947745 (staging) |
 
 **Built differently from the PRD, inside 1a:**
 1. When one super admin changes a tariff, the other isn't told (PRD 4.4 and AC-18). The change is recorded with its reason, but nothing is sent. See choice F1.
@@ -46,25 +48,32 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 ### A. Now, side by side
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Open |
-| A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | To do |
-| A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Open |
-| A4 | Prove that a bounced proposal reaches hello@pulsebay.in (owner step 1) | Sankar | A1 | The bounce message is in that inbox | To do |
+| A1 | Run **Update staging** for 06c | Sankar | Nothing. Best before Wednesday 30 December, 03:00 India time, or that night's staging test fails | The page says "Staging is up to date" | Done before the run in A2 |
+| A2 | Run the staging tests | Claude | A1 | Run green, 14 of 14 hosted checks | Done: run 52237935207, 668 passed, for 06c and 08 |
+| A3 | Look at all five test emails in a real inbox | Sankar | A1, for the three new ones | Sankar says they arrived and look right | Done: Sankar confirmed on 28 December |
+| A4 | Prove that a bounced proposal reaches sankar@pulsebay.in (owner step 1). Bounces moved there on 28 December, because hello@ is a Google Group and none arrived | Sankar | **Update staging** once more, for the new bounce address | The bounce message is in that mailbox | Done: 28 December, on staging, from the app to Amazon's bounce address. Sankar: "bounce test passed", and proposal emails are back to Off |
 | A5 | Database restore test: create the temporary project, restore, delete it | Sankar, then Claude | Restore steps, parts A and B | All seven checks pass and Sankar signs the record | Open |
-| A6 | Lawyer's and CA's answers | Sankar | The advisers, and Sankar's choice of which are needed before 1a | Names and dates filled in in the [sign-off document](https://claude.ai/artifact/JcWU7ePBTF1xcLJNBgVp2t) | Open |
-| A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked**, 25 December |
-| A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | To do |
-| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | In progress |
+| A6 | CA's answers on GST (C2, C3). The legal questions for 1a (L2, L5, L6, L12) are settled: approved by the owner on Claude's research, no lawyer consulted | Sankar | The CA | The CA's answer is recorded | Done, 28 December: the CA's answer, as Sankar reported it, is 18% on all services, always as CGST and SGST, never IGST, even for clients registered outside Puducherry, because the service is supplied in Puducherry |
+| A7 | L1, registration desk and anti-money-laundering | Sankar | Sankar returns to it | – | **Parked.** Sankar decided on 28 December that 1a goes live with it open and the desk stays on sale |
+| A8 | Exact name, GSTIN, PAN, address and bank account of the three billing firms | Sankar, CA | C4 in A6 | Papers in hand. They are typed only into production (D7) | Papers ready with Sankar (28 December). Sankar types them into production in D7 |
+| A9 | Move to the new Supabase keys, roadmap 08 (T1) | Claude | – | The app and both functions work with the new keys, on dev and staging. The old keys are off there. Owner steps 2 and 6 are already written for the new keys | Done, 28 December: staging run 52299947745: 670 passed, 14 of 14 hosted checks, 16 of 16 migrations, with the old keys off. An earlier run (52279128423) failed because Vercel had the setting `VITE_SUPABASE_PUBLISHABLE_KEY` ticked for Production instead of Preview; Sankar corrected it. Smoke test 6 now fails when the app holds an old key, on production too |
 | A10 | Look into the browser test that failed once on `main` (T2) | Claude | – | Cause found, or shown to be the test's timing | Done, 27 December (T2) |
 | A11 | Correct `sdlc/releases/README.md` and README.md (P1 to P6) | Claude | – | Merged | Done with this page |
-| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule; the lawyer for the legal duties (L12) | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | People approved (F2). Both texts are drafts |
+| A12 | One page on what to do in a data incident, and the written rule for changing who is a super admin (PRD 10.6, 4.4) | Claude drafts, Sankar approves | Both owners' yes for the rule | Both approved: `../incident-runbook.md` and `../super-admin-rule.md` | Approved: the people by Sankar on 27 December (F2), and the rule by both owners on 28 December (Raja's yes as told by Sankar). Sankar approved the legal duties the same day, on Claude's research, no lawyer consulted |
+| A13 | Let a super admin approve or reject their own requests in the app, with a reason kept | Claude | Coordinator, as its own piece of work | Merged, and proven on dev and staging | Done, 28 December: PR 54; staging run 52299947745: 670 passed, 14 of 14 hosted checks, 16 of 16 migrations |
+| A14 | Approve the first message to a new lead and the wider privacy policy | Sankar | – | Both approved: `first-message-to-leads.md` and `privacy-policy-draft.md`, in the project's files, folder `release-1a` | Done, 28 December: approved by the owner on Claude's research, no lawyer consulted |
+| A15 | Publish the privacy policy at pulsebay.in/privacy and add the company line to the home page | Claude | – | Both are live | Done, 28 December: live at [pulsebay.in/privacy](https://pulsebay.in/privacy/) (website PR 1). By Sankar's choice it is worded for the time before Command Centre starts; D10 changes it back |
+| A16 | Name the billing firm on proposals (Sankar's decision of 28 December) | Claude | – | Merged, and proven on dev and staging | Done, 28 December: PR 58; staging run 52299947745: 670 passed, 14 of 14 hosted checks, 16 of 16 migrations |
+| A17 | Send CERT-In the details of our contact person: template A in `../incident-runbook.md`, part 3. Someone reads mgmt@pulsebay.in every working day | Sankar | – | Sankar says it is sent | **On hold** (Sankar, 28 December). Claude raises it once more just before go-live (C5). The email is drafted, with Sankar as the contact |
+| A18 | Accept Google's Cloud Data Processing Addendum, and check that Vercel is on the Pro plan (owner step 9) | Sankar | – | Sankar says both are done | Done, 28 December: Sankar accepted Google's addendum, and Vercel shows Pro |
+| A19 | Authority letter signed by Boulevard Coworking and by Coworking White Town (owner step 9) | Sankar | – | Both signed letters are kept with the company's papers | Done: Sankar has both letters (28 December) |
 
 ### B. Create production
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| B1 | Sankar says yes to creating production | Sankar | A9. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | To do |
+| B1 | Sankar says yes to creating production | Sankar | A9, done. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | To do |
 | B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | To do |
-| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | All 13 migrations show on both sides; `admin` and `mailer` are listed | To do |
+| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | To do |
 | B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
 | B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
 | B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
@@ -73,26 +82,31 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 ### C. Prove the exact version to be released
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do |
-| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1 | Both green on the release commit. From here nothing else joins this release | To do |
-| C3 | Walk through the staging checklist (owner step 5) | Sankar | C2 | Every line ticked, or its problem fixed and C1 to C3 repeated | To do |
+| C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | To do after B7. On 28 December nothing is waiting: the database files and functions on `main` are those Sankar put on staging in run 52277935302 |
+| C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | Passed on 28 December for the version without B7: full tests 52299947745, rehearsal 52296936468 (10 passed, no rows changed). Only a test file and documents changed between the two and `main`. **Both run once more after B7** |
+| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Ready to start |
 | C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | To do |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12, C4 | Sankar's explicit yes in the thread | To do |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread | To do |
 
-The release commit is the one tested in C2. C4 changes only documents, so the release still uses the C2 version.
+**The release version (28 December).** The app and database code of 1a is settled: `main` at `5fbf2ce`, the same code as tested at `3fcdffa`. The release commit itself can be named only after B7, because production's address isn't known before the project exists, and an app without it can't reach production.
+
+**Why C3 may start first.** B7 adds one address to one line of `web/vercel.json` and nothing that a person can see. After B7, C1 and C2 are repeated on the release commit, and Sankar signs in once on staging and opens Home. If anything else changes, C3 is repeated for what it touches.
+
+The release commit is the one tested in C2 after B7. C4 changes only documents, so the release still uses the C2 version.
 
 ### D. Go live (one morning, about two hours)
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | All three show for Production only | To do |
+| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | Entries left over from staging are gone from Production first. All three show for Production only, with the exact names, and the key is production's own publishable key. No `VITE_SUPABASE_ANON_KEY` is set for Production | To do |
 | D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | To do |
 | D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do |
 | D4 | Allow production builds, then promote the C2 version (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
-| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green. Claude adds it to the record | To do |
+| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green, smoke test 6 included: the app was built with a new key. **D6 and everything after it wait for this.** If test 6 is red, correct D1 and promote again, because a changed setting counts only in a new build. The test sees the kind of key, not whose it is; D6 shows that it is production's own | To do |
 | D6 | Both super admins sign in and set up an authenticator | Sankar, Raja | D5 | Both see Home, and no test strip at the top | To do |
-| D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in | To do |
+| D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in; the standard terms are the approved text | To do |
 | D8 | Turn on the emails in stages (owner step 7) | Sankar | D6, A3, A4 | See the three rows below | To do |
 | D9 | Check that a daily backup is listed | Sankar | Usually the next day | A backup from after D7 shows under Database, Backups | To do |
+| D10 | On go-live day, put the approved wording back in the live privacy policy, with a new date: the Supabase, Vercel and "How we protect it" passages of `privacy-policy-draft.md`. Until then they say that enquiries stay in Google email and documents. Keep the corrections made when it was published: Google Ads instead of Tag Manager, the trackers are on, and what the form really collects (`privacy-page-published-2026-12-28.html`, folder `release-1a`) | Claude, in the website's repository | D5, before E1a | The live page shows the approved wording and the new date | To do |
 
 D8 in stages:
 1. **Daily and Monday emails:** on once the test email arrives.
@@ -103,11 +117,15 @@ D8 in stages:
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
 | E1 | Invite staff from **Team** (owner step 8). No landlords yet | Sankar | D7, F3 | Everyone who owns a lead has signed in once | To do |
-| E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, D9, and C5's yes to real data | The counts match and the sheet is Viewer for everyone | To do |
+| E1a | Staff save the first message as a quick reply in WhatsApp and a template in Gmail, and send it with every new lead's first message | Staff | D10, E1 | Every staff member who owns leads has it saved | To do |
+| E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, E1a, D9, and C5's yes to real data | Leads with no activity for 2 years are left out. Apart from those and duplicates, the counts match, and the sheet is Viewer for everyone | To do |
 | E3 | Mark 1a released on the roadmap | Claude | D5 | Merged | To do |
 | E4 | Watch the first week: failed emails, bounces, backups, leads without contact | Sankar looks; Claude advises | E2 | A week without an open problem | To do |
+| E5 | March 2027: a lawyer reviews the privacy policy and the first message, before the new data protection duties start on 13 May 2027. They include keeping some data for at least a year | Sankar | – | Reviewed, and corrected if needed | To do |
 
 1a is accepted when the PRD's 14.2 list holds: every open lead has an owner and a next date, no below-tariff proposal goes out without approval, and leads are no longer tracked in the sheet.
+
+**From go-live, when someone asks to be removed** (replies STOP, or says so in any words): staff send nothing more and tell Sankar the same day. The app can't delete a lead before 1b, so Sankar and Claude handle it by hand within one month, in the lead, its history, any proposal, the audit log, the old sheet and the messages.
 
 ## 4. How to go back
 | If this goes wrong | Do this |
@@ -131,24 +149,24 @@ D8 in stages:
 | F4 | When may proposals be emailed to clients? | **The same day, once D8's trial looks right.** Copying the text works meanwhile |
 | F5 | Which day to go live? | **A Tuesday, Wednesday or Thursday morning** when Sankar and Raja are both free. Choose it when C3 is done |
 
-**About the open sign-off question:** Claude's recommended set is L1 to L6 and C1 to C5. Two points to add when it is discussed:
-- L1 is in that set but parked. If the set stands as it is, 1a can't go live until he returns to it. He needs to say that 1a may go ahead with L1 open.
-- PRD 10.6 wants the incident duties confirmed by the lawyer before launch, but they are question L12, outside the set. I suggest adding L12's first two rows.
+**The legal texts for 1a:** Sankar approved all five on 28 December 2026: the first message, the privacy policy, the proposal terms, the vendors' data terms and the incident guide. Record: **approved by the owner on Claude's research, no lawyer consulted**. It is not a lawyer's sign-off, and it departs from PRD 14.1 and 10.6, which ask for one before launch. Texts, reasons and risks: [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ). The CA has answered the GST questions (A6). Claude still advises a lawyer the same day in a real incident.
+
+**A risk that Sankar has accepted (28 December):** CERT-In's directions ask for system logs to be kept for 180 days. Supabase keeps 7 days, Vercel 1 day and Amazon 90, and we don't keep them longer. Command Centre's own audit log is kept for good. When an incident is noticed, the logs are saved by hand at once (`../incident-runbook.md`, part 2).
 
 ## 6. Technical decisions
 All four approved by the project coordinator on 27 December 2026.
 
 | # | Question | Decision |
 |---|---|---|
-| T1 | **Supabase's old keys (roadmap 08).** Its documentation says they are deprecated in early 2027. An older announcement from Supabase says that new projects don't get them at all. The app and `admin` use the old ones, so production might not work on the day it is made, or might stop soon after | **Do 08 before production is created.** It is the largest piece of building left |
+| T1 | **Supabase's old keys (roadmap 08).** Its documentation says they are deprecated in early 2027. An older announcement from Supabase says that new projects don't get them at all. The app and `admin` use the old ones, so production might not work on the day it is made, or might stop soon after | **Do 08 before production is created.** Done on 28 December |
 | T2 | **One failed run on `main`.** After 06c merged, the full run on `main` (52053039321) failed one of 632 browser tests: focus didn't return to the Invite button (`sheets.spec.ts:72`). The same code passed on the pull request and on dev. Later runs on `main` skipped the browser tests because only documents changed, so `main` looks green without a full pass | **Fixed: it was a small fault in the app, not in the test.** When Escape was pressed within a few thousandths of a second of "Confirm it's you" opening, the Invite button was still about to show that it was busy, and it lost the keyboard focus for good. A person could hardly do it; a fast test can. Repeating the test failed 3 times in about 85 before the fix, and 0 times in 120 after |
 | T3 | **How production's database is loaded.** A GitHub workflow like Update staging would need production's password in GitHub, which our rules and a test forbid | **Use Sankar's Terminal once** (owner step 3), as was done for staging. No new code, and Claude never holds a production secret. He said he will use the machine if we need him to |
 | T4 | **Nothing compares production's database with the code** after loading, as the nightly does for dev and staging | Accept for 1a: owner step 3 checks the list of migrations. Consider a read-only check later |
 
 ## 7. What I couldn't confirm
-- **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. The Email feedback forwarding setting is not confirmed; A4 would prove it.
+- **Anything inside Amazon, Supabase, Vercel or the domain settings.** I have no access. Sankar says the set-up list is done, which includes Amazon's permission to email anyone. Email feedback forwarding is on (Sankar, 28 December), and A4 proved that a bounce arrives.
 - **Whether `cc.pulsebay.in` and `onboard.pulsebay.in` are already in use.** This workspace can't reach them.
-- **Whether a new Supabase project still gets the old keys** (T1). Supabase's pages disagree. It no longer matters once roadmap 08 is done: owner step 2 turns them off if they are there.
+- **Whether a new Supabase project still gets the old keys** (T1). Supabase's pages disagree. It no longer matters, because 08 is done: owner step 2 turns them off if they are there.
 - **How many leads there are to type in.** The PRD counted 20 rows. With clearly more than 30 open ones, the import is worth another look.
 - **When the first daily backup appears.** Supabase doesn't say.
 - **That a promoted version is rebuilt with production's settings on our project.** Vercel documents it, but it has never been done here. D5 checks it.

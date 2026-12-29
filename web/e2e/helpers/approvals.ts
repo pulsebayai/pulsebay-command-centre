@@ -110,9 +110,9 @@ export async function leadRequests(lead: RunLead): Promise<ApprovalView[]> {
   return res.body as ApprovalView[];
 }
 
-/** AC-18: waiting requests not raised by E2E Super, counted with the staff token (HTTP 200 first). */
-export async function waitingNotBy(superId: string): Promise<number> {
-  const res = await rest(savedAccessToken("staff"), `approval_overview?select=id&status=eq.waiting&requested_by=neq.${superId}`);
+/** 10 AC-6: every waiting request, whoever raised it, counted with the staff token (HTTP 200 first). */
+export async function waitingCount(): Promise<number> {
+  const res = await rest(savedAccessToken("staff"), "approval_overview?select=id&status=eq.waiting");
   expect(res.status, "approval_overview answers 200 to the staff token").toBe(200);
   return (res.body as unknown[]).length;
 }
