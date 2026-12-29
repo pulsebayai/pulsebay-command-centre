@@ -469,6 +469,209 @@ begin
 end $$;
 
 -- ════════════════════════════════════════════════════════════════════════
+-- Actions: the customer's own details
+-- ════════════════════════════════════════════════════════════════════════
+create or replace function public.save_customer(p_customer uuid, p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare c customers; v_name text := trim(coalesce(p ->> 'name', '')); v_locs uuid[];
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  c := customer_lock(p_customer);
+  perform require(length(v_name) between 2 and 200, 'Enter the customer''s name.');
+  v_locs := customer_location_ids(p);
+  update customers set name = v_name, updated_at = now() where id = c.id;
+  delete from customer_locations where customer_id = c.id and location_id <> all (v_locs);
+  insert into customer_locations (customer_id, location_id) select c.id, unnest(v_locs) on conflict do nothing;
+end $$;
+
+create or replace function public.set_customer_owner(p_customer uuid, p_owner uuid, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c customers;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  c := customer_lock(p_customer);
+  perform require(exists (select 1 from staff_users where user_id = p_owner and status = 'active' and role in ('staff', 'super_admin')),
+                  'Pick an owner from the Pulsebay team.');
+  perform require(c.owner_id <> p_owner, 'They already own this customer.');
+  perform set_reason(coalesce(nullif(trim(p_note), ''), 'Owner changed'));
+  update customers set owner_id = p_owner, updated_at = now() where id = c.id;
+  perform log_event('CUSTOMER_OWNER_CHANGED', c.id, 'customer', c.id, jsonb_build_object('from', c.owner_id, 'to', p_owner));
+end $$;
+
+-- Add (p_id null) or change a legal entity. Formats are checked; nothing is looked up
+create or replace function public.save_legal_entity(p_id uuid, p_customer uuid, p jsonb, p_reason text, p_duplicates_checked boolean default false) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare c customers; cur legal_entities; v_id uuid := p_id;
+        v_type text := check_company_type(p ->> 'company_type');
+        v_legal text := trim(coalesce(p ->> 'legal_name', '')); v_trade text := trim(coalesce(p ->> 'trade_name', ''));
+        v_form text := nullif(trim(coalesce(p ->> 'intended_form', '')), ''); v_proposed text := trim(coalesce(p ->> 'proposed_name', ''));
+        v_regno text := nullif(upper(trim(coalesce(p ->> 'registration_no', ''))), ''); v_pan text := nullif(upper(trim(coalesce(p ->> 'pan', ''))), '');
+        v_gstin text := nullif(upper(trim(coalesce(p ->> 'gstin', ''))), ''); v_udyam text := nullif(upper(trim(coalesce(p ->> 'udyam', ''))), '');
+        v_same boolean := coalesce((p ->> 'billing_same')::boolean, true);
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  perform customer_check_lock();
+  c := customer_lock(p_customer);
+  if p_id is not null then
+    select * into cur from legal_entities where id = p_id and customer_id = c.id for update;
+    perform require(found, 'Legal entity not found.');
+  end if;
+  perform require(greatest(length(v_legal), length(v_trade), length(v_proposed)) <= 200, 'Keep names under 200 characters.');
+  if v_type = 'to_be_registered' then
+    perform require(v_form in ('private_limited', 'public_limited', 'opc', 'llp', 'partnership', 'proprietorship'), 'Pick what it will be registered as.');
+    if v_regno is not null or v_pan is not null or v_gstin is not null then
+      perform refuse('numbers_after_registration', 'A company to be registered has no registration number, PAN or GSTIN yet. Add them after registration.');
+    end if;
+  else
+    v_form := null; v_proposed := '';
+  end if;
+  if v_type = 'proprietorship' and v_pan is not null then
+    perform refuse('pan_is_personal', 'A proprietor''s PAN is their own. It is collected with their documents, not here.');
+  end if;
+  if v_regno is not null then
+    if v_type is null then perform refuse('company_type_needed', 'Pick the company type before the registration number.'); end if;
+    if (case when v_type in ('private_limited', 'public_limited', 'opc') then v_regno !~ '^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$'
+             when v_type = 'llp' then v_regno !~ '^[A-Z]{3}-[0-9]{4}$'
+             else length(v_regno) > 60 end) then
+      perform refuse('registration_no_format', case when v_type = 'llp' then 'That LLPIN doesn''t look right. It is three letters, a dash and four digits.'
+                                                    when v_type in ('partnership', 'proprietorship') then 'Keep the registration number under 60 characters.'
+                                                    else 'That CIN doesn''t look right. It has 21 characters and starts with U or L.' end);
+    end if;
+  end if;
+  if v_pan !~ '^[A-Z]{5}[0-9]{4}[A-Z]$' then perform refuse('pan_format', 'That PAN doesn''t look right. It is five letters, four digits and a letter.'); end if;
+  if v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$' then
+    perform refuse('gstin_format', 'That GSTIN doesn''t look right. It has 15 characters: the state number, the PAN, then three more.');
+  end if;
+  if substr(v_gstin, 3, 10) <> v_pan then perform refuse('gstin_other_pan', 'The GSTIN contains another PAN. Check both numbers.'); end if;
+  if v_udyam !~ '^UDYAM-[A-Z]{2}-[0-9]{2}-[0-9]{7}$' then
+    perform refuse('udyam_format', 'That Udyam number doesn''t look right. It starts with UDYAM-, then two letters, two digits and seven digits.');
+  end if;
+  if (cur.legal_name <> '' and v_legal <> cur.legal_name) or (cur.registration_no is not null and v_regno is distinct from cur.registration_no)
+     or (cur.pan is not null and v_pan is distinct from cur.pan) or (cur.gstin is not null and v_gstin is distinct from cur.gstin) then
+    if length(trim(coalesce(p_reason, ''))) < 3 then
+      perform refuse('reason_needed', 'Give a reason for changing the legal name, registration number, PAN or GSTIN.');
+    end if;
+  end if;
+  if not coalesce(p_duplicates_checked, false) and exists (
+       select 1 from find_duplicate_customers(p_pan => case when v_pan is distinct from cur.pan then v_pan end,
+                                              p_gstin => case when v_gstin is distinct from cur.gstin then v_gstin end,
+                                              p_registration_no => case when v_regno is distinct from cur.registration_no then v_regno end, p_exclude => c.id)) then
+    perform refuse('customer_duplicate', 'Another customer has the same number. Check the matches first.');
+  end if;
+  if nullif(trim(p_reason), '') is not null then perform set_reason(trim(p_reason)); end if;
+  if p_id is null then
+    insert into legal_entities (customer_id, created_by) values (c.id, auth.uid()) returning id into v_id;
+  end if;
+  update legal_entities set company_type = v_type, legal_name = v_legal, trade_name = v_trade, intended_form = v_form, proposed_name = v_proposed,
+         registration_no = v_regno, pan = v_pan, gstin = v_gstin, udyam = v_udyam, registered_address = trim(coalesce(p ->> 'registered_address', '')),
+         billing_same = v_same, billing_address = case when v_same then '' else trim(coalesce(p ->> 'billing_address', '')) end, updated_at = now()
+   where id = v_id;
+  if p_id is null then perform log_event('ENTITY_ADDED', c.id, 'legal_entity', v_id, '{}'); end if;
+  return v_id;
+end $$;
+
+create or replace function public.set_main_entity(p_entity uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c customers; v_customer uuid;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  select customer_id into v_customer from legal_entities where id = p_entity;   -- never changes
+  perform require(found, 'Legal entity not found.');
+  c := customer_lock(v_customer);
+  update legal_entities set is_main = false, updated_at = now() where customer_id = c.id and is_main and id <> p_entity;
+  update legal_entities set is_main = true, updated_at = now() where id = p_entity and not is_main;
+end $$;
+
+-- ════════════════════════════════════════════════════════════════════════
+-- Actions: contacts. An open customer always has exactly one active main contact (spoc)
+-- ════════════════════════════════════════════════════════════════════════
+-- Takes the main contact role from whoever has it, so that someone else can have it
+create or replace function public.customer_free_main_contact(p_customer uuid, p_except uuid) returns void
+language sql security definer set search_path = public as $$
+  update customer_contacts set roles = array_remove(roles, 'spoc'), updated_at = now()
+   where customer_id = p_customer and 'spoc' = any (roles) and left_on is null and id is distinct from p_except
+$$;
+
+create or replace function public.save_customer_contact(p_id uuid, p_customer uuid, p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare c customers; cur customer_contacts; v_id uuid := p_id; v_roles text[]; v_entity uuid;
+        v_mobile text := trim(coalesce(p ->> 'mobile', '')); v_wa text := trim(coalesce(p ->> 'whatsapp', '')); v_email text := lower(trim(coalesce(p ->> 'email', '')));
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  c := customer_lock(p_customer);
+  if p_id is not null then
+    select * into cur from customer_contacts where id = p_id and customer_id = c.id for update;
+    perform require(found, 'Contact not found.');
+    if cur.left_on is not null then perform refuse('contact_has_left', cur.name || ' has left. Choose "Still works there" first.'); end if;
+  end if;
+  perform require(length(trim(coalesce(p ->> 'name', ''))) between 1 and 200, 'Enter the contact''s name.');
+  perform require(v_mobile = '' or length(regexp_replace(v_mobile, '\D', '', 'g')) between 10 and 15, 'The mobile number should have 10 digits (or include the country code).');
+  perform require(v_wa = '' or length(regexp_replace(v_wa, '\D', '', 'g')) between 10 and 15, 'The WhatsApp number should have 10 digits (or include the country code).');
+  perform require(v_email = '' or v_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$', 'Enter a valid email or leave it blank.');
+  perform require(jsonb_array_length(coalesce(nullif(p -> 'roles', 'null'), '[]')) > 0, 'Pick at least one role.');
+  perform require(not exists (select 1 from jsonb_array_elements_text(p -> 'roles') r where r <> all (array['spoc', 'communications', 'finance', 'hr', 'signatory'])), 'Unknown role.');
+  -- Each role once, in one order
+  v_roles := array(select r from unnest(array['spoc', 'communications', 'finance', 'hr', 'signatory']) with ordinality x(r, n) where p -> 'roles' ? r order by n);
+  if 'signatory' = any (v_roles) then
+    select id into v_entity from legal_entities where id = nullif(p ->> 'entity_id', '')::uuid and customer_id = c.id;
+    perform require(found, 'Pick which company they sign for.');
+  end if;
+  if 'spoc' = any (v_roles) then
+    perform customer_free_main_contact(c.id, p_id);
+  elsif 'spoc' = any (cur.roles) then
+    perform refuse('main_contact_needed', cur.name || ' is the main contact. Give that role to someone else first.');
+  end if;
+  if p_id is null then
+    insert into customer_contacts (customer_id, name, designation, mobile, whatsapp, email, roles, entity_id, created_by)
+    values (c.id, trim(p ->> 'name'), trim(coalesce(p ->> 'designation', '')), v_mobile, v_wa, v_email, v_roles, v_entity, auth.uid()) returning id into v_id;
+  else
+    update customer_contacts set name = trim(p ->> 'name'), designation = trim(coalesce(p ->> 'designation', '')), mobile = v_mobile, whatsapp = v_wa, email = v_email,
+           roles = v_roles, entity_id = v_entity, updated_at = now() where id = p_id;
+  end if;
+  if v_entity is not null and v_entity is distinct from cur.entity_id then
+    perform log_event('SIGNATORY_ADDED', c.id, 'customer_contact', v_id, jsonb_build_object('entity_id', v_entity));
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.contact_left(p_contact uuid, p_left_on date, p_note text, p_new_main uuid default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare c customers; cur customer_contacts; v_customer uuid; v_main boolean;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  select customer_id into v_customer from customer_contacts where id = p_contact;   -- never changes
+  perform require(found, 'Contact not found.');
+  c := customer_lock(v_customer);
+  select * into cur from customer_contacts where id = p_contact for update;
+  if cur.left_on is not null then perform refuse('contact_has_left', cur.name || ' has already left.'); end if;
+  perform require(p_left_on is not null, 'Enter the date they left.');
+  perform require(p_left_on <= public.today_ist(), 'The date can be today or earlier.');
+  v_main := 'spoc' = any (cur.roles);
+  if v_main and not exists (select 1 from customer_contacts where id = p_new_main and id <> p_contact and customer_id = c.id and left_on is null) then
+    perform refuse('main_contact_needed', cur.name || ' is the main contact. Pick who takes over.');
+  end if;
+  update customer_contacts set left_on = p_left_on, left_note = trim(coalesce(p_note, '')), updated_at = now() where id = p_contact;
+  if v_main then
+    update customer_contacts set roles = array_prepend('spoc', roles), updated_at = now() where id = p_new_main;
+  end if;
+  perform log_event('CONTACT_LEFT', c.id, 'customer_contact', p_contact, jsonb_build_object('left_on', p_left_on, 'new_main', case when v_main then p_new_main end));
+end $$;
+
+-- Marked as left by mistake. The main contact role stays with whoever has it now
+create or replace function public.contact_still_here(p_contact uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare c customers; v_customer uuid;
+begin
+  perform require(public.is_staff(), 'Only the Pulsebay team can change customers.');
+  select customer_id into v_customer from customer_contacts where id = p_contact;
+  perform require(found, 'Contact not found.');
+  c := customer_lock(v_customer);
+  update customer_contacts set left_on = null, left_note = '', roles = array_remove(roles, 'spoc'), updated_at = now() where id = p_contact and left_on is not null;
+  perform require(found, 'They haven''t left.');
+  perform log_event('CONTACT_BACK', c.id, 'customer_contact', p_contact, '{}');
+end $$;
+
+-- ════════════════════════════════════════════════════════════════════════
 -- Row-level security and privileges
 -- ════════════════════════════════════════════════════════════════════════
 do $$ declare t text; begin
@@ -488,14 +691,18 @@ grant select on public.customers, public.customer_locations, public.legal_entiti
 
 revoke all on function public.customer_kept_guard(), public.customer_number_guard(), public.customer_check_lock(),
   public.customer_lock(uuid), public.customer_link(uuid, uuid, text), public.customer_location_ids(jsonb), public.check_company_type(text),
-  public.customer_for_lead(public.leads, jsonb, boolean), public.lead_payload_customer(jsonb)
+  public.customer_for_lead(public.leads, jsonb, boolean), public.lead_payload_customer(jsonb),
+  public.customer_free_main_contact(uuid, uuid)
   from public, anon, authenticated, service_role;
 do $$ declare f text; begin
   foreach f in array array[
     'public.find_duplicate_customers(text, text, text, text[], text, text, text, uuid)',
     'public.win_lead(uuid, text, jsonb, boolean)', 'public.create_customer_for_won_lead(uuid, jsonb, boolean)',
     'public.link_lead_customer(uuid, uuid)', 'public.undo_won_lead(uuid, text, date)',
-    'public.create_lead(jsonb, boolean)', 'public.update_lead(uuid, jsonb)'] loop
+    'public.create_lead(jsonb, boolean)', 'public.update_lead(uuid, jsonb)',
+    'public.save_customer(uuid, jsonb)', 'public.set_customer_owner(uuid, uuid, text)',
+    'public.save_legal_entity(uuid, uuid, jsonb, text, boolean)', 'public.set_main_entity(uuid)',
+    'public.save_customer_contact(uuid, uuid, jsonb)', 'public.contact_left(uuid, date, text, uuid)', 'public.contact_still_here(uuid)'] loop
     execute format('revoke all on function %s from public, anon, service_role', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
