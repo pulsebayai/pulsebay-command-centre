@@ -54,10 +54,10 @@ function expectNav(names: string[], hrefs: string[]) {
 
 // ---------------------------------------------------------------------------------------------
 describe("characterization: today's nav for staff and landlords (green before and after step 5b)", () => {
-  it("staff: exactly Home, Leads, Enquiries, Settings; nothing reads approvals", async () => {
+  it("staff: exactly Home, Leads, Customers, Enquiries, Settings; nothing reads approvals", async () => {
     const { fake } = layout(STAFF);
     await settle();
-    expectNav(["Home", "Leads", "Enquiries", "Settings"], ["/", "/leads", "/enquiries", "/settings"]);
+    expectNav(["Home", "Leads", "Customers", "Enquiries", "Settings"], ["/", "/leads", "/customers", "/enquiries", "/settings"]);
     expect(fake.to("approval_overview").length).toBe(0);
   });
 
@@ -90,13 +90,13 @@ describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6
     decidedRow(5, "approved", "2026-12-05T06:00:00+00:00"),
     decidedRow(6, "rejected", "2026-12-06T06:00:00+00:00"),
   ];
-  const SUPER_HREFS = ["/", "/leads", "/enquiries", "/approvals", "/settings", "/team"];
+  const SUPER_HREFS = ["/", "/leads", "/customers", "/enquiries", "/approvals", "/settings", "/team"];
 
-  it("4 waiting, my own included (10 AC-6): Home, Leads, Enquiries, \"Approvals, 4 waiting\", Settings, Team; the pill shows 4 next to the label", async () => {
+  it("4 waiting, my own included (10 AC-6): Home, Leads, Customers, Enquiries, \"Approvals, 4 waiting\", Settings, Team; the pill shows 4 next to the label", async () => {
     layout(SUPER_A, ROWS);
     const nav = screen.getByRole("navigation");
     const link = await within(nav).findByRole("link", { name: "Approvals, 4 waiting" });
-    expectNav(["Home", "Leads", "Enquiries", "Approvals, 4 waiting", "Settings", "Team"], SUPER_HREFS);
+    expectNav(["Home", "Leads", "Customers", "Enquiries", "Approvals, 4 waiting", "Settings", "Team"], SUPER_HREFS);
     // The visible text is the label then the number; the number itself is hidden from screen readers
     expect(textOf(link).replace(/\s+/g, "")).toBe("Approvals4");
     const pill = Array.from(link.querySelectorAll("*")).filter((el) => el.children.length === 0 && textOf(el) === "4");
@@ -110,7 +110,7 @@ describe("super admin: \"Approvals\" with its count (AC-18, AC-24, AC-U6, UX §6
     await vi.waitFor(() => expect(fake.to("approval_overview").length).toBeGreaterThan(0));
     await settle();
     await settle();
-    expectNav(["Home", "Leads", "Enquiries", "Approvals", "Settings", "Team"], SUPER_HREFS);
+    expectNav(["Home", "Leads", "Customers", "Enquiries", "Approvals", "Settings", "Team"], SUPER_HREFS);
     const link = within(screen.getByRole("navigation")).getByRole("link", { name: "Approvals" });
     expect(textOf(link)).toBe("Approvals");
     expect(link.getAttribute("aria-label") ?? "Approvals").toBe("Approvals");
@@ -147,7 +147,7 @@ describe("the count on Home (06a AC-14)", () => {
     withActions(STAFF, [actionRow(1, -2), actionRow(2, -1), actionRow(3, 0), actionRow(4, 3), actionRow(5, -1, { owner_id: STAFF_TWO.user_id })]);
     await vi.waitFor(() => expect(textOf(homeLink()).replace(/\s+/g, "")).toBe("Home3"));
     expect(describedBy()).toBe("3 actions due");
-    expectNav(["Home", "Leads", "Enquiries", "Settings"], ["/", "/leads", "/enquiries", "/settings"]);
+    expectNav(["Home", "Leads", "Customers", "Enquiries", "Settings"], ["/", "/leads", "/customers", "/enquiries", "/settings"]);
   });
   it("one: \"1 action due\"", async () => {
     withActions(STAFF, [actionRow(1, 0)]);
