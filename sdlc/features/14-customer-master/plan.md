@@ -1,5 +1,5 @@
 # Plan: Customer master (14)
-Spec: ./spec.md · Status: draft, for the project coordinator · 2026-12-29 · Branch: `claude/project-thread-zvgzkl`
+Spec: ./spec.md · Status: approved by the project coordinator · 2026-12-29 · Branch: `claude/project-thread-zvgzkl`
 Locks: schema (free; taken at step 1). Architecture: a note at close-out (entities, T1, T4, T6).
 
 **Keeping 1a safe.** This feature has a migration, so its code stays on the branch until 1a is live (agreed with the coordinator, 2026-12-29). No dev or staging migration before the coordinator says so. Only documents merge.
@@ -48,4 +48,5 @@ None yet.
 
 ## Session log
 **2026-12-29.** Read the PRD (v1.2), the technical design, architecture.md and the 1a code. The coordinator agreed the order of 1b's features (14 to 21) and the rule on merging. Documents drafted. The question on undoing a win went to Sankar on a decision card.
-- Next: the coordinator's review of the three documents, then 15's phone menu and step 1.
+- The coordinator approved the three documents, T1 to T8 and C1 to C5, with two points for the spec, both now in FR-5 and AC-5: an accepted proposal stays accepted after an undo, and the duplicate check runs when a closed customer is reopened. Who may undo a win is still with Sankar; the work carries on with the recommendation.
+- Next: 15's phone menu, then step 1.

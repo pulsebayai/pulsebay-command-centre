@@ -1,5 +1,5 @@
 # Spec: Customer master (14)
-Status: draft, for the project coordinator · 2026-12-29 · Intent: ./intent.md
+Status: approved by the project coordinator · 2026-12-29 · Intent: ./intent.md
 
 ## Requirements
 ### FR-1 Winning a lead
@@ -28,7 +28,9 @@ They have no customer. The Customers page shows "N won leads have no customer re
 - From the won lead: "This didn't go ahead", with a reason and a next follow-up date.
 - The lead returns to In discussion. A customer this win created is closed, not deleted. A link this win made to an existing customer is removed; an expansion lead keeps its link.
 - Refused when the customer it created has a PBC- number (`customer_has_number`) or another lead (`customer_has_other_leads`).
-- Winning the same lead again as a new customer reopens the closed record, with everything already typed in.
+- **An accepted proposal stays accepted.** It records what the client agreed to that day, and accepted is final for a proposal (05). The lead's "Proposal accepted" strip shows again, because the lead is open. If the terms change, staff make a new proposal on the lead.
+- **Winning the same lead again as a new customer reopens the closed record**, with everything already typed in. The form starts from that record's name, contact, company type and locations, not from the proposal's. If a proposal was accepted after the undo, its locations are used instead. What staff save replaces the record's locations.
+- **The duplicate check of FR-2 runs then too**, because someone may have created the same customer from another lead in the meantime. The closed record itself never counts as a match. Staff use the match, or tick "a different customer" to reopen the closed one. If they use the match, the closed record stays closed.
 
 ### FR-6 Customers page
 - "Customers" in the menu, for staff and super admins.
@@ -83,7 +85,7 @@ Functions for browsers: `win_lead`, `create_customer_for_won_lead`, `undo_won_le
 - **AC-2** Winning an expansion lead adds no customer. The lead shows on the existing customer's page (PRD AC-02).
 - **AC-3** Creating a customer who matches on mobile, email, company or tax number is refused until ticked. Near misses that must not match: a different mobile, a contact who has left, a closed customer.
 - **AC-4** Two people winning the same lead at once produce one customer; the second is told that the lead is already won.
-- **AC-5** Undo: the lead is In discussion with a follow-up date, the customer is closed with the reason; both refusals leave everything unchanged; winning again reopens the same record.
+- **AC-5** Undo: the lead is In discussion with a follow-up date, the customer is closed with the reason; both refusals leave everything unchanged. The accepted proposal stays accepted with nothing on it changed. Winning again reopens the same record with its saved locations, or with those of a proposal accepted after the undo. If another lead created the same customer in the meantime, reopening is refused until ticked; using the match links to it and leaves the first record closed.
 - **AC-6** A lead won before this feature shows under FR-4 and gets a customer through the same form.
 - **AC-7** An open customer can't end up without a main contact or with two, by any function, nor without a main entity or a location.
 - **AC-8** A contact who left isn't offered as signatory or main contact; a date in the future is refused; "Still works there" restores them.

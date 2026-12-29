@@ -1,5 +1,5 @@
 # Intent: Customer master (14)
-Status: draft, for the project coordinator · 2026-12-29 · Release 1b · Branch: `claude/project-thread-zvgzkl`
+Status: approved by the project coordinator · 2026-12-29 · Release 1b · Branch: `claude/project-thread-zvgzkl`
 
 ## Problem
 When a lead is won, Command Centre keeps only a sentence saying what they signed up for. Who the customer is, their legal name, tax numbers and contacts still live in the Master Companies sheet. An existing client who wants more seats is typed in as free text, so nothing ties the new request to them. Everything else in 1b (documents, the client portal, the Hub link, the import) needs a customer record to attach to.
