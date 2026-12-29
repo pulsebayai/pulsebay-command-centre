@@ -170,11 +170,15 @@ export default defineConfig({
   // has E2E_BASE_URL (thrown above), so never a webServer.
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
-        command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
-        cwd: webDir,
-        url: PREVIEW_URL,
-        reuseExistingServer: !process.env.CI,
-        timeout: 60_000,
-      },
+    : [
+        {
+          command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+          cwd: webDir,
+          url: PREVIEW_URL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
+        // 16: the stand-in for Amazon S3 that the local stack's files function uses (tests/tools/fixtures/files.env)
+        ...(target === "local" ? [{ command: "node tests/tools/fixtures/fake-s3.mjs 4174", cwd: path.resolve(webDir, ".."), port: 4174, reuseExistingServer: false, timeout: 20_000 }] : []),
+      ],
 });

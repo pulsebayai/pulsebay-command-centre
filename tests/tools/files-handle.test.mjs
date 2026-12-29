@@ -385,3 +385,7 @@ describe("the wiring", () => {
     for (const f of ["index.ts", "handle.ts", "s3.ts"]) assert.doesNotMatch(readFileSync(join(DIR, f), "utf8"), /console\.(error|warn)|log\((e|err|error)\)/, f);
   });
 });
+
+test("config.toml: Supabase's own sign-in check is off, because the function has the database check the caller", () => {
+  assert.match(readFileSync(join(DIR, "..", "..", "config.toml"), "utf8"), /\[functions\.files\]\n(#.*\n)*verify_jwt = false/);
+});

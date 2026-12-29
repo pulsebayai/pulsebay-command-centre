@@ -2906,7 +2906,8 @@ const VERCEL_FIVE = [
 const CSP_KEYS = ['Content-Security-Policy', 'Content-Security-Policy-Report-Only'];
 // R1a step B7: production's own Supabase project, listed after staging's. Both, exactly.
 const PROD_REF = 'xjgkztbtkstgpnqeclkp';
-const FR61_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co https://xjgkztbtkstgpnqeclkp.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+// 16 T10: then the two buckets that uploads go to straight from the browser, by their exact names.
+const FR61_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://texcenwknwziuqgunmzr.supabase.co https://xjgkztbtkstgpnqeclkp.supabase.co https://pulsebay-cc-files.s3.ap-south-1.amazonaws.com https://pulsebay-cc-files-test.s3.ap-south-1.amazonaws.com; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 const VERCEL_GIT = { deploymentEnabled: { 'vercel-production': false } };
 
 /** Every { key, value } header entry in vercel.json, with its block's source. */

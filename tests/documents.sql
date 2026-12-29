@@ -185,7 +185,7 @@ select _do_is((select (decided_by = _do_k('check'))::text || (decided_at is not 
 
 select set_config('do.d2', _do_as('do-staff', format('select document_start(_do_k(''cone''), _do_k(''eone''), ''incorporation'', _do_k(''d1''), ''E2E second.pdf'', ''application/pdf'', 10)')), false);
 select _do_is((select concat_ws(' ', version_no, replaces = _do_k('d1'), series_id = _do_k('d1')) from documents where id = _do_k('d2')), '2 t t', 'a new version of a document, in the same series');
-select _do_is(_do_as('do-staff', $$select document_start(_do_k('cone'), _do_k('eone'), 'incorporation', _do_k('d1'), 'x.pdf', 'application/pdf', 10)$$), 'document_replaced', 'two people can''t replace the same version');
+select _do_is(_do_as('do-check', $$select document_start(_do_k('cone'), _do_k('eone'), 'incorporation', _do_k('d1'), 'x.pdf', 'application/pdf', 10)$$), 'document_replaced', 'two people can''t replace the same version');
 select _do_is(_do_as('do-staff', $$select document_start(_do_k('cone'), _do_k('eone'), 'gst', _do_k('d1'), 'x.pdf', 'application/pdf', 10)$$), 'A new version must be the same kind of document for the same legal entity.', 'a new version can''t change kind');
 select _do_is(_do_move('d2', 'scanning', '{"version":"v1","size":10}') || _do_move('d2', 'review', jsonb_build_object('sha256', repeat('b', 64))::text), 'scanningreview', 'version 2 waits for review');
 select _do_is(_do_as('do-staff', $$select document_reject(_do_k('d2'), 'E2E blurred')$$) || ' ' || _do_as('do-check', $$select document_reject(_do_k('d2'), 'E2E blurred')$$, 'aal2', 11) || ' ' || _do_as('do-check', $$select document_reject(_do_k('d2'), ' ')$$),
