@@ -68,6 +68,7 @@ function conditionsHold(cond, ctx) {
   return Object.entries(cond ?? {}).every(([op, keys]) => Object.entries(keys).every(([key, wanted]) => {
     const got = ctx[key], ifExists = op.endsWith("IfExists"), kind = op.replace("IfExists", "");
     const want = list(wanted).map(String);
+    if (kind === "Null") return want.includes(String(got === undefined));
     if (got === undefined) return ifExists || kind.includes("Not");
     switch (kind) {
       case "StringEquals": return want.includes(String(got));
