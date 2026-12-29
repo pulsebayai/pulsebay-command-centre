@@ -386,6 +386,31 @@ describe("the wiring", () => {
   });
 });
 
+describe("found in review", () => {
+  test("an upload given up for a new try is cleared only after 15 minutes, so a file that still arrives isn't left behind", async () => {
+    const p = await project();
+    const d = p.add();
+    d.state = "unfinished";
+    await p.job("sweep");
+    assert.ok(!d.purged, "too early to say that nothing will come");
+    p.s3.put("e2e-files", `incoming/${d.name}`, PDF);
+    p.t += 16 * MIN;
+    await p.job("sweep");
+    assert.ok(d.purged);
+    assert.deepEqual(p.s3.live("e2e-files"), []);
+  });
+  test("two calls that accept the same file at once: a third doesn't delete the copy that the first one recorded", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "review");
+    d.state = "accepting";
+    const first = p.s3.put("e2e-files", `verified/${d.name}`, PDF);   // made by a call that is about to record it
+    p.s3.put("e2e-files", `verified/${d.name}`, PDF);                 // and by another one, a moment later
+    await p.ask({ action: "accept", id: d.id });
+    assert.equal(d.state, "accepted");
+    assert.ok(p.s3.versions("e2e-files", `verified/${d.name}`).some((v) => v.id === first.id));
+  });
+});
+
 test("config.toml: Supabase's own sign-in check is off, because the function has the database check the caller", () => {
   assert.match(readFileSync(join(DIR, "..", "..", "config.toml"), "utf8"), /\[functions\.files\]\n(#.*\n)*verify_jwt = false/);
 });
