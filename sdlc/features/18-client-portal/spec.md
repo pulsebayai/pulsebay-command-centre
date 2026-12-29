@@ -1,5 +1,5 @@
 # Spec: Client portal (18)
-Status: draft for the project coordinator · 2026-12-29 · Intent: ./intent.md
+Status: approved by the project coordinator, subject to F1 to F8 · 2026-12-29 · Intent: ./intent.md
 **Every line marked [F1] to [F8] rests on a recommended answer that Sankar hasn't given yet.** "If the answer is different" at the end says what changes.
 
 ## In two parts

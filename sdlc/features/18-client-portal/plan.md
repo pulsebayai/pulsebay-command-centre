@@ -1,5 +1,5 @@
 # Plan: Client portal (18)
-Status: draft for the project coordinator · 2026-12-29 · Spec: ./spec.md
+Status: approved by the project coordinator, subject to F1 to F8 · 2026-12-29 · Spec: ./spec.md
 
 **Not to be built yet.** After 17 is on `main`. Branches: `feat/18-client-portal` for 18a, `feat/18b-portal-papers` for 18b, each from `main`. The architecture and schema locks from 18a's step 1.
 
@@ -44,3 +44,4 @@ Each step is a failing `test:` commit, then the code. All database, sign-in and 
 
 ## Session log
 **2026-12-29.** Intent, spec and plan drafted. F8 was found while writing the spec. Nothing built, no card posted.
+**2026-12-29, 21:31 IST.** The coordinator approved the documents, T1 to T11, C1 to C5 and the split into 18a and 18b, subject to F1 to F8. Verification waiting for the notice is approved on the same terms.

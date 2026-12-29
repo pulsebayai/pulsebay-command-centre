@@ -1,5 +1,5 @@
 # Intent: Client portal (18)
-Status: draft for the project coordinator · 2026-12-29 · Release 1b · Depends on 14, 16 and 17
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F8 · 2026-12-29 · Release 1b · Depends on 14, 16 and 17
 The spec and plan are written on the recommended answers to F1 to F8. The coordinator asks the owner at a time of their choosing.
 
 ## Problem

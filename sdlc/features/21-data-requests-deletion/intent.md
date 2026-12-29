@@ -1,5 +1,5 @@
 # Intent: Data requests and deletion (21)
-Status: draft for the project coordinator · 2026-12-29 · Release 1b · Depends on 17; uses 18's consent records
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F7 · 2026-12-29 · Release 1b · Depends on 17; uses 18's consent records
 
 ## Problem
 Pulsebay's privacy policy has been live since 28 December 2026. It promises that people can see, correct or delete their details, that we answer within one month, and that an enquiry's details go 2 years after it is closed. Today each of those is done by hand and nothing shows that it was done. The audit log also keeps a copy of every name and number, by design, and can't be changed. From 13 May 2027 the data protection law adds duties and penalties.

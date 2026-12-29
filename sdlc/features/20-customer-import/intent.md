@@ -1,5 +1,5 @@
 # Intent: Customer import (20)
-Status: draft for the project coordinator · 2026-12-29 · Release 1b · Depends on 14 and 17. Works without 19 (see below)
+Status: approved by the project coordinator, subject to the owner's answers to F1 to F8 · 2026-12-29 · Release 1b · Depends on 14 and 17. Works without 19 (see below)
 
 ## Problem
 Pulsebay's existing customers live in the Master Companies sheet: 276 rows when the PRD was written in November 2026, and an inbox audit found about 24 White Town clients missing from it. Until they are in Command Centre there are two customer lists, "is this already a customer?" has no reliable answer, and nobody can say which customers have papers missing.
