@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://withdraw-sheet-fake.example.test");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

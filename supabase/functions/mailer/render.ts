@@ -45,7 +45,15 @@ export type Proposal = {
   locations: { id: string; name: string; address: string; amenities: string[]; maps_url: string | null; photos_url: string | null; billed_by: string }[] | null;
   reply_to: string[]; bounce_to: string;
 };
-export type Payload = Digest | Summary | Asked | Decided | Proposal;
+type Price = {
+  price_paise: number; gst_percent: number; deposit_kind: string; deposit_months: number | null; deposit_paise: number | null; notice_months: number | null;
+  min_commitment_months: number; min_quantity: number;
+};
+export type PriceChange = {
+  kind: "tariff_changed"; test?: boolean; change: string; name: string; hour: number; ref: string; person: string; reason: string; service: string; location: string | null;
+  per: string; period: string; day: string; old: Price | null; new: Price | null;
+};
+export type Payload = Digest | Summary | Asked | Decided | PriceChange | Proposal;
 export type Mail = { subject: string; html: string; text: string };
 
 const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -291,6 +299,48 @@ function clientParas(p: Proposal): Para[] {
 
 const LINK = "color:#2C6299;text-decoration:underline";
 
+// ── Price changes ──
+
+const CHANGES: Record<string, { subject: string; words: string }> = {
+  set: { subject: "Price changed", words: "changed a price" },
+  ended: { subject: "Price ended", words: "ended a price" },
+  cancelled: { subject: "Scheduled price cancelled", words: "cancelled a price that hadn’t started" },
+};
+const place = (p: PriceChange) => `${line(p.service)}, ${p.location ? line(p.location) : "All locations"}`;
+
+/** The terms beside the price. All of them for a first price, otherwise only those that changed */
+function termLines(old: Price | null, now: Price): string[] {
+  const months = (n: number | null) => (n ? plural(Number(n), "month") : "none");
+  const TERMS: [string, (v: Price) => string][] = [
+    ["Deposit", (v) => (v.deposit_kind === "fixed" ? rupees(Number(v.deposit_paise)) : v.deposit_kind === "months" ? months(v.deposit_months) : "none")],
+    ["Notice", (v) => months(v.notice_months)],
+    ["Minimum commitment", (v) => months(v.min_commitment_months)],
+    ["Minimum quantity", (v) => String(Number(v.min_quantity))],
+    ["GST", (v) => `${Number(v.gst_percent)}%`],
+  ];
+  return TERMS.flatMap(([word, of]) => (!old ? [`${word}: ${of(now)}`] : of(old) === of(now) ? [] : [`${word}: ${of(old)} → ${of(now)}`]));
+}
+
+function priceBlocks(p: PriceChange): Block[] {
+  const unit = `per ${line(p.per)} a ${line(p.period)}, before GST`;
+  const amount = (v: Price) => `${rupees(v.price_paise)} ${unit}`;
+  const was = p.old, now = p.new;
+  let more: string[];
+  if (p.change === "set" && now) {
+    more = [!was ? `New price: ${amount(now)}` : was.price_paise === now.price_paise ? `${amount(now)} (no change)` : `${rupees(was.price_paise)} → ${amount(now)}`,
+      `From ${date(p.day)}`, ...termLines(was, now), ...(was ? [] : ["There was no price before this one."])];
+  } else if (p.change === "ended" && was) more = [amount(was), `Last day: ${date(p.day)}`];
+  else if (p.change === "cancelled" && was) {
+    more = [`Cancelled: ${amount(was)}, from ${date(p.day)}`, now ? `The price stays at ${amount(now)}.` : "No price takes its place."];
+  } else throw new Error("unknown kind of price change");
+  return [
+    { say: `${line(p.person)} ${CHANGES[p.change].words}. This is for your information.` },
+    { item: place(p), more },
+    { say: `Reason: “${line(p.reason)}”` },
+    { link: "Open tariffs", to: "/settings/tariffs", button: true },
+  ];
+}
+
 function toHtml(b: Block, app: string): string {
   if ("heading" in b) return `<h2 style="margin:24px 0 8px;font-size:16px;color:#1E3A54">${esc(b.heading)}</h2>`;
   if ("say" in b) return `<p style="margin:0 0 8px${b.quiet ? ";color:#4A5F73;font-size:13px" : ""}">${esc(b.say)}</p>`;
@@ -351,6 +401,10 @@ function parts(p: Exclude<Payload, Proposal>): { subject: string; blocks: Block[
     case "monday_summary": return { subject: summarySubject(p), blocks: summaryBlocks(p), hello: greeting(0) };
     case "approval_requested": return { subject: approvalSubject(p), blocks: askedBlocks(p), hello: greeting(p.hour) };
     case "approval_decided": return { subject: approvalSubject(p), blocks: decidedBlocks(p), hello: greeting(p.hour) };
+    case "tariff_changed": {
+      const blocks = priceBlocks(p);
+      return { subject: `${CHANGES[p.change].subject}: ${place(p)}`, blocks, hello: greeting(p.hour) };
+    }
     default: throw new Error("unknown kind of email");
   }
 }

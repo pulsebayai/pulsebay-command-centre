@@ -19,7 +19,7 @@ import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 const SUPABASE_URL = "https://proposal-page-fake.example.test";
 vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://proposal-page-fake.example.test");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
 import ProposalPage from "./ProposalPage";

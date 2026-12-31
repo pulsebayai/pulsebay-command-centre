@@ -179,13 +179,13 @@ describe("admin: which keys it uses (AC-2)", () => {
       assert.deepEqual(apiKeys(env), { publishable: "sb_publishable_made_up", secret: "sb_secret_made_up" });
     }
   });
-  test("each falls back on its own old key when the new one is missing, empty or unreadable", async () => {
+  test("an old key is never used, even when the new one is missing, empty or unreadable (15 D-1)", async () => {
     const { apiKeys } = await load();
     assert.equal(typeof apiKeys, "function", "handle.ts has no apiKeys()");
     for (const bad of [undefined, "", "{}", "null", "not json", '{"default":""}', '{"default":5}', '{"other":"sb_x"}']) {
-      assert.deepEqual(apiKeys({ ...OLD, SUPABASE_PUBLISHABLE_KEYS: bad, SUPABASE_SECRET_KEYS: bad }), { publishable: "old-anon", secret: "old-service" }, String(bad));
-      assert.deepEqual(apiKeys({ ...OLD, ...NEW, SUPABASE_PUBLISHABLE_KEYS: bad }), { publishable: "old-anon", secret: "sb_secret_made_up" }, String(bad));
-      assert.deepEqual(apiKeys({ ...OLD, ...NEW, SUPABASE_SECRET_KEYS: bad }), { publishable: "sb_publishable_made_up", secret: "old-service" }, String(bad));
+      assert.deepEqual(apiKeys({ ...OLD, SUPABASE_PUBLISHABLE_KEYS: bad, SUPABASE_SECRET_KEYS: bad }), { publishable: undefined, secret: undefined }, String(bad));
+      assert.deepEqual(apiKeys({ ...OLD, ...NEW, SUPABASE_PUBLISHABLE_KEYS: bad }), { publishable: undefined, secret: "sb_secret_made_up" }, String(bad));
+      assert.deepEqual(apiKeys({ ...OLD, ...NEW, SUPABASE_SECRET_KEYS: bad }), { publishable: "sb_publishable_made_up", secret: undefined }, String(bad));
     }
   });
   test("index.ts gives the caller's client the publishable key and the caller's own sign-in, and only the service client the secret one", () => {

@@ -29,16 +29,14 @@ type Email = { id: string; kind: string; to_email: string; payload: Payload & { 
 type Back = { replyTo: string[]; bounceTo?: string };
 type Result = { result: "sent" | "retry" | "failed" | "unsure"; code: string | null; sesId?: string | null };
 
-/** The key for this project's own database: the new kind goes on `apikey` alone, the old one also as a bearer token */
+/** The key for this project's own database: it goes on `apikey` alone. Null when it isn't set */
 export function dbKey(env: Record<string, string | undefined>): Record<string, string> | null {
   try {
     const key = JSON.parse(env.SUPABASE_SECRET_KEYS || "{}").default;
-    if (typeof key === "string" && key) return { apikey: key };
+    return typeof key === "string" && key ? { apikey: key } : null;
   } catch {
-    // Not set, or not readable: use the old key.
+    return null; // Not readable
   }
-  const old = env.SUPABASE_SERVICE_ROLE_KEY;
-  return old ? { apikey: old, Authorization: `Bearer ${old}` } : null;
 }
 
 const reply = (status: number, body: Record<string, unknown>) =>

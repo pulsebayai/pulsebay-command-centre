@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { must, rpc, supabase } from "../../shared/supabase";
 import { addDays, todayIST } from "../../shared/format";
 
-export type EmailKind = "daily_digest" | "monday_summary" | "approval_requested" | "approval_decided" | "proposal" | "test";
-/** One email_outbox row, without its content: that can name leads, and nothing here shows it. `ref`: an approval's or a proposal's */
+export type EmailKind = "daily_digest" | "monday_summary" | "approval_requested" | "approval_decided" | "proposal" | "tariff_changed" | "test";
+/** One email_outbox row, without its content: that can name leads, and nothing here shows it. `ref`: an approval's or a proposal's, or a price change's service */
 export type EmailRecord = {
   id: string; kind: EmailKind; ref: string | null; for_day: string; user_id: string | null; to_email: string;
   status: "queued" | "sending" | "sent" | "failed" | "unsure" | "skipped";
@@ -46,7 +46,7 @@ const FAILED: Record<string, string> = {
   no_ses_key: "the Amazon key isn't set up", policy_open: "the Amazon key allows more than it should",
 };
 
-const INSTANT: EmailKind[] = ["approval_requested", "approval_decided", "proposal"];
+const INSTANT: EmailKind[] = ["approval_requested", "approval_decided", "proposal", "tariff_changed"];
 
 /** What happened, in words. A test's 10 minutes are counted here, because the job that closes emails doesn't run in the afternoon */
 export function resultText(r: Pick<EmailRecord, "kind" | "status" | "reason" | "attempts" | "created_at">, now: number): [string, Tone] {

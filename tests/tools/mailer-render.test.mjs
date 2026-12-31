@@ -382,3 +382,53 @@ describe("mailer render: typed text in the instant emails can't break out", () =
     }
   });
 });
+
+// ── 15 part B: a price change, for the other super admins ──
+const VALUES = { price_paise: 400000, gst_percent: 18, deposit_kind: "months", deposit_months: 2, deposit_paise: null, notice_months: 2, min_commitment_months: 0, min_quantity: 1 };
+const price = (o = {}) => ({
+  kind: "tariff_changed", change: "set", name: "Raja", hour: 14, ref: "Custom space", person: "Asha Example", reason: "Yearly review", service: "Custom space", location: "Example Location",
+  per: "seat", period: "month", day: "2027-01-20", old: VALUES, new: { ...VALUES, price_paise: 450000 }, ...o,
+});
+
+describe("mailer render: a price change (15 B-3)", () => {
+  test("a new price: who, what, where, old and new, the first day, the reason and the way to Tariffs", async () => {
+    const m = await render(price());
+    assert.equal(m.subject, "Price changed: Custom space, Example Location");
+    for (const f of ["Good afternoon Raja,", "Asha Example changed a price. This is for your information.", "Custom space, Example Location", "₹4,000 → ₹4,500 per seat a month, before GST", "From 20 Jan 2027",
+      "Reason: “Yearly review”", "Open tariffs"]) says(m, f);
+    assert.ok(m.html.includes(`href="${APP}/settings/tariffs"`) && m.text.includes(`${APP}/settings/tariffs`));
+    assert.ok(!/Deposit|Notice|Minimum|GST:/.test(m.text), "terms that didn't change aren't listed");
+  });
+  test("a price for every location says so, and a first price says there was none before", async () => {
+    const m = await render(price({ location: null, old: null }));
+    assert.equal(m.subject, "Price changed: Custom space, All locations");
+    says(m, "New price: ₹4,500 per seat a month, before GST"); says(m, "There was no price before this one.");
+    for (const f of ["Deposit: 2 months", "Notice: 2 months", "Minimum commitment: none"]) says(m, f);
+  });
+  test("terms that changed are listed, old and new", async () => {
+    const m = await render(price({ new: { ...VALUES, deposit_kind: "fixed", deposit_months: null, deposit_paise: 2000000, notice_months: null, min_commitment_months: 11, min_quantity: 5, gst_percent: 5 } }));
+    for (const f of ["₹4,000 per seat a month, before GST (no change)", "Deposit: 2 months → ₹20,000", "Notice: 2 months → none", "Minimum commitment: none → 11 months", "Minimum quantity: 1 → 5", "GST: 18% → 5%"]) says(m, f);
+    says(await render(price({ new: { ...VALUES, notice_months: 1.5, deposit_kind: "none", deposit_months: null } })), "Notice: 2 months → 1.5 months");
+  });
+  test("an ended price says its last day", async () => {
+    const m = await render(price({ change: "ended", new: null }));
+    assert.equal(m.subject, "Price ended: Custom space, Example Location");
+    for (const f of ["Asha Example ended a price.", "₹4,000 per seat a month, before GST", "Last day: 20 Jan 2027"]) says(m, f);
+    assert.ok(!m.text.includes("→"));
+  });
+  test("a cancelled price says when it would have started, and what carries on", async () => {
+    const m = await render(price({ change: "cancelled", old: { ...VALUES, price_paise: 450000 }, new: VALUES }));
+    assert.equal(m.subject, "Scheduled price cancelled: Custom space, Example Location");
+    for (const f of ["Asha Example cancelled a price that hadn’t started.", "Cancelled: ₹4,500 per seat a month, before GST, from 20 Jan 2027", "The price stays at ₹4,000 per seat a month, before GST."]) says(m, f);
+    says(await render(price({ change: "cancelled", new: null })), "No price takes its place.");
+  });
+  test("typed text can't become markup, and a kind of change nobody knows is refused", async () => {
+    const m = await render(price({ reason: "<b>x</b>", service: "A & B" }));
+    assert.ok(m.html.includes("&lt;b&gt;x&lt;/b&gt;") && m.html.includes("A &amp; B") && !m.html.includes("<b>x</b>"));
+    await assert.rejects(render(price({ change: "other" })));
+  });
+  test("a test one says so", async () => {
+    const m = await render(price({ test: true }));
+    assert.equal(m.subject, "Test: Price changed: Custom space, Example Location"); says(m, "This is a test email.");
+  });
+});

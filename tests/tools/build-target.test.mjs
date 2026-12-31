@@ -40,7 +40,7 @@ function walk(dir) {
 
 before(() => {
   out = mkdtempSync(join(tmpdir(), "build-target-"));
-  const env = { ...process.env, VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_ANON_KEY: ANON_KEY };
+  const env = { ...process.env, VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY: ANON_KEY };
   delete env.VITE_APP_ENV;
   build = spawnSync(process.execPath, [VITE, "build", "--outDir", out, "--emptyOutDir", "--logLevel", "error"], {
     cwd: WEB, env, encoding: "utf8", timeout: 55_000,
@@ -105,9 +105,9 @@ function readTarget(dir) {
 describe("build-target.json (FR-3 N3)", () => {
   const builds = {};
   before(() => {
-    builds.full = buildWith({ VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_ANON_KEY: ANON_KEY, VITE_APP_ENV: "" });
-    builds.unset = buildWith({ VITE_SUPABASE_URL: "", VITE_SUPABASE_ANON_KEY: ANON_KEY, VITE_APP_ENV: "staging" });
-    builds.notUrl = buildWith({ VITE_SUPABASE_URL: "not a url", VITE_SUPABASE_ANON_KEY: ANON_KEY, VITE_APP_ENV: "" });
+    builds.full = buildWith({ VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY: ANON_KEY, VITE_APP_ENV: "" });
+    builds.unset = buildWith({ VITE_SUPABASE_URL: "", VITE_SUPABASE_PUBLISHABLE_KEY: ANON_KEY, VITE_APP_ENV: "staging" });
+    builds.notUrl = buildWith({ VITE_SUPABASE_URL: "not a url", VITE_SUPABASE_PUBLISHABLE_KEY: ANON_KEY, VITE_APP_ENV: "" });
   }, { timeout: 170_000 });
   after(() => { for (const b of Object.values(builds)) rmSync(b.dir, { recursive: true, force: true }); });
 

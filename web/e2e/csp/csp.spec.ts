@@ -55,9 +55,9 @@ const T = {
   settings: "Settings",
 } as const;
 
-/** SettingsPage.tsx TABS, in order. "Emails" is for super admins only (06b AC-18). */
+/** SettingsPage.tsx TABS, in order. "Emails" (06b AC-18) and "Audit log" (15 C-1) are for super admins only. */
 const SETTINGS_TABS = ["tariffs", "locations", "billing", "lists", "follow-ups", "landlords"].map((s) => `/settings/${s}`);
-const tabsFor = (role: string) => (role === "super" ? [...SETTINGS_TABS, "/settings/emails"] : SETTINGS_TABS);
+const tabsFor = (role: string) => (role === "super" ? [...SETTINGS_TABS, "/settings/emails", "/settings/audit-log"] : SETTINGS_TABS);
 
 type RestWatch = { seen: string[]; writes: string[] };
 

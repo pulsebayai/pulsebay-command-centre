@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const SUPABASE_URL = "https://settings-fake.example.test";
 vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://settings-fake.example.test");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
 import SettingsPage from "./SettingsPage";
@@ -22,7 +22,7 @@ const SIX = ["Tariffs", "Locations", "Entities & billing", "Lead lists", "Follow
 function open(me: Person, path: string) {
   const fake = fakePostgrest({
     url: SUPABASE_URL,
-    tables: { services: [], tariffs: [], locations: [], holidays: [], settings: [], landlords: [], landlord_locations: [], staff_users: [], email_outbox: [] },
+    tables: { services: [], tariffs: [], locations: [], holidays: [], settings: [], landlords: [], landlord_locations: [], staff_users: [], email_outbox: [], audit_events: [] },
     rpc: () => ({ status: 200, body: { on: false, warning: false, last_run_at: null } }),
   });
   vi.stubGlobal("fetch", fake.fetch);
@@ -52,9 +52,9 @@ describe("characterization: the tabs", () => {
 });
 
 describe("06b AC-18: Emails, for super admins only", () => {
-  it("a super admin sees it last, and can open it", async () => {
+  it("a super admin sees it, and can open it", async () => {
     open(SUPER_A, "/settings/emails");
-    expect(tabs()).toEqual([...SIX, "Emails"]);
+    expect(tabs()).toEqual([...SIX, "Emails", "Audit log"]);
     expect(current()).toEqual(["Emails"]);
     await screen.findByRole("heading", { name: "Scheduled emails" });
   });
@@ -63,5 +63,18 @@ describe("06b AC-18: Emails, for super admins only", () => {
     await waitFor(() => expect(current()).toEqual(["Tariffs"]));
     expect(tabs()).toEqual(SIX);
     expect(fake.requests.filter((r) => /email/.test(r.path))).toEqual([]);
+  });
+});
+
+describe("15 C-1: Audit log, for super admins only", () => {
+  it("a super admin can open it", async () => {
+    const fake = open(SUPER_A, "/settings/audit-log");
+    expect(current()).toEqual(["Audit log"]);
+    await waitFor(() => expect(fake.requests.some((r) => r.path === "/rest/v1/audit_events")).toBe(true));
+  });
+  it("staff who type the address get Tariffs, and the log isn't read", async () => {
+    const fake = open(STAFF, "/settings/audit-log");
+    await waitFor(() => expect(current()).toEqual(["Tariffs"]));
+    expect(fake.requests.filter((r) => /audit/.test(r.path))).toEqual([]);
   });
 });

@@ -217,11 +217,11 @@ describe("mailer: index.ts and its settings", () => {
 });
 
 describe("mailer: which key it uses for its own database", () => {
-  test("the new secret key when there is one, on apikey alone; else the old service_role key", async () => {
+  test("the new secret key on apikey alone; never the old service_role key (15 D-1)", async () => {
     const { dbKey } = await load();
     assert.deepEqual(dbKey({ SUPABASE_SECRET_KEYS: '{"default":"sb_secret_made_up"}', SUPABASE_SERVICE_ROLE_KEY: "old" }), { apikey: "sb_secret_made_up" });
     for (const keys of [undefined, "", "{}", "not json", '{"default":""}']) {
-      assert.deepEqual(dbKey({ SUPABASE_SECRET_KEYS: keys, SUPABASE_SERVICE_ROLE_KEY: "old" }), { apikey: "old", Authorization: "Bearer old" });
+      assert.deepEqual(dbKey({ SUPABASE_SECRET_KEYS: keys, SUPABASE_SERVICE_ROLE_KEY: "old" }), null, String(keys));
     }
     assert.equal(dbKey({}), null);
   });

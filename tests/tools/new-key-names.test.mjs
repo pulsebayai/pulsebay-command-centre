@@ -18,6 +18,12 @@ describe("the new key names (AC-6)", () => {
     const found = Object.fromEntries(all.map((f) => [f, old(readFileSync(join(REPO, f), "utf8"))]).filter(([, names]) => names.length));
     assert.deepEqual(found, {});
   });
+  test("nor does the app or an edge function (15 D-1); the build's guard still refuses a secret in the old setting", () => {
+    const code = [...files("web/src/shared", /^(?!.*\.test\.).*\.tsx?$/), ...files("supabase/functions/admin", /\.ts$/), ...files("supabase/functions/mailer", /\.ts$/)];
+    assert.ok(code.length >= 6, `only ${code.length} files found`);
+    assert.deepEqual(Object.fromEntries(code.map((f) => [f, old(readFileSync(join(REPO, f), "utf8"))]).filter(([, names]) => names.length)), {});
+    assert.match(readFileSync(join(REPO, "web/vite.config.ts"), "utf8"), /\["VITE_SUPABASE_PUBLISHABLE_KEY", "VITE_SUPABASE_ANON_KEY"\]/);
+  });
   test("ci.yml: the build gets the publishable key, the browser tests both, and both are masked", () => {
     const ci = readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8");
     assert.match(ci, /for k in API_URL PUBLISHABLE_KEY SECRET_KEY; do/);

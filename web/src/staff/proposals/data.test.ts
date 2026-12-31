@@ -25,7 +25,7 @@ let data: typeof import("./data");
 
 beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", SUPABASE_URL);
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", ANON_KEY);
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", ANON_KEY);
   data = await import("./data");
 });
 

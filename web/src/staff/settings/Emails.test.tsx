@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const SUPABASE_URL = "https://emails-fake.example.test";
 vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://emails-fake.example.test");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
 import { EmailsTab } from "./Emails";
@@ -224,6 +224,24 @@ describe("06c AC-22: the approval emails switch", () => {
   });
 });
 
+describe("15 T3: the approval emails switch also covers price changes", () => {
+  it.each([true, false])("the card says so, and that turning it off stops both (on: %s)", async (on) => {
+    await tab({ settings: { ...SWITCHES, approval_emails_on: on } });
+    expect(textOf(await card("Approval emails"))).toContain("This switch covers price changes too: the other super admins are told when someone changes a price in Settings. Turning it off stops both.");
+  });
+  it("the sheet says so again before it is turned off", async () => {
+    await tab({ settings: { ...SWITCHES, approval_emails_on: true } });
+    await click("Turn off approval emails", await card("Approval emails"));
+    expect(textOf(screen.getByRole("dialog"))).toContain("This stops the emails about price changes too.");
+  });
+  it("a price change shows as one, with its service, and fails after 3 hours like the others", async () => {
+    await tab({ settings: SWITCHES, rows: [record(1, { kind: "tariff_changed", counts: { ref: "Custom space" }, user_id: SUPER_A.user_id, to_email: SUPER_A.email, status: "failed", reason: "too_late" })] });
+    const [row] = await items(1);
+    expect(row).toContain("Price change, Custom space");
+    expect(row).toContain("Failed: it didn't go within 3 hours");
+  });
+});
+
 describe("06c AC-22: proposal emails to clients", () => {
   it.each([["off", "Off. Nobody can send a proposal from here."], ["team", "Pulsebay addresses only. Proposals can be sent to Pulsebay's own addresses, to try it out."],
     ["clients", "Clients. Anyone on the team can email a ready proposal to a client."]])("%s reads as words", async (value, words) => {
@@ -262,7 +280,7 @@ describe("06c AC-22: proposal emails to clients", () => {
 });
 
 describe("06c AC-23: the three new test emails", () => {
-  it.each([["Approval needed", "approval_requested"], ["Approval decided", "approval_decided"], ["Proposal", "proposal"]])("%s goes to the caller, with every switch off", async (label, kind) => {
+  it.each([["Approval needed", "approval_requested"], ["Approval decided", "approval_decided"], ["Proposal", "proposal"], ["Price change", "tariff_changed"]])("%s goes to the caller, with every switch off", async (label, kind) => {
     const { calls } = await tab({ on: false, settings: SWITCHES });
     const c = await card("Test email");
     await click(label, c);

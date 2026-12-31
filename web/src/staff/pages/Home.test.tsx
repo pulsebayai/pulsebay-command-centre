@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const SUPABASE_URL = "https://home-fake.example.test";
 vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://home-fake.example.test");
-  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "dummy-anon-key-for-test");
+  vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
 import { HomePage } from "./Home";
