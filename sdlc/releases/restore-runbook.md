@@ -105,7 +105,7 @@ The alert emails of the backup account arrive during the test, because it does w
 ## Part 4: a real restore of customer files
 1. **Decide** as in part 2. If the database is restored too, do that first.
 2. **Switch customer files off** in Settings, Customer files. Nobody can open or add a file while you work.
-3. **What is missing?** The daily list in the backup bucket (`lists/`) names every file, its hash and its size, even if the database is gone.
+3. **What is missing?** The daily list in the backup bucket (`lists/`) names every file, its hash and its size, even if the database is gone. **Leave out files that were removed on purpose** because they showed a full Aadhaar number (17). An older list still names them, and the backup still holds them for about 90 days. The audit log lists each removal. If the database came back from before one, a delete marker on top of the file in the backup shows it: check each of those with a super admin before copying it, and once the app runs, remove again any that shows the number.
 4. **Two people for the backup account:** one holds the password, the other the two-step device. Work in its browser terminal (CloudShell), so nothing is saved on a computer. Claude prepares the commands for that day; they only copy from the backup to `verified/` in the main bucket.
 5. **If the main key is gone,** run `main.json` again for a new bucket and key first, and change the app's settings to them.
 6. **Switch files on** and start the nightly check (Claude gives you the line to run). It reads each file that came back, compares its hash, and adopts it. While one accepted file is missing, the app opens none and says so.
