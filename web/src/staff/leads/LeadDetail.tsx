@@ -19,8 +19,10 @@ import { LeadFlag } from "./LeadFlag";
 import { Extensions } from "./Extensions";
 import { LeadForm } from "./LeadForm";
 import { FollowupDate } from "./LeadsPage";
+import { CreateCustomerSheet, useCustomerChoice } from "../customers/CustomerChoice";
+import { CUSTOMER_REFRESH, useLeadCustomer } from "../customers/data";
 
-type Panel = "log" | "followup" | "owner" | "stage" | "lost" | "won" | "reopen" | "checkback" | "edit" | null;
+type Panel = "log" | "followup" | "owner" | "stage" | "lost" | "won" | "reopen" | "checkback" | "edit" | "undo" | "customer" | null;
 const REFRESH = ["leads", "lead_activities", "approvals", "lead_extension_state", "proposals"];
 /** The Extensions card and the flag banner show extension requests only (05 ux §3) */
 const isExtension = (r: ApprovalRow) => r.type === "lead_extension";
@@ -36,6 +38,7 @@ export default function LeadDetail() {
   const people = usePeople();
   const ext = useLeadExtension(id);
   const reqs = useLeadApprovals(id);
+  const customer = useLeadCustomer(id, lead.data?.stage === "won" || lead.data?.kind === "expansion");
   const [panel, setPanel] = useState<Panel>(null);
   const [logKind, setLogKind] = useState<Activity["kind"]>("call");
   const toast = useToast();
@@ -68,7 +71,8 @@ export default function LeadDetail() {
         <div className="flex-1 min-w-60">
           <h1 className="text-2xl font-semibold">{leadTitle(l)}</h1>
           <p className="text-sm text-ink-3 mt-0.5">{[l.designation, l.company].filter(Boolean).join(", ")}{(l.designation || l.company) ? " · " : ""}{l.ref}
-            {l.kind === "expansion" && <> · Expansion for <b className="text-ink-2">{l.existing_client}</b></>}</p>
+            {l.kind === "expansion" && <> · Expansion for {customer.data
+              ? <Link to={`/customers/${customer.data.customer.id}`} className="text-pulse font-medium">{customer.data.customer.name}</Link> : <b className="text-ink-2">{l.existing_client}</b>}</>}</p>
         </div>
         <Badge tone={STAGE_TONE[l.stage]}>{STAGE_LABEL[l.stage]}</Badge>
       </div>
@@ -99,7 +103,18 @@ export default function LeadDetail() {
               <Button variant="outline" onClick={() => setPanel("reopen")}><RotateCcw className="size-4" /> Reopen</Button>
             </Card>
           )}
-          {l.stage === "won" && <Card className="p-4 text-sm"><b>Won:</b> {l.won_note}<p className="text-ink-3 mt-1">Customer records and onboarding arrive in release 1b.</p></Card>}
+          {l.stage === "won" && (
+            <Card className="p-4 flex flex-wrap items-center gap-3">
+              <div className="flex-1 min-w-52 text-sm">
+                <p><b>Won:</b> {l.won_note}</p>
+                {customer.data ? (l.kind === "expansion" ? null : <p className="text-ink-3 mt-1">Customer: <Link to={`/customers/${customer.data.customer.id}`} className="text-pulse font-medium">{customer.data.customer.name}</Link></p>)
+                  : customer.isError ? <p className="text-ink-3 mt-1">Couldn't load the customer record. Refresh the page to try again.</p>
+                  : customer.isSuccess && <p className="text-ink-3 mt-1">No customer record yet.</p>}
+              </div>
+              {customer.isSuccess && !customer.data && <Button onClick={() => setPanel("customer")}>Create customer record</Button>}
+              <Button variant="outline" onClick={() => setPanel("undo")}><RotateCcw className="size-4" /> This didn't go ahead</Button>
+            </Card>
+          )}
 
           <ProposalsCard lead={l} />
 
@@ -166,6 +181,8 @@ export default function LeadDetail() {
       {panel === "stage" && <StageSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "lost" && <LostSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} approvalsFailed={reqs.isError} />}
       {panel === "won" && <WonSheet lead={l} onClose={() => setPanel(null)} requestWaiting={!!ext.data?.extension_waiting} proposalRequests={proposalWaiting} approvalsFailed={reqs.isError} />}
+      {panel === "customer" && <CreateCustomerSheet lead={l} onClose={() => setPanel(null)} />}
+      {panel === "undo" && <UndoSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "reopen" && <ReopenSheet lead={l} onClose={() => setPanel(null)} />}
       {panel === "checkback" && <CheckBackSheet lead={l} onClose={() => setPanel(null)} />}
     </>
@@ -394,14 +411,35 @@ export function WonSheet({ lead, onClose, requestWaiting, proposalRequests = [],
   lead: Lead; onClose: () => void; requestWaiting: boolean; proposalRequests?: ApprovalRow[]; approvalsFailed?: boolean;
 }) {
   const [note, setNote] = useState("");
-  const save = useAction(() => rpc("mark_lead_won", { p_lead: lead.id, p_note: note }), { refresh: REFRESH, done: "Lead won", onDone: onClose });
+  const save = useAction((a: { payload: object; checked: boolean }) => rpc("win_lead", { p_lead: lead.id, p_note: note, p_customer: a.payload, p_duplicates_checked: a.checked }),
+    { refresh: [...REFRESH, "customers"], done: "Lead won", onDone: onClose });
+  const choice = useCustomerChoice(lead, save.error);
   return (
     <Sheet open onClose={onClose} title="Mark as won"
-      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="go" busy={save.isPending} disabled={note.trim().length < 3} onClick={() => save.mutate(undefined)}>Mark won</Button></>}>
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="go" busy={save.isPending} disabled={note.trim().length < 3 || !choice.ready} onClick={() => save.mutate(choice)}>Mark won</Button></>}>
       <div className="space-y-4">
         {requestWaiting && <p className="text-sm text-ink-3">{WAITING_LINE}</p>}
         <ProposalWaitingLines requests={proposalRequests} approvalsFailed={approvalsFailed} />
-        <Field label="What did they sign up for?" hint="Until customer records arrive in release 1b, this note is the record."><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 4-seater cabin at ECR from 1 Jan, 11 months" /></Field>
+        <Field label="What did they sign up for?"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 4-seater cabin at ECR from 1 Jan, 11 months" /></Field>
+        {choice.fields}
+        <ErrorNote error={save.error} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** The win was a mistake, or the client backed out before starting. Any staff member, with a reason (14 FR-5) */
+function UndoSheet({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+  const [reason, setReason] = useState("");
+  const [date, setDate] = useState(addDays(todayIST(), 1));
+  const save = useAction(() => rpc("undo_won_lead", { p_lead: lead.id, p_reason: reason, p_next_followup: date }), { refresh: CUSTOMER_REFRESH, done: "Win undone", onDone: onClose });
+  return (
+    <Sheet open onClose={onClose} title="Undo this win"
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant="danger" busy={save.isPending} disabled={reason.trim().length < 3 || !date} onClick={() => save.mutate(undefined)}>Undo the win</Button></>}>
+      <div className="space-y-4">
+        <p className="text-sm text-ink-2">The lead goes back to In discussion. If this win made a new customer record, it is closed, not deleted, and winning the lead again opens it. An accepted proposal stays accepted.</p>
+        <Field label="Why" hint="Kept in the history."><Textarea rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. They backed out before paying the deposit" /></Field>
+        <Field label="Next follow-up"><Input type="date" min={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <ErrorNote error={save.error} />
       </div>
     </Sheet>

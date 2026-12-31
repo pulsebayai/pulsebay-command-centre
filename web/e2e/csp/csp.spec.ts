@@ -28,7 +28,7 @@
 // it clears the records. A silent listener fails it, so it fails the project.
 //
 // Then, as super and as staff: /, /leads, the first lead's page (if any lead is visible to the
-// role), /enquiries, /approvals, /team, /settings and each settings tab link. As landlord: / only.
+// role), /customers and the first customer's page, /enquiries, /approvals, /team, /settings and each settings tab link. As landlord: / only.
 // Strings are copied from web/src/staff/{pages/Home,leads/LeadsPage,leads/EnquiriesPage,
 // approvals/ApprovalsPage,pages/Team,settings/SettingsPage}.tsx.
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
@@ -47,6 +47,7 @@ const SELF_CHECK_TITLE = "self-check: the deployed CSP header fires one inline-s
 
 const T = {
   leads: "Leads",
+  customers: "Customers",
   enquiries: "Short-term enquiries",
   approvals: "Approvals",
   team: "Team",
@@ -188,6 +189,14 @@ for (const role of ["super", "staff"] as const satisfies readonly RoleKey[]) {
       await open(page, `/leads/${rows[0].id}`, async (p) => {
         await expect(p.getByRole("heading", { level: 1 })).toBeVisible();
       });
+    });
+
+    test(`${role}: /customers and the first customer's page, if any`, async ({ page }) => {
+      await open(page, "/customers", h1(T.customers));
+      const res = await rest(savedAccessToken(role), "customer_overview?select=id&order=id.asc&limit=1");
+      expect(res.status, `GET customer_overview as ${role}`).toBe(200);
+      const [first] = res.body as Array<{ id: string }>;
+      if (first) await open(page, `/customers/${first.id}`, async (p) => { await expect(p.getByRole("heading", { level: 1 })).toBeVisible(); });
     });
 
     test(`${role}: /enquiries`, async ({ page }) => {

@@ -29,7 +29,7 @@ const T = {
   decideRefused: "Only a super admin can approve or reject requests.",
   askRefused: "Only the Pulsebay team can ask for more time.",
   notFound: "Lead not found",
-  staffNav: ["Home", "Leads", "Enquiries", "Settings"],
+  staffNav: ["Home", "Leads", "Customers", "Enquiries", "Settings"],
   landlordNav: ["Home"],
 } as const;
 
@@ -77,12 +77,12 @@ async function expectRefusal(page: Page, title: string): Promise<void> {
 test.describe("super admin", () => {
   test.use({ storageState: authFile("super") });
 
-  test("the nav is Home, Leads, Enquiries, Approvals (with the waiting count), Settings, Team", async ({ page }) => {
+  test("the nav is Home, Leads, Customers, Enquiries, Approvals (with the waiting count), Settings, Team", async ({ page }) => {
     const n = await waitingCount();
     expect(n, "the staff request from beforeAll is waiting for the super admin").toBeGreaterThanOrEqual(1);
     await page.goto("/");
     await expectHome(page);
-    await expectNav(page, ["Home", "Leads", "Enquiries", approvalsNavName(n), "Settings", "Team"]);
+    await expectNav(page, ["Home", "Leads", "Customers", "Enquiries", approvalsNavName(n), "Settings", "Team"]);
   });
 });
 

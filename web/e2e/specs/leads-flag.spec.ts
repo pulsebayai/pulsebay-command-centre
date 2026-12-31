@@ -36,7 +36,7 @@ const T = {
   tileLabels: ["Overdue follow-ups", "Due today", "Close or extend", "My open leads"],
   coming: "Coming in the next releases",
   comingCards: ["Onboarding & KYC", "Agreements & deposits", "Subscriptions & dues"],
-  staffNav: ["Home", "Leads", "Enquiries", "Settings"],
+  staffNav: ["Home", "Leads", "Customers", "Enquiries", "Settings"],
   notFound: "Lead not found",
 } as const;
 
@@ -166,7 +166,7 @@ test.describe("staff", () => {
     await expect(grid.locator("xpath=./section/p[1]")).toHaveText([...T.comingCards]);
   });
 
-  test("the staff nav is exactly Home, Leads, Enquiries, Settings", async ({ page }) => {
+  test("the staff nav is exactly Home, Leads, Customers, Enquiries, Settings", async ({ page }) => {
     await page.goto("/");
     await expectHome(page);
     // Accessible names, not raw text: "Home" also shows the viewer's action count, which its name leaves out (06a C7)

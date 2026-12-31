@@ -10,11 +10,11 @@ import { expectNoSideScroll } from "../helpers/approvals";
 import { expectHome } from "../helpers/signin";
 
 const PAGES = {
-  Home: null, Leads: "Leads", Enquiries: "Short-term enquiries", Approvals: "Approvals", Settings: "Settings", Team: "Team",
+  Home: null, Leads: "Leads", Customers: "Customers", Enquiries: "Short-term enquiries", Approvals: "Approvals", Settings: "Settings", Team: "Team",
 } as const;
 type Item = keyof typeof PAGES;
-const STAFF: Item[] = ["Home", "Leads", "Enquiries", "Settings"];
-const SUPER: Item[] = ["Home", "Leads", "Enquiries", "Approvals", "Settings", "Team"];
+const STAFF: Item[] = ["Home", "Leads", "Customers", "Enquiries", "Settings"];
+const SUPER: Item[] = ["Home", "Leads", "Customers", "Enquiries", "Approvals", "Settings", "Team"];
 
 const link = (page: Page, name: Item) =>
   page.getByRole("navigation").getByRole("link", { name: name === "Approvals" ? /^Approvals(, \d+ waiting)?$/ : name, exact: true });

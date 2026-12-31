@@ -20,7 +20,7 @@ import type { ProposalLineRow, ProposalVersionRow } from "./data";
 import { fakePostgrest, type FakeAnswer, type FakeRow } from "../../fixtures/postgrest";
 import { PEOPLE, STAFF, STAFF_TWO, SUPER_A, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 import {
-  ED_LEAD, LAKESIDE, LOCATION_ROWS, P, REQ1, SERVICE_ROWS, T_HD_H, T_HD_L, V1, V2, carriedPair, edLead, edLine, priceList, tariffRows,
+  ED_LEAD, HARBOUR, LAKESIDE, LOCATION_ROWS, P, REQ1, SERVICE_ROWS, T_HD_H, T_HD_L, V1, V2, carriedPair, edLead, edLine, priceList, tariffRows,
 } from "../../fixtures/proposal-editor";
 import {
   LOST_REASONS, PAGE_SETTINGS, acceptedVersion, acceptedWithLaterDraft, approvedFrozen, approvedReq, belowLine, closedReq,
@@ -315,9 +315,9 @@ describe("outcome refusals (AC-4)", () => {
 
 // =============================================================================================
 describe("after an outcome (AC-5, AC-6, AC-7)", () => {
-  it("accepted: \"Mark won\" opens the lead's own sheet; saving calls mark_lead_won and the page shows the closed lead", async () => {
+  it("accepted: \"Mark won\" opens the lead's own sheet; saving calls win_lead with the customer's details and the page shows the closed lead", async () => {
     const { fake } = open({ versions: [acceptedVersion()], rpc: (fn, _a, t) => {
-      if (fn === "mark_lead_won") {
+      if (fn === "win_lead") {
         Object.assign(t.proposal_version_overview[0], { lead_stage: "won" });
         Object.assign(t.lead_overview[0], { stage: "won", is_open: false });
       }
@@ -325,8 +325,10 @@ describe("after an outcome (AC-5, AC-6, AC-7)", () => {
     } });
     const s = await openFrom("Accepted", "Mark won", "Mark as won");
     await change(field(s, "What did they sign up for?"), "E2E six desks from January");
+    await waitFor(() => expect((button(s, "Mark won") as HTMLButtonElement).disabled).toBe(false));
     await click(button(s, "Mark won"));
-    await waitFor(() => expect(calls(fake, "mark_lead_won").map((r) => r.body)).toEqual([{ p_lead: ED_LEAD, p_note: "E2E six desks from January" }]));
+    await waitFor(() => expect(calls(fake, "win_lead").map((r) => r.body)).toEqual([{ p_lead: ED_LEAD, p_note: "E2E six desks from January",
+      p_customer: { name: "E2E Proposals Test Co", contact_name: "E2E Proposals Contact", company_type: null, location_ids: [HARBOUR] }, p_duplicates_checked: false }]));
     await waitFor(() => expect(textOf(document.body)).toContain("This lead is closed. Reopen it to work on this proposal."));
     noButton("Mark won");
   });

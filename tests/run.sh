@@ -3,7 +3,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 ./tests/reset.sh >/dev/null
-for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/rls.sql tests/approvals.sql tests/proposals.sql tests/action-list.sql tests/emails.sql tests/instant-emails.sql tests/billing-firm.sql; do
+for f in tests/foundation.sql tests/settings.sql tests/leads.sql tests/grants.sql tests/rls.sql tests/approvals.sql tests/proposals.sql tests/action-list.sql tests/emails.sql tests/instant-emails.sql tests/billing-firm.sql tests/customers.sql; do
   if [ "$TESTS_FILE_MARKERS" = 1 ]; then echo "## $f"; fi
   psql -h "${PGHOST:-/tmp}" -p "${PGPORT:-5433}" -U postgres -d cctest -v ON_ERROR_STOP=1 -f $f 2>&1 | sed "s/^psql:[^ ]* NOTICE:  //" | grep -v "^ *$"
 done
@@ -15,6 +15,8 @@ done
 ./tests/emails-race.sh
 # 06c AC-19: two people pressing Send at once send one proposal email, with two real sessions
 ./tests/instant-emails-race.sh
+# 14 AC-3, AC-4: one customer when two people win at once, with two real sessions
+./tests/customers-race.sh
 # Parity manifest (spec 00b AC-4): the same read-only query the regression job runs on the
 # reference and on dev. Run twice; the outputs must be byte-identical, sorted (collation C),
 # hold only manifest lines, and hold every section the comparator needs. Non-vacuity: the

@@ -33,5 +33,5 @@ Pulsebay staff and the two super admins. Landlords see no customers in this feat
 | Deleting or blanking personal data | 21 |
 | Subscriptions, the Active and Notice states, "Archived" | 1c, 1d |
 
-## Functional decision for Sankar
-Who may undo a win made by mistake, or a client who backs out before starting: any staff member with a reason (recommended), or super admins only. Asked on a decision card on 2026-12-29. The documents assume the recommendation; the other answer changes one permission check and one button.
+## Functional decision
+Who may undo a win made by mistake, or a client who backs out before starting: **any staff member, with a reason** (Sankar, 2026-12-29, decision card).
