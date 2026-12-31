@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) is done. Steps 2 to 4 (production) are done. Steps 6 to 8 wait for your sign-off.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. In step 5 (staging) only the phone check is left. Steps 2 to 4 (production) are done. Steps 6 to 8 wait for your sign-off.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -16,7 +16,7 @@
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
 | 8 | Invite staff | 2 min each |
-| 9 | Email to CERT-In. On hold until just before go-live | 5 min |
+| 9 | Email to CERT-In. Not needed for go-live; Claude raises it again around 7 January | 5 min |
 
 Times are estimates.
 
@@ -59,7 +59,7 @@ Then, in production's **SQL editor**:
    select count(*) from pg_proc where proname = 'rls_auto_enable';
    ```
 
-The database files and functions in `cfdddfe` are the same as in the release version, `f5e85b2`.
+The database files and functions in `cfdddfe` are the same as in the release version, `f940abc`.
 
 `supabase login` replaces the account this machine was signed in with. That is fine: dev and staging are now updated from GitHub.
 
@@ -92,7 +92,7 @@ If a migration fails, stop and send Claude the message without any address or pa
 2. The same for `rajak@pulsebay.in`.
 
 ## 5. Staging checklist
-**Done on 29 December.** Production's address has been added since, so please sign in on staging once more and open Home; that is all.
+**Done on 29 December, except the phone.** The menu has been fixed since, so only the phone line below is left.
 
 On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up data. Tell Claude about anything that looks wrong.
 - [x] Sign out and in again: email code, then authenticator code.
@@ -104,11 +104,11 @@ On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up 
 - [x] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
 - [x] Record another proposal as declined, with a reason.
 - [x] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
-- [ ] Do Home, Approvals and one lead again on your phone. **Not passed:** the menu is cut off on a phone. You called it not that important, and it is on the list of later work. The PRD does ask for phone use, so Claude asks you once more at sign-off.
+- [ ] On your phone, open staging and sign in. All six items (Home, Leads, Enquiries, Approvals, Settings, Team) are in view in a row under the logo. Tap each one: its page opens. Open one lead too.
 - [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
-Only after you have given your sign-off in the thread. The version to promote is `f5e85b2`.
+Only after you have given your sign-off in the thread. The version to promote is `f940abc`, not the older `f5e85b2`.
 
 **A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**).
 
@@ -140,7 +140,7 @@ A setting reaches only builds made after you save it. If you correct something a
 
 **C. Promote**
 1. **Settings → Build and Deployment → Ignored Build Step**: **Automatic**. Without this, the next step ends as "Canceled".
-2. **Deployments**: find the version `f5e85b2` on `main`. Open its **…** menu, **Promote to Production**. Check that the box lists both domains, and confirm.
+2. **Deployments**: find the version `f940abc` on `main`. Open its **…** menu, **Promote to Production**. Check that the box lists both domains, and confirm.
 3. Wait until it shows **Ready** and **Current**. Tell Claude.
 
 ## 7. Live check, settings and emails
@@ -182,4 +182,4 @@ Then the team types in the open leads, following [the guide](https://claude.ai/a
 You approved the texts on 28 December. They are in the project's files, folder `release-1a`, and in [Release 1a legal texts](https://claude.ai/artifact/V5nLrSGPpcSYqYfbxJC2GJ).
 **Done on 28 December:** the privacy policy and the company line are live on pulsebay.in, you have both partner letters, Google's data terms are accepted, and Vercel is on Pro. On go-live day Claude puts your approved wording back; until then the team doesn't use the first message.
 
-**On hold, as you decided on 28 December:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3). Claude raises it once more just before go-live; nothing to do until then.
+**Not needed for go-live, as you decided on 31 December:** send CERT-In your details as our contact person (template A of the incident page, `incident-runbook.md`, part 3). Claude raises it again around 7 January; nothing to do until then.

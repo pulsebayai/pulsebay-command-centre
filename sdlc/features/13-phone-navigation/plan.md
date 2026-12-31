@@ -14,8 +14,8 @@ Status: approved by the project coordinator (2026-12-31) · Release: R1a · Bran
 
 - [x] 1. Test first: `phone-menu.spec.ts`.
 - [x] 2. The change.
-- [ ] 3. Every check green on the pull request, then merge.
-- [ ] 4. Staging tests, the live-check rehearsal, and Sankar's check on a phone. Recorded in `sdlc/releases/R1a.md`.
+- [x] 3. Every check green on the pull request (CI run 52910379032), then merged: PR 87, `f940abc`.
+- [ ] 4. Staging tests (52911624363) and the live-check rehearsal (52911642360) are green; Sankar's check on a phone is to come. Recorded in `sdlc/releases/R1a.md`.
 
 ## Session log
 **2026-12-31**
