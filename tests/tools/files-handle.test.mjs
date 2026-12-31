@@ -26,7 +26,7 @@ const ENDED = ["accepted", "rejected", "infected", "unreadable", "unfinished"];
 async function project({ config = CONFIG, scanMs = 0 } = {}) {
   const { handle } = await load("handle.ts");
   const { s3Client } = await load("s3.ts");
-  const p = { t: NOW, docs: new Map(), lines: [], moves: [], checked: [], refuse: null, dbDown: false, calls: [] };
+  const p = { t: NOW, docs: new Map(), lines: [], moves: [], checked: [], refuse: null, dbDown: false, calls: [], args: {} };
   p.s3 = new FakeS3({ now: () => p.t, scanMs, secret: CONFIG.secretAccessKey, page: 2 });
   const work = (d) => ({ id: d.id, state: d.state, content_type: d.type, size: d.size, created_at: new Date(d.at).toISOString(), s3_name: d.name, first_version: d.first ?? null, sha256: d.sha ?? null,
     accepted_version: d.accepted ?? null, purged: !!d.purged });
@@ -59,7 +59,7 @@ async function project({ config = CONFIG, scanMs = 0 } = {}) {
     document_reject: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "review") d.state = "rejected"; return d.state; },
   };
   const rpc = (set, who) => async (fn, args) => {
-    p.calls.push(`${who} ${fn}`);
+    p.calls.push(`${who} ${fn}`); p.args[fn] = args;
     if (p.dbDown === fn) throw new TypeError("connection lost");
     if (who !== "service" && p.refuse) return json(p.refuse.status ?? 403, p.refuse.body);
     assert.ok(fn in set, `${who} called ${fn}`);
@@ -151,6 +151,24 @@ describe("adding a file (FR-2)", () => {
     assert.deepEqual((await ask()).body, { state: "review" });
     assert.equal(p.docs.get(start.body.id).sha, sha(PDF));
     assert.deepEqual(p.moves, ["scanning", "review"]);
+  });
+  test("17: whose paper it is, the kind of ID and the two ticks reach the database, and nothing else does", async () => {
+    const p = await project();
+    const paper = { action: "start", customer: "c", entity: "e", kind: "signatory_id", replaces: null, file_name: "a.pdf", type: "application/pdf", size: 9 };
+    await p.ask({ ...paper, contact: "k", id_kind: "masked_aadhaar", given: true, masked: true, number: "made-up", name_matches: true });
+    assert.deepEqual(p.args.document_start.p_facts, { contact_id: "k", id_kind: "masked_aadhaar", given: true, masked: true });
+    await p.ask({ ...paper, kind: "gst" });
+    assert.deepEqual(p.args.document_start.p_facts, { contact_id: null, id_kind: null, given: false, masked: false });
+    await p.ask({ ...paper, contact: "k", given: "yes", masked: 1 });
+    assert.deepEqual([p.args.document_start.p_facts.given, p.args.document_start.p_facts.masked], [false, false], "a tick is true or it isn't one");
+  });
+  test("17: what the verifier checked reaches the database, and nothing else does", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "review");
+    await p.ask({ action: "accept", id: d.id, name_matches: true, expires_on: "2030-01-31", masked: true, number: "made-up" });
+    assert.deepEqual(p.args.document_accept, { p_document: d.id, p_checks: { name_matches: true, expires_on: "2030-01-31", masked: true } });
+    await p.ask({ action: "accept", id: d.id, name_matches: "true" });
+    assert.deepEqual(p.args.document_accept.p_checks, { name_matches: false, expires_on: null, masked: false });
   });
   test("nothing there yet: still uploading; after 15 minutes: unfinished", async () => {
     const p = await project();
