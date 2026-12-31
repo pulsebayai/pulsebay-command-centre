@@ -1,5 +1,5 @@
 # Plan: Left over from 1a (15)
-Status: part A approved by the project coordinator (2026-12-29); parts B to D approved the same day, spec in ./spec.md · Branch: `claude/project-thread-zvgzkl`
+Status: part A shipped in 1a (PR 87, 2026-12-31); parts B to D approved the same day, spec in ./spec.md · Branch: `claude/project-thread-zvgzkl`
 
 Four small parts: **A** the phone menu (roadmap 13), **B** telling the other super admin about a tariff change (PRD 4.4, AC-18), **C** an audit log screen, **D** removing the unused fallbacks to Supabase's old keys. Only B needs a migration. B to D get their own spec here before they start.
 
@@ -32,3 +32,5 @@ Each step is a failing `test:` commit, then the code. On branch `claude/15-1a-le
 - Red (A1), menu unchanged: 6 of 6 failed (three roles at 390 and 360 px) with "a tap in the middle of Home reaches it", expected true, received false. The widths 768, 1024 and 1280 were added after a screenshot showed that a tablet still hid three items, so the breakpoint moved from 768 to 1280 px.
 - Green (A2): every phone-menu test, lint, typecheck, 1,043 unit tests. Whole local browser suite: 644 passed, 7 failed, 5 did not run after a failure, 1 skipped.
 - The 7 come from the cloud container, not from the change: 2 guard tests start a second Playwright that looks for Chrome in its default folder ("Executable doesn't exist"), and 4 `admin-access` tests got BOOT_ERROR because the `admin` function can't fetch its library there; `team.spec.ts` step 1 invites through the same function. **CI must show all of them green before merge.**
+
+**2026-12-31, part A went into 1a.** Sankar: "ok fix the phone menu issue first". Commits b7a5e0c and a3a4ae8 reached `main` unchanged through PR 87 (f940abc), as feature 13. Here only the Customers item and its tighter spacing sit on top of it.
