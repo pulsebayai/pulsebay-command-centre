@@ -202,7 +202,8 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
     const id = body.id as string;
     switch (action) {
       case "start": {
-        const made = await ask("document_start", { p_customer: body.customer, p_entity: body.entity, p_kind: body.kind, p_replaces: body.replaces ?? null, p_file_name: body.file_name, p_type: body.type, p_size: body.size });
+        const made = await ask("document_start", { p_customer: body.customer, p_entity: body.entity, p_kind: body.kind, p_replaces: body.replaces ?? null, p_file_name: body.file_name, p_type: body.type, p_size: body.size,
+          p_facts: { contact_id: body.contact ?? null, id_kind: body.id_kind ?? null, given: body.given === true, masked: body.masked === true } });
         const d = await work(made as string);
         return reply(200, { id: d.id, ...(await s3.uploadForm(incoming(d), d.content_type)) });
       }
@@ -216,7 +217,7 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
         return reply(200, { url: await s3.link(key, version, d.content_type) });
       }
       case "accept":
-        return onwards(id, String(await ask("document_accept", { p_document: id })));
+        return onwards(id, String(await ask("document_accept", { p_document: id, p_checks: { name_matches: body.name_matches === true, expires_on: body.expires_on ?? null, masked: body.masked === true } })));
       default:
         return onwards(id, String(await ask("document_reject", { p_document: id, p_reason: body.reason ?? "" })));
     }
