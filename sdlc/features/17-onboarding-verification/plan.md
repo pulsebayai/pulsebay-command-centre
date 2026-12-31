@@ -80,10 +80,15 @@ Existing tests changed, besides C1 to C6, each an exact list that gains one entr
 Review, three passes over the whole difference from 81 and a security pass for people's papers. No Important finding is open. Fixed: the history said "Approval approved"; an exception's reasons were shown twice on the Approvals card; the checklist's buttons weren't in line with the text; the ticks were too small to touch on a phone.
 
 Known limits:
-- An unmasked Aadhaar that a verifier accepts by mistake can be replaced but not rejected, and its copy stays in the locked backup for its 90 days (16's rule). It takes two separate ticks, one when it is added and one when it is checked, and one person may do both (the owner, 2026-12-29).
+- An unmasked Aadhaar that was accepted by mistake can be removed from the live storage (FR-4b), but its copy stays in the locked backup for about 90 days (16's rule).
 - An address proof or a proprietor's PAN still counts after the person it belongs to has left.
 - A customer's history shows how an exception was decided, not that it was asked for; the Onboarding card shows that.
 - Home's "Coming in the next releases" still names onboarding. An existing test asserts it; it changes with the 1b release.
 - `onboarding.spec.ts` runs on the local stack only, like `documents.spec.ts`, because it needs the stand-in for S3.
 
 **Waiting:** steps 12 and 13, until the coordinator lifts the hold on 1b. The migration goes to an environment before its `files` and `mailer` functions and its app. The real test bucket is proven with 16's step 12.
+
+**2026-12-31, FR-4b, undoing the acceptance of an unmasked copy (asked for by the coordinator).**
+- Red first (`400751c`): "No function matches the given name and argument types" (database); "Unknown action." 400 for 200 (files function); the store still held `verified/name1`; "Unable to find role="button" and name "Remove GST certificate""; the history said "Document removed" (its fallback) for "Accepted document removed: Signatory's ID, version 2". The AWS check failed because the app's user couldn't put a delete marker.
+- Existing expectations changed: the exact lists of callable functions in `documents.sql` and `customers.sql` gain `document_undo_accept`, and in `aws-templates.test.mjs` the app's user may now call `s3:DeleteObject`, on `verified/` in its own folder only. It could already delete any version there; this adds only the marker. `incoming/` and `lists/` stay refused, and so does any delete in the backup account.
+- `document_guard`, `document_file_guard` and `document_moved` are made again in 17's migration, each with one more case. 16's file isn't touched.
