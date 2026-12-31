@@ -12,6 +12,8 @@
 //                                                           Home; Postgres refuses a write in it)
 //       POST /rest/v1/rpc/email_health                    (06b C8: a `stable` read for super admins, on Home and
 //                                                           Settings → Emails; Postgres refuses a write in it)
+//       POST /rest/v1/rpc/files_available                 (16: a `stable` read on a customer's page; Postgres refuses
+//                                                           a write in it)
 //       POST /auth/v1/token?grant_type=refresh_token      (supabase-js refreshing the saved session)
 //   - `rest` is true for every request under /rest/v1 (the "at least one per test" rule).
 // Requests on any other origin are ignored.
@@ -25,6 +27,7 @@ const ALLOWED_NON_READS = new Set([
   "POST /rest/v1/rpc/whoami",
   "POST /rest/v1/rpc/first_contact_by_location",
   "POST /rest/v1/rpc/email_health",
+  "POST /rest/v1/rpc/files_available",
   "POST /auth/v1/token?grant_type=refresh_token",
 ]);
 

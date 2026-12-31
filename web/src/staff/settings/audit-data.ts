@@ -12,7 +12,7 @@ export const PAGE = 50;
 /** Every audited table, in words: "a price". tests/audit-log.sql holds the database's own list, and a test compares them */
 export const RECORDS: Record<string, string> = {
   aggregators: "an aggregator or consultant", approval_requests: "an approval request", customer_contacts: "a customer's contact", customer_locations: "a customer's location",
-  customers: "a customer", holidays: "a holiday", landlord_locations: "a landlord's location", landlords: "a landlord", lead_customers: "a lead's customer", leads: "a lead",
+  customers: "a customer", documents: "a customer's document", holidays: "a holiday", landlord_locations: "a landlord's location", landlords: "a landlord", lead_customers: "a lead's customer", leads: "a lead",
   legal_entities: "a customer's company", location_billing_models: "a location's billing", locations: "a location", operating_entities: "a billing firm",
   proposal_lines: "a proposal line", proposal_versions: "a proposal version", proposals: "a proposal", ref_items: "a lead list item", services: "a service", settings: "a setting",
   short_term_enquiries: "a short-term enquiry", staff_invites: "an invite", staff_user_locations: "a person's location", staff_users: "a team member", tariffs: "a price",

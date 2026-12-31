@@ -124,6 +124,10 @@ test.describe("checkSecurityHeaders: passing sets", () => {
     const p = withDirective(POLICY, "connect-src", `'self' ${ORIGIN} https://zyxwvutsrqponmlkjihg.supabase.co`);
     expect(await run(good(ENFORCED, p))).toEqual([]);
   });
+  test("16: connect-src may also list the two buckets, by their exact names", async () => {
+    const p = withDirective(POLICY, "connect-src", `'self' ${ORIGIN} https://pulsebay-cc-files.s3.ap-south-1.amazonaws.com https://pulsebay-cc-files-test.s3.ap-south-1.amazonaws.com`);
+    expect(await run(good(ENFORCED, p))).toEqual([]);
+  });
 });
 
 test.describe("checkSecurityHeaders: planted sets, each refused with exactly one line", () => {
@@ -146,6 +150,7 @@ test.describe("checkSecurityHeaders: planted sets, each refused with exactly one
     { name: "https: in connect-src", policy: withDirective(POLICY, "connect-src", `'self' ${ORIGIN} https:`), line: `${ENFORCED}: connect-src allows "https:"` },
     { name: "http://127.0.0.1:54321 in connect-src", policy: withDirective(POLICY, "connect-src", `'self' ${ORIGIN} http://127.0.0.1:54321`), line: `${ENFORCED}: connect-src allows "http://127.0.0.1:54321"` },
     { name: "https://evil.example.test in connect-src", policy: withDirective(POLICY, "connect-src", `'self' ${ORIGIN} https://evil.example.test`), line: `${ENFORCED}: connect-src allows "https://evil.example.test"` },
+    { name: "another bucket in connect-src", policy: withDirective(POLICY, "connect-src", `'self' ${ORIGIN} https://pulsebay-cc-files-x.s3.ap-south-1.amazonaws.com`), line: `${ENFORCED}: connect-src allows "https://pulsebay-cc-files-x.s3.ap-south-1.amazonaws.com"` },
     { name: "a 19-letter supabase.co host in connect-src", policy: withDirective(POLICY, "connect-src", `'self' ${ORIGIN} https://abcdefghijklmnopqrs.supabase.co`), line: `${ENFORCED}: connect-src allows "https://abcdefghijklmnopqrs.supabase.co"` },
     { name: "the app's Supabase origin missing from connect-src", policy: withDirective(POLICY, "connect-src", "'self'"), line: `${ENFORCED}: connect-src is missing "${ORIGIN}"` },
     { name: "'self' missing from connect-src", policy: withDirective(POLICY, "connect-src", ORIGIN), line: `${ENFORCED}: connect-src is missing "'self'"` },

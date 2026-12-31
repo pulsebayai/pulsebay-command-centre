@@ -48,7 +48,7 @@ select _t(s is null, 'service_role has no privilege on any sequence in public'
                      || case when s is null then '' else ' (found: ' || s || ')' end)
 from found;
 
--- ── 3. service_role executes exactly the two invite functions and the mailer's two (06b) (direct grants) ──
+-- ── 3. service_role executes exactly the two invite functions, the mailer's two (06b) and the files function's six (16) (direct grants) ──
 with have as (
   select p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as f
   from pg_proc p
@@ -56,12 +56,14 @@ with have as (
   cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
   where n.nspname = 'public' and a.grantee = 'service_role'::regrole and a.privilege_type = 'EXECUTE'),
 want(f) as (values ('apply_staff_invite(uuid, text)'), ('apply_invite_for_existing(text)'),
-  ('claim_emails(text, integer)'), ('finish_email(text, uuid, text, text, text)')),
+  ('claim_emails(text, integer)'), ('finish_email(text, uuid, text, text, text)'),
+  ('check_files_secret(text)'), ('document_work(uuid)'), ('document_moved(uuid, text, jsonb)'), ('documents_to_do(integer)'),
+  ('documents_accepted(uuid, integer)'), ('documents_checked(jsonb)')),
 d as (
   select (select string_agg(f, ', ' order by f) from (select f from have except select f from want) x) as extra,
          (select string_agg(f, ', ' order by f) from (select f from want except select f from have) y) as missing)
 select _t(extra is null and missing is null,
-          'service_role can execute exactly apply_staff_invite, apply_invite_for_existing, claim_emails and finish_email in public'
+          'service_role can execute exactly apply_staff_invite, apply_invite_for_existing, claim_emails, finish_email and the files function''s six in public'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;

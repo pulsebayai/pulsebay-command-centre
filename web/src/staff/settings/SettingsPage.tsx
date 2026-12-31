@@ -8,6 +8,7 @@ import { BillingTab } from "./Billing";
 import { ListsTab } from "./Lists";
 import { FollowupsTab } from "./Followups";
 import { LandlordsTab } from "./Landlords";
+import { CustomerFilesTab } from "./CustomerFiles";
 import { EmailsTab } from "./Emails";
 import { AuditLogTab } from "./AuditLog";
 
@@ -18,6 +19,7 @@ const TABS: { slug: string; label: string; Tab: (p: { canEdit: boolean }) => Rea
   { slug: "lists", label: "Lead lists", Tab: ListsTab },
   { slug: "follow-ups", label: "Follow-ups & holidays", Tab: FollowupsTab },
   { slug: "landlords", label: "Landlords", Tab: LandlordsTab },
+  { slug: "customer-files", label: "Customer files", Tab: CustomerFilesTab, superOnly: true },
   { slug: "emails", label: "Emails", Tab: EmailsTab, superOnly: true },
   { slug: "audit-log", label: "Audit log", Tab: AuditLogTab, superOnly: true },
 ];

@@ -60,6 +60,12 @@ l as (insert into public.customer_locations (customer_id, location_id) select c.
 e as (insert into public.legal_entities (customer_id, is_main) select id, true from c),
 p as (insert into public.customer_contacts (customer_id, name, roles) select id, 'E2E RLS Person', '{spoc}' from c)
 insert into public.lead_customers (lead_id, customer_id, how) select source_lead_id, id, 'won_new' from c;
+-- 16: a document, and one opening of it
+with e as (select x.id, x.customer_id from public.legal_entities x join public.customers c on c.id = x.customer_id where c.name = 'E2E RLS Customer'),
+i as (select gen_random_uuid() as id),
+d as (insert into public.documents (id, series_id, customer_id, entity_id, kind, version_no, file_name, content_type, size_bytes, created_by)
+      select i.id, i.id, e.customer_id, e.id, 'gst', 1, 'E2E RLS.pdf', 'application/pdf', 10, s.user_id from e, i, public.staff_users s where s.email = 'rls-staff@example.test' returning id, created_by)
+insert into public.document_access (document_id, person_id, purpose, result) select id, created_by, 'audit', 'not_a_verifier' from d;
 
 -- Row counts of every matrix relation as the caller sees them (security invoker: RLS applies to
 -- the caller). The 25 RLS tables, then the eight security_invoker views.
@@ -71,10 +77,10 @@ begin
                            'operating_entities','location_billing_models','landlords','landlord_locations',
                            'services','tariffs','ref_items','aggregators','holidays',
                            'leads','lead_activities','short_term_enquiries','email_outbox',
-                           'customers','customer_locations','legal_entities','customer_contacts','lead_customers',
+                           'customers','customer_locations','legal_entities','customer_contacts','lead_customers','documents','document_access',
                            'lead_overview','current_tariffs','current_billing_models',
                            'action_items','action_summary','lead_first_contact','proposal_email_state',
-                           'customer_overview'] loop
+                           'customer_overview','document_overview'] loop
     execute format('select jsonb_set($1, array[%L], to_jsonb((select count(*) from public.%I)))', r, r) into out using out;
   end loop;
   return out;
@@ -89,7 +95,7 @@ select p.persona, p.ord, a.rel,
        case
          when p.persona = 'aal2 super admin' then a.n
          when p.persona = 'aal2 staff' and a.rel = 'email_outbox' then (select count(*) from public.email_outbox where kind = 'proposal')
-         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events') then 0 else a.n end
+         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events', 'document_access') then 0 else a.n end
          when p.persona in ('aal2 landlord', 'aal2 disabled staff') and a.rel = 'staff_users' then
            (select count(*) from public.staff_users where email = p.email)
          when p.persona in ('aal2 landlord', 'aal2 disabled staff') and a.rel = 'staff_user_locations' then
@@ -101,7 +107,7 @@ select p.persona, p.ord, a.rel,
        case
          when p.persona = 'aal2 super admin' then 'every row'
          when p.persona = 'aal2 staff' and a.rel = 'email_outbox' then 'only proposal rows'
-         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events') then 'no row' else 'every row' end
+         when p.persona = 'aal2 staff' then case when a.rel in ('staff_invites', 'audit_events', 'document_access') then 'no row' else 'every row' end
          when p.persona in ('aal2 landlord', 'aal2 disabled staff') and a.rel in ('staff_users', 'staff_user_locations') then 'only its own rows'
          when p.persona = 'aal2 landlord' and a.rel = 'locations' then 'only its linked rows'
          else 'no row' end
@@ -129,10 +135,10 @@ begin
 end $$;
 
 -- ── 1. Who sees what (characterization: green before FR-11's migration and unchanged after) ──
-select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 33
+select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 36
           and (select bool_and(expected > 0) from rls_expect
                 where persona in ('aal2 landlord', 'aal2 disabled staff') and rule <> 'no row'),
-          'who sees what: all 33 relations hold rows, and the landlord and the disabled staff member each own rows to see'
+          'who sees what: all 36 relations hold rows, and the landlord and the disabled staff member each own rows to see'
           || coalesce(' (empty: ' || (select string_agg(rel, ', ' order by rel) from rls_all where n = 0) || ')', ''));
 
 select set_config('request.jwt.claims', '', false);
@@ -178,23 +184,23 @@ reset role;
 select _rls_check('aal2 user with no staff account');
 select set_config('request.jwt.claims', '', false);
 
--- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b, the 1 of 06c and the 10 of 14, same name, table, command, kind and roles, and no WITH CHECK.
+-- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b, the 1 of 06c the 10 of 14 and the 5 of 16, same name, table, command, kind and roles, and no WITH CHECK.
 with t(rel, grp) as (values
   ('settings', 'f'), ('locations', 'f'), ('staff_users', 'f'), ('staff_user_locations', 'f'), ('staff_invites', 'f'),
-  ('audit_events', 'f'), ('business_events', 'f'), ('email_outbox', 'f'),
+  ('audit_events', 'f'), ('business_events', 'f'), ('email_outbox', 'f'), ('document_files', 'f'), ('document_access', 'f'),
   ('operating_entities', 's'), ('location_billing_models', 's'), ('landlords', 's'), ('landlord_locations', 's'),
   ('services', 's'), ('tariffs', 's'), ('ref_items', 's'), ('aggregators', 's'), ('holidays', 's'),
   ('leads', 's'), ('lead_activities', 's'), ('short_term_enquiries', 's'),
   ('approval_requests', 's'),
   ('proposals', 's'), ('proposal_versions', 's'), ('proposal_lines', 's'),
-  ('customers', 's'), ('customer_locations', 's'), ('legal_entities', 's'), ('customer_contacts', 's'), ('lead_customers', 's')),
+  ('customers', 's'), ('customer_locations', 's'), ('legal_entities', 's'), ('customer_contacts', 's'), ('lead_customers', 's'), ('documents', 's')),
 want as (
   select rel || '.require_aal2 RESTRICTIVE ALL {authenticated}' as p from t
   union all select rel || '.staff_read PERMISSIVE SELECT {authenticated}' from t where grp = 's'
   union all select x || ' PERMISSIVE SELECT {authenticated}' from unnest(array[
     'settings.settings_read', 'business_events.business_events_read', 'staff_invites.staff_invites_read',
     'audit_events.audit_events_read', 'staff_users.staff_users_read', 'staff_user_locations.staff_user_locations_read',
-    'locations.locations_read', 'email_outbox.email_outbox_read', 'email_outbox.email_outbox_proposals_read']) x),
+    'locations.locations_read', 'email_outbox.email_outbox_read', 'email_outbox.email_outbox_proposals_read', 'document_access.super_read']) x),
 have as (
   select tablename || '.' || policyname || ' ' || permissive || ' ' || cmd || ' ' || roles::text
          || case when with_check is null then '' else ' WITH CHECK' end as p
@@ -203,8 +209,8 @@ d as (
   select (select string_agg(p, ', ' order by p) from (select p from have except select p from want) x) as extra,
          (select string_agg(p, ', ' order by p) from (select p from want except select p from have) y) as missing,
          (select count(*) from want) as n)
-select _t(extra is null and missing is null and n = 59,
-          'public holds exactly the 59 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b, 06c and 14 (name, table, command, kind, roles; no WITH CHECK)'
+select _t(extra is null and missing is null and n = 64,
+          'public holds exactly the 64 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b, 06c, 14 and 16 (name, table, command, kind, roles; no WITH CHECK)'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;

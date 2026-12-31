@@ -79,10 +79,10 @@ export function decidedRow(n: number, status: "approved" | "rejected" | "withdra
   });
 }
 
-export function renderSignedIn(ui: ReactElement, opts: { me: Person; path?: string; route?: string; client?: QueryClient }) {
+export function renderSignedIn(ui: ReactElement, opts: { me: Person; /** staff marked as a KYC verifier */ verifier?: boolean; path?: string; route?: string; client?: QueryClient }) {
   const client = opts.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const auth: AuthValue = {
-    session: null, loading: false, me: meFor(opts.me), meLoading: false,
+    session: null, loading: false, me: { ...meFor(opts.me), kyc_verifier: !!opts.verifier } as Me, meLoading: false,
     refresh: async () => {}, signOut: async () => {},
   };
   const body = opts.route ? <Routes><Route path={opts.route} element={ui} /></Routes> : ui;

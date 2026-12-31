@@ -27,6 +27,8 @@ const EXACT: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const SUPABASE_HOST = /^https:\/\/[a-z]{20}\.supabase\.co$/;
+/** 16 T10: the buckets that a browser uploads to. Exactly these */
+const BUCKETS = ["pulsebay-cc-files", "pulsebay-cc-files-test"].map((b) => `https://${b}.s3.ap-south-1.amazonaws.com`);
 const q = (s: string) => JSON.stringify(s);
 
 function lowerMap(headers: Headers | Record<string, string>): Map<string, string> {
@@ -94,7 +96,7 @@ export function checkSecurityHeaders(
     if (!connect.includes("'self'")) problems.push(`${key}: connect-src is missing ${q("'self'")}`);
     if (!connect.includes(opts.supabaseOrigin)) problems.push(`${key}: connect-src is missing ${q(opts.supabaseOrigin)}`);
     for (const src of connect) {
-      if (src === "'self'" || src === opts.supabaseOrigin || SUPABASE_HOST.test(src)) continue;
+      if (src === "'self'" || src === opts.supabaseOrigin || SUPABASE_HOST.test(src) || BUCKETS.includes(src)) continue;
       problems.push(`${key}: connect-src allows ${q(src)}`);
     }
   }

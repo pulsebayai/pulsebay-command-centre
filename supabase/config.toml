@@ -35,3 +35,8 @@ verify_jwt = false
 # Started only by the database's own job. The mailer checks the job's secret with the database
 # instead of a signed-in session.
 verify_jwt = false
+
+[functions.files]
+# Called from the app with the person's session, and by the database's own jobs with a secret. The
+# function has the database check either one before it does anything (16).
+verify_jwt = false
