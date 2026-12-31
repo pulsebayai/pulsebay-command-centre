@@ -254,7 +254,7 @@ describe("opening, accepting and rejecting (FR-3, FR-4)", () => {
     expect(c.getAllByRole("button", { name: /^Open/ })).toHaveLength(1);
   });
   it("an accepted one that shows a full Aadhaar number can be removed: a tick, a reason, and what stays in the backup (17 FR-4b)", async () => {
-    const { asked } = page({ who: "verifier", docs: [documentRow({ state: "accepted", decided_by_name: "E2E Super", decided_at: "2026-12-30T05:00:00+00:00" })] });
+    const { asked } = page({ who: "verifier", docs: [documentRow(1, { state: "accepted", decided_by_name: "E2E Super", decided_at: "2026-12-30T05:00:00+00:00" })] });
     await click(await (await card()).findByRole("button", { name: "Remove GST certificate" }));
     const go = () => dialog().getByRole("button", { name: "Remove" }) as HTMLButtonElement;
     dialog().getByText(/deleted at once/); dialog().getByText(/backup.*90 days/);
@@ -266,11 +266,11 @@ describe("opening, accepting and rejecting (FR-3, FR-4)", () => {
     await waitFor(() => expect(asked("undo")).toEqual([{ action: "undo", id: uid(16001), full_aadhaar: true, reason: "E2E seen today" }]));
   });
   it("staff who aren't verifiers can't remove one, and nothing else offers it (17 FR-4b)", async () => {
-    page({ who: "staff", docs: [documentRow({ state: "accepted" })] });
+    page({ who: "staff", docs: [documentRow(1, { state: "accepted" })] });
     await (await card()).findByText("GST certificate");
     expect((await card()).queryByRole("button", { name: /^Remove/ })).toBeNull();
     cleanup();
-    page({ who: "super", docs: [documentRow({ state: "review" })] });
+    page({ who: "super", docs: [documentRow(1, { state: "review" })] });
     await (await card()).findByRole("button", { name: /^Accept/ });
     expect((await card()).queryByRole("button", { name: /^Remove/ })).toBeNull();
   });
