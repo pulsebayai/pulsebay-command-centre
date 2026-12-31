@@ -80,7 +80,7 @@ Existing tests changed, besides C1 to C6, each an exact list that gains one entr
 Review, three passes over the whole difference from 81 and a security pass for people's papers. No Important finding is open. Fixed: the history said "Approval approved"; an exception's reasons were shown twice on the Approvals card; the checklist's buttons weren't in line with the text; the ticks were too small to touch on a phone.
 
 Known limits:
-- An unmasked Aadhaar that a verifier accepts by mistake can be replaced but not rejected, and its copy stays in the locked backup for its 90 days (16's rule). Two people tick that it is masked before that can happen.
+- An unmasked Aadhaar that a verifier accepts by mistake can be replaced but not rejected, and its copy stays in the locked backup for its 90 days (16's rule). It takes two separate ticks, one when it is added and one when it is checked, and one person may do both (the owner, 2026-12-29).
 - An address proof or a proprietor's PAN still counts after the person it belongs to has left.
 - A customer's history shows how an exception was decided, not that it was asked for; the Onboarding card shows that.
 - Home's "Coming in the next releases" still names onboarding. An existing test asserts it; it changes with the 1b release.
