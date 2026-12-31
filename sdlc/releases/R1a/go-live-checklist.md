@@ -1,7 +1,7 @@
 # Release 1a: go-live checklist
 27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: production is being set up (part B), and then Sankar's sign-off. The release version is fixed and tested, and Sankar finished the staging walk-through on 29 December. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
+**Where we stand:** every feature of 1a is built and tested on dev and staging. These things stand between that and going live: one more staging sign-in by Sankar, and then his sign-off (C5). Production is set up, and is empty. The release version is fixed and tested, and Sankar finished the staging walk-through on 29 December. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
 
 - Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
@@ -73,10 +73,10 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | B1 | Sankar says yes to creating production | Sankar | A9, done. The sign-offs aren't needed yet: no real data goes in | Sankar's yes in the thread | Done, 29 December: "yes lets go ahead and create production". It covers creating it, without real data; going live is C5 |
 | B2 | Create the Supabase project `pulsebay-cc` in Mumbai, on the Pro account (owner step 2) | Sankar | B1 | Claude has its Project ID | Project created, 29 December: `xjgkztbtkstgpnqeclkp`, neither dev's nor staging's. B3 checks its name before anything is written |
-| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | In progress: Sankar has the commands |
-| B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | To do |
-| B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | To do |
-| B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | To do |
+| B3 | Load the database, the starting data and both functions (owner step 3) | Sankar | B2 | Every migration on `main` shows on both sides (16 on 28 December); `admin` and `mailer` are listed | Done, by Sankar's word: `seed.sql` ran and the check shows 0 (29 December); production counts 16 migrations (31 December) |
+| B4 | Sign-in settings, sign-in email and its own Amazon sign-in key (owner step 4) | Sankar | B2 | Public sign-up is off; authenticator is on; the code email is set | Done, by Sankar's word on 31 December ("from A to D, all done"). Claude has no access to check it. To confirm: the sign-in key was made with the **IAM user** option (owner step 4B). The first real sign-in (D6) proves it |
+| B5 | Production's own Amazon key for the app's emails (owner step 4) | Sankar | B2 | Both values are in production's function secrets | Done, by Sankar's word on 31 December ("from A to D, all done"). Claude has no access to check it. The test emails in D8 prove it |
+| B6 | Make the two super admin logins (owner step 4) | Sankar | B3, because the starting data decides who is super admin | Both appear under Authentication, Users | Done, by Sankar's word on 31 December ("from A to D, all done"). Claude has no access to check it |
 | B7 | Let the app talk to production: its address goes in the security header | Claude | B2 | Merged, with a full green run | Done, 29 December: PR 77, tests first; full green run 52515010758 |
 
 ### C. Prove the exact version to be released
@@ -89,6 +89,8 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 | C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A19, C4 | Sankar's explicit yes in the thread. It also accepts K1 below knowingly: going live although the PRD asks for phone use (NFR-09) | To do |
 
 **The release version: `f5e85b27cb7b02a1de61cebf1a94e80123f8b00f`** (29 December). It is the one tested in C2 and the one to promote in D4. Later changes on `main`, documents included, are not part of 1a. If anything in the app or the database must still change for 1a, C1 to C3 start again.
+
+**Scheduled tests since the release version was fixed.** Only documents have changed on `main` since. Staging's run of 30 December (52659823409) and dev's of the same day (52654516938) were green. Dev's run of 31 December (52876643935) failed one check: Home took 4.7 s against the 3 s limit, and the first load of the leads list took 7.3 s. Everything else passed, and the same code took 1.5 s the day before. It looks like one of dev's slow moments, which `architecture.md` lists with an unknown cause. That isn't proven. Dev is a separate, free project, so it doesn't stop the release.
 
 **Known problem, to be accepted at sign-off (C5):**
 
@@ -103,7 +105,7 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | Entries left over from staging are gone from Production first. All three show for Production only, with the exact names, and the key is production's own publishable key. No `VITE_SUPABASE_ANON_KEY` is set for Production | To do |
 | D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | To do |
-| D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do |
+| D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do on the day. Still the same commit on 31 December |
 | D4 | Allow production builds, then promote the release version, `f5e85b2` (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
 | D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green, smoke test 6 included: the app was built with a new key. **D6 and everything after it wait for this.** If test 6 is red, correct D1 and promote again, because a changed setting counts only in a new build. The test sees the kind of key, not whose it is; D6 shows that it is production's own | To do |
 | D6 | Both super admins sign in and set up an authenticator | Sankar, Raja | D5 | Both see Home, and no test strip at the top | To do |
