@@ -26,7 +26,7 @@ const ENDED = ["accepted", "rejected", "infected", "unreadable", "unfinished"];
 async function project({ config = CONFIG, scanMs = 0 } = {}) {
   const { handle } = await load("handle.ts");
   const { s3Client } = await load("s3.ts");
-  const p = { t: NOW, docs: new Map(), lines: [], moves: [], checked: [], refuse: null, dbDown: false, calls: [] };
+  const p = { t: NOW, docs: new Map(), lines: [], moves: [], checked: [], refuse: null, dbDown: false, calls: [], args: {} };
   p.s3 = new FakeS3({ now: () => p.t, scanMs, secret: CONFIG.secretAccessKey, page: 2 });
   const work = (d) => ({ id: d.id, state: d.state, content_type: d.type, size: d.size, created_at: new Date(d.at).toISOString(), s3_name: d.name, first_version: d.first ?? null, sha256: d.sha ?? null,
     accepted_version: d.accepted ?? null, purged: !!d.purged });
@@ -34,6 +34,8 @@ async function project({ config = CONFIG, scanMs = 0 } = {}) {
     document_work: ({ p_document }) => work(p.docs.get(p_document)),
     document_moved: ({ p_document, p_to, p: data }) => {
       const d = p.docs.get(p_document);
+      // 17 FR-4b: after an acceptance is undone, only a call that saw that may say that nothing is left
+      if (p_to === "purged" && d.state === "rejected" && d.accepted && data.of !== "rejected") return d.state;
       const ok = { scanning: d.state === "uploading", unfinished: d.state === "uploading" && p.t - d.at > 15 * MIN, review: d.state === "scanning", infected: d.state === "scanning",
         unreadable: d.state === "scanning", accepted: d.state === "accepting", purged: ENDED.includes(d.state) }[p_to];
       if (ok) {
@@ -57,9 +59,10 @@ async function project({ config = CONFIG, scanMs = 0 } = {}) {
     document_open: () => ({ ok: true }),
     document_accept: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "review") d.state = "accepting"; return d.state; },
     document_reject: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "review") d.state = "rejected"; return d.state; },
+    document_undo_accept: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "accepted") Object.assign(d, { state: "rejected", purged: false }); return d.state; },
   };
   const rpc = (set, who) => async (fn, args) => {
-    p.calls.push(`${who} ${fn}`);
+    p.calls.push(`${who} ${fn}`); p.args[fn] = args;
     if (p.dbDown === fn) throw new TypeError("connection lost");
     if (who !== "service" && p.refuse) return json(p.refuse.status ?? 403, p.refuse.body);
     assert.ok(fn in set, `${who} called ${fn}`);
@@ -151,6 +154,24 @@ describe("adding a file (FR-2)", () => {
     assert.deepEqual((await ask()).body, { state: "review" });
     assert.equal(p.docs.get(start.body.id).sha, sha(PDF));
     assert.deepEqual(p.moves, ["scanning", "review"]);
+  });
+  test("17: whose paper it is, the kind of ID and the two ticks reach the database, and nothing else does", async () => {
+    const p = await project();
+    const paper = { action: "start", customer: "c", entity: "e", kind: "signatory_id", replaces: null, file_name: "a.pdf", type: "application/pdf", size: 9 };
+    await p.ask({ ...paper, contact: "k", id_kind: "masked_aadhaar", given: true, masked: true, number: "made-up", name_matches: true });
+    assert.deepEqual(p.args.document_start.p_facts, { contact_id: "k", id_kind: "masked_aadhaar", given: true, masked: true });
+    await p.ask({ ...paper, kind: "gst" });
+    assert.deepEqual(p.args.document_start.p_facts, { contact_id: null, id_kind: null, given: false, masked: false });
+    await p.ask({ ...paper, contact: "k", given: "yes", masked: 1 });
+    assert.deepEqual([p.args.document_start.p_facts.given, p.args.document_start.p_facts.masked], [false, false], "a tick is true or it isn't one");
+  });
+  test("17: what the verifier checked reaches the database, and nothing else does", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "review");
+    await p.ask({ action: "accept", id: d.id, name_matches: true, expires_on: "2030-01-31", masked: true, number: "made-up" });
+    assert.deepEqual(p.args.document_accept, { p_document: d.id, p_checks: { name_matches: true, expires_on: "2030-01-31", masked: true } });
+    await p.ask({ action: "accept", id: d.id, name_matches: "true" });
+    assert.deepEqual(p.args.document_accept.p_checks, { name_matches: false, expires_on: null, masked: false });
   });
   test("nothing there yet: still uploading; after 15 minutes: unfinished", async () => {
     const p = await project();
@@ -282,6 +303,71 @@ describe("accept and reject, stopped at every call and run again (AC-8, AC-9)", 
     await p.ask({ action: "reject", id: d.id, reason: "E2E" });
     assert.ok(!p.s3.calls.some((c) => c.method === "PUT"));
     assert.equal(p.s3.versions("e2e-files", "verified/name1").length, 0);
+  });
+});
+
+describe("undoing an acceptance: an unmasked Aadhaar that was accepted by mistake (17 FR-4b)", () => {
+  const undo = (p, d) => p.ask({ action: "undo", id: d.id, full_aadhaar: true, reason: "E2E" });
+  const left = (p) => p.s3.live("e2e-files");
+  test("every version goes from the live bucket, and a delete marker tells the backup", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    assert.deepEqual([d.state, d.purged, left(p).length], ["accepted", true, 1]);
+    const r = await undo(p, d);
+    assert.deepEqual([r.status, r.body, d.purged], [200, { state: "rejected" }, true]);
+    assert.deepEqual(p.args.document_undo_accept, { p_document: d.id, p_full_aadhaar: true, p_reason: "E2E" });
+    assert.deepEqual(p.s3.versions("e2e-files", "verified/name1").map((v) => !!v.marker), [true], "the marker is all that stays");
+    const order = p.s3.calls.filter((c) => c.method === "DELETE" && c.key === "verified/name1").map((c) => !!c.query.versionId);
+    assert.deepEqual(order, [false, true], "the marker first: removing a version isn't copied to the backup");
+  });
+  test("only a real yes counts as saying that the full number shows", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    await p.ask({ action: "undo", id: d.id, full_aadhaar: "true" });
+    assert.deepEqual(p.args.document_undo_accept, { p_document: d.id, p_full_aadhaar: false, p_reason: "" });
+  });
+  test("whichever answer is lost, the job finishes it, with one marker", async () => {
+    const dry = await project();
+    const d0 = await dry.uploaded(PDF, "accepted");
+    const from = dry.s3.calls.length;
+    await undo(dry, d0);
+    const calls = dry.s3.calls.length - from;
+    assert.ok(calls >= 4, `${calls} calls`);
+    for (const when of ["before", "after"]) for (let n = 1; n <= calls; n++) {
+      const p = await project();
+      const d = await p.uploaded(PDF, "accepted");
+      p.s3.breakAt = (_, i) => (i === from + n ? when : null);
+      assert.equal((await undo(p, d)).status, 200, "the person's decision stands");
+      p.s3.breakAt = () => null;
+      await p.job("sweep");
+      assert.deepEqual([d.state, d.purged, left(p)], ["rejected", true, []], `${when} call ${n}`);
+      assert.deepEqual(p.s3.versions("e2e-files", "verified/name1").map((v) => !!v.marker), [true], `${when} call ${n}`);
+    }
+  });
+  test("a call that still thinks the file is accepted can't say that nothing is left", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    d.purged = false;   // the upload is still being cleared away
+    let undone = false;
+    p.s3.breakAt = () => { if (!undone) { undone = true; d.state = "rejected"; } return null; };
+    await p.job("sweep");
+    p.s3.breakAt = () => null;
+    await p.job("sweep");
+    assert.deepEqual([d.purged, left(p)], [true, []]);
+  });
+  test("a second accepting call that copies too late clears its own copy away", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "review");
+    d.state = "accepting";
+    p.s3.breakAt = (c) => { if (c.method === "PUT") Object.assign(d, { state: "rejected", accepted: "v-other", purged: true }); return null; };
+    await p.job("sweep");
+    assert.deepEqual(p.s3.live("e2e-files").filter((k) => k.startsWith("verified/")), []);
+  });
+  test("the nightly check doesn't look for it, and doesn't list it for a restore", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    await undo(p, d);
+    assert.deepEqual((await p.job("nightly")).body, { checked: 0, wrong: 0 });
   });
 });
 

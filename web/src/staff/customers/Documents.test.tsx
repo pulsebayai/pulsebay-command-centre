@@ -10,7 +10,7 @@ vi.hoisted(() => {
 });
 
 import CustomerPage from "./CustomerPage";
-import { CUST, ENT, LOCATIONS, contactRow, customerRow, documentRow, entityRow } from "../../fixtures/customers";
+import { CUST, ENT, LOCATIONS, NO_ONBOARDING, contactRow, customerRow, documentRow, entityRow } from "../../fixtures/customers";
 import { fakePostgrest, type FakeAnswer, type FakeRow } from "../../fixtures/postgrest";
 import { PEOPLE, STAFF, SUPER_A, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 
@@ -26,7 +26,7 @@ function page(o: Opts = {}) {
   const fake = fakePostgrest({
     url: SUPABASE_URL,
     tables: { customer_overview: [o.customer ?? customerRow()], legal_entities: o.entities ?? [entityRow()], customer_contacts: [contactRow()], lead_customers: [], leads: [], business_events: [],
-      staff_users: PEOPLE as unknown as FakeRow[], locations: LOCATIONS, document_overview: docs, document_access: o.access ?? [], settings: [{ key: "files_mode", value: o.mode ?? "test" }] },
+      staff_users: PEOPLE as unknown as FakeRow[], locations: LOCATIONS, document_overview: docs, document_access: o.access ?? [], settings: [{ key: "files_mode", value: o.mode ?? "test" }], ...NO_ONBOARDING },
     fail: (r) => (r.path === `/rest/v1/${down.broken}` ? { status: 500, body: { message: "E2E down" } } : undefined),
     rpc: (fn): FakeAnswer => (fn === "files_available" ? { status: 200, body: o.available ?? true } : { status: 404, body: { message: fn } }),
   });
@@ -252,6 +252,27 @@ describe("opening, accepting and rejecting (FR-3, FR-4)", () => {
     await c.findByRole("button", { name: "Open GST certificate" });
     expect(c.queryAllByRole("button", { name: /^(Accept|Reject)/ })).toEqual([]);
     expect(c.getAllByRole("button", { name: /^Open/ })).toHaveLength(1);
+  });
+  it("an accepted one that shows a full Aadhaar number can be removed: a tick, a reason, and what stays in the backup (17 FR-4b)", async () => {
+    const { asked } = page({ who: "verifier", docs: [documentRow(1, { state: "accepted", decided_by_name: "E2E Super", decided_at: "2026-12-30T05:00:00+00:00" })] });
+    await click(await (await card()).findByRole("button", { name: "Remove GST certificate" }));
+    const go = () => dialog().getByRole("button", { name: "Remove" }) as HTMLButtonElement;
+    dialog().getByText(/deleted at once/); dialog().getByText(/backup.*90 days/);
+    expect(go().disabled).toBe(true);
+    await type(dialog().getByLabelText(/^Reason/), "E2E seen today");
+    expect(go().disabled, "only for this").toBe(true);
+    await click(dialog().getByRole("checkbox", { name: "It shows a full Aadhaar number." }));
+    await click(go());
+    await waitFor(() => expect(asked("undo")).toEqual([{ action: "undo", id: uid(16001), full_aadhaar: true, reason: "E2E seen today" }]));
+  });
+  it("staff who aren't verifiers can't remove one, and nothing else offers it (17 FR-4b)", async () => {
+    page({ who: "staff", docs: [documentRow(1, { state: "accepted" })] });
+    await (await card()).findByText("GST certificate");
+    expect((await card()).queryByRole("button", { name: /^Remove/ })).toBeNull();
+    cleanup();
+    page({ who: "super", docs: [documentRow(1, { state: "review" })] });
+    await (await card()).findByRole("button", { name: /^Accept/ });
+    expect((await card()).queryByRole("button", { name: /^Remove/ })).toBeNull();
   });
   it("a super admin sees who opened it, the refused tries too", async () => {
     page({ docs: [documentRow(1)], who: "super", access: [

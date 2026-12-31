@@ -9,6 +9,7 @@ export const TYPE_LABEL: Record<ApprovalType, string> = {
   price_exception: "Price exception",
   deposit_change: "Deposit change",
   notice_change: "Notice period",
+  kyc_exception: "Onboarding exception",
 };
 
 type Tone = "grey" | "blue" | "green" | "amber" | "red";

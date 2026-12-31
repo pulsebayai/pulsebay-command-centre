@@ -18,8 +18,17 @@ export function actionRow(n: number, due: number, over: FakeRow = {}): FakeRow {
     key: `${rule}:${lead}:${day(due)}`, rule, due_on: day(due), bucket: due < 0 ? "overdue" : due === 0 ? "today" : "week", escalated: false,
     lead_id: lead, lead_ref: `LD-08${String(n).padStart(3, "0")}`, lead_contact_name: `E2E Action Contact ${n}`, lead_company: `E2E Action Co ${n}`,
     location_ids: [], owner_id: STAFF.user_id, owner_name: STAFF.full_name, owner_active: true,
-    proposal_id: null, proposal_ref: null, version_no: null, step_days: null, valid_until: null, ...over,
+    proposal_id: null, proposal_ref: null, version_no: null, step_days: null, valid_until: null,
+    customer_id: null, customer_name: null, item: null, n_items: null, ...over,
   };
+}
+/** A customer's action (17): no lead on it, a customer instead */
+export function customerActionRow(n: number, due: number, over: FakeRow = {}): FakeRow {
+  const customer = uid(8800 + n), rule = String(over.rule ?? "onboarding_idle");
+  return actionRow(n, due, {
+    key: `${rule}:${customer}:${day(due)}`, lead_id: null, lead_ref: null, lead_contact_name: null, lead_company: null,
+    customer_id: customer, customer_name: `E2E Action Customer ${n}`, ...over, rule,
+  });
 }
 
 /** What action_summary holds for these rows */

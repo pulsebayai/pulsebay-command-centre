@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Button, Card, ErrorNote, Field, Input, PageTitle, Spinner, useToast } from "../../shared/ui";
 import { useLeads } from "../leads/data";
-import { useMyRequests, useWaitingForMe, type ApprovalRow } from "../approvals/data";
+import { closedText, useMyRequests, useWaitingForMe, type ApprovalRow } from "../approvals/data";
+import { useCustomerNames } from "../approvals/ExceptionItems";
 import { OverdueBadge, StatusBadge, TimeText, waitingText } from "../approvals/status";
 import { useProposalVersionStates, type ProposalVersionState } from "../proposals/data";
 import { rpc } from "../../shared/supabase";
@@ -160,7 +161,7 @@ function requestLine(r: ApprovalRow) {
     case "withdrawn":
       return <>Withdrawn · {when}</>;
     case "no_longer_needed":
-      return <>No longer needed: the lead was {r.closed_because}</>;
+      return <>No longer needed: {closedText(r)}</>;
     default:
       return <>Voided · {when}</>;
   }
@@ -186,12 +187,25 @@ function proposalRequestLine(r: ApprovalRow, state: ProposalVersionState | undef
   }
 }
 
+/** H2 row text for an onboarding exception (17) */
+function exceptionLine(r: ApprovalRow) {
+  const when = r.decided_at ? <TimeText iso={r.decided_at} /> : null;
+  switch (r.status) {
+    case "waiting": return <>Onboarding exception · {waitingText(r.waiting_working_days)}</>;
+    case "approved": return <>Onboarding exception approved by {r.decider_name} · {when}. The customer has its number.</>;
+    case "rejected": return <>Onboarding exception rejected by {r.decider_name} · {when}: "{r.decision_reason}"</>;
+    case "no_longer_needed": return <>Onboarding exception no longer needed: {closedText(r)}</>;
+    default: return <>Onboarding exception · Withdrawn · {when}</>;
+  }
+}
+
 /** H2: the viewer's own requests, waiting first, then decided in the last 14 days */
 function MyRequestsCard({ userId }: { userId: string }) {
   const mine = useMyRequests(userId, true);
   const isProposal = (r: ApprovalRow) => r.target_type === "proposal_version";
   const states = useProposalVersionStates([...new Set((mine.data?.rows ?? []).filter(isProposal).map((r) => r.target_id))].sort());
   const stateOf = (r: ApprovalRow) => states.data?.find((s) => s.proposal_id === r.target_id && s.version_no === r.target_version);
+  const names = useCustomerNames(mine.data?.rows ?? []).data;
   let body;
   if (mine.isLoading) body = <Spinner label="Loading your requests…" />;
   else if (mine.isError) body = (
@@ -212,9 +226,10 @@ function MyRequestsCard({ userId }: { userId: string }) {
                 ? <Link to={`/leads/${r.lead_id}`} className="font-medium text-pulse hover:underline">
                   {r.lead_contact_name || r.lead_company}{r.lead_ref ? <span className="text-ink-3 font-normal"> {r.lead_ref}</span> : null}
                 </Link>
-                : <span className="font-medium">{r.lead_ref}</span>}
+                : r.target_type === "customer" ? <Link to={`/customers/${r.target_id}`} className="font-medium text-pulse hover:underline">{names?.get(r.target_id) ?? "Open the customer"}</Link>
+                  : <span className="font-medium">{r.lead_ref}</span>}
             </div>
-            <p className="text-ink-2">{isProposal(r) ? proposalRequestLine(r, stateOf(r)) : requestLine(r)}</p>
+            <p className="text-ink-2">{r.target_type === "customer" ? exceptionLine(r) : isProposal(r) ? proposalRequestLine(r, stateOf(r)) : requestLine(r)}</p>
           </li>
         ))}
       </ul>

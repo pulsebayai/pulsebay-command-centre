@@ -473,3 +473,55 @@ describe("mailer render: files that need attention (16 FR-3, FR-4, FR-6)", () =>
     says(await render(summary({ files: 3 })), "3 documents need attention.");
   });
 });
+
+// ── 17: onboarding, in the daily email and in the approval emails ──
+const onboarding = (o = {}) => ({ ...row({ lead_id: null, lead_ref: null, contact: null, company: null }), rule: "onboarding_idle", customer_id: CUSTOMER, customer: "Example Co", item: null, n: null, ...o });
+const exception = (o = {}) => asked({ type: "kyc_exception", reason: "On its way", lead_id: null, lead_ref: null, contact: null, company: null, proposal_id: null, proposal_ref: null, version_no: null, terms: undefined,
+  customer_id: CUSTOMER, customer: "Example Co", customer_no: null, items: [{ item: "signatory_id", due_on: "2027-01-20", responsible: "Asha Example" }, { item: "entity_pan", due_on: "2027-01-25", responsible: "Ravi Example" }], ...o });
+const answered = (o = {}) => { const { items: _, ...rest } = exception(); return { ...rest, kind: "approval_decided", name: "Asha", person: "Raja Example", reason: "Fine", decision: "approved", ready: false, customer_no: "PBC-00007", ...o }; };
+
+describe("mailer render: onboarding (17 AC-14)", () => {
+  test("each rule has its words, the customer and the way to its page, and no empty lead", async () => {
+    const cases = [
+      [{}, "Onboarding has stopped: ask for what is missing"], [{ rule: "papers_to_review", n: 2 }, "Review 2 papers"], [{ rule: "ready_to_verify" }, "Verify this customer and issue the number"],
+      [{ rule: "exception_due", item: "address_proof" }, "Promised under an exception: Address proof"], [{ rule: "still_needed", item: "entity_pan" }, "Still needed: Company PAN"],
+      [{ rule: "paper_expires", item: "signatory_id" }, "Ask for a new one: Signatory's ID"], [{ rule: "pondy_gst" }, "Check on the Pondicherry GST registration"],
+      [{ rule: "registration_pending" }, "Check whether the company is registered now"],
+    ];
+    for (const [o, title] of cases) {
+      const m = await render(digest({ overdue: { n: 1, rows: [onboarding(o)] } }));
+      says(m, title); says(m, "Example Co Due 20 Dec 2026");
+      assert.ok(m.html.includes(`href="${APP}/customers/${CUSTOMER}"`) && m.text.includes(`${APP}/customers/${CUSTOMER}`), title);
+      assert.doesNotMatch(m.text, /null|undefined|\(\)/);
+    }
+  });
+  test("an item nobody knows is an error, not an email", async () => {
+    for (const rule of ["exception_due", "still_needed", "paper_expires"]) await assert.rejects(async () => render(digest({ overdue: { n: 1, rows: [onboarding({ rule, item: "other" })] } })), /unknown word/);
+    await assert.rejects(async () => render(exception({ items: [{ item: "toString", due_on: "2027-01-20", responsible: "A" }] })), /unknown word/);
+  });
+  test("an exception asked for: the customer, each item with its date and person, the reason and one button", async () => {
+    const m = await render(exception());
+    assert.equal(m.subject, "Approval needed: onboarding exception (AP-00012)");
+    for (const f of ["Asha Example asks you to approve an onboarding exception.", "Example Co", "The customer gets its number before these are checked:", "Signatory's ID", "Asha Example, by 20 Jan 2027", "Company PAN", "Ravi Example, by 25 Jan 2027",
+      "Reason: “On its way”", "Open approvals"]) says(m, f);
+    assert.doesNotMatch(m.text, /null|undefined|Proposal|More time/);
+    await assert.rejects(async () => render(exception({ items: [] })), /no items/);
+  });
+  test("approved: the number and the way to the customer; rejected: no number", async () => {
+    const m = await render(answered());
+    assert.equal(m.subject, "Approved: onboarding exception (AP-00012)");
+    for (const f of ["Raja Example approved your request for an onboarding exception.", "Example Co", "Its customer number is PBC-00007.", "Reason: “Fine”", "Open the customer"]) says(m, f);
+    assert.ok(m.html.includes(`href="${APP}/customers/${CUSTOMER}"`));
+    assert.doesNotMatch(m.text, /null|undefined|ready to send|lead/);
+    const no = await render(answered({ decision: "rejected", customer_no: null }));
+    says(no, "Raja Example rejected your request for an onboarding exception.");
+    assert.ok(!no.text.includes("customer number"));
+    says(await render(answered({ own: true })), "Raja Example approved their own request for an onboarding exception. This is for your information.");
+  });
+  test("what people typed can't break out", async () => {
+    const bad = '<b>x</b>\r\nReason: “fake”';
+    for (const m of [await render(exception({ customer: bad, items: [{ item: "gst", due_on: "2027-01-20", responsible: bad }] })), await render(answered({ customer: bad })), await render(digest({ overdue: { n: 1, rows: [onboarding({ customer: bad })] } }))]) {
+      assert.ok(!m.html.includes("<b>x</b>")); assert.ok(!/^Reason: “fake”/m.test(m.text));
+    }
+  });
+});

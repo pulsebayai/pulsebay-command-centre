@@ -7,17 +7,21 @@ import { LocationPicker } from "../../shared/LocationPicker";
 import { rpc } from "../../shared/supabase";
 import { useAction, useLocations } from "../settings/data";
 import { STAGE_LABEL, leadTitle, owners, personName, usePeople } from "../leads/data";
+import { Checklist } from "./Checklist";
 import { ContactSheet, LeftSheet } from "./ContactSheets";
 import { CustomerNumber } from "./CustomersPage";
 import { Documents } from "./Documents";
 import { kindLabel, type DocumentKind } from "./documents-data";
+import { ITEM_LABEL, type ChecklistItem } from "./items";
+import { notVerifiedYet, useChecklist, useOnboarding } from "./onboarding-data";
+import { Waiting } from "./PondyGst";
 import { EntitySheet, regNoLabel } from "./EntitySheet";
 import {
   CUSTOMER_REFRESH, HISTORY_LIMIT, entityName, roleLabel, typeLabel, useCustomer, useCustomerContacts, useCustomerEntities, useCustomerEvents, useCustomerLeads,
   type ContactRow, type CustomerEvent, type CustomerRow, type EntityRow,
 } from "./data";
 
-type Panel = "edit" | "owner" | { entity: EntityRow | null } | { contact: ContactRow | null } | { left: ContactRow } | null;
+type Panel = "edit" | "owner" | { entity: EntityRow | null } | { contact: ContactRow | null; signsFor?: EntityRow } | { left: ContactRow } | null;
 
 export default function CustomerPage() {
   const { id = "" } = useParams();
@@ -53,16 +57,17 @@ function Record({ c }: { c: CustomerRow }) {
         </div>}
       </div>
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-2 items-start">
+        {open && <div className="lg:col-span-2"><Checklist c={c} entities={entities.data ?? []} contacts={contacts.data ?? []} onEntity={(entity) => setPanel({ entity })} onSignatory={(signsFor) => setPanel({ contact: null, signsFor })} /></div>}
         <Companies c={c} read={entities} open={open} onEdit={(entity) => setPanel({ entity })} />
-        <Contacts read={contacts} entities={entities.data ?? []} open={open} onEdit={(contact) => setPanel({ contact })} onLeft={(left) => setPanel({ left })} />
-        <Documents c={c} entities={entities.data ?? []} open={open} />
+        <Contacts c={c} read={contacts} entities={entities.data ?? []} open={open} onEdit={(contact) => setPanel({ contact })} onLeft={(left) => setPanel({ left })} />
+        <Documents c={c} entities={entities.data ?? []} contacts={contacts.data ?? []} open={open} />
         <Leads c={c} />
         <History c={c} entities={entities.data ?? []} contacts={contacts.data ?? []} />
       </div>
       {panel === "edit" && <EditSheet c={c} onClose={close} />}
       {panel === "owner" && <OwnerSheet c={c} onClose={close} />}
       {panel && typeof panel === "object" && "entity" in panel && <EntitySheet customerId={c.id} entity={panel.entity} onClose={close} />}
-      {panel && typeof panel === "object" && "contact" in panel && <ContactSheet customerId={c.id} contact={panel.contact} contacts={contacts.data ?? []} entities={entities.data ?? []} onClose={close} />}
+      {panel && typeof panel === "object" && "contact" in panel && <ContactSheet customerId={c.id} contact={panel.contact} signsFor={panel.signsFor} contacts={contacts.data ?? []} entities={entities.data ?? []} onClose={close} />}
       {panel && typeof panel === "object" && "left" in panel && <LeftSheet contact={panel.left} contacts={contacts.data ?? []} onClose={close} />}
     </>
   );
@@ -106,6 +111,7 @@ function Companies({ c, read, open, onEdit }: { c: CustomerRow; read: ReturnType
               <dl className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1">{entityLines(e, name).map(([k, v]) => (
                 <div key={k} className="contents"><dt className="text-ink-3">{k}</dt><dd className={v === NOT_ADDED || v === LATER ? "text-ink-3" : "break-words min-w-0 whitespace-pre-wrap"}>{v}</dd></div>
               ))}</dl>
+              <Waiting e={e} many={(read.data ?? []).length > 1} open={open} />
             </li>
           );
         })}
@@ -135,12 +141,13 @@ function entityLines(e: EntityRow, title: string): [string, string][] {
   return lines.filter((l): l is [string, string] => !!l[1]);
 }
 
-function Contacts({ read, entities, open, onEdit, onLeft }: { read: ReturnType<typeof useCustomerContacts>; entities: EntityRow[]; open: boolean; onEdit: (c: ContactRow | null) => void; onLeft: (c: ContactRow) => void }) {
+function Contacts({ c, read, entities, open, onEdit, onLeft }: { c: CustomerRow; read: ReturnType<typeof useCustomerContacts>; entities: EntityRow[]; open: boolean; onEdit: (c: ContactRow | null) => void; onLeft: (c: ContactRow) => void }) {
   const back = useAction((id: string) => rpc("contact_still_here", { p_contact: id }), { refresh: CUSTOMER_REFRESH, done: "Contact is back" });
+  const checklist = useChecklist(c.id), onboarding = useOnboarding(c.id);
   const all = read.data ?? [];
   const here = all.filter((p) => !p.left_on).sort((a, b) => Number(b.roles.includes("spoc")) - Number(a.roles.includes("spoc")));
   const left = all.filter((p) => p.left_on);
-  const signsFor = (p: ContactRow) => entities.length > 1 && p.roles.includes("signatory") ? entities.find((e) => e.id === p.entity_id) : undefined;
+  const signsFor = (p: ContactRow) => entities.length > 1 && p.entity_id ? entities.find((e) => e.id === p.entity_id) : undefined;
   return (
     <Part title="Contacts" failed="Couldn't load the contacts." read={read}
       action={open && <Button variant="quiet" onClick={() => onEdit(null)}><Plus className="size-4" /> Add a contact</Button>}>
@@ -150,7 +157,7 @@ function Contacts({ read, entities, open, onEdit, onLeft }: { read: ReturnType<t
           return (
             <li key={p.id} className="p-4 text-sm space-y-1.5">
               <p className="flex flex-wrap items-center gap-2"><span className="font-medium">{p.name}</span>{p.designation && <span className="text-ink-3">{p.designation}</span>}</p>
-              <p className="flex flex-wrap gap-1.5">{p.roles.map((r) => <Badge key={r} tone={r === "spoc" ? "blue" : "grey"}>{roleLabel(r)}{r === "signatory" && company ? `: ${entityName(company)}` : ""}</Badge>)}</p>
+              <p className="flex flex-wrap gap-1.5">{p.roles.map((r) => <Badge key={r} tone={r === "spoc" ? "blue" : "grey"}>{roleLabel(r)}{(r === "signatory" || r === "promoter") && company ? `: ${entityName(company)}` : ""}</Badge>)}{notVerifiedYet(p, checklist.data ?? [], onboarding.data?.verified_at) && <Badge tone="amber">Not verified yet</Badge>}</p>
               <p className="flex flex-wrap gap-x-4 gap-y-1 break-all">
                 {p.mobile && <a className="text-pulse" href={`tel:${p.mobile.replace(/[^\d+]/g, "")}`}>{p.mobile}</a>}
                 {p.whatsapp && <span>WhatsApp {p.whatsapp}</span>}
@@ -215,8 +222,15 @@ function History({ c, entities, contacts }: { c: CustomerRow; entities: EntityRo
       case "DOCUMENT_ADDED": return `Document added: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_ACCEPTED": return `Document accepted: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_REJECTED": return `Document rejected: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "DOCUMENT_REMOVED": return `Accepted document removed: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_INFECTED": return `A virus was found in a file: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_UNREADABLE": return `A file couldn't be read: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "CUSTOMER_VERIFIED": return `Verified${e.data.with_exceptions ? " with exceptions" : ""}: the number ${e.data.customer_no} was issued`;
+      case "CHECKLIST_MARKED": return `${e.data.mark === "asked_for" ? "Asked for" : "Marked as not applicable"}: ${ITEM_LABEL[e.data.item as ChecklistItem]}`;
+      case "CHECKLIST_MARK_UNDONE": return `${e.data.mark === "asked_for" ? "No longer asked for" : "No longer marked as not applicable"}: ${ITEM_LABEL[e.data.item as ChecklistItem]}`;
+      case "APPROVAL_APPROVED": return "The exception was approved";
+      case "APPROVAL_REJECTED": return "The exception was rejected";
+      case "APPROVAL_CLOSED": return "The request for an exception was closed";
       // A later feature's event shows readably before this list learns it
       default: { const t = e.type.toLowerCase().replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1); }
     }

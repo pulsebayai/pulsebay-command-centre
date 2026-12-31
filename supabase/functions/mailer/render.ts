@@ -14,6 +14,8 @@
 type Item = {
   rule: string; bucket: string; due_on: string; lead_id: string; lead_ref: string; contact: string; company: string;
   proposal_id: string | null; proposal_ref: string | null; version_no: number | null; step_days: number[] | null; valid_until: string | null;
+  /** Only on a row about a customer (17), which has no lead */
+  customer_id?: string; customer?: string; item?: string | null; n?: number | null;
 };
 type Part = { n: number; rows: Item[] };
 export type Digest = {
@@ -37,8 +39,10 @@ type Approval = {
   test?: boolean; name: string; hour: number; ref: string; type: string; person: string; reason: string;
   lead_id: string; lead_ref: string; contact: string; company: string;
   proposal_id: string | null; proposal_ref: string | null; version_no: number | null; extend_until: string | null;
+  /** Only on an onboarding exception (17), which has no lead */
+  customer_id?: string; customer?: string; customer_no?: string | null;
 };
-export type Asked = Approval & { kind: "approval_requested"; terms: Terms };
+export type Asked = Approval & { kind: "approval_requested"; terms: Terms; items?: { item: string; due_on: string; responsible: string }[] };
 export type Decided = Approval & { kind: "approval_decided"; decision: string; ready: boolean; /** decided by the person who asked, told to the other super admins */ own?: boolean };
 export type Proposal = {
   kind: "proposal"; test?: boolean; note: string; ref: string; version_no: number; sent_on: string; valid_until: string; contact: string; company: string; person: string;
@@ -93,8 +97,37 @@ function origin(app: unknown): string {
   return o;
 }
 
+function known(words: Record<string, string>, key: string): string {
+  if (!Object.hasOwn(words, key)) throw new Error("unknown word");
+  return words[key];
+}
+
+/** The items of the onboarding checklist, as the customer page says them (web/src/staff/customers/items.ts); mail-wording.test.tsx compares the two */
+export const ITEMS: Record<string, string> = {
+  company_type: "Company type", company_details: "Company details", incorporation: "Incorporation certificate", entity_pan: "Company PAN", proprietor_pan: "Proprietor's PAN",
+  partnership_deed: "Partnership deed", signatory_id: "Signatory's ID", signing_authority: "Signing authority", address_proof: "Address proof", reference: "Local reference contact",
+  gst: "GST certificate", udyam: "Udyam certificate",
+};
+
+function customerWording(i: Item): { title: string; detail?: string; to: string } {
+  const to = `/customers/${id(i.customer_id!)}`;
+  const item = () => known(ITEMS, String(i.item));
+  switch (i.rule) {
+    case "onboarding_idle": return { title: "Onboarding has stopped: ask for what is missing", to };
+    case "papers_to_review": return { title: `Review ${plural(Number(i.n), "paper")}`, detail: "Waiting for any verifier", to };
+    case "ready_to_verify": return { title: "Verify this customer and issue the number", detail: "Waiting for any verifier", to };
+    case "exception_due": return { title: `Promised under an exception: ${item()}`, to };
+    case "still_needed": return { title: `Still needed: ${item()}`, to };
+    case "paper_expires": return { title: `Ask for a new one: ${item()}`, detail: "The one on file expires soon, or has expired", to };
+    case "pondy_gst": return { title: "Check on the Pondicherry GST registration", to };
+    case "registration_pending": return { title: "Check whether the company is registered now", to };
+    default: throw new Error("unknown rule");
+  }
+}
+
 /** What to do about one action, as Home says it, and where it opens */
 export function wording(i: Item): { title: string; detail?: string; to: string } {
+  if (i.customer_id) return customerWording(i);
   const lead = `/leads/${id(i.lead_id)}`;
   const ref = line(i.proposal_ref);
   switch (i.rule) {
@@ -126,8 +159,8 @@ function digestBlocks(p: Digest): Block[] {
     blocks.push({ heading: `${title} (${part.n})` });
     for (const i of part.rows) {
       const w = wording(i);
-      const who = [line(i.contact), line(i.company)].filter(Boolean).join(", ");
-      blocks.push({ item: w.title, to: w.to, more: [w.detail, `${who} (${line(i.lead_ref)})`, `Due ${date(i.due_on)}`].filter((s) => s !== undefined) });
+      const who = i.customer_id ? line(i.customer) : `${[line(i.contact), line(i.company)].filter(Boolean).join(", ")} (${line(i.lead_ref)})`;
+      blocks.push({ item: w.title, to: w.to, more: [w.detail, who, `Due ${date(i.due_on)}`].filter((s) => s !== undefined) });
     }
     if (part.n > part.rows.length) blocks.push({ say: `and ${part.n - part.rows.length} more` });
   }
@@ -182,6 +215,7 @@ const TYPES: Record<string, { subject: string; words: string }> = {
   price_exception: { subject: "price exception", words: "a price exception" },
   deposit_change: { subject: "deposit change", words: "a deposit change" },
   notice_change: { subject: "notice period", words: "a shorter notice period" },
+  kyc_exception: { subject: "onboarding exception", words: "an onboarding exception" },
 };
 
 /** What a request would change, line by line */
@@ -221,10 +255,22 @@ export function effect(terms: Terms): { rows: { line1: string; line2: string }[]
 }
 
 /** "Example Person, Example Co (LD-00012)" */
-const client = (p: Approval) => [[line(p.contact), line(p.company)].filter(Boolean).join(", "), p.lead_ref && `(${line(p.lead_ref)})`].filter(Boolean).join(" ");
+const client = (p: Approval) => p.customer_id ? line(p.customer) : [[line(p.contact), line(p.company)].filter(Boolean).join(", "), p.lead_ref && `(${line(p.lead_ref)})`].filter(Boolean).join(" ");
 const proposalName = (p: Approval) => `${line(p.proposal_ref)}, version ${Number(p.version_no)}`;
 
 function askedBlocks(p: Asked): Block[] {
+  if (p.type === "kyc_exception") {
+    if (!p.items?.length) throw new Error("no items");
+    return [
+      { say: `${line(p.person)} asks you to approve ${TYPES[p.type].words}.` },
+      { say: client(p) },
+      { say: "The customer gets its number before these are checked:" },
+      // The kind of paper only, never whose it is
+      ...p.items.map((i): Block => ({ item: known(ITEMS, i.item), more: [`${line(i.responsible)}, by ${date(i.due_on)}`] })),
+      { say: `Reason: “${line(p.reason)}”` },
+      { link: "Open approvals", to: "/approvals", button: true },
+    ];
+  }
   const { rows, overall } = effect(p.terms);
   const prices = p.terms.lines?.length ?? 0;
   const item = (r: { line1: string; line2: string }): Block => ({ item: r.line1, more: [r.line2] });
@@ -241,13 +287,15 @@ function askedBlocks(p: Asked): Block[] {
 }
 
 function decidedBlocks(p: Decided): Block[] {
-  const what = p.proposal_id ? `proposal ${proposalName(p)}` : `more time until ${date(p.extend_until!)}`;
+  const what = p.customer_id ? TYPES[p.type].words : p.proposal_id ? `proposal ${proposalName(p)}` : `more time until ${date(p.extend_until!)}`;
   return [
     { say: p.own ? `${line(p.person)} ${p.decision} their own request for ${what}. This is for your information.` : `${line(p.person)} ${p.decision} your request for ${what}.` },
     { say: client(p) },
     { say: `Reason: “${line(p.reason)}”` },
+    ...(p.customer_id && p.decision === "approved" && p.customer_no ? [{ say: `Its customer number is ${line(p.customer_no)}.` }] : []),
     ...(p.ready && !p.own ? [{ say: "It’s ready to send." }] : []),
-    p.proposal_id ? { link: "Open the proposal", to: `/proposals/${id(p.proposal_id)}/versions/${Number(p.version_no)}`, button: true }
+    p.customer_id ? { link: "Open the customer", to: `/customers/${id(p.customer_id)}`, button: true }
+      : p.proposal_id ? { link: "Open the proposal", to: `/proposals/${id(p.proposal_id)}/versions/${Number(p.version_no)}`, button: true }
       : { link: "Open the lead", to: `/leads/${id(p.lead_id)}`, button: true },
   ];
 }
@@ -354,7 +402,8 @@ const needAttention = (n: number) => plural(n, "document needs attention", "docu
 /** As the customer page says them (web/src/staff/customers/documents-data.ts); mail-wording.test.tsx compares the two */
 export const DOCUMENT_KINDS: Record<string, string> = {
   incorporation: "Incorporation certificate", entity_pan: "Company PAN", gst: "GST certificate", udyam: "Udyam certificate",
-  signing_authority: "Signing authority", company_other: "Other company paper",
+  signing_authority: "Signing authority", partnership_deed: "Partnership deed", company_other: "Other company paper",
+  signatory_id: "Signatory's ID", address_proof: "Address proof", proprietor_pan: "Proprietor's PAN",
 };
 const PROBLEMS: Record<string, string> = {
   missing_main: "The file is missing from the store, or isn’t the one that was accepted. Nothing can be opened until it is back.",
@@ -365,10 +414,6 @@ const PROBLEMS: Record<string, string> = {
   stuck: "It has been waiting for more than 4 hours for its scan or its copy.",
   unchecked: "The nightly check hasn’t looked at it for 2 days.",
 };
-function known(words: Record<string, string>, key: string): string {
-  if (!Object.hasOwn(words, key)) throw new Error("unknown word");
-  return words[key];
-}
 
 function filesMail(p: FilesAlert): { subject: string; blocks: Block[] } {
   const quiet: Block = { say: "Super admins get this when something about customer files needs a look.", quiet: true };

@@ -66,9 +66,16 @@ i as (select gen_random_uuid() as id),
 d as (insert into public.documents (id, series_id, customer_id, entity_id, kind, version_no, file_name, content_type, size_bytes, created_by)
       select i.id, i.id, e.customer_id, e.id, 'gst', 1, 'E2E RLS.pdf', 'application/pdf', 10, s.user_id from e, i, public.staff_users s where s.email = 'rls-staff@example.test' returning id, created_by)
 insert into public.document_access (document_id, person_id, purpose, result) select id, created_by, 'audit', 'not_a_verifier' from d;
+-- 17: one row in each onboarding table (the first policy came with the migration)
+with x as (select c.id, e.id as entity_id, s.user_id from public.customers c join public.legal_entities e on e.customer_id = c.id, public.staff_users s where c.name = 'E2E RLS Customer' and s.email = 'rls-staff@example.test'),
+v as (insert into public.customer_verifications (customer_id, verified_by, policy_version, items) select id, user_id, (select max(version) from public.onboarding_policies), '[]' from x),
+m as (insert into public.checklist_marks (customer_id, entity_id, item, mark, reason, created_by) select id, entity_id, 'reference', 'asked_for', 'E2E', user_id from x),
+k as (insert into public.kyc_exceptions (customer_id, entity_id, item, reason, responsible_id, due_on, approval_id) select id, entity_id, 'gst', 'E2E', user_id, public.today_ist(), gen_random_uuid() from x),
+r as (insert into public.customer_references (customer_id, name, relation, mobile, created_by) select id, 'E2E RLS Reference', 'Friend', '9000000001', user_id from x)
+insert into public.customer_onboarding_facts (customer_id, registration_desk) select id, false from x;
 
 -- Row counts of every matrix relation as the caller sees them (security invoker: RLS applies to
--- the caller). The 25 RLS tables, then the eight security_invoker views.
+-- the caller). The RLS tables, then the security_invoker views.
 create function public._rls_counts() returns jsonb language plpgsql as $$
 declare r text; out jsonb := '{}';
 begin
@@ -78,9 +85,10 @@ begin
                            'services','tariffs','ref_items','aggregators','holidays',
                            'leads','lead_activities','short_term_enquiries','email_outbox',
                            'customers','customer_locations','legal_entities','customer_contacts','lead_customers','documents','document_access',
+                           'onboarding_policies','customer_verifications','checklist_marks','kyc_exceptions','customer_references','customer_onboarding_facts',
                            'lead_overview','current_tariffs','current_billing_models',
                            'action_items','action_summary','lead_first_contact','proposal_email_state',
-                           'customer_overview','document_overview'] loop
+                           'customer_overview','document_overview','customer_checklist','customer_onboarding'] loop
     execute format('select jsonb_set($1, array[%L], to_jsonb((select count(*) from public.%I)))', r, r) into out using out;
   end loop;
   return out;
@@ -135,10 +143,10 @@ begin
 end $$;
 
 -- ── 1. Who sees what (characterization: green before FR-11's migration and unchanged after) ──
-select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 36
+select _t(not exists (select 1 from rls_all where n = 0) and (select count(*) from rls_all) = 44
           and (select bool_and(expected > 0) from rls_expect
                 where persona in ('aal2 landlord', 'aal2 disabled staff') and rule <> 'no row'),
-          'who sees what: all 36 relations hold rows, and the landlord and the disabled staff member each own rows to see'
+          'who sees what: all 44 relations hold rows, and the landlord and the disabled staff member each own rows to see'
           || coalesce(' (empty: ' || (select string_agg(rel, ', ' order by rel) from rls_all where n = 0) || ')', ''));
 
 select set_config('request.jwt.claims', '', false);
@@ -184,7 +192,7 @@ reset role;
 select _rls_check('aal2 user with no staff account');
 select set_config('request.jwt.claims', '', false);
 
--- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b, the 1 of 06c the 10 of 14 and the 5 of 16, same name, table, command, kind and roles, and no WITH CHECK.
+-- The policy set: exactly the 38 of FR-11 plus the 2 of 04 FR-1, the 6 of 05 FR-1, the 2 of 06b, the 1 of 06c the 10 of 14, the 5 of 16 and the 12 of 17, same name, table, command, kind and roles, and no WITH CHECK.
 with t(rel, grp) as (values
   ('settings', 'f'), ('locations', 'f'), ('staff_users', 'f'), ('staff_user_locations', 'f'), ('staff_invites', 'f'),
   ('audit_events', 'f'), ('business_events', 'f'), ('email_outbox', 'f'), ('document_files', 'f'), ('document_access', 'f'),
@@ -193,7 +201,8 @@ with t(rel, grp) as (values
   ('leads', 's'), ('lead_activities', 's'), ('short_term_enquiries', 's'),
   ('approval_requests', 's'),
   ('proposals', 's'), ('proposal_versions', 's'), ('proposal_lines', 's'),
-  ('customers', 's'), ('customer_locations', 's'), ('legal_entities', 's'), ('customer_contacts', 's'), ('lead_customers', 's'), ('documents', 's')),
+  ('customers', 's'), ('customer_locations', 's'), ('legal_entities', 's'), ('customer_contacts', 's'), ('lead_customers', 's'), ('documents', 's'),
+  ('onboarding_policies', 's'), ('customer_verifications', 's'), ('checklist_marks', 's'), ('kyc_exceptions', 's'), ('customer_references', 's'), ('customer_onboarding_facts', 's')),
 want as (
   select rel || '.require_aal2 RESTRICTIVE ALL {authenticated}' as p from t
   union all select rel || '.staff_read PERMISSIVE SELECT {authenticated}' from t where grp = 's'
@@ -209,8 +218,8 @@ d as (
   select (select string_agg(p, ', ' order by p) from (select p from have except select p from want) x) as extra,
          (select string_agg(p, ', ' order by p) from (select p from want except select p from have) y) as missing,
          (select count(*) from want) as n)
-select _t(extra is null and missing is null and n = 64,
-          'public holds exactly the 64 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b, 06c, 14 and 16 (name, table, command, kind, roles; no WITH CHECK)'
+select _t(extra is null and missing is null and n = 76,
+          'public holds exactly the 76 policies of 00b FR-11, 04 FR-1, 05 FR-1, 06b, 06c, 14, 16 and 17 (name, table, command, kind, roles; no WITH CHECK)'
           || case when extra is null and missing is null then ''
                   else ' (extra: ' || coalesce(extra, 'none') || '; missing: ' || coalesce(missing, 'none') || ')' end)
 from d;

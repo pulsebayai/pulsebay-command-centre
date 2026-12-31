@@ -68,3 +68,12 @@ describe("06a FR-4: what a change does", () => {
     await waitFor(() => expect(textOf(document.body)).toContain("Add the year's public holidays so working-day counts skip them."));
   });
 });
+
+it("17 FR-10: the day counts for onboarding can be changed", async () => {
+  const calls = await tab(true);
+  for (const label of [/^Onboarding idle after/, /^Still needed after the number/, /^Ask for a new paper/, /^Check on a registration/]) expect(box(label)).toBeTruthy();
+  await act(async () => { fireEvent.change(box(/^Still needed after the number/), { target: { value: "20" } }); });
+  await act(async () => { fireEvent.change(box(/^Reason for the change/), { target: { value: "E2E sooner" } }); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save 1 change" })); });
+  await waitFor(() => expect(calls).toEqual([["set_setting", { p_key: "still_needed_days", p_value: 20, p_reason: "E2E sooner" }]]));
+});

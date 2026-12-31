@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card, ErrorNote, Pills, Spinner, cx } from "../../shared/ui";
-import { fmtDate } from "../../shared/format";
+import { fmtDate, plural } from "../../shared/format";
+import { ITEM_LABEL } from "../customers/items";
 import { useLocations } from "../settings/data";
 import { ownerLabel, useActionItems, useActionSummary, type ActionItem, type Bucket } from "./data";
 
@@ -82,8 +83,9 @@ export function ActionList({ userId, whose, onWhose }: { userId: string; whose: 
 /** "2", "2 and 5", "2, 5 and 10" */
 const listOf = (days: number[]) => (days.length < 2 ? days.join("") : `${days.slice(0, -1).join(", ")} and ${days[days.length - 1]}`);
 
-function wording(i: ActionItem): { title: string; detail?: string; to: string; area: "Leads" | "Proposals" } {
+function wording(i: ActionItem): { title: string; detail?: string; to: string; area: "Leads" | "Proposals" | "Customers" } {
   const lead = `/leads/${i.lead_id}`;
+  const customer = { to: `/customers/${i.customer_id}`, area: "Customers" as const }, item = i.item && ITEM_LABEL[i.item];
   switch (i.rule) {
     case "first_contact": return { title: "Make first contact", to: lead, area: "Leads" };
     case "proposal_followup":
@@ -95,6 +97,14 @@ function wording(i: ActionItem): { title: string; detail?: string; to: string; a
       };
     case "close_or_extend": return { title: "Close this lead, or ask for more time", to: lead, area: "Leads" };
     case "check_back": return { title: "Check back with this lost lead", to: lead, area: "Leads" };
+    case "onboarding_idle": return { title: "Onboarding has stopped: ask for what is missing", ...customer };
+    case "papers_to_review": return { title: `Review ${plural(i.n_items ?? 0, "paper")}`, detail: "Waiting for any verifier", ...customer };
+    case "ready_to_verify": return { title: "Verify this customer and issue the number", detail: "Waiting for any verifier", ...customer };
+    case "exception_due": return { title: `Promised under an exception: ${item}`, ...customer };
+    case "still_needed": return { title: `Still needed: ${item}`, ...customer };
+    case "paper_expires": return { title: `Ask for a new one: ${item}`, detail: "The one on file expires soon, or has expired", ...customer };
+    case "pondy_gst": return { title: "Check on the Pondicherry GST registration", ...customer };
+    case "registration_pending": return { title: "Check whether the company is registered now", ...customer };
     default: return { title: "Follow up", to: lead, area: "Leads" };
   }
 }
@@ -113,7 +123,7 @@ function Row({ item: i, showOwner }: { item: ActionItem; showOwner: boolean }) {
         <span className="flex-1 min-w-0 break-words">
           <span className="block font-medium text-pulse">{w.title}</span>{" "}
           {w.detail && <span className="block text-ink-2">{w.detail}</span>}{" "}
-          <span className="block text-ink">{[i.lead_contact_name, i.lead_company].filter(Boolean).join(", ")} <span className="text-ink-3">{i.lead_ref}</span></span>{" "}
+          <span className="block text-ink">{i.customer_name ?? [i.lead_contact_name, i.lead_company].filter(Boolean).join(", ")} <span className="text-ink-3">{i.lead_ref}</span></span>{" "}
           <span className="block text-ink-3">{facts}</span>
         </span>
         <span className={cx("shrink-0", i.bucket === "overdue" ? "text-alert font-medium" : "text-ink-2")}>

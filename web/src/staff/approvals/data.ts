@@ -4,12 +4,13 @@ import { useFresh } from "../auth/Reverify";
 import type { Person, Stage } from "../leads/data";
 import { useAction } from "../settings/data";
 import type { ApprovalTerms } from "./effect";
+export type { ExceptionItem } from "./effect";
 
-export type ApprovalType = "lead_extension" | "price_exception" | "deposit_change" | "notice_change";
+export type ApprovalType = "lead_extension" | "price_exception" | "deposit_change" | "notice_change" | "kyc_exception";
 export type ApprovalStatus = "waiting" | "approved" | "rejected" | "withdrawn" | "no_longer_needed" | "voided";
 /** Every approval_overview column */
 export type ApprovalRow = { id: string; ref: string; type: ApprovalType; lead_id: string | null;
-  target_type: "lead" | "proposal_version"; target_id: string; target_version: number | null; extend_until: string | null;
+  target_type: "lead" | "proposal_version" | "customer"; target_id: string; target_version: number | null; extend_until: string | null;
   terms: ApprovalTerms; reason: string; requested_by: string; requested_at: string;
   decision: "approved" | "rejected" | "withdrawn" | "no_longer_needed" | null; decision_reason: string | null;
   decided_by: string | null; decided_at: string | null; voided_at: string | null; void_reason: string | null;
@@ -19,7 +20,7 @@ export type ApprovalRow = { id: string; ref: string; type: ApprovalType; lead_id
   decision_working_days: number | null };
 
 /** Query keys every approval action refreshes */
-export const APPROVAL_REFRESH = ["approvals", "leads", "lead_activities", "lead_extension_state", "proposals"];
+export const APPROVAL_REFRESH = ["approvals", "leads", "lead_activities", "lead_extension_state", "proposals", "customers"];
 
 /** Client-only hint: the database refused the fresh code twice in a row (never sent by the database) */
 export const CODE_NOT_FRESH_AGAIN = "code_not_fresh_again";
@@ -103,6 +104,10 @@ export function useWithdraw(opts: { done?: string; onDone?: () => void }) {
   return useAction<{ p_request: string; p_reason: string }>(
     (a) => rpc("withdraw_approval", a), { ...opts, refresh: APPROVAL_REFRESH });
 }
+
+/** Why a request closed by itself. A customer's says so itself; `closed_because` knows only leads (17) */
+export const closedText = (r: ApprovalRow) => r.target_type !== "customer" ? `the lead was ${r.closed_because}`
+  : r.decision_reason ? r.decision_reason.charAt(0).toLowerCase() + r.decision_reason.slice(1) : "it was closed";
 
 /** The active super admins (D5): not `excludeId`, sorted by name, joined with " or " */
 export function deciders(people: Person[] | undefined, excludeId: string | null): string {

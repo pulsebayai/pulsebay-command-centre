@@ -2,14 +2,18 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { must, rpc, supabase } from "../../shared/supabase";
 import { addDays, todayIST } from "../../shared/format";
+import type { ChecklistItem } from "../customers/items";
 
 export type Bucket = "overdue" | "today" | "week";
-export type Rule = "first_contact" | "proposal_followup" | "proposal_expired" | "close_or_extend" | "check_back" | "follow_up";
+export type Rule = "first_contact" | "proposal_followup" | "proposal_expired" | "close_or_extend" | "check_back" | "follow_up" | CustomerRule;
+/** The rules about a customer (17). Their rows have a customer and no lead */
+export type CustomerRule = "onboarding_idle" | "papers_to_review" | "ready_to_verify" | "exception_due" | "still_needed" | "paper_expires" | "pondy_gst" | "registration_pending";
 /** Every action_items column */
 export type ActionItem = {
   key: string; rule: Rule; due_on: string; bucket: Bucket; escalated: boolean;
-  lead_id: string; lead_ref: string; lead_contact_name: string; lead_company: string; location_ids: string[];
+  lead_id: string | null; lead_ref: string | null; lead_contact_name: string | null; lead_company: string | null; location_ids: string[];
   owner_id: string; owner_name: string; owner_active: boolean;
+  customer_id: string | null; customer_name: string | null; item: ChecklistItem | null; n_items: number | null;
   proposal_id: string | null; proposal_ref: string | null; version_no: number | null; step_days: number[] | null; valid_until: string | null;
 };
 /** Every action_summary column: one row per owner with anything due */

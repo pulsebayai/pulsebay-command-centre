@@ -6,7 +6,7 @@ import { fmtDate, todayIST } from "../../shared/format";
 import { useAction, useHolidays, useSettings } from "./data";
 
 type NumKey = "first_contact_working_days" | "close_or_extend_attempts" | "close_or_extend_silent_days" | "proposal_validity_days"
-  | "escalation_working_days" | "invite_unopened_days" | "onboarding_idle_days";
+  | "escalation_working_days" | "invite_unopened_days" | "onboarding_idle_days" | "still_needed_days" | "paper_expiry_days" | "onboarding_check_days";
 const NUMBERS: { key: NumKey; label: string; hint: string }[] = [
   { key: "first_contact_working_days", label: "First contact within (working days)", hint: "A new lead with no call or message by then shows on the action list." },
   { key: "close_or_extend_attempts", label: "Close-or-extend after (unanswered attempts)", hint: "The lead is flagged, never closed automatically." },
@@ -14,7 +14,10 @@ const NUMBERS: { key: NumKey; label: string; hint: string }[] = [
   { key: "proposal_validity_days", label: "Proposal validity (days)", hint: "Default for new proposals." },
   { key: "escalation_working_days", label: "Escalate overdue items after (working days)", hint: "They appear in the super admins' overdue list." },
   { key: "invite_unopened_days", label: "Onboarding invite unopened after (days)", hint: "Used from release 1b." },
-  { key: "onboarding_idle_days", label: "Onboarding idle after (days)", hint: "Used from release 1b." },
+  { key: "onboarding_idle_days", label: "Onboarding idle after (days)", hint: "With no change by then, it shows on the customer's owner's action list." },
+  { key: "still_needed_days", label: "Still needed after the number (days)", hint: "A paper that comes up on a customer who has a number shows after this long." },
+  { key: "paper_expiry_days", label: "Ask for a new paper before it expires (days)", hint: "" },
+  { key: "onboarding_check_days", label: "Check on a registration or Pondicherry GST every (days)", hint: "" },
 ];
 
 export function FollowupsTab({ canEdit }: { canEdit: boolean }) {

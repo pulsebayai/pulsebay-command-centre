@@ -185,6 +185,10 @@ export function s3Client(c: Config, fetch: Fetch, now: () => number) {
     async write(key: string, body: Uint8Array<ArrayBuffer>) {
       return versionOf(await ask("PUT", address(c.bucket, key), { ...encrypted, "content-type": "application/json" }, body));
     },
+    /** A delete marker. The backup copies it, and its own copy then goes when its lock ends; removing a version isn't copied */
+    async mark(key: string) {
+      await ask("DELETE", address(c.bucket, key));
+    },
     async remove(key: string, version: string) {
       await ask("DELETE", address(c.bucket, key, { versionId: version }));
     },

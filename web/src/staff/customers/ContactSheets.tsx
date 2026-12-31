@@ -6,23 +6,28 @@ import { useAction } from "../settings/data";
 import { CUSTOMER_REFRESH, ROLES, entityName, type ContactRow, type EntityRow, type Role } from "./data";
 
 /** Add or change a contact (14 FR-8). One person can hold several roles, so nobody is typed twice */
-export function ContactSheet({ customerId, contact, contacts, entities, onClose }: { customerId: string; contact: ContactRow | null; contacts: ContactRow[]; entities: EntityRow[]; onClose: () => void }) {
+/** `signsFor`: a new contact who signs for this company */
+export function ContactSheet({ customerId, contact, contacts, entities, signsFor, onClose }: { signsFor?: EntityRow | null; customerId: string; contact: ContactRow | null; contacts: ContactRow[]; entities: EntityRow[]; onClose: () => void }) {
   const [f, setF] = useState({ name: contact?.name ?? "", designation: contact?.designation ?? "", mobile: contact?.mobile ?? "", whatsapp: contact?.whatsapp ?? "", email: contact?.email ?? "" });
-  const [roles, setRoles] = useState<Role[]>(contact?.roles ?? []);
-  const [entity, setEntity] = useState(contact?.entity_id ?? (entities.length === 1 ? entities[0].id : ""));
+  const [roles, setRoles] = useState<Role[]>(contact?.roles ?? (signsFor ? [signsFor.company_type === "to_be_registered" ? "promoter" : "signatory"] : []));
+  const [entity, setEntity] = useState(contact?.entity_id ?? signsFor?.id ?? (entities.length === 1 ? entities[0].id : ""));
   const text = (k: keyof typeof f, label: string, type?: string) => (
     <Field label={label}><Input type={type} maxLength={200} value={f[k]} onChange={(e) => setF((o) => ({ ...o, [k]: e.target.value }))} /></Field>
   );
   const main = contacts.find((c) => !c.left_on && c.roles.includes("spoc"));
   const isMain = !!contact && main?.id === contact.id;
-  const signs = roles.includes("signatory");
+  const promotes = roles.includes("promoter"), signs = promotes || roles.includes("signatory");
+  const future = entities.filter((e) => e.company_type === "to_be_registered");
+  // Only a company that is still to be registered has promoters
+  const picked = promotes && !future.some((e) => e.id === entity) ? (future.length === 1 ? future[0].id : "") : entity;
+  const offered = ROLES.filter((r) => r.value !== "promoter" || future.length > 0 || roles.includes("promoter"));
   const toggle = (r: Role) => setRoles((cur) => ROLES.map((x) => x.value).filter((x) => (x === r ? !cur.includes(x) : cur.includes(x))));
-  const save = useAction(() => rpc("save_customer_contact", { p_id: contact?.id ?? null, p_customer: customerId, p: { ...f, roles, entity_id: signs ? entity : null } }),
+  const save = useAction(() => rpc("save_customer_contact", { p_id: contact?.id ?? null, p_customer: customerId, p: { ...f, roles, entity_id: signs ? picked : null } }),
     { refresh: CUSTOMER_REFRESH, done: contact ? "Contact saved" : "Contact added", onDone: onClose });
   return (
     <Sheet open onClose={onClose} title={contact ? "Edit contact" : "Add a contact"}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button busy={save.isPending} disabled={!f.name.trim() || !roles.length || (signs && !entity)} onClick={() => save.mutate(undefined)}>{contact ? "Save" : "Add"}</Button></>}>
+        <Button busy={save.isPending} disabled={!f.name.trim() || !roles.length || (signs && !picked)} onClick={() => save.mutate(undefined)}>{contact ? "Save" : "Add"}</Button></>}>
       <div className="space-y-4">
         {text("name", "Name")}
         {text("designation", "Designation")}
@@ -31,7 +36,7 @@ export function ContactSheet({ customerId, contact, contacts, entities, onClose 
         {text("email", "Email", "email")}
         <Field label="Roles" hint="Pick at least one.">
           <div className="space-y-2">
-            {ROLES.map((r) => (
+            {offered.map((r) => (
               <label key={r.value} className="flex items-center gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={roles.includes(r.value)} disabled={r.value === "spoc" && isMain} onChange={() => toggle(r.value)} /> {r.label}
               </label>
@@ -40,9 +45,9 @@ export function ContactSheet({ customerId, contact, contacts, entities, onClose 
         </Field>
         {isMain && <p className="text-sm text-ink-3">To change the main contact, give that role to someone else.</p>}
         {!isMain && main && roles.includes("spoc") && <p className="text-sm text-ink-2">This moves the role from {main.name}.</p>}
-        {signs && <Field label="Signs for"><Select value={entity} onChange={(e) => setEntity(e.target.value)}>
+        {signs && <Field label="Signs for"><Select value={picked} onChange={(e) => setEntity(e.target.value)}>
           <option value="">Pick a company</option>
-          {entities.map((e) => <option key={e.id} value={e.id}>{entityName(e)}</option>)}
+          {(promotes ? future : entities).map((e) => <option key={e.id} value={e.id}>{entityName(e)}</option>)}
         </Select></Field>}
         <ErrorNote error={save.error} />
       </div>

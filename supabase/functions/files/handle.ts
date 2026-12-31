@@ -59,7 +59,7 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
   let body: Record<string, unknown>;
   try { body = (await req.json()) ?? {}; } catch { return reply(400, { error: "Bad request." }); }
   const action = String(body.action);
-  if (!(secret ? ["sweep", "nightly"] : ["start", "status", "open", "accept", "reject"]).includes(action)) return reply(400, { error: "Unknown action." });
+  if (!(secret ? ["sweep", "nightly"] : ["start", "status", "open", "accept", "reject", "undo"]).includes(action)) return reply(400, { error: "Unknown action." });
   if (!s3) return reply(503, { error: "File storage isn't set up here yet.", code: "files_not_set_up" });
 
   const until = now() + WORK_FOR_MS;
@@ -93,6 +93,14 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
     throw new S3Error(200, "CopyDiffers");
   }
 
+  /** The accepted copy goes from the live bucket, every version of it. The marker comes first, so the backup is told even if this is cut off */
+  async function clearAccepted(d: Work) {
+    const all = await versionsOf(verified(d)), files = all.filter((v) => !v.marker);
+    if (!files.length) return;
+    if (!all.some((v) => v.latest && v.marker)) await s3!.mark(verified(d));
+    for (const v of files) await s3!.remove(verified(d), v.id);
+  }
+
   /** One step along a document's way. False when there is nothing to do now */
   async function step(d: Work): Promise<boolean> {
     switch (d.state) {
@@ -116,7 +124,8 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
         return true;
       }
       case "accepting":
-        await moved(d, "accepted", { version: await acceptedCopy(d), key: kmsKey });
+        // Accepted by another call and undone since: this call's copy goes too
+        if ((await moved(d, "accepted", { version: await acceptedCopy(d), key: kmsKey })) === "rejected") await clearAccepted(d);
         return true;
       case "review":
         return false;
@@ -125,7 +134,8 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
         // Given up for a new try, its upload may still be on the way. The job comes back for it
         if (d.state === "unfinished" && now() - Date.parse(d.created_at) <= GIVE_UP_MS) return false;
         for (const v of await versionsOf(incoming(d))) await s3!.remove(incoming(d), v.id);
-        await moved(d, "purged");
+        if (d.state === "rejected" && d.accepted_version) await clearAccepted(d);
+        await moved(d, "purged", { of: d.state });
         return true;
     }
   }
@@ -202,7 +212,8 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
     const id = body.id as string;
     switch (action) {
       case "start": {
-        const made = await ask("document_start", { p_customer: body.customer, p_entity: body.entity, p_kind: body.kind, p_replaces: body.replaces ?? null, p_file_name: body.file_name, p_type: body.type, p_size: body.size });
+        const made = await ask("document_start", { p_customer: body.customer, p_entity: body.entity, p_kind: body.kind, p_replaces: body.replaces ?? null, p_file_name: body.file_name, p_type: body.type, p_size: body.size,
+          p_facts: { contact_id: body.contact ?? null, id_kind: body.id_kind ?? null, given: body.given === true, masked: body.masked === true } });
         const d = await work(made as string);
         return reply(200, { id: d.id, ...(await s3.uploadForm(incoming(d), d.content_type)) });
       }
@@ -216,7 +227,9 @@ export async function handle(req: Request, { asCaller, service, s3, now, log }: 
         return reply(200, { url: await s3.link(key, version, d.content_type) });
       }
       case "accept":
-        return onwards(id, String(await ask("document_accept", { p_document: id })));
+        return onwards(id, String(await ask("document_accept", { p_document: id, p_checks: { name_matches: body.name_matches === true, expires_on: body.expires_on ?? null, masked: body.masked === true } })));
+      case "undo":
+        return onwards(id, String(await ask("document_undo_accept", { p_document: id, p_full_aadhaar: body.full_aadhaar === true, p_reason: body.reason ?? "" })));
       default:
         return onwards(id, String(await ask("document_reject", { p_document: id, p_reason: body.reason ?? "" })));
     }

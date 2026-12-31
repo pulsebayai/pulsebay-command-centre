@@ -48,6 +48,13 @@ Settings gets "Onboarding" for super admins: when the extra address proof and th
 - An unmasked copy is rejected. That deletes the file at once with every version, and it was never in the backup. Staff are told to ask for a masked copy or another ID, and to delete the email it came with.
 - The number, or its last 4 digits, is never typed anywhere.
 
+### FR-4b Undoing an acceptance (the coordinator, 2026-12-31)
+- A KYC verifier or a super admin can remove an accepted document, of any kind, only when it shows a full Aadhaar number: a tick, a reason and a fresh code. No replacement is needed first. Every other accepted paper is kept.
+- Every version of the file leaves the live storage at once. If Amazon doesn't answer, the job every 5 minutes carries on, and the files alert names it after 4 hours.
+- The record stays, as rejected, with who, when and why. The audit log also keeps who had accepted it. The history says that an accepted document was removed, and names only the kind and version.
+- The checklist asks for the paper again, unless another accepted version is there. A customer number already issued stays.
+- **Limit:** the locked backup keeps its own copy for about 90 days after the removal. Nobody can delete it sooner, Pulsebay and Amazon included, and the app has no way to open it. The app puts a delete marker first, because S3 copies markers to the backup but not the removal of a version; without it the backup's copy would never leave.
+
 ### FR-5 Verifying
 - "Verify and issue the number" appears for a verifier or super admin when every required item is Verified or Not applicable. It needs a fresh code.
 - In one transaction: the number, who, when, the policy version and a copy of the item list as it stood. Numbers run PBC-00001, 00002 and so on across all locations, with no gaps, and are never reused.
@@ -128,6 +135,7 @@ Functions for browsers: `set_onboarding_policy`, `set_registration_desk`, `mark_
 - **AC-4** A policy change applies to customers without a number only; versions can't be edited; staff who aren't super admins are refused.
 - **AC-5** People's papers: refused without a contact, for a contact who left, for a kind of ID not on the list, without the tick. An expired paper can't be accepted. A proprietor's PAN is accepted for a proprietorship only.
 - **AC-5a** (PRD AC-05) A masked Aadhaar: refused without the first tick; can't be accepted without the verifier's; the check is on record with name and time; rejecting as unmasked removes every version, and the record that it came, was rejected and was deleted stays. Near miss: the ticks aren't asked for a passport.
+- **AC-5b** Undoing an acceptance: refused for staff who aren't verifiers, with an old code, without the tick or a reason, and while the file is still being filed. Afterwards no version is in the live storage, whichever call to Amazon is lost, the backup has been told by one marker, the audit log has the reason, and nobody can open it. Near miss: no other accepted file can be brought back into the work.
 - **AC-6** Verify: refused while one required item is open, for a non-verifier, with an old code, on a closed customer. Issues exactly one number.
 - **AC-7** Two people verifying two customers at the same moment get two consecutive numbers; two verifying the same one get one number. A failed verification leaves no gap.
 - **AC-8** Exceptions: every open required item must be listed; reason, active person and date needed; staff can't approve; approval issues the number; a changed checklist is refused and nothing is issued; a rejection issues nothing.

@@ -1,4 +1,5 @@
 import { plural, rupees } from "../../shared/format";
+import type { ChecklistItem } from "../customers/items";
 
 /** One priced line of a request's terms (paise; `per` is the unit, `period` the billing period) */
 export type PriceLine = { service: string; location: string; per: string; period: string; quantity?: number;
@@ -6,7 +7,11 @@ export type PriceLine = { service: string; location: string; per: string; period
 /** A request's commercial terms (spec FR-1 `terms`) */
 export type ApprovalTerms = { lines?: PriceLine[];
   deposit?: { tariff_paise: number; requested_paise: number; tariff_months?: number; requested_months?: number };
-  notice?: { tariff_months: number; requested_months: number } };
+  notice?: { tariff_months: number; requested_months: number };
+  items?: ExceptionItem[] };
+
+/** One item of an onboarding exception (17) */
+export type ExceptionItem = { entity_id: string; contact_id: string | null; item: ChecklistItem; reason: string; responsible_id: string; due_on: string };
 
 /** Percentage difference, one decimal place, no trailing ".0" */
 const pct = (t: number, r: number) => String(Math.round((Math.abs(t - r) / t) * 1000) / 10);

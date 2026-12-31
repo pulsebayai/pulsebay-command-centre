@@ -12,7 +12,7 @@ vi.hoisted(() => {
 import { HomePage } from "../pages/Home";
 import type { Person } from "../leads/data";
 import { fmtDate } from "../../shared/format";
-import { LOCATIONS, actionRow, day, summaryOf } from "../../fixtures/actions";
+import { LOCATIONS, actionRow, customerActionRow, day, summaryOf } from "../../fixtures/actions";
 import { fakePostgrest, type FakeRow } from "../../fixtures/postgrest";
 import { LANDLORD, STAFF, STAFF_TWO, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 
@@ -130,6 +130,28 @@ describe("what a row says and opens (ux, Row texts)", () => {
     for (const label of ["Overdue follow-ups", "Due today", "Close or extend"]) {
       expect(Array.from(list().querySelectorAll("p")).filter((p) => textOf(p) === label), label).toEqual([]);
     }
+  });
+});
+
+describe("a customer's actions (17 FR-10)", () => {
+  const cases: [string, FakeRow, string[]][] = [
+    ["onboarding that stopped", {}, ["Onboarding has stopped: ask for what is missing"]],
+    ["one paper to review", { rule: "papers_to_review", n_items: 1 }, ["Review 1 paper", "Waiting for any verifier"]],
+    ["more papers", { rule: "papers_to_review", n_items: 4 }, ["Review 4 papers"]],
+    ["ready", { rule: "ready_to_verify" }, ["Verify this customer and issue the number", "Waiting for any verifier"]],
+    ["an exception", { rule: "exception_due", item: "signatory_id" }, ["Promised under an exception: Signatory's ID"]],
+    ["still needed", { rule: "still_needed", item: "entity_pan" }, ["Still needed: Company PAN"]],
+    ["a paper that expires", { rule: "paper_expires", item: "signatory_id" }, ["Ask for a new one: Signatory's ID", "The one on file expires soon, or has expired"]],
+    ["Pondicherry GST", { rule: "pondy_gst" }, ["Check on the Pondicherry GST registration"]],
+    ["registration", { rule: "registration_pending" }, ["Check whether the company is registered now"]],
+  ];
+  it.each(cases)("%s", async (_, over, texts) => {
+    const row = customerActionRow(1, -1, over);
+    home([row]);
+    await shows(1);
+    const link = within(rows()[0]).getByRole("link");
+    for (const t of [...texts, "E2E Action Customer 1", "Customers"]) expect(textOf(link)).toContain(t);
+    expect(link.getAttribute("href")).toBe(`/customers/${row.customer_id}`);
   });
 });
 

@@ -8,10 +8,11 @@ vi.hoisted(() => {
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "dummy-anon-key-for-test");
 });
 
-import { DOCUMENT_KINDS, wording } from "../../../../supabase/functions/mailer/render";
+import { DOCUMENT_KINDS, ITEMS, wording } from "../../../../supabase/functions/mailer/render";
 import { KINDS } from "../customers/documents-data";
+import { ITEM_LABEL } from "../customers/items";
 import { ActionList } from "./ActionList";
-import { LOCATIONS, actionRow, day, summaryOf } from "../../fixtures/actions";
+import { LOCATIONS, actionRow, customerActionRow, day, summaryOf } from "../../fixtures/actions";
 import { fakePostgrest, type FakeRow } from "../../fixtures/postgrest";
 import { STAFF, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 
@@ -47,6 +48,42 @@ describe("the digest and Home say the same thing for every rule", () => {
     else expect(lines[1]).toContain(String(row.lead_contact_name));
     expect(link.getAttribute("href")).toBe(mail.to);
   });
+});
+
+/** 17: every rule about a customer, and every item it can name */
+const CUSTOMER_CASES: [string, FakeRow][] = [
+  ["onboarding_idle", {}], ["papers_to_review", { n_items: 1 }], ["papers_to_review", { n_items: 3 }], ["ready_to_verify", {}], ["pondy_gst", {}], ["registration_pending", {}],
+  ...["exception_due", "still_needed", "paper_expires"].flatMap((rule) => Object.keys(ITEM_LABEL).map((item): [string, FakeRow] => [rule, { item }])),
+];
+describe("17: and the same thing for every rule about a customer", () => {
+  it("title, detail, customer and the page it opens", async () => {
+    const rows = CUSTOMER_CASES.map(([rule, over], n) => customerActionRow(n, -1, { ...over, rule }));
+    const fake = fakePostgrest({
+      url: "https://wording-fake.example.test",
+      tables: { action_items: rows, action_summary: summaryOf(rows), locations: LOCATIONS, settings: [] }, rpc: () => ({ status: 200, body: [] }),
+    });
+    vi.stubGlobal("fetch", fake.fetch);
+    renderSignedIn(<ActionList userId={STAFF.user_id} whose={{ kind: "mine" }} onWhose={() => {}} />, { me: STAFF });
+    await waitFor(() => expect(screen.getAllByRole("link")).toHaveLength(rows.length));
+    const links = screen.getAllByRole("link"), titles = new Set<string>();
+    for (const row of rows) {
+      const link = links.find((l) => l.getAttribute("href") === `/customers/${row.customer_id}`)!;
+      const mail = wording({ ...row, customer: row.customer_name, n: row.n_items } as unknown as Parameters<typeof wording>[0]);
+      const lines = Array.from(link.querySelectorAll("span > span")).map((s) => textOf(s as HTMLElement));
+      expect(lines[0], String(row.rule)).toBe(mail.title);
+      if (mail.detail) expect(lines[1]).toBe(mail.detail);
+      expect(textOf(link)).toContain(String(row.customer_name));
+      expect(textOf(link)).toContain("Customers");
+      expect(textOf(link)).not.toMatch(/null|undefined|LD-/);
+      expect(mail.to).toBe(`/customers/${row.customer_id}`);
+      titles.add(mail.title);
+    }
+    expect(titles.size).toBe(rows.length);
+  });
+});
+
+it("17: an email names each item of the checklist as the customer page does", () => {
+  expect(ITEMS).toEqual(ITEM_LABEL);
 });
 
 it("16: a file alert names each kind of document as the customer page does", () => {

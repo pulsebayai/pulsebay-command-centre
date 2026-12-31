@@ -86,8 +86,10 @@ describe("the main bucket", () => {
       yes(can, [user, "s3:PutObject", `files/${folder}incoming/x`, enc], [user, "s3:PutObject", `files/${folder}verified/x`, enc], [user, "s3:PutObject", `files/${folder}lists/x`, enc],
         [user, "s3:GetObjectVersion", `files/${folder}incoming/x`, CLEAN], [user, "s3:GetObjectVersion", `files/${folder}verified/x`], [user, "s3:GetObjectVersionTagging", `files/${folder}incoming/x`],
         [user, "s3:DeleteObjectVersion", `files/${folder}incoming/x`], [user, "s3:DeleteObjectVersion", `files/${folder}verified/x`], [user, "s3:ListBucketVersions", "files", { "s3:prefix": `${folder}verified/` }],
+        // 17 FR-4b: the mark that the backup copies, so that its own copy leaves when its lock ends. Removing versions alone isn't copied
+        [user, "s3:DeleteObject", `files/${folder}verified/x`],
         [user, "kms:GenerateDataKey", "key"], [user, "kms:Decrypt", "key"]);
-      no(can, [user, "s3:PutObject", "files/elsewhere/x", enc], [user, "s3:GetObject", `files/${folder}lists/x`], [user, "s3:DeleteObjectVersion", `files/${folder}lists/x`], [user, "s3:DeleteObject", `files/${folder}verified/x`],
+      no(can, [user, "s3:PutObject", "files/elsewhere/x", enc], [user, "s3:GetObject", `files/${folder}lists/x`], [user, "s3:DeleteObjectVersion", `files/${folder}lists/x`], [user, "s3:DeleteObject", `files/${folder}incoming/x`], [user, "s3:DeleteObject", `files/${folder}lists/x`],
         [user, "s3:PutObjectVersionTagging", `files/${folder}incoming/x`], [user, "s3:PutBucketPolicy", "files"], [user, "s3:PutLifecycleConfiguration", "files"], [user, "s3:PutReplicationConfiguration", "files"], [user, "kms:ScheduleKeyDeletion", "key"], [user, "kms:DisableKey", "key"]);
     }
     const can = world("test");
