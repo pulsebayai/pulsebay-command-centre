@@ -6,7 +6,7 @@
 \o /dev/null
 with want(t) as (select unnest(string_to_array(
   -- audited:
-  'aggregators approval_requests customer_contacts customer_locations customers documents holidays landlord_locations landlords lead_customers leads legal_entities location_billing_models locations operating_entities proposal_lines proposal_versions proposals ref_items services settings short_term_enquiries staff_invites staff_user_locations staff_users tariffs'
+  'aggregators approval_requests checklist_marks customer_contacts customer_locations customer_onboarding_facts customer_references customer_verifications customers documents holidays kyc_exceptions landlord_locations landlords lead_customers leads legal_entities location_billing_models locations onboarding_policies operating_entities proposal_lines proposal_versions proposals ref_items services settings short_term_enquiries staff_invites staff_user_locations staff_users tariffs'
   , ' '))),
 have(t) as (select distinct c.relname::text from pg_trigger g join pg_proc p on p.oid = g.tgfoid join pg_class c on c.oid = g.tgrelid
              where c.relnamespace = 'public'::regnamespace and not g.tgisinternal and p.proname in ('audit_row', 'audit_user_locations'))

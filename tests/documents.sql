@@ -102,8 +102,11 @@ select _do_is((select string_agg(k || ' ' || r, ', ') from (select k, _do_as('do
                  from unnest(array['incorporation', 'entity_pan', 'gst', 'udyam', 'signing_authority', 'company_other']) k) q where r !~ '^[0-9a-f-]{36}$'),
               null, 'AC-1 staff can add each kind of company paper');
 select _do_is((select string_agg(distinct r, ', ') from (select _do_as('do-super', _do_start('cone', 'eone', k)) r
-                 from unnest(array['person_pan', 'aadhaar', 'passport', 'driving_licence', 'voter_id', 'address_proof', 'bank_proof', 'photo', '']) k) q),
-              'kind_not_yet', 'AC-1 people''s ID, address and bank papers are refused, for super admins too');
+                 from unnest(array['person_pan', 'aadhaar', 'passport', 'driving_licence', 'voter_id', 'bank_proof', 'photo', '']) k) q),
+              'kind_not_yet', 'AC-1 a number instead of a paper, bank papers and photos are refused, for super admins too');
+-- 17: people's papers need their person, the tick and the kind of ID (tests/onboarding.sql has the rest)
+select _do_is((select string_agg(distinct r, ', ') from (select _do_as('do-super', _do_start('cone', 'eone', k)) r from unnest(array['signatory_id', 'address_proof']) k) q),
+              'person_needed', 'AC-1 people''s ID and address papers are refused without their person');
 select _do_is(_do_as('do-staff', _do_start('cone', 'eone', 'gst', '''e2e.pdf'', ''application/pdf'', null')) || ' ' || _do_as('do-staff', _do_start('cone', 'eone', 'gst', '''e2e.pdf'', ''application/pdf'', 0'))
            || ' ' || _do_as('do-staff', _do_start('cone', 'eone', 'gst', '''e2e.pdf'', ''application/pdf'', 10485761')), 'file_size file_size file_size', 'no size, an empty file and one byte over 10 MB are refused');
 select _do_is((_do_as('do-staff', _do_start('cone', 'eone', 'gst', '''e2e.pdf'', ''application/pdf'', 10485760')) ~ '^[0-9a-f-]{36}$')::text, 'true', 'exactly 10 MB is taken');
@@ -346,7 +349,7 @@ select files_alerts();
 select _do_is((select count(*)::text from net.http_request_queue), '0', 'AC-13 switched off, the jobs call nobody');
 select _do_is(_do_open('do-super', 'audit') || ' ' || _do_as('do-super', $$select document_accept(_do_k('d1'))$$) || ' ' || _do_as('do-super', $$select document_check(_do_k('d1'))$$), 'files_off files_off files_off', 'AC-13 nothing opens and nothing moves');
 select _do_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'document%' or p.proname like '%files%') and p.proname not like '\_%' and has_function_privilege('authenticated', p.oid, 'execute')),
-              'document_accept, document_check, document_open, document_reject, document_start, files_available, set_files_mode', 'a signed-in person can call these and no helper');
+              'document_accept, document_accept, document_check, document_open, document_reject, document_start, document_start, files_available, set_files_mode', 'a signed-in person can call these and no helper');
 select _do_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'document%' or p.proname like '%files%') and p.proname not like '\_%' and has_function_privilege('anon', p.oid, 'execute')), null, 'a visitor none');
 
 rollback;

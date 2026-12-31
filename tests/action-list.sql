@@ -278,7 +278,7 @@ select _al_is((select concat_ws('|', owner_name, owner_active, lead_ref = (selec
                  from public.action_items where lead_id = _al_l('e1')), 'E2E Actions Disabled|f|t|E2E Actions e1|E2E Actions Co|1|t',
               'AC-13: a row names its lead and owner, and says when the owner is no longer active');
 select _al_is((select string_agg(column_name::text, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'action_items'),
-              'key,rule,due_on,bucket,escalated,lead_id,lead_ref,lead_contact_name,lead_company,location_ids,owner_id,owner_name,owner_active,proposal_id,proposal_ref,version_no,step_days,valid_until',
+              'key,rule,due_on,bucket,escalated,lead_id,lead_ref,lead_contact_name,lead_company,location_ids,owner_id,owner_name,owner_active,proposal_id,proposal_ref,version_no,step_days,valid_until,customer_id,customer_name,item,n_items',
               'privacy: a row carries no phone, email or notes');
 
 -- ── 9. Who sees what (AC-11) ──────────────────────────────────────────────────────────
