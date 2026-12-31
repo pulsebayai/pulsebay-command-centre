@@ -41,4 +41,5 @@ Done by Sankar on 29 December 2026: "I have done all the staging checklist, ever
 - **Legal texts:** approved by the owner on Claude's research, no lawyer consulted. A lawyer reviews them in March 2027 (E5).
 - **L1**, the registration desk and anti-money-laundering, is parked by Sankar.
 - **Logs** are kept for less than CERT-In's 180 days: a risk Sankar accepted on 28 December.
+- **Dev was slow on 31 December:** Home took 4.7 s against the 3 s limit in the scheduled run 52876643935. Staging, on the same app code, was green the day before (52659823409, 1.5 s).
 - Production's database isn't compared with the code by an automatic check (T4).

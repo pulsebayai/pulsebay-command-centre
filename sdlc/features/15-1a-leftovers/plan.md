@@ -1,5 +1,5 @@
 # Plan: Left over from 1a (15)
-Status: part A approved by the project coordinator (2026-12-29); parts B to D approved the same day, spec in ./spec.md · Branch: `claude/project-thread-zvgzkl`
+Status: part A shipped in 1a (PR 87, 2026-12-31); parts B to D approved the same day, spec in ./spec.md · Branch: `claude/project-thread-zvgzkl`
 
 Four small parts: **A** the phone menu (roadmap 13), **B** telling the other super admin about a tariff change (PRD 4.4, AC-18), **C** an audit log screen, **D** removing the unused fallbacks to Supabase's old keys. Only B needs a migration. B to D get their own spec here before they start.
 
@@ -42,3 +42,5 @@ Each step is a failing `test:` commit, then the code. On branch `claude/15-1a-le
 - **Deviations:** the email also lists GST and minimum quantity when they change, because a change to those alone would otherwise show the same price twice. The new checks are in their own file, `tests/tariff-notice.sql`, so `emails.sql` (C3) didn't have to change. The approval emails card keeps its sentences and gains one (C4), so no existing expectation changed. "Price change" is also offered as a test email. Limiting the log by record type has no index of its own; add one if it gets slow.
 - Local results: 1,544 DB checks, `settings.sql` unedited; 1,324 hook and tool tests; 1,141 unit tests; lint and typecheck clean; 40 browser tests for the changed screens.
 - Before release: the mailer and `admin` are deployed after the migration, or a waiting price notice fails as "unknown kind of email".
+
+**2026-12-31, part A went into 1a.** Sankar: "ok fix the phone menu issue first". Commits b7a5e0c and a3a4ae8 reached `main` unchanged through PR 87 (f940abc), as feature 13. Here only the Customers item and its tighter spacing sit on top of it.
