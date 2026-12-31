@@ -1,5 +1,5 @@
 # Release R1a — Foundation and leads
-Commit: `f940abc313d38b68647a438162eff3a48ea243d2` (fixed 31 December 2026) · Date live: not yet · Features: 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 08, 09 (database part), 10, 11, 13 · Approved by: **not yet**
+Commit: `f940abc313d38b68647a438162eff3a48ea243d2` (fixed 31 December 2026) · Date live: 31 December 2026, 12:26 IST · Features: 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 08, 09 (database part), 10, 11, 13 · Approved by: Sankar, 31 December 2026 ("Menu works, go live today")
 
 Steps and open points: `R1a/go-live-checklist.md`. Evidence: the summaries in `R1a/evidence/`; full results are kept 30 days on GitHub.
 
@@ -28,12 +28,14 @@ Done by Sankar on 29 December 2026: "I have done all the staging checklist, ever
 - [x] One real path from start to finish: lead, proposal, approval, outcome
 - [x] No content-security errors: by the automated checks (`csp`, 16 passed), not by hand
 - [x] One more sign-in, after production's address was added: Sankar, 31 December, on `f5e85b2`
-- [ ] Mobile width: not passed on 29 December; fixed on 31 December (PR 87), Sankar's check on a phone to come. Nothing else changed since his walk-through, so the other lines stand
+- [x] Mobile width: not passed on 29 December; fixed on 31 December (PR 87) and checked by Sankar on his phone the same day. Nothing else changed since his walk-through, so the other lines stand
 
 ## Prod smoke (after deploy)
 | Suite | Run | Passed | Failed |
 |---|---|---:|---:|
-| – | not run yet | – | – |
+| Smoke, on https://cc.pulsebay.in | 52920324163 | 10 | 0 |
+
+One test is skipped by design: the client portal, which comes in 1b. The run used the tests of `main` at `54743b5`; since the release commit only documents had changed.
 
 ## Known issues / waivers
 - **K1, fixed:** on a phone, the menu was cut off after Home (roadmap 13). Fixed by PR 87 before sign-off, at Sankar's choice. The first release version, `f5e85b2`, is replaced for this reason; its test summaries stay in `R1a/evidence/`.

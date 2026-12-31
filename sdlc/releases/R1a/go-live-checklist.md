@@ -1,7 +1,7 @@
 # Release 1a: go-live checklist
-27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 is still to come · Checked against `main` at `7481552`
+27 December 2026 · The order in part 3 and the technical decisions in part 6 are approved by the project coordinator. Sankar approved F1 to F4 in part 5 the same day; F5 was answered on 31 December · Checked against `main` at `7481552`
 
-**Where we stand:** every feature of 1a is built and tested on dev and staging. Two things stand between that and going live: Sankar's check of the new menu on his phone (C3), and then his sign-off (C5). Production is set up, and is empty. The release version is new since 31 December, because the phone menu was fixed first; it is tested. Sankar finished the rest of the staging walk-through on 29 December. The CA has answered the GST questions. The legal texts are approved by the owner on Claude's research, no lawyer consulted. Going live and using real data are Sankar's decisions.
+**Where we stand:** **1a is live since 31 December 2026, 12:26 IST,** at https://cc.pulsebay.in, and the live check is green. Left, in this order: both super admins sign in (D6), Settings (D7), emails in stages (D8), the first daily backup (D9), then staff (E1) and the open leads (E2). The legal texts are approved by the owner on Claude's research, no lawyer consulted.
 
 - Sankar's click-by-click steps are in `owner-steps.md` (numbered 1 to 9 there; "restore steps" means the owner's steps in `../restore-runbook.md`).
 - Status words: **Done**, **Open** (already asked of Sankar), **To do**, **Parked**.
@@ -84,9 +84,9 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|---|---|---|
 | C1 | **Update staging**, list only; tick the box if anything is waiting | Sankar | B7 and everything else meant for 1a merged | Nothing is waiting | Done. On 31 December without a new list from Sankar: the phone menu changed no database file and no function, so they are still those he put on staging (run 52277935302). The staging tests confirm it: 16 of 16 migrations, no differences |
 | C2 | Full staging tests, then the rehearsal of the live check | Claude | C1, A9, A13, A16 | Both green on the release commit. From here nothing else joins this release | Done again, 31 December, on the new release commit `f940abc`: full tests 52911624363 (685 passed, 0 failed, 14 of 14 hosted checks), rehearsal 52911642360 (10 passed, no rows changed). First done on 29 December on `f5e85b2` (52516514734 and 52516535418). **From here nothing else joins this release** |
-| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Done on 29 December ("everything looks good") except use on a phone. On 31 December Sankar chose to fix the phone menu before going live (K1). **To do: his check of the menu on a phone.** The rest isn't repeated, because nothing else changed |
-| C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | Written: `../R1a.md`. The sign-off and the live check are added when they happen |
-| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A16, A18, A19, C4 | Sankar's explicit yes in the thread. | To do. First asked on 31 December; Sankar answered "ok fix the phone menu issue first". Asked again the same day, together with the phone check |
+| C3 | Walk through the staging checklist (owner step 5) | Sankar | The tests of 28 December (C2). It may start before B7 and run beside B1 to B6 | Every line ticked, or its problem fixed and C1 to C3 repeated | Done. On 29 December "everything looks good", except use on a phone. The phone menu was fixed on 31 December (K1), and Sankar checked it on his phone the same day ("Menu works"). The rest wasn't repeated, because nothing else changed |
+| C4 | Write the release record `sdlc/releases/R1a.md` with its evidence | Claude | C2, C3, A5 | Merged | Done: `../R1a.md` |
+| C5 | **Sign-off to go live** | Sankar | A3 to A6, A12 to A16, A18, A19, C4 | Sankar's explicit yes in the thread. | **Given, 31 December, 11:47 IST:** "Menu works, go live today", real leads included. Asked first the same day; he then chose to fix the phone menu first |
 
 **The release version: `f940abc313d38b68647a438162eff3a48ea243d2`** (31 December). It replaces `f5e85b2` and adds only the phone menu (PR 87). It is the one tested in C2 and the one to promote in D4. Later changes on `main`, documents included, are not part of 1a. If anything in the app or the database must still change for 1a, C1 to C3 start again.
 
@@ -98,21 +98,21 @@ The procedure in `sdlc/releases/README.md` wouldn't work as written for the firs
 |---|---|---|
 | K1 | **On a phone, the menu at the top was cut off after the Home icon,** so Leads, Enquiries, Approvals, Settings and Team couldn't be reached from it. The browser tests for phones opened each page by its address, so they didn't see it | **Fixed, 31 December (PR 87).** Sankar first called it not that important, then chose to fix it before going live. On phones and tablets the menu now has its own row, with every item in view. A new browser test taps every item at five screen widths, for each kind of user. Nothing changes from 1280 px up. Roadmap item 13 |
 
-**Left from C3:** Sankar walked through staging before B7, which added production's address to one line of `web/vercel.json` and nothing that a person can see. So he only signs in once more on staging and opens Home. Status: to do.
+**Left from C3:** nothing. Sankar signed in on staging once more on 31 December.
 
 ### D. Go live (one morning, about two hours)
 | # | Step | Who | Waits for | Done when | Status |
 |---|---|---|---|---|---|
-| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | Entries left over from staging are gone from Production first. All three show for Production only, with the exact names, and the key is production's own publishable key. No `VITE_SUPABASE_ANON_KEY` is set for Production | To do |
-| D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | To do |
-| D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | To do on the day. Still the same commit on 31 December |
-| D4 | Allow production builds, then promote the release version, `f940abc` (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | To do |
-| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green, smoke test 6 included: the app was built with a new key. **D6 and everything after it wait for this.** If test 6 is red, correct D1 and promote again, because a changed setting counts only in a new build. The test sees the kind of key, not whose it is; D6 shows that it is production's own | To do |
+| D1 | Give Vercel production's three settings (owner step 6) | Sankar | C5 | Entries left over from staging are gone from Production first. All three show for Production only, with the exact names, and the key is production's own publishable key. No `VITE_SUPABASE_ANON_KEY` is set for Production | Done, 31 December, by Sankar. The live check confirms the address, `production` and the kind of key; D6 shows that the key is production's own |
+| D2 | Connect cc.pulsebay.in and onboard.pulsebay.in (owner step 6) | Sankar | C5 | Vercel shows both as valid | cc.pulsebay.in done, 31 December: the live check ran on it. onboard.pulsebay.in isn't confirmed yet; nothing uses it before 1b |
+| D3 | Check that `vercel-production` hasn't moved from `3739edd` | Claude | – | Same commit. It was, on 27 December | Done, 31 December: still `3739edd` |
+| D4 | Allow production builds, then promote the release version, `f940abc` (owner step 6) | Sankar | D1 to D3 | The deployment is Ready and Current | Done, 31 December, 12:26 IST: GitHub's record shows `f940abc` built for Production and ready |
+| D5 | Run the live check, which only reads (owner step 7) | Sankar | D4 | Run green, smoke test 6 included: the app was built with a new key. **D6 and everything after it wait for this.** If test 6 is red, correct D1 and promote again, because a changed setting counts only in a new build. The test sees the kind of key, not whose it is; D6 shows that it is production's own | Done, 31 December: run 52920324163, 10 passed, 0 failed, 1 skipped by design (the portal, 1b). Test 6 is green |
 | D6 | Both super admins sign in and set up an authenticator | Sankar, Raja | D5 | Both see Home, and no test strip at the top | To do |
 | D7 | Fill in Settings: billing firms, prices, proposal terms, holidays (owner step 7) | Sankar | D6, A6, A8 | Each firm shows Confirmed; prices match pulsebay.in; the standard terms are the approved text | To do |
 | D8 | Turn on the emails in stages (owner step 7) | Sankar | D6, A3, A4 | See the three rows below | To do |
 | D9 | Check that a daily backup is listed | Sankar | Usually the next day | A backup from after D7 shows under Database, Backups | To do |
-| D10 | On go-live day, put the approved wording back in the live privacy policy, with a new date: the Supabase, Vercel and "How we protect it" passages of `privacy-policy-draft.md`. Until then they say that enquiries stay in Google email and documents. Keep the corrections made when it was published: Google Ads instead of Tag Manager, the trackers are on, and what the form really collects (`privacy-page-published-2026-12-28.html`, folder `release-1a`) | Claude, in the website's repository | D5, before E1a | The live page shows the approved wording and the new date | To do |
+| D10 | On go-live day, put the approved wording back in the live privacy policy, with a new date: the Supabase, Vercel and "How we protect it" passages of `privacy-policy-draft.md`. Until then they say that enquiries stay in Google email and documents. Keep the corrections made when it was published: Google Ads instead of Tag Manager, the trackers are on, and what the form really collects (`privacy-page-published-2026-12-28.html`, folder `release-1a`) | Claude, in the website's repository | D5, before E1a | The live page shows the approved wording and the new date | Done, 31 December: live at [pulsebay.in/privacy](https://pulsebay.in/privacy/) with the new date (website PR 5) |
 
 D8 in stages:
 1. **Daily and Monday emails:** on once the test email arrives.
@@ -125,7 +125,7 @@ D8 in stages:
 | E1 | Invite staff from **Team** (owner step 8). No landlords yet | Sankar | D7, F3 | Everyone who owns a lead has signed in once | To do |
 | E1a | Staff save the first message as a quick reply in WhatsApp and a template in Gmail, and send it with every new lead's first message | Staff | D10, E1 | Every staff member who owns leads has it saved | To do |
 | E2 | Type in the open leads, following [the guide](https://claude.ai/artifact/FNELeZVWQdx6Fg5ZjAQ2af), then make the sheet view-only | Team | E1, E1a, D9, and C5's yes to real data | Leads with no activity for 2 years are left out. Apart from those and duplicates, the counts match, and the sheet is Viewer for everyone | To do |
-| E3 | Mark 1a released on the roadmap | Claude | D5 | Merged | To do |
+| E3 | Mark 1a released on the roadmap | Claude | D5 | Merged | Done, 31 December |
 | E4 | Watch the first week: failed emails, bounces, backups, leads without contact | Sankar looks; Claude advises | E2 | A week without an open problem | To do |
 | E5 | March 2027: a lawyer reviews the privacy policy and the first message, before the new data protection duties start on 13 May 2027. They include keeping some data for at least a year | Sankar | – | Reviewed, and corrected if needed | To do |
 
