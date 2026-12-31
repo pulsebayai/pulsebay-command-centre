@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
-import { Badge, Button, Card, Empty, ErrorNote, Input, PageTitle, Pills, Spinner } from "../../shared/ui";
+import { Badge, Button, Card, Empty, ErrorNote, Input, PageTitle, Pills, Select, Spinner } from "../../shared/ui";
 import { fmtDate, plural } from "../../shared/format";
 import { useMe } from "../auth/AuthContext";
 import { leadTitle } from "../leads/data";
+import { STATES, useOnboardingStates, type OnboardingState, type StateRow } from "./onboarding-data";
 import { useCustomers, useWonWithoutCustomer, type CustomerRow } from "./data";
 
 type View = "mine" | "all" | "closed";
@@ -24,13 +25,24 @@ export function CustomerNumber({ customer: c }: { customer: Pick<CustomerRow, "s
   return c.customer_no ? <Badge tone="green">{c.customer_no}</Badge> : <Badge tone="amber">Provisional</Badge>;
 }
 
+/** How far onboarding is; nothing for a closed customer, or while it loads */
+function Progress({ of }: { of?: StateRow }) {
+  const state = STATES.find((s) => s.value === of?.state);
+  return state ? <span className="flex flex-wrap gap-1.5">{of!.registration_pending && <Badge tone="blue">Registration pending</Badge>}<Badge tone={state.tone}>{state.label}</Badge></span> : null;
+}
+
 export default function CustomersPage() {
   const me = useMe();
   const customers = useCustomers();
   const [view, setView] = useState<View>("mine");
   const [q, setQ] = useState("");
+  const onboarding = useOnboardingStates();
+  const [stage, setStage] = useState<OnboardingState | "">("");
+  const states = onboarding.data;
+  // A closed customer has no onboarding, and a filter that can't be read hides nobody
+  const only = view === "closed" || !states ? "" : stage;
   const all = useMemo(() => customers.data ?? [], [customers.data]);
-  const rows = useMemo(() => all.filter((c) => inView(c, view, me.user_id) && matches(c, q)), [all, view, q, me.user_id]);
+  const rows = useMemo(() => all.filter((c) => inView(c, view, me.user_id) && matches(c, q) && (!only || states?.[c.id]?.state === only)), [all, view, q, me.user_id, only, states]);
   const count = (v: View) => all.filter((c) => inView(c, v, me.user_id)).length;
 
   return (
@@ -41,11 +53,15 @@ export default function CustomersPage() {
         <Pills value={view} onChange={setView} options={[
           { value: "mine", label: `Mine (${count("mine")})` }, { value: "all", label: `All (${count("all")})` }, { value: "closed", label: `Closed (${count("closed")})` },
         ]} />
+        {view !== "closed" && states && <Select aria-label="Onboarding" className="!w-auto h-11 md:h-9 text-sm" value={stage} onChange={(e) => setStage(e.target.value as OnboardingState | "")}>
+          <option value="">Any onboarding state</option>{STATES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </Select>}
         <div className="relative flex-1 min-w-48 max-w-sm ml-auto">
           <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, contact, mobile, PBC-…" className="pl-9" aria-label="Search customers" />
         </div>
       </div>
+      {onboarding.error && <div className="mb-4"><ErrorNote error="Couldn't load how far onboarding is." /></div>}
       {customers.isLoading ? <Spinner /> : customers.error ? (
         <Card className="p-4 space-y-3">
           <p className="font-medium">Couldn't load customers.</p>
@@ -53,8 +69,8 @@ export default function CustomersPage() {
           <Button variant="outline" onClick={() => { void customers.refetch(); }}>Try again</Button>
         </Card>
       ) : rows.length === 0 ? (
-        <Card><Empty title={q ? "No customers match" : view === "mine" ? "No customers of yours yet" : view === "all" ? "No customers yet" : "No closed customers"}>
-          {!q && view !== "closed" && "A customer record is made when a lead is marked won."}</Empty></Card>
+        <Card><Empty title={q || only ? "No customers match" : view === "mine" ? "No customers of yours yet" : view === "all" ? "No customers yet" : "No closed customers"}>
+          {!q && !only && view !== "closed" && "A customer record is made when a lead is marked won."}</Empty></Card>
       ) : (
         <Card>
           <ul className="divide-y divide-line">
@@ -67,6 +83,7 @@ export default function CustomersPage() {
                     <p className="text-xs text-ink-3">{[c.location_names.join(", "), c.contact_name, c.owner_name].filter(Boolean).join(" · ")}</p>
                     {c.state === "closed" && <p className="text-xs text-ink-3">Closed on {fmtDate(c.closed_at)}: {c.closed_reason}</p>}
                   </div>
+                  <Progress of={states?.[c.id]} />
                   <CustomerNumber customer={c} />
                 </Link>
               </li>

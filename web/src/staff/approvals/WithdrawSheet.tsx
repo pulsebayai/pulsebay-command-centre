@@ -17,7 +17,7 @@ export function WithdrawSheet({ request, onClose, onDone }: { request: ApprovalR
   const qc = useQueryClient();
   const [reason, setReason] = useState("");
   // Price exception, deposit change and notice period are proposal requests (05 ux §7.6, N7)
-  const proposal = request.type !== "lead_extension";
+  const customer = request.target_type === "customer", proposal = request.target_type === "proposal_version";
   const refs = useProposalRefs(proposal ? [request.target_id] : []);
   const ref = refs.data?.find((r) => r.id === request.target_id)?.ref;
   const save = useWithdraw({ done: "Request withdrawn", onDone: onDone ?? onClose });
@@ -32,7 +32,9 @@ export function WithdrawSheet({ request, onClose, onDone }: { request: ApprovalR
           <Button variant="danger" busy={save.isPending} disabled={reason.trim().length < 3}
             onClick={() => save.mutate({ p_request: request.id, p_reason: reason })}>Withdraw request</Button></>}>
       <div className="space-y-4">
-        {proposal
+        {customer
+          ? <p className="text-sm text-ink-2">The request to give this customer its number closes without a decision. You can ask again later.</p>
+          : proposal
           ? <p className="text-sm text-ink-2">The request to approve {ref ? `proposal ${ref}, version ${request.target_version}` : `version ${request.target_version} of this proposal`} closes without a decision. This version can't be sent unless you ask again or make changes.</p>
           : <p className="text-sm text-ink-2">The request for more time until {fmtDate(request.extend_until)} closes without a decision. You can ask again later.</p>}
         {final
@@ -40,7 +42,7 @@ export function WithdrawSheet({ request, onClose, onDone }: { request: ApprovalR
           : <>
             <Field label="Why you're withdrawing">
               <Textarea rows={3} value={reason} readOnly={save.isPending} onChange={(e) => setReason(e.target.value)}
-                placeholder={proposal ? "e.g. The client now wants 8 seats, so I'm changing the proposal" : "e.g. They replied, so the lead isn't silent any more"} />
+                placeholder={customer ? "e.g. The missing papers came in" : proposal ? "e.g. The client now wants 8 seats, so I'm changing the proposal" : "e.g. They replied, so the lead isn't silent any more"} />
             </Field>
             {err && <ErrorNote error="Couldn't withdraw the request. Try again." />}
           </>}

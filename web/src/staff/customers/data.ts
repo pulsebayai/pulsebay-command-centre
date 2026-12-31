@@ -5,7 +5,10 @@ import type { Lead, Stage } from "../leads/data";
 
 export type CompanyType = "private_limited" | "public_limited" | "opc" | "llp" | "partnership" | "proprietorship" | "to_be_registered";
 export type CustomerState = "closed" | "provisional" | "customer";
-export type Role = "spoc" | "communications" | "finance" | "hr" | "signatory";
+export type Role = "spoc" | "communications" | "finance" | "hr" | "signatory" | "promoter";
+
+/** How far a GST registration at our address is (17) */
+export type PondyGstStatus = "not_needed" | "to_apply" | "applied" | "obtained";
 
 /** Every customer_overview column */
 export type CustomerRow = {
@@ -19,10 +22,11 @@ export type EntityRow = {
   id: string; customer_id: string; is_main: boolean; company_type: CompanyType | null; legal_name: string; trade_name: string;
   intended_form: CompanyType | null; proposed_name: string; registration_no: string | null; pan: string | null; gstin: string | null; udyam: string | null;
   registered_address: string; billing_same: boolean; billing_address: string; created_at: string;
+  registration_checked_on: string | null; pondy_gst: PondyGstStatus; pondy_arn: string | null; pondy_gstin: string | null; pondy_checked_on: string | null;
 };
 export type ContactRow = {
   id: string; customer_id: string; entity_id: string | null; name: string; designation: string; mobile: string; whatsapp: string; email: string;
-  roles: Role[]; left_on: string | null; left_note: string; created_at: string;
+  roles: Role[]; left_on: string | null; left_note: string; created_at: string; signs_since: string | null;
 };
 export type CustomerMatch = { id: string; name: string; customer_no: string | null; owner_name: string; matched_on: string };
 
@@ -35,6 +39,7 @@ export const typeLabel = (t: CompanyType | null) => COMPANY_TYPES.find((x) => x.
 export const ROLES: { value: Role; label: string }[] = [
   { value: "spoc", label: "Main contact" }, { value: "communications", label: "Communications" }, { value: "finance", label: "Finance" },
   { value: "hr", label: "HR" }, { value: "signatory", label: "Authorised signatory" },
+  { value: "promoter", label: "Promoter" },
 ];
 export const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)?.label ?? r;
 
