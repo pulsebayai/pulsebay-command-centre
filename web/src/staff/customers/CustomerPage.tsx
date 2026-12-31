@@ -227,6 +227,8 @@ function History({ c, entities, contacts }: { c: CustomerRow; entities: EntityRo
       case "CUSTOMER_VERIFIED": return `Verified${e.data.with_exceptions ? " with exceptions" : ""}: the number ${e.data.customer_no} was issued`;
       case "CHECKLIST_MARKED": return `${e.data.mark === "asked_for" ? "Asked for" : "Marked as not applicable"}: ${ITEM_LABEL[e.data.item as ChecklistItem]}`;
       case "CHECKLIST_MARK_UNDONE": return `${e.data.mark === "asked_for" ? "No longer asked for" : "No longer marked as not applicable"}: ${ITEM_LABEL[e.data.item as ChecklistItem]}`;
+      case "APPROVAL_APPROVED": return "The exception was approved";
+      case "APPROVAL_REJECTED": return "The exception was rejected";
       case "APPROVAL_CLOSED": return "The request for an exception was closed";
       // A later feature's event shows readably before this list learns it
       default: { const t = e.type.toLowerCase().replaceAll("_", " "); return t.charAt(0).toUpperCase() + t.slice(1); }

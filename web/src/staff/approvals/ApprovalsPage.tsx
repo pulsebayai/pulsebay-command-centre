@@ -212,10 +212,11 @@ function WaitingCard({ row, refs, names, own, onDecide, onWithdraw }: {
         {row.type === "lead_extension"
           ? <p className="text-ink">{row.extend_until && <MoreTime until={row.extend_until} withDays />}</p>
           : <Effect row={row} />}
-        <div>
+        {/* Each item of an exception has its own reason above; the request's is all of them together */}
+        {row.type !== "kyc_exception" && <div>
           <p className="text-xs font-medium text-ink-3">Reason</p>
           <p className="text-ink-2 whitespace-pre-line">{row.reason}</p>
-        </div>
+        </div>}
         <p className="text-ink-2">
           Asked by {row.requester_name}
           {sameOwner ? " (lead owner)" : row.lead_owner_name ? ` · Lead owner ${row.lead_owner_name}` : ""}

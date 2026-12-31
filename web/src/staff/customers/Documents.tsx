@@ -152,7 +152,7 @@ export function AddSheet({ c, entities, contacts, replaces, wanted, onClose }: {
 }
 
 const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) => (
-  <label className="flex items-start gap-2 text-sm cursor-pointer min-h-9"><input type="checkbox" className="mt-1" checked={on} onChange={(e) => set(e.target.checked)} /><span>{children}</span></label>
+  <label className="flex items-start gap-2 text-sm cursor-pointer min-h-11 md:min-h-9"><input type="checkbox" className="mt-1" checked={on} onChange={(e) => set(e.target.checked)} /><span>{children}</span></label>
 );
 
 function OpenSheet({ d, onClose }: { d: DocumentRow; onClose: () => void }) {

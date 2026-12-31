@@ -20,7 +20,7 @@ export function Waiting({ e, many, open }: { e: EntityRow; many: boolean; open: 
     <div className="mt-3 space-y-1">
       <p><span className="text-ink-3">Pondicherry GST: </span><span className="break-all">{state}.</span>{last(e.pondy_checked_on)}</p>
       {e.company_type === "to_be_registered" && <p><span className="text-ink-3">Registration: </span>Not registered yet.{last(e.registration_checked_on)}</p>}
-      {open && <p className="flex flex-wrap gap-x-5">
+      {open && <p className="flex flex-wrap -ml-4">
         <Button variant="quiet" className="h-9" aria-label={`Change Pondicherry GST${of}`} onClick={() => setEditing(true)}>Change Pondicherry GST</Button>
         {(gst === "to_apply" || gst === "applied") && <Button variant="quiet" className="h-9" busy={checked.isPending} aria-label={`Pondicherry GST checked, still waiting${of}`} onClick={() => checked.mutate("gst")}>GST checked, still waiting</Button>}
         {e.company_type === "to_be_registered" && <Button variant="quiet" className="h-9" busy={checked.isPending} aria-label={`Registration checked, still waiting${of}`} onClick={() => checked.mutate("registration")}>Registration checked, still waiting</Button>}

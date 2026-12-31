@@ -73,7 +73,7 @@ export function Checklist({ c, entities, contacts, onEntity, onSignatory }: {
         {r.expires_on && <p className="text-ink-3 mt-1">{r.status === "expired" ? "Expired on" : "Valid until"} {fmtDate(r.expires_on)}</p>}
         {r.exception_id && <p className="text-ink-2 mt-1 break-words">Exception until {fmtDate(r.exception_due_on)}, {personName(people.data, r.responsible_id)}: {r.exception_reason}</p>}
         {r.item === "reference" && <References read={references} onEdit={(reference) => setPanel({ reference })} />}
-        <p className="flex flex-wrap gap-x-5">
+        <p className="flex flex-wrap -ml-4">
           {(r.item === "company_type" || r.item === "company_details") && r.is_open && entity && <Button variant="quiet" className="h-9" aria-label={`Fill in ${name}`} onClick={() => onEntity(entity)}>Fill in</Button>}
           {missing && entity && <Button variant="quiet" className="h-9" onClick={() => onSignatory(entity)}>Add a signatory</Button>}
           {isPaper(r.item) && !missing && files && wanted && <Button variant="quiet" className="h-9" aria-label={`Add ${name}`} disabled={docs.isPending} onClick={() => add(r)}>Add</Button>}
@@ -93,7 +93,7 @@ export function Checklist({ c, entities, contacts, onEntity, onSignatory }: {
       <div key={e.id} className="border-t border-line first:border-t-0">
         {entities.length > 1 && <h3 className="px-4 pt-4 text-sm font-semibold break-words">{entityName(e)}</h3>}
         <ul className="divide-y divide-line">{own.map(item)}</ul>
-        {e.company_type && more.length > 0 && <div className="px-4 pb-2"><Button variant="quiet" className="h-9" aria-label={entities.length > 1 ? `Ask for one more item from ${entityName(e)}` : undefined} onClick={() => setPanel({ ask: e.id, items: more })}>Ask for one more item</Button></div>}
+        {e.company_type && more.length > 0 && <div className="px-4 pb-2"><Button variant="quiet" className="h-9 -ml-4" aria-label={entities.length > 1 ? `Ask for one more item from ${entityName(e)}` : undefined} onClick={() => setPanel({ ask: e.id, items: more })}>Ask for one more item</Button></div>}
       </div>
     );
   });
@@ -109,7 +109,7 @@ export function Checklist({ c, entities, contacts, onEntity, onSignatory }: {
           <Button variant="quiet" className="h-9" aria-label="Change registration desk" onClick={() => setPanel("desk")}>Change</Button></p>}
         {waiting && <div>
           <p className="text-ink-2">{waiting.requester_name} asked for an exception on {fmtDate(waiting.requested_at)}. It waits for a super admin.</p>
-          <Button variant="quiet" className="h-9" onClick={() => setPanel({ withdraw: waiting })}>Withdraw the request</Button>
+          <Button variant="quiet" className="h-9 -ml-4" onClick={() => setPanel({ withdraw: waiting })}>Withdraw the request</Button>
         </div>}
         {!waiting && !o?.verified_at && last?.status === "rejected" && <p className="text-ink-2 break-words">{last.decider_name} rejected an exception on {fmtDate(last.decided_at)}: {last.decision_reason}</p>}
         {o?.state === "ready" && !verifier && <p className="text-ink-2">Waiting for a KYC verifier or a super admin to verify this customer.</p>}
