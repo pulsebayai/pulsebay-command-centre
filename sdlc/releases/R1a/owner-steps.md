@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. In step 5 (staging) only the phone check is left. Steps 2 to 4 (production) are done. Steps 6 to 8 wait for your sign-off.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. 1a is live since 31 December. Steps 2 to 6 and the live check (7A) are done. Next: 7B, signing in.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -92,7 +92,7 @@ If a migration fails, stop and send Claude the message without any address or pa
 2. The same for `rajak@pulsebay.in`.
 
 ## 5. Staging checklist
-**Done on 29 December, except the phone.** The menu has been fixed since, so only the phone line below is left.
+**Done:** on 29 December, and the phone on 31 December, after the menu was fixed.
 
 On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up data. Tell Claude about anything that looks wrong.
 - [x] Sign out and in again: email code, then authenticator code.
@@ -104,11 +104,11 @@ On [staging](https://pulsebay-cc-git-main-pulsebay-ai.vercel.app), with made-up 
 - [x] Make one below the normal price: it can't be sent. Ask for approval, then approve it yourself in Approvals, with a reason and your authenticator code. Then it can be sent. (Raja isn't needed for this.)
 - [x] Record another proposal as declined, with a reason.
 - [x] Open the printable proposal page: it shows **Billed by** with the right firm, and says that it is not a binding offer.
-- [ ] On your phone, open staging and sign in. All six items (Home, Leads, Enquiries, Approvals, Settings, Team) are in view in a row under the logo. Tap each one: its page opens. Open one lead too.
+- [x] On your phone, open staging and sign in. All six items (Home, Leads, Enquiries, Approvals, Settings, Team) are in view in a row under the logo. Tap each one: its page opens. Open one lead too.
 - [x] The test emails arrived and looked right (you confirmed this on 28 December).
 
 ## 6. Go live
-Only after you have given your sign-off in the thread. The version to promote is `f940abc`, not the older `f5e85b2`.
+**Done on 31 December.** The version to promote is `f940abc`, not the older `f5e85b2`.
 
 **A. Production's settings** (vercel.com, project **pulsebay-cc**, **Settings → Environment Variables**).
 

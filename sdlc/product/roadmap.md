@@ -47,7 +47,7 @@ Later: the rest of the super-admin Sales dashboard (PRD §11.2: open leads, prop
 
 ## Releases
 Every release passes the Release & regression policy (architecture.md). Records and evidence live in `sdlc/releases/`.
-- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 08, 09 (database part), 10, 11, 13; 07 dropped, open leads typed in at go-live. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, database restore test) and the production project · Status: in progress (01–03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 08, 10, 11 and 13 shipped to dev).
+- **R1a — Foundation and leads:** 01, 02, 03, 00, 00b, 00c, 04, 05a, 05b, 06a, 06b, 06c, 08, 09 (database part), 10, 11, 13; 07 dropped, open leads typed in at go-live. Also needs the PRD 14.1 foundation gate (counsel and CA sign-offs, confirmed entity details, database restore test) and the production project · Status: released 2026-12-31 (`f940abc`, live check 52920324163); settings, emails, staff and the open leads follow in `sdlc/releases/R1a/go-live-checklist.md`.
 - R1b — Customers, onboarding and KYC: 14 to 21, 22 and 23 if chosen, 09 (file part). No 1b code or tests go on `main`, dev or staging until 1a is live; documents may merge (2026-12-29). What must be true before 1b goes live is in `sdlc/releases/R1b/before-production.md`. The file restore test passes before the first real document is taken; PRD 14.1 asks for it before 1a, and the later date is Sankar's decision (2026-12-26) · Status: planned
 - R1c — Subscriptions, agreements and activation · Status: planned
 - R1d — Invoices, landlords, Customer 360 and exit · Status: planned
