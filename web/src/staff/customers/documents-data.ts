@@ -2,7 +2,9 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RpcError, files, must, rpc, supabase } from "../../shared/supabase";
 
-export type DocumentKind = "incorporation" | "entity_pan" | "gst" | "udyam" | "signing_authority" | "company_other";
+export type DocumentKind = "incorporation" | "entity_pan" | "gst" | "udyam" | "signing_authority" | "partnership_deed" | "company_other" | PersonKind;
+/** Papers that belong to one person (17) */
+export type PersonKind = "signatory_id" | "address_proof" | "proprietor_pan";
 export type DocumentState = "uploading" | "scanning" | "review" | "accepting" | "accepted" | "rejected" | "infected" | "unreadable" | "unfinished";
 /** Every document_overview column */
 export type DocumentRow = {
@@ -13,11 +15,13 @@ export type DocumentRow = {
 export type Purpose = "verification" | "agreement" | "client_request" | "audit" | "other";
 export type AccessRow = { id: number; person_id: string; purpose: Purpose | null; words: string | null; result: string; at: string };
 
-/** Company papers only; people's papers come with 17. The mailer repeats these words (render.ts) */
+/** Every kind. The mailer repeats these words (render.ts) */
 export const KINDS: { value: DocumentKind; label: string }[] = [
   { value: "incorporation", label: "Incorporation certificate" }, { value: "entity_pan", label: "Company PAN" }, { value: "gst", label: "GST certificate" },
-  { value: "udyam", label: "Udyam certificate" }, { value: "signing_authority", label: "Signing authority" }, { value: "company_other", label: "Other company paper" },
+  { value: "udyam", label: "Udyam certificate" }, { value: "signing_authority", label: "Signing authority" }, { value: "partnership_deed", label: "Partnership deed" }, { value: "company_other", label: "Other company paper" },
+  { value: "signatory_id", label: "Signatory's ID" }, { value: "address_proof", label: "Address proof" }, { value: "proprietor_pan", label: "Proprietor's PAN" },
 ];
+export const isPersonal = (k: DocumentKind): k is PersonKind => k === "signatory_id" || k === "address_proof" || k === "proprietor_pan";
 export const kindLabel = (k: DocumentKind) => KINDS.find((x) => x.value === k)?.label ?? "Document";
 export const PURPOSES: { value: Purpose; label: string }[] = [
   { value: "verification", label: "Verification" }, { value: "agreement", label: "Agreement" }, { value: "client_request", label: "Client request" },

@@ -9,7 +9,7 @@ import { personName, usePeople } from "../leads/data";
 import { Part } from "./CustomerPage";
 import { entityName, type CustomerRow, type EntityRow } from "./data";
 import {
-  KINDS, PURPOSES, REFUSED, STATES, addDocument, fileProblem, filesMode, kindLabel, sizeText, useDocumentAccess, useDocuments, useFilesAvailable, useProgress,
+  KINDS, PURPOSES, REFUSED, STATES, addDocument, fileProblem, filesMode, isPersonal, kindLabel, sizeText, useDocumentAccess, useDocuments, useFilesAvailable, useProgress,
   type DocumentKind, type DocumentRow, type Purpose,
 } from "./documents-data";
 
@@ -107,7 +107,7 @@ function AddSheet({ c, entities, replaces, onClose }: { c: CustomerRow; entities
         {!replaces && <Field label="What is it?" hint="People's ID, address and bank papers can't be added yet.">
           <Select value={kind} onChange={(e) => setKind(e.target.value as DocumentKind)}>
             <option value="" disabled>Choose</option>
-            {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+            {KINDS.filter((k) => !isPersonal(k.value) && (k.value !== "partnership_deed" || entities.find((e) => e.id === entity)?.company_type === "partnership")).map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
           </Select>
         </Field>}
         {!replaces && entities.length > 1 && <Field label="Company"><Select value={entity} onChange={(e) => setEntity(e.target.value)}>
