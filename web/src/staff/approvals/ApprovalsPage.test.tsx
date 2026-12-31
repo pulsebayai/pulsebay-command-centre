@@ -813,3 +813,64 @@ describe("proposal requests (05)", () => {
     expect(screen.getAllByText("Voided").filter(outsideDialogs).length).toBe(1);
   });
 });
+
+describe("an onboarding exception (17 FR-6)", () => {
+  const C = uid(14001), ENT = uid(14101), K = uid(14201);
+  const row = (over: Partial<FakeRow> = {}) => approvalRow(1, { type: "kyc_exception", lead_id: null, lead_ref: null, lead_contact_name: null, lead_company: null, lead_stage: null, lead_owner_id: null, lead_owner_name: null, target_type: "customer", target_id: C, extend_until: null,
+    reason: "E2E on its way", terms: { items: [{ entity_id: ENT, contact_id: K, item: "signatory_id", reason: "E2E lost it", responsible_id: STAFF_TWO.user_id, due_on: "2027-01-20" }, { entity_id: ENT, contact_id: null, item: "entity_pan", reason: "E2E applied", responsible_id: STAFF.user_id, due_on: "2027-01-25" }] }, ...over });
+  const open = (rows: FakeRow[], rpc: Rpc = ok, fail = "") => {
+    const fake = fakePostgrest({ url: SUPABASE_URL, rpc, fail: (r) => (r.path === `/rest/v1/${fail}` ? { status: 500, body: { message: "E2E down" } } : undefined),
+      tables: { approval_overview: rows, staff_users: PEOPLE as unknown as FakeRow[], settings: [], customers: [{ id: C, name: "E2E Zeta Works", customer_no: null }], customer_contacts: [{ id: K, name: "E2E Zeta Person" }],
+        legal_entities: [{ id: ENT, legal_name: "E2E Zeta Private Limited", trade_name: "", proposed_name: "" }] } });
+    vi.stubGlobal("fetch", fake.fetch);
+    renderSignedIn(<FreshCtx.Provider value={async () => {}}><ApprovalsPage /></FreshCtx.Provider>, { me: SUPER_A, path: "/approvals" });
+    return fake;
+  };
+  const shown = async () => (await screen.findByRole("heading", { name: /Onboarding exception/ })).closest("section") as HTMLElement;
+
+  it("names the customer, and each missing item with its reason, person and date", async () => {
+    open([row()]);
+    const c = await shown();
+    await waitFor(() => expect(within(c).getByRole("link", { name: "E2E Zeta Works" }).getAttribute("href")).toBe(`/customers/${C}`));
+    await waitFor(() => expect(within(c).getAllByRole("listitem").map(textOf)).toEqual([
+      `Signatory's ID of E2E Zeta PersonE2E lost it${STAFF_TWO.full_name}, by ${fmtDate("2027-01-20")}`, `Company PANE2E applied${STAFF.full_name}, by ${fmtDate("2027-01-25")}`]));
+    expect(textOf(c)).toContain("Approving gives this customer its number before these are checked.");
+    expect(textOf(c)).not.toMatch(/tariff|undefined|null/i);
+  });
+  it("approving says what it does, and a changed checklist is refused in the database's words", async () => {
+    const fake = open([row()], () => refuse("The checklist has changed. Ask for a new exception.", "checklist_changed"));
+    await waitFor(async () => within(await shown()).getByRole("link", { name: "E2E Zeta Works" }));
+    fireEvent.click(within(await shown()).getByRole("button", { name: "Approve" }));
+    const d = within(screen.getByRole("dialog"));
+    d.getByText("E2E Zeta Works"); d.getByText(/gives this customer its number/);
+    fireEvent.change(d.getByRole("textbox", { name: /^Reason/ }), { target: { value: "E2E fine" } });
+    fireEvent.click(d.getByRole("button", { name: "Approve" }));
+    await d.findByText("The checklist has changed. Ask for a new exception.");
+    expect(rpcCalls(fake, "decide_approval").map((r) => r.body)).toEqual([{ p_request: uid(7001), p_decision: "approved", p_reason: "E2E fine" }]);
+  });
+  it("approved and rejected each say what happens next", async () => {
+    for (const [button, words] of [["Approve", "Approved. E2E Zeta Works has its customer number now."], ["Reject", `Rejected. ${STAFF.full_name} will see your reason on the customer.`]]) {
+      open([row()]);
+      await waitFor(async () => within(await shown()).getByRole("link", { name: "E2E Zeta Works" }));
+      fireEvent.click(within(await shown()).getByRole("button", { name: button }));
+      const d = within(screen.getByRole("dialog"));
+      fireEvent.change(d.getByRole("textbox", { name: /^Reason/ }), { target: { value: "E2E reason" } });
+      fireEvent.click(d.getByRole("button", { name: button }));
+      await screen.findByText(words);
+      cleanup();
+    }
+  });
+  it("a closed one says why, never about a lead", async () => {
+    open([decidedRow(2, "no_longer_needed", "2026-12-30T05:00:00+00:00", { ...row(), id: uid(7002), decision: "no_longer_needed", status: "no_longer_needed", decision_reason: "The customer was closed", closed_because: "lost" })]);
+    fireEvent.click(await screen.findByRole("button", { name: "Decided" }));
+    const li = (await screen.findByText(/No longer needed: the customer was closed/)).closest("li") as HTMLElement;
+    expect(textOf(li)).not.toContain("the lead");
+    await waitFor(() => within(li).getByRole("link", { name: "E2E Zeta Works" }));
+  });
+  it("when the names can't be read it can still be decided", async () => {
+    open([row()], ok, "customers");
+    const c = await shown();
+    await waitFor(() => expect(within(c).getByRole("link", { name: "Open the customer" }).getAttribute("href")).toBe(`/customers/${C}`));
+    within(c).getByRole("button", { name: "Approve" });
+  });
+});

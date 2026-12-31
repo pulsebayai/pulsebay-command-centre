@@ -9,7 +9,7 @@ vi.hoisted(() => {
 });
 
 import CustomersPage from "./CustomersPage";
-import { ALPHA, BETA, customerRow } from "../../fixtures/customers";
+import { ALPHA, BETA, customerRow, onboardingRow } from "../../fixtures/customers";
 import { fakePostgrest, type FakeOptions, type FakeRow } from "../../fixtures/postgrest";
 import { STAFF, STAFF_TWO, leadRow, renderSignedIn, textOf, uid } from "../../fixtures/signed-in";
 
@@ -21,8 +21,8 @@ const NUMBERED = customerRow({ id: uid(14002), name: "E2E Omega Labs", customer_
   location_ids: [ALPHA.id, BETA.id], location_names: [ALPHA.name, BETA.name], search_text: "E2E Omega Holdings Private Limited Omegatrade E2E Olga 9222200002 olga@example.test E2E Quiet Second 93333 00003 second@example.test" });
 const CLOSED = customerRow({ id: uid(14003), name: "E2E Gone Ltd", state: "closed", closed_at: "2026-12-20T05:00:00+00:00", closed_by: STAFF.user_id, closed_reason: "E2E backed out", search_text: "gone" });
 
-function page(customers: FakeRow[], more: Partial<FakeOptions> & { won?: FakeRow[] } = {}) {
-  const fake = fakePostgrest({ url: SUPABASE_URL, tables: { customer_overview: customers, leads: more.won ?? [] }, ...more });
+function page(customers: FakeRow[], more: Partial<FakeOptions> & { won?: FakeRow[]; onboarding?: FakeRow[] } = {}) {
+  const fake = fakePostgrest({ url: SUPABASE_URL, tables: { customer_overview: customers, leads: more.won ?? [], customer_onboarding: more.onboarding ?? [] }, ...more });
   vi.stubGlobal("fetch", fake.fetch);
   renderSignedIn(<CustomersPage />, { me: STAFF, path: "/customers" });
   return fake;
@@ -106,5 +106,31 @@ describe("won leads with no customer record (FR-4)", () => {
     page([MINE]);
     await waitFor(() => expect(names().length).toBe(1));
     expect(screen.queryByRole("region")).toBeNull();
+  });
+});
+
+describe("onboarding (17 FR-7)", () => {
+  const states = [onboardingRow({ customer_id: MINE.id, state: "needs_correction" }), onboardingRow({ customer_id: NUMBERED.id, state: "verified_exceptions", registration_pending: true })];
+  it("each row says how far it is, and a filter keeps one state", async () => {
+    page([MINE, NUMBERED, CLOSED], { onboarding: states });
+    await waitFor(() => expect(names()).toEqual(["E2E Zeta Works"]));
+    await view(/^All/);
+    await waitFor(() => expect(textOf(screen.getAllByRole("listitem")[1])).toContain("Needs correction"));
+    expect(textOf(screen.getAllByRole("listitem")[0])).toContain("Verified with exceptions");
+    expect(textOf(screen.getAllByRole("listitem")[0])).toContain("Registration pending");
+    const pick = screen.getByRole("combobox", { name: "Onboarding" });
+    await act(async () => { fireEvent.change(pick, { target: { value: "needs_correction" } }); });
+    expect(names()).toEqual(["E2E Zeta Works"]);
+    await act(async () => { fireEvent.change(pick, { target: { value: "ready" } }); });
+    screen.getByText("No customers match");
+    await view(/^Closed/);
+    expect(screen.queryByRole("combobox", { name: "Onboarding" })).toBeNull();
+    expect(names()).toEqual(["E2E Gone Ltd"]);
+  });
+  it("when the states can't be read, the list still shows, and says so", async () => {
+    page([MINE], { fail: (r) => (r.path === "/rest/v1/customer_onboarding" ? { status: 500, body: { message: "E2E down" } } : undefined) });
+    await waitFor(() => expect(names()).toEqual(["E2E Zeta Works"]));
+    await screen.findByText("Couldn't load how far onboarding is.");
+    expect(screen.queryByRole("combobox", { name: "Onboarding" })).toBeNull();
   });
 });

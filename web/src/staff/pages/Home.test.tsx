@@ -50,11 +50,11 @@ function leadsFor(owner: Person): Lead[] {
 }
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-function home(opts: { me: Person; leads?: Lead[]; approvals?: FakeRow[]; fail?: (req: FakeRequest) => FakeAnswer | undefined;
+function home(opts: { me: Person; leads?: Lead[]; approvals?: FakeRow[]; customers?: FakeRow[]; fail?: (req: FakeRequest) => FakeAnswer | undefined;
   hang?: (method: string, url: URL) => boolean }) {
   const fake = fakePostgrest({
     url: SUPABASE_URL,
-    tables: { lead_overview: (opts.leads ?? leadsFor(opts.me)) as unknown as FakeRow[], approval_overview: opts.approvals ?? [], action_items: [], action_summary: [], locations: [], settings: [] },
+    tables: { lead_overview: (opts.leads ?? leadsFor(opts.me)) as unknown as FakeRow[], approval_overview: opts.approvals ?? [], action_items: [], action_summary: [], locations: [], settings: [], customers: opts.customers ?? [] },
     rpc: () => ({ status: 200, body: [] }),
     fail: opts.fail,
   });
@@ -432,4 +432,19 @@ describe("H2 rows for proposal requests (05b AC-12)", () => {
     await settle();
     expect(fake.requests.filter((r) => r.path.endsWith("/proposal_version_overview"))).toEqual([]);
   });
+});
+
+it("17: my request for an onboarding exception names the customer and opens it", async () => {
+  const C = uid(14001), o = { type: "kyc_exception", lead_id: null, lead_ref: null, lead_contact_name: null, lead_company: null, target_type: "customer", target_id: C, extend_until: null };
+  home({ me: STAFF, approvals: [approvalRow(1, o), decidedRow(2, "approved", new Date().toISOString(), o), decidedRow(3, "no_longer_needed", new Date().toISOString(), { ...o, closed_because: "lost", decision_reason: "The customer was closed" })],
+    customers: [{ id: C, name: "E2E Zeta Works", customer_no: "PBC-00007" }] });
+  await waitFor(() => {
+    const links = within(card("My requests")).getAllByRole("link", { name: "E2E Zeta Works" });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(Array(3).fill(`/customers/${C}`));
+  });
+  const text = textOf(card("My requests"));
+  expect(text).toContain("Onboarding exception · Waiting 2 working days");
+  expect(text).toContain(`Onboarding exception approved by ${SUPER_B.full_name}`);
+  expect(text).toContain("Onboarding exception no longer needed: the customer was closed");
+  expect(text).not.toContain("the lead was");
 });
