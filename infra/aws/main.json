@@ -1020,6 +1020,14 @@
                   ]
                 },
                 {
+                  "Sid": "MarkAcceptedAsDeleted",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                  }
+                },
+                {
                   "Sid": "ListItsOwnFolder",
                   "Effect": "Allow",
                   "Action": "s3:ListBucketVersions",
@@ -1147,6 +1155,14 @@
                   ]
                 },
                 {
+                  "Sid": "MarkAcceptedAsDeleted",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${FilesBucket}/dev/verified/*"
+                  }
+                },
+                {
                   "Sid": "ListItsOwnFolder",
                   "Effect": "Allow",
                   "Action": "s3:ListBucketVersions",
@@ -1248,6 +1264,14 @@
                       "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/verified/*"
                     }
                   ]
+                },
+                {
+                  "Sid": "MarkAcceptedAsDeleted",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${FilesBucket}/staging/verified/*"
+                  }
                 },
                 {
                   "Sid": "ListItsOwnFolder",
@@ -1387,6 +1411,14 @@
                       "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
                     }
                   ]
+                },
+                {
+                  "Sid": "MarkAcceptedAsDeleted",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::${FilesBucket}/verified/*"
+                  }
                 },
                 {
                   "Sid": "ListItsOwnFolder",

@@ -43,7 +43,7 @@ async function edge<T>(name: string, body: Record<string, unknown>): Promise<T> 
 }
 export const admin = <T = unknown>(body: Record<string, unknown>) => edge<T>("admin", body);
 /** Customer documents (16) */
-export const files = <T = unknown>(body: { action: "start" | "status" | "open" | "accept" | "reject" } & Record<string, unknown>) => edge<T>("files", body);
+export const files = <T = unknown>(body: { action: "start" | "status" | "open" | "accept" | "reject" | "undo" } & Record<string, unknown>) => edge<T>("files", body);
 
 export function friendly(msg: string): string {
   if (/JWT expired|invalid JWT|session.*(missing|expired)/i.test(msg)) return "Your session expired. Please sign in again.";

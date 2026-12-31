@@ -205,6 +205,7 @@ begin
        when 'scanning'  then new.state in ('review', 'infected', 'unreadable')
        when 'review'    then new.state in ('accepting', 'rejected')
        when 'accepting' then new.state = 'accepted'
+       when 'accepted'  then new.state = 'rejected'   -- only document_undo_accept does this
        else false end) then
     raise exception 'A % document can''t become %.', old.state, new.state using errcode = '42501';
   end if;
@@ -212,8 +213,22 @@ begin
      or (new.size_bytes <> old.size_bytes and not (old.state = 'uploading' and new.state = 'scanning'))
      or ((new.decided_by, new.decided_at, new.reject_reason, new.expires_on, new.name_matched, new.masked_checked)
            is distinct from (old.decided_by, old.decided_at, old.reject_reason, old.expires_on, old.name_matched, old.masked_checked)
-         and not (old.state = 'review' and new.state in ('accepting', 'rejected'))) then
+         and not ((old.state = 'review' and new.state in ('accepting', 'rejected')) or (old.state = 'accepted' and new.state = 'rejected'))) then
     raise exception 'A document''s record can''t be changed.' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+-- 16's guard, but a file whose acceptance was undone has to be deleted after all, so it is work to do again
+create or replace function public.document_file_guard() returns trigger
+language plpgsql as $$ begin
+  if (new.document_id, new.s3_name) is distinct from (old.document_id, old.s3_name)
+     or (old.first_version is not null and new.first_version is distinct from old.first_version)
+     or (old.sha256 is not null and new.sha256 is distinct from old.sha256)
+     or (old.accepted_version is not null and (new.accepted_version, new.key_id) is distinct from (old.accepted_version, old.key_id))
+     or (old.purged_at is not null and new.purged_at is distinct from old.purged_at
+         and not (new.purged_at is null and old.accepted_version is not null and (select state from documents where id = old.document_id) = 'rejected')) then
+    raise exception 'Where a file is kept can''t be changed.' using errcode = '42501';
   end if;
   return new;
 end $$;
@@ -640,6 +655,56 @@ end $$;
 
 create or replace function public.document_accept(p_document uuid) returns text
 language sql security definer set search_path = public as $$ select document_accept(p_document, '{}'::jsonb) $$;
+
+-- FR-4b: an accepted copy that shows a full Aadhaar number is deleted from the store, new version or not. For nothing
+-- else: every other accepted paper is kept. The backup's locked copy goes by itself within 90 days
+create or replace function public.document_undo_accept(p_document uuid, p_full_aadhaar boolean, p_reason text) returns text
+language plpgsql security definer set search_path = public as $$
+declare d documents := document_for_decision(p_document);
+begin
+  if p_full_aadhaar is not true then perform refuse('only_full_aadhaar', 'An accepted document can be removed only when it shows a full Aadhaar number.'); end if;
+  perform need_reason(p_reason);
+  if d.state = 'rejected' then return d.state; end if;
+  if d.state <> 'accepted' then perform refuse('document_not_ready', 'This document isn''t accepted yet. Try again in a minute.'); end if;
+  update documents set state = 'rejected', reject_reason = left('It shows a full Aadhaar number. ' || trim(p_reason), 1000), decided_by = auth.uid(), decided_at = now(),
+         expires_on = null, name_matched = false, masked_checked = false, updated_at = now() where id = d.id;
+  update document_files set purged_at = null where document_id = d.id;
+  perform log_event('DOCUMENT_REMOVED', d.customer_id, 'document', d.id, jsonb_build_object('kind', d.kind, 'version', d.version_no));
+  return 'rejected';
+end $$;
+
+-- 16's, with that one condition on when a file counts as deleted
+create or replace function public.document_moved(p_document uuid, p_to text, p jsonb) returns text
+language plpgsql security definer set search_path = public as $$
+declare d documents;
+begin
+  select * into d from documents where id = p_document for update;
+  perform require(found, 'Document not found.');
+  if p_to = 'scanning' and d.state = 'uploading' then
+    perform require(length(coalesce(p ->> 'version', '')) > 0, 'The upload needs its version.');
+    update document_files set first_version = p ->> 'version' where document_id = d.id;
+    update documents set state = p_to, size_bytes = (p ->> 'size')::int, updated_at = now() where id = d.id;
+  elsif p_to = 'unfinished' and d.state = 'uploading' and d.created_at < now() - interval '15 minutes' then
+    update documents set state = p_to, updated_at = now() where id = d.id;
+  elsif p_to = 'review' and d.state = 'scanning' then
+    perform require(length(coalesce(p ->> 'sha256', '')) > 0, 'The scanned file needs its hash.');
+    update document_files set sha256 = p ->> 'sha256' where document_id = d.id;
+    update documents set state = p_to, updated_at = now() where id = d.id;
+  elsif p_to in ('infected', 'unreadable') and d.state = 'scanning' then
+    update documents set state = p_to, updated_at = now() where id = d.id;
+    perform log_event('DOCUMENT_' || upper(p_to), d.customer_id, 'document', d.id, jsonb_build_object('kind', d.kind, 'version', d.version_no));
+  elsif p_to = 'accepted' and d.state = 'accepting' then
+    perform require(length(coalesce(p ->> 'version', '')) > 0 and length(coalesce(p ->> 'key', '')) > 0, 'The accepted copy needs its version and key.');
+    update document_files set accepted_version = p ->> 'version', key_id = p ->> 'key' where document_id = d.id;
+    update documents set state = p_to, updated_at = now() where id = d.id;
+    perform log_event('DOCUMENT_ACCEPTED', d.customer_id, 'document', d.id, jsonb_build_object('kind', d.kind, 'version', d.version_no));
+  elsif p_to = 'purged' and d.state in ('accepted', 'rejected', 'infected', 'unreadable', 'unfinished') then
+    -- After an acceptance is undone, only a call that saw it undone has deleted the accepted file too
+    update document_files set purged_at = now() where document_id = d.id and purged_at is null
+       and (d.state <> 'rejected' or accepted_version is null or p ->> 'of' = 'rejected');
+  end if;
+  return (select state from documents where id = d.id);
+end $$;
 
 -- ════════════════════════════════════════════════════════════════════════
 -- The number (FR-5) and exceptions (FR-6)
@@ -1235,7 +1300,7 @@ revoke all on function public.entity_type_since(), public.contact_signs_since(),
 do $$ declare f text; begin
   foreach f in array array['public.takes_registration_desk(uuid)', 'public.set_onboarding_policy(text, text, text)', 'public.set_registration_desk(uuid, boolean, text)',
     'public.mark_checklist_item(uuid, uuid, text, text, text)', 'public.undo_checklist_mark(uuid)', 'public.save_customer_reference(uuid, uuid, jsonb)',
-    'public.document_start(uuid, uuid, text, uuid, text, text, bigint, jsonb)', 'public.document_accept(uuid, jsonb)',
+    'public.document_start(uuid, uuid, text, uuid, text, text, bigint, jsonb)', 'public.document_accept(uuid, jsonb)', 'public.document_undo_accept(uuid, boolean, text)',
     'public.verify_customer(uuid)', 'public.request_kyc_exceptions(uuid, jsonb)', 'public.move_exception_date(uuid, date, text)',
     'public.set_pondy_gst(uuid, text, text, text)', 'public.onboarding_checked(uuid, text)'] loop
     execute format('revoke all on function %s from public, anon, service_role', f);

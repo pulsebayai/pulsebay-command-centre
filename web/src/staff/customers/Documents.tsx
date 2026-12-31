@@ -13,7 +13,7 @@ import {
   type DocumentKind, type DocumentRow, type IdKind, type Purpose,
 } from "./documents-data";
 
-type Panel = { add: DocumentRow | null } | { open: DocumentRow } | { accept: DocumentRow } | { reject: DocumentRow } | { who: DocumentRow } | null;
+type Panel = { add: DocumentRow | null } | { open: DocumentRow } | { accept: DocumentRow } | { reject: DocumentRow } | { remove: DocumentRow } | { who: DocumentRow } | null;
 /** What the person may do with the documents now */
 type May = { add: boolean; review: boolean; open: boolean; see: boolean };
 const REFRESH = ["documents", "customers"];
@@ -62,6 +62,7 @@ export function Documents({ c, entities, contacts, open }: { c: CustomerRow; ent
       {panel && "open" in panel && <OpenSheet d={panel.open} onClose={close} />}
       {panel && "accept" in panel && <AcceptSheet d={panel.accept} person={contacts.find((p) => p.id === panel.accept.contact_id)?.name ?? "this person"} onClose={close} />}
       {panel && "reject" in panel && <RejectSheet d={panel.reject} onClose={close} />}
+      {panel && "remove" in panel && <RemoveSheet d={panel.remove} onClose={close} />}
       {panel && "who" in panel && <WhoSheet d={panel.who} onClose={close} />}
     </Part>
   );
@@ -90,6 +91,7 @@ function Row({ d, kind, first, may, on, company, act }: { d: DocumentRow; kind: 
           <Button variant="quiet" className="h-9" aria-label={`Accept ${name}`} onClick={() => act({ accept: d })}>Accept</Button>
           <Button variant="quiet" className="h-9" aria-label={`Reject ${name}`} onClick={() => act({ reject: d })}>Reject</Button>
         </>}
+        {may.review && d.state === "accepted" && <Button variant="quiet" className="h-9" aria-label={`Remove ${name}`} onClick={() => act({ remove: d })}>Remove</Button>}
         {may.add && first && !["scanning", "accepting"].includes(d.state) && <Button variant="quiet" className="h-9" aria-label={`Add a new version of ${kind}`} onClick={() => act({ add: d })}>New version</Button>}
         {may.see && <Button variant="quiet" className="h-9" aria-label={`Who opened ${name}`} onClick={() => act({ who: d })}>Who opened it</Button>}
       </p>
@@ -197,7 +199,7 @@ function AcceptSheet({ d, person, onClose }: { d: DocumentRow; person: string; o
       <Button busy={save.isPending} disabled={personal && (!matches || (expires && (!day || expired)) || (aadhaar && !masked))} onClick={() => save.mutate(undefined)}>Accept</Button>
     </>}>
       <div className="space-y-4">
-        <p className="text-sm text-ink-2">It is filed and copied to the backup. This can't be undone, but a new version can replace it.</p>
+        <p className="text-sm text-ink-2">It is filed and copied to the backup. A new version can replace it. It can be removed only if it shows a full Aadhaar number.</p>
         {personal && <Tick on={matches} set={setMatches}>The name on it matches {person}.</Tick>}
         {expires && <Field label="Expires on" error={expired ? "This has expired. Reject it and ask for a valid one." : null}><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></Field>}
         {aadhaar && <><Tick on={masked} set={setMasked}>I checked that only the last 4 digits show.</Tick>
@@ -221,6 +223,28 @@ function RejectSheet({ d, onClose }: { d: DocumentRow; onClose: () => void }) {
         <Field label="Reason" hint="Say what is wrong with it. Don't write ID or account numbers here."><Input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></Field>
         <Button variant="outline" onClick={() => setReason(FULL_AADHAAR)}>{FULL_AADHAAR}</Button>
         {reason === FULL_AADHAAR && <p className="text-sm text-ink-2">{ASK_ANOTHER}</p>}
+        <ErrorNote error={save.error} />
+      </div>
+    </Sheet>
+  );
+}
+
+/** An accepted copy that shows a full Aadhaar number goes at once. Every other accepted paper is kept (17 FR-4b) */
+function RemoveSheet({ d, onClose }: { d: DocumentRow; onClose: () => void }) {
+  const [full, setFull] = useState(false);
+  const [reason, setReason] = useState("");
+  const save = useAction(() => files({ action: "undo", id: d.id, full_aadhaar: full, reason: reason.trim() }), { fresh: true, refresh: REFRESH, done: "Document removed", onDone: onClose });
+  return (
+    <Sheet open onClose={onClose} busy={save.isPending} title={`Remove: ${kindLabel(d.kind)}`} footer={<>
+      <Button variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button>
+      <Button busy={save.isPending} disabled={!full || reason.trim().length < 3} onClick={() => save.mutate(undefined)}>Remove</Button>
+    </>}>
+      <div className="space-y-4">
+        <p className="text-sm text-ink-2">An accepted document can be removed only for this. The file is deleted at once and can't be brought back. The record and your reason stay.</p>
+        <Tick on={full} set={setFull}>{FULL_AADHAAR}.</Tick>
+        <Field label="Reason" hint="Say how it was noticed. Don't write the number here."><Input value={reason} maxLength={900} onChange={(e) => setReason(e.target.value)} /></Field>
+        <p className="text-sm text-ink-2">The locked backup keeps its own copy for about 90 days, and nobody can delete it sooner. The app can't open that copy.</p>
+        {full && <p className="text-sm text-ink-2">{ASK_ANOTHER}</p>}
         <ErrorNote error={save.error} />
       </div>
     </Sheet>

@@ -222,6 +222,7 @@ function History({ c, entities, contacts }: { c: CustomerRow; entities: EntityRo
       case "DOCUMENT_ADDED": return `Document added: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_ACCEPTED": return `Document accepted: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_REJECTED": return `Document rejected: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
+      case "DOCUMENT_REMOVED": return `Accepted document removed: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_INFECTED": return `A virus was found in a file: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "DOCUMENT_UNREADABLE": return `A file couldn't be read: ${kindLabel(e.data.kind as DocumentKind)}, version ${e.data.version}`;
       case "CUSTOMER_VERIFIED": return `Verified${e.data.with_exceptions ? " with exceptions" : ""}: the number ${e.data.customer_no} was issued`;
