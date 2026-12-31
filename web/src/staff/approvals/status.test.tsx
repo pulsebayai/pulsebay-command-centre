@@ -41,12 +41,13 @@ describe("OverdueBadge (AC-U2)", () => {
 });
 
 describe("TYPE_LABEL (spec §0 Request types)", () => {
-  it("names the four request types", () => {
+  it("names the five request types", () => {
     expect(TYPE_LABEL).toEqual({
       lead_extension: "Lead extension",
       price_exception: "Price exception",
       deposit_change: "Deposit change",
       notice_change: "Notice period",
+      kyc_exception: "Onboarding exception",
     });
   });
 });
