@@ -835,6 +835,7 @@ describe("an onboarding exception (17 FR-6)", () => {
     await waitFor(() => expect(within(c).getAllByRole("listitem").map(textOf)).toEqual([
       `Signatory's ID of E2E Zeta PersonE2E lost it${STAFF_TWO.full_name}, by ${fmtDate("2027-01-20")}`, `Company PANE2E applied${STAFF.full_name}, by ${fmtDate("2027-01-25")}`]));
     expect(textOf(c)).toContain("Approving gives this customer its number before these are checked.");
+    expect(textOf(c), "each item has its own reason, so they aren't repeated together").not.toContain("E2E on its way");
     expect(textOf(c)).not.toMatch(/tariff|undefined|null/i);
   });
   it("approving says what it does, and a changed checklist is refused in the database's words", async () => {

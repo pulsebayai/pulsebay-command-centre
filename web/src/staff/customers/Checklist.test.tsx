@@ -458,6 +458,12 @@ describe("Pondicherry GST (AC-11)", () => {
   });
 });
 
+it("the history says what was decided about an exception (review N2)", async () => {
+  page({ events: [event(2, "APPROVAL_APPROVED", { type: "kyc_exception" }), event(1, "APPROVAL_REJECTED", { type: "kyc_exception" })] });
+  const h = within(await screen.findByRole("region", { name: "History" }));
+  await waitFor(() => expect(h.getAllByRole("listitem").map((li) => textOf(li).split(" · ")[0])).toEqual(["The exception was approved", "The exception was rejected"]));
+});
+
 it("the history says what happened, in words", async () => {
   const event = (n: number, t: string, data: Record<string, unknown> = {}, over: FakeRow = {}): FakeRow => ({ id: n, customer_id: CUST, at: `2026-12-30T0${n}:00:00+00:00`, type: t, record_id: ENT, actor: STAFF.user_id, data, ...over });
   page({ events: [event(5, "CUSTOMER_VERIFIED", { customer_no: "PBC-00007", with_exceptions: true }), event(4, "APPROVAL_CLOSED", { type: "kyc_exception" }), event(3, "CHECKLIST_MARK_UNDONE", { item: "reference", mark: "asked_for" }),
