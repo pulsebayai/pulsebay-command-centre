@@ -465,6 +465,12 @@ it("the history says what was decided about an exception (review N2)", async () 
   await waitFor(() => expect(h.getAllByRole("listitem").map((li) => textOf(li).split(" · ")[0])).toEqual(["The exception was approved", "The exception was rejected"]));
 });
 
+it("the history says that an accepted document was removed (FR-4b)", async () => {
+  page({ events: [event(1, "DOCUMENT_REMOVED", { kind: "signatory_id", version: "2" })] });
+  const h = within(await screen.findByRole("region", { name: "History" }));
+  await waitFor(() => expect(textOf(h.getByRole("listitem"))).toContain("Accepted document removed: Signatory's ID, version 2"));
+});
+
 it("the history says what happened, in words", async () => {
   page({ events: [event(5, "CUSTOMER_VERIFIED", { customer_no: "PBC-00007", with_exceptions: true }), event(4, "APPROVAL_CLOSED", { type: "kyc_exception" }), event(3, "CHECKLIST_MARK_UNDONE", { item: "reference", mark: "asked_for" }),
     event(2, "CHECKLIST_MARKED", { item: "signing_authority", mark: "not_applicable" }), event(1, "CHECKLIST_MARKED", { item: "reference", mark: "asked_for" })] });

@@ -293,6 +293,27 @@ select _on_is(_on_as('check', $$select document_reject(_on_k('d3'), 'It shows a 
               'rejected rejected false rejected true It shows a full Aadhaar number', 'AC-5a an unmasked copy is rejected and deleted, and the record that it came stays');
 select _on_is(_on_run($$select _on_doc('ppl', 'signatory_id', 'accepted', null, '0', 'passport')$$) || ' ' || _on_run($$insert into documents (id, series_id, version_no, customer_id, entity_id, kind, file_name, content_type, size_bytes, created_by) select i, i, 1, _on_k('cppl'), _on_k('eppl'), 'signatory_id', 'x', 'image/png', 1, _on_k('staff') from gen_random_uuid() i$$),
               'new row for relation "documents" violates check constraint "document_checked" new row for relation "documents" violates check constraint "document_id_kind"', 'the table itself refuses an accepted passport without its date, and an ID kept as a company paper');
+-- Undoing the acceptance of an unmasked copy (FR-4b)
+create function public._on_undo(p_who text, p_yes text, p_reason text, p_mfa int default 0) returns text language sql as $$
+  select _on_as(p_who, format('select document_undo_accept(_on_k(''d2''), %s, %L)', p_yes, p_reason), 'aal2', p_mfa) $$;
+select _on_is(_on_undo('check', 'true', 'E2E full number'), 'document_not_ready', 'FR-4b while it is being filed there is nothing to undo yet');
+select document_moved(_on_k('d2'), 'accepted', '{"version":"a1","key":"k1"}'), document_moved(_on_k('d2'), 'purged', '{"of":"accepted"}');
+select _on_is(concat_ws(' ', _on_undo('staff', 'true', 'E2E full number'), _on_undo('check', 'true', 'E2E full number', 11), _on_undo('check', 'false', 'E2E full number'), _on_undo('check', 'null', 'E2E full number'), _on_undo('check', 'true', ' ')),
+              'not_a_verifier code_not_fresh only_full_aadhaar only_full_aadhaar Give a reason for the change.', 'FR-4b it needs a verifier, a fresh code, the one reason it is for, and words');
+select _on_is(_on_run($q$select concat_ws(' ', state, (select purged_at is not null from document_files where document_id = _on_k('d2'))) from documents where id = _on_k('d2')$q$), 'accepted t', 'and a refusal changes nothing');
+select _on_is(_on_undo('check', 'true', 'E2E full number') || ' ' || _on_undo('super', 'true', 'E2E again'), 'rejected rejected', 'FR-4b a verifier undoes it; asking again changes nothing');
+select _on_is(_on_run($q$select concat_ws('|', reject_reason, decided_by = _on_k('check'), name_matched, masked_checked, expires_on is null) from documents where id = _on_k('d2')$q$), 'It shows a full Aadhaar number. E2E full number|t|f|f|t', 'FR-4b who, why, and nothing that was checked stays');
+select _on_is((select concat_ws('|', a.reason, a.before ->> 'state', a.after ->> 'state', a.before ->> 'decided_by' = _on_k('check')::text) from audit_events a where a.entity = 'documents' and a.entity_id = _on_k('d2')::text order by a.id desc limit 1),
+              'E2E full number|accepted|rejected|t', 'FR-4b the audit log has the reason, and who had accepted it');
+select _on_is((select string_agg(type || ' ' || data::text, ' ' order by id) from business_events where record_id = _on_k('d2') and type = 'DOCUMENT_REMOVED'), 'DOCUMENT_REMOVED {"kind": "signatory_id", "version": 1}', 'AC-14 the history names the kind of paper and nothing else');
+select _on_is((select count(*)::text from jsonb_array_elements(documents_to_do(500)) d where d ->> 'id' = _on_k('d2')::text and d ->> 'purged' = 'false') || ' ' || (select count(*) from jsonb_array_elements(documents_accepted(null, 1000)) d where d ->> 'id' = _on_k('d2')::text),
+              '1 0', 'FR-4b the job must delete the file now, and the nightly check doesn''t expect it');
+select document_moved(_on_k('d2'), 'purged', '{"of":"accepted"}'), document_moved(_on_k('d2'), 'purged', '{}');
+select _on_is((select (purged_at is null)::text from document_files where document_id = _on_k('d2')), 'true', 'FR-4b a call that still thought it was accepted can''t say that nothing is left');
+select document_moved(_on_k('d2'), 'purged', '{"of":"rejected"}');
+select _on_is((select (purged_at is not null)::text from document_files where document_id = _on_k('d2')) || ' ' || _on_as('check', $$select document_open(_on_k('d2'), 'verification', '') ->> 'code'$$), 'true document_not_ready', 'FR-4b the one that deleted it can, and nobody opens it any more');
+select _on_is(_on_run('do $x$ begin update document_files set purged_at = now() where document_id = _on_k(''d1''); update document_files set purged_at = null where document_id = _on_k(''d1''); end $x$') || ' ' || _on_run('update documents set state = ''review'' where id = _on_k(''d2'')'),
+              'Where a file is kept can''t be changed. A rejected document can''t become review.', 'near miss: no other file is brought back into the work, and a removed one never comes back');
 -- A new version belongs to the same person
 insert into customer_contacts (customer_id, name, roles, entity_id) values (_on_k('cppl'), 'E2E Onb Second', '{signatory}', _on_k('eppl'));
 select _on_set('k2ppl', id::text) from customer_contacts where name = 'E2E Onb Second';

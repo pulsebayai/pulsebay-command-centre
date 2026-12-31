@@ -349,7 +349,7 @@ select files_alerts();
 select _do_is((select count(*)::text from net.http_request_queue), '0', 'AC-13 switched off, the jobs call nobody');
 select _do_is(_do_open('do-super', 'audit') || ' ' || _do_as('do-super', $$select document_accept(_do_k('d1'))$$) || ' ' || _do_as('do-super', $$select document_check(_do_k('d1'))$$), 'files_off files_off files_off', 'AC-13 nothing opens and nothing moves');
 select _do_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'document%' or p.proname like '%files%') and p.proname not like '\_%' and has_function_privilege('authenticated', p.oid, 'execute')),
-              'document_accept, document_accept, document_check, document_open, document_reject, document_start, document_start, files_available, set_files_mode', 'a signed-in person can call these and no helper');
+              'document_accept, document_accept, document_check, document_open, document_reject, document_start, document_start, document_undo_accept, files_available, set_files_mode', 'a signed-in person can call these and no helper');
 select _do_is((select string_agg(p.proname, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'document%' or p.proname like '%files%') and p.proname not like '\_%' and has_function_privilege('anon', p.oid, 'execute')), null, 'a visitor none');
 
 rollback;

@@ -34,6 +34,8 @@ async function project({ config = CONFIG, scanMs = 0 } = {}) {
     document_work: ({ p_document }) => work(p.docs.get(p_document)),
     document_moved: ({ p_document, p_to, p: data }) => {
       const d = p.docs.get(p_document);
+      // 17 FR-4b: after an acceptance is undone, only a call that saw that may say that nothing is left
+      if (p_to === "purged" && d.state === "rejected" && d.accepted && data.of !== "rejected") return d.state;
       const ok = { scanning: d.state === "uploading", unfinished: d.state === "uploading" && p.t - d.at > 15 * MIN, review: d.state === "scanning", infected: d.state === "scanning",
         unreadable: d.state === "scanning", accepted: d.state === "accepting", purged: ENDED.includes(d.state) }[p_to];
       if (ok) {
@@ -57,6 +59,7 @@ async function project({ config = CONFIG, scanMs = 0 } = {}) {
     document_open: () => ({ ok: true }),
     document_accept: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "review") d.state = "accepting"; return d.state; },
     document_reject: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "review") d.state = "rejected"; return d.state; },
+    document_undo_accept: ({ p_document }) => { const d = p.docs.get(p_document); if (d.state === "accepted") Object.assign(d, { state: "rejected", purged: false }); return d.state; },
   };
   const rpc = (set, who) => async (fn, args) => {
     p.calls.push(`${who} ${fn}`); p.args[fn] = args;
@@ -300,6 +303,71 @@ describe("accept and reject, stopped at every call and run again (AC-8, AC-9)", 
     await p.ask({ action: "reject", id: d.id, reason: "E2E" });
     assert.ok(!p.s3.calls.some((c) => c.method === "PUT"));
     assert.equal(p.s3.versions("e2e-files", "verified/name1").length, 0);
+  });
+});
+
+describe("undoing an acceptance: an unmasked Aadhaar that was accepted by mistake (17 FR-4b)", () => {
+  const undo = (p, d) => p.ask({ action: "undo", id: d.id, full_aadhaar: true, reason: "E2E" });
+  const left = (p) => p.s3.live("e2e-files");
+  test("every version goes from the live bucket, and a delete marker tells the backup", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    assert.deepEqual([d.state, d.purged, left(p).length], ["accepted", true, 1]);
+    const r = await undo(p, d);
+    assert.deepEqual([r.status, r.body, d.purged], [200, { state: "rejected" }, true]);
+    assert.deepEqual(p.args.document_undo_accept, { p_document: d.id, p_full_aadhaar: true, p_reason: "E2E" });
+    assert.deepEqual(p.s3.versions("e2e-files", "verified/name1").map((v) => !!v.marker), [true], "the marker is all that stays");
+    const order = p.s3.calls.filter((c) => c.method === "DELETE" && c.key === "verified/name1").map((c) => !!c.query.versionId);
+    assert.deepEqual(order, [false, true], "the marker first: removing a version isn't copied to the backup");
+  });
+  test("only a real yes counts as saying that the full number shows", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    await p.ask({ action: "undo", id: d.id, full_aadhaar: "true" });
+    assert.deepEqual(p.args.document_undo_accept, { p_document: d.id, p_full_aadhaar: false, p_reason: "" });
+  });
+  test("whichever answer is lost, the job finishes it, with one marker", async () => {
+    const dry = await project();
+    const d0 = await dry.uploaded(PDF, "accepted");
+    const from = dry.s3.calls.length;
+    await undo(dry, d0);
+    const calls = dry.s3.calls.length - from;
+    assert.ok(calls >= 4, `${calls} calls`);
+    for (const when of ["before", "after"]) for (let n = 1; n <= calls; n++) {
+      const p = await project();
+      const d = await p.uploaded(PDF, "accepted");
+      p.s3.breakAt = (_, i) => (i === from + n ? when : null);
+      assert.equal((await undo(p, d)).status, 200, "the person's decision stands");
+      p.s3.breakAt = () => null;
+      await p.job("sweep");
+      assert.deepEqual([d.state, d.purged, left(p)], ["rejected", true, []], `${when} call ${n}`);
+      assert.deepEqual(p.s3.versions("e2e-files", "verified/name1").map((v) => !!v.marker), [true], `${when} call ${n}`);
+    }
+  });
+  test("a call that still thinks the file is accepted can't say that nothing is left", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    d.purged = false;   // the upload is still being cleared away
+    let undone = false;
+    p.s3.breakAt = () => { if (!undone) { undone = true; d.state = "rejected"; } return null; };
+    await p.job("sweep");
+    p.s3.breakAt = () => null;
+    await p.job("sweep");
+    assert.deepEqual([d.purged, left(p)], [true, []]);
+  });
+  test("a second accepting call that copies too late clears its own copy away", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "review");
+    d.state = "accepting";
+    p.s3.breakAt = (c) => { if (c.method === "PUT") Object.assign(d, { state: "rejected", accepted: "v-other", purged: true }); return null; };
+    await p.job("sweep");
+    assert.deepEqual(p.s3.live("e2e-files").filter((k) => k.startsWith("verified/")), []);
+  });
+  test("the nightly check doesn't look for it, and doesn't list it for a restore", async () => {
+    const p = await project();
+    const d = await p.uploaded(PDF, "accepted");
+    await undo(p, d);
+    assert.deepEqual((await p.job("nightly")).body, { checked: 0, wrong: 0 });
   });
 });
 

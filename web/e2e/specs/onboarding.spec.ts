@@ -143,6 +143,17 @@ test("a super admin checks the papers and issues the number, then approves the e
   expect(number).toMatch(/^PBC-\d{5}$/);
   await expect(main(page)).toContainText(number);
 
+  // FR-4b: it shows the full number after all. The file goes, the item is open again, and the number stays
+  await button(papers(page), "Remove Signatory's ID of " + first.signer).click();
+  const remove = page.getByRole("dialog");
+  await remove.getByRole("checkbox", { name: "It shows a full Aadhaar number." }).check();
+  await remove.getByLabel(/^Reason/).fill("E2E seen after accepting");
+  await button(remove, "Remove").click();
+  await expect(remove).toBeHidden();
+  await expect(papers(page)).toContainText("It shows a full Aadhaar number. E2E seen after accepting");
+  await expect(card(page).getByRole("listitem").filter({ hasText: "Signatory's ID" })).toContainText("Rejected");
+  await expect(main(page)).toContainText(number);
+
   await page.goto("/approvals");
   const request = main(page).locator("section").filter({ has: page.getByRole("link", { name: second.lead.company, exact: true }) });
   await expect(request).toContainText("Incorporation certificate");
