@@ -1,5 +1,5 @@
 # Release 1a: Sankar's steps, click by click
-27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) is done. Steps 2 to 4 (production) come next: you said yes to creating production on 29 December. Steps 6 to 8 wait for your sign-off.
+27 December 2026 · **Don't start a step until Claude asks for it in the thread.** The order matters. Step 5 (staging) is done. Steps 2 to 4 (production) are done. Steps 6 to 8 wait for your sign-off.
 
 **Take care**
 - Never paste a password, key or database address into a chat.
@@ -9,9 +9,9 @@
 | Step | What | Time |
 |---|---|---|
 | 1 | Bounce test on staging | Done |
-| 2 | Create production | 10 min |
-| 3 | Load the database (Terminal) | 20 min |
-| 4 | Sign-in, Amazon keys, two logins | 40 min |
+| 2 | Create production | Done |
+| 3 | Load the database (Terminal) | Done |
+| 4 | Sign-in, Amazon keys, two logins | Done |
 | 5 | Staging checklist | Done |
 | 6 | Go live | 30 min, plus waiting for the domains |
 | 7 | Live check, settings, emails | 60 min |
@@ -74,7 +74,7 @@ If a migration fails, stop and send Claude the message without any address or pa
 5. **Rate limits**: leave emails at about 30 an hour.
 
 **B. Sign-in emails through Amazon**
-1. AWS console, region **Asia Pacific (Mumbai)**, **Amazon SES → SMTP settings → Create SMTP credentials**. Name `pulsebay-cc-production-smtp`.
+1. AWS console, region **Asia Pacific (Mumbai)**, **Amazon SES → SMTP settings → Create SMTP credentials**. If Amazon offers a choice, take the **IAM user** option, not **Mail Manager**, although Amazon recommends that one: [its credentials](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials-mail-manager.html) work only with a server address of their own, not with the host in point 2. Name `pulsebay-cc-production-smtp`.
 2. In Supabase, **Authentication → Emails → SMTP settings**: host `email-smtp.ap-south-1.amazonaws.com`, port `587`, the new user name and password, sender `hi@mail.pulsebay.in`, name `Pulsebay Command Centre`.
 
 **C. The app's own emails**
